@@ -2357,6 +2357,7 @@ func (r *EntityRepository) GetAllCustomFieldNames(ctx context.Context, gid uuid.
 		).
 		QueryFields().
 		Unique(true).
+		Order(ent.Asc(entityfield.FieldName)).
 		Select(entityfield.FieldName).
 		Scan(ctx, &fields)
 	if err != nil {
