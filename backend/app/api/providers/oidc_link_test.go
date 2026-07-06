@@ -18,7 +18,7 @@ func newLinkTestProvider(t *testing.T, idp *oidcfake.IdP) *OIDCProvider {
 	t.Helper()
 	conf := oidcConf(idp.URL, "")
 	conf.StateExpiry = time.Minute
-	p, err := NewOIDCProvider(nil, conf, &config.Options{}, false)
+	p, err := NewOIDCProvider(nil, conf, &config.Options{}, &config.WebConfig{AppBase: "/"}, false)
 	require.NoError(t, err)
 	return p
 }

@@ -465,7 +465,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, dom
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -477,7 +477,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, dom
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -489,7 +489,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, dom
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -502,7 +502,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, dom
 			Domain:   domain,
 			Secure:   secure,
 			HttpOnly: false,
-			Path:     "/",
+			Path:     ctrl.config.Web.AppBase,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
@@ -518,7 +518,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, d
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -529,7 +529,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, d
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -541,7 +541,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, d
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -553,7 +553,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, d
 		Domain:   domain,
 		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -632,7 +632,7 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			if errors.Is(err, services.ErrOIDCAccountExists) {
 				code = "oidc_account_exists"
 			}
-			http.Redirect(w, r, "/?oidc_error="+code, http.StatusFound)
+			http.Redirect(w, r, ctrl.config.Web.AppBase+"?oidc_error="+code, http.StatusFound)
 			return nil
 		}
 
@@ -641,7 +641,7 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
-		http.Redirect(w, r, "/home", http.StatusFound)
+		http.Redirect(w, r, ctrl.config.Web.AppBase+"home", http.StatusFound)
 		return nil
 	}
 }
@@ -657,7 +657,7 @@ func (ctrl *V1Controller) completeOIDCLink(w http.ResponseWriter, r *http.Reques
 
 	redirect := func(param string) error {
 		span.SetAttributes(attribute.String("oidc.link.outcome", param))
-		http.Redirect(w, r, "/profile?"+param, http.StatusFound)
+		http.Redirect(w, r, ctrl.config.Web.AppBase+"profile?"+param, http.StatusFound)
 		return nil
 	}
 

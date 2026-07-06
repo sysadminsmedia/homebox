@@ -43,7 +43,7 @@ func newOIDCLinkHarness(t *testing.T) *oidcLinkHarness {
 	svc := services.New(repos)
 
 	idp := oidcfake.New(t)
-	conf := &config.Config{OIDC: config.OIDCConf{
+	conf := &config.Config{Web: config.WebConfig{AppBase: "/"}, OIDC: config.OIDCConf{
 		Enabled:        true,
 		IssuerURL:      idp.URL,
 		ClientID:       "homebox",
@@ -51,7 +51,7 @@ func newOIDCLinkHarness(t *testing.T) *oidcLinkHarness {
 		StateExpiry:    time.Minute,
 		RequestTimeout: 5 * time.Second,
 	}}
-	p, err := providers.NewOIDCProvider(svc.User, &conf.OIDC, &conf.Options, false)
+	p, err := providers.NewOIDCProvider(svc.User, &conf.OIDC, &conf.Options, &conf.Web, false)
 	require.NoError(t, err)
 
 	return &oidcLinkHarness{
