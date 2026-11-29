@@ -1106,7 +1106,21 @@
         "print_label_template": "Print Label",
         "quick_print": "Quick Print",
         "quick_print_success": "Label sent to printer",
-        "quick_print_failed": "Failed to print label"
+        "quick_print_failed": "Failed to print label",
+        "move": {
+            "cancel": "Cancel selection",
+            "children": "Children",
+            "deselect_children": "Deselect all children",
+            "drag_count": "{count} entries",
+            "drag_hint": "Drag the selection onto a location or item to move it there.",
+            "failed": "Failed to move {count} entries",
+            "invalid_target": "The selection can't be moved there",
+            "moved": "Moved {count} entries to {target}",
+            "select_children": "Select all children",
+            "select_hint": "Click to select for moving",
+            "select_item": "Select {name}",
+            "selected_count": "{count} selected"
+        }
     },
     "maintenance": {
         "filter": {
