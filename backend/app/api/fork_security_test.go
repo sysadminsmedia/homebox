@@ -98,6 +98,44 @@ func TestClientIPHeader(t *testing.T) {
 	r.Header.Set("X-Forwarded-For", "6.6.6.6, 192.168.1.77")
 	setClientIPHeader("X-Forwarded-For")
 	assert.Equal(t, "192.168.1.77", extractClientIP(r, false))
+
+	// A proxy that adds its own header line: the last line counts.
+	r.Header.Add("X-Forwarded-For", "192.168.1.78")
+	assert.Equal(t, "192.168.1.78", extractClientIP(r, false))
+}
+
+func TestTrustedProxies(t *testing.T) {
+	t.Cleanup(func() {
+		setClientIPHeader("")
+		require.NoError(t, setTrustedProxies(""))
+	})
+	setClientIPHeader("X-Forwarded-For")
+	req := func(peer string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
+		r.RemoteAddr = peer
+		r.Header.Set("X-Forwarded-For", "198.51.100.9")
+		return r
+	}
+
+	// Unset: every peer on the local network, nothing else.
+	require.NoError(t, setTrustedProxies(""))
+	assert.Equal(t, "198.51.100.9", extractClientIP(req("192.168.1.50:1"), false))
+	assert.Equal(t, "100.101.1.2", extractClientIP(req("100.101.1.2:1"), false), "CGNAT is not private")
+
+	// Only the proxy: another device on the LAN cannot name its own address.
+	require.NoError(t, setTrustedProxies("192.168.1.10, 100.64.0.0/10, fd00::1"))
+	assert.Equal(t, "198.51.100.9", extractClientIP(req("192.168.1.10:1"), false))
+	assert.Equal(t, "192.168.1.50", extractClientIP(req("192.168.1.50:1"), false))
+	assert.Equal(t, "198.51.100.9", extractClientIP(req("100.101.1.2:1"), false), "a Tailscale proxy can be listed")
+	assert.Equal(t, "198.51.100.9", extractClientIP(req("[fd00::1]:1"), false))
+	assert.Equal(t, "fd00::2", extractClientIP(req("[fd00::2]:1"), false))
+
+	assert.Error(t, setTrustedProxies("caddy"))
+	assert.Error(t, setTrustedProxies("192.168.1.0/33"))
+
+	// A broken list trusts nobody.
+	configureClientIP("X-Forwarded-For", "not-an-ip")
+	assert.Equal(t, "192.168.1.10", extractClientIP(req("192.168.1.10:1"), false))
 }
 
 func TestLoginsInFlightCapped(t *testing.T) {

@@ -25,6 +25,9 @@ services:
       # tunnel: CF-Connecting-IP). It must be one the proxy sets itself. Without
       # a proxy set HBOX_CLIENT_IP_HEADER to an empty value.
       - HBOX_OPTIONS_CLIENT_IP_HEADER=${HBOX_CLIENT_IP_HEADER-X-Forwarded-For}
+      # Only the reverse proxy may set that header: its address (IPs or CIDRs,
+      # comma separated). Empty: every device on the local network may.
+      - HBOX_OPTIONS_TRUSTED_PROXIES=${HBOX_TRUSTED_PROXIES:-}
     volumes:
       - homebox-data:/data
     # The reverse proxy reaches Homebox here (http://<VM-IP>:3100). Open the
