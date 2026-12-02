@@ -81,10 +81,12 @@ homebox.example.com {
 - **Port `3100` nur für Caddy öffnen.** Sonst erreicht jedes Gerät im Heimnetz Homebox am Proxy vorbei: ohne HTTPS und ohne vorgeschaltete Anmeldung. Achtung: Von Docker veröffentlichte Ports umgehen die üblichen `ufw`-/`firewalld`-Regeln derselben VM. Wirksam ist eine Regel in der Kette `DOCKER-USER`:
 
   ```bash
-  iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 3100 ! -s <Caddy-IP> -j DROP
+  iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 3100 ! --ctorigsrc <Caddy-IP> -j DROP
   ```
 
-  Läuft Caddy auf derselben VM, reicht stattdessen `HOMEBOX_PORT=127.0.0.1:3100` in der `.env`.
+  `--ctorigsrc` prüft, wer die Verbindung geöffnet hat, und lässt so auch die Antworten an Caddy durch. Die Regel gilt nur bis zum Neustart; dauerhaft z. B. mit `iptables-persistent` (`netfilter-persistent save`). Ist IPv6 in Docker aktiv, braucht es dieselbe Regel mit `ip6tables`.
+
+  Läuft Caddy auf derselben VM, reicht stattdessen `HOMEBOX_PORT=127.0.0.1:3100` in der `.env`. Homebox sieht Caddy dann nicht als `127.0.0.1`, sondern als Gateway des Docker-Netzes: `HBOX_TRUSTED_PROXIES` auf diese Adresse setzen (`docker network inspect homebox_default`, Feld `Gateway`, z. B. `172.18.0.1`). Die Adresse, die Homebox tatsächlich sieht, steht auch in der Logzeile `client IP header ignored` (`peer`).
 
 **Cloudflare-Tunnel:** Ziel des Tunnels ist `http://<VM-IP>:3100`, `HBOX_CLIENT_IP_HEADER=CF-Connecting-IP` und `HBOX_TRUSTED_PROXIES=<Adresse von cloudflared>`. Hängt cloudflared in einem eigenen Docker-Netzwerk, kannst du Homebox dort einhängen und den Port weglassen:
 
