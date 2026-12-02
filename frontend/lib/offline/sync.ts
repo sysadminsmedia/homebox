@@ -164,7 +164,7 @@ function withMappedIds<T>(value: T, map: Record<string, string>): T {
   return JSON.parse(text) as T;
 }
 
-type FlushResult = { synced: number; stoppedBy?: "network" | "auth" | "access" };
+type FlushResult = { synced: number; stoppedBy?: "network" | "auth" | "access" | "server" };
 
 export async function flushOutbox(ctx?: SyncContext): Promise<FlushResult> {
   let synced = 0;
@@ -174,7 +174,10 @@ export async function flushOutbox(ctx?: SyncContext): Promise<FlushResult> {
     try {
       const r = await timedFetch(`${API}/users/self`, { headers: ctx.headers });
       if (r.status === 401) return { synced, stoppedBy: "auth" };
-      if (r.ok) await setOutboxUser(((await r.json()) as { item?: { id?: string } }).item?.id ?? "");
+      // Without a clear answer nothing goes up: it might go up under the wrong account.
+      const id = r.ok ? ((await r.json()) as { item?: { id?: string } }).item?.id : undefined;
+      if (!id) return { synced, stoppedBy: "server" };
+      await setOutboxUser(id);
     } catch (e) {
       return { synced, stoppedBy: e instanceof AccessRedirectError ? "access" : "network" };
     }
@@ -480,7 +483,8 @@ export function syncAll(ctx: SyncContext, opts: { snapshot: boolean } = { snapsh
         offlineState.needsLogin = true;
         return;
       }
-      if (flushed.stoppedBy === "access") return;
+      // The server answered, but not who is signed in (restarting?): try again next round.
+      if (flushed.stoppedBy === "access" || flushed.stoppedBy === "server") return;
       if (flushed.stoppedBy === "network") {
         offlineState.online = false;
         return;

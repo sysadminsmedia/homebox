@@ -180,7 +180,9 @@ export function putSnapshot(snapshot: Snapshot): Promise<IDBValidKey> {
 let outboxUser: string | null = null;
 
 export async function loadOutboxUser(): Promise<void> {
-  outboxUser = (await getMeta<string>("user")) ?? null;
+  const stored = (await getMeta<string>("user")) ?? null;
+  // The server may have named the signed-in account during the read: that wins.
+  outboxUser ??= stored;
 }
 
 /** Called whenever the server says who is signed in (GET /users/self). */

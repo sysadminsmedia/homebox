@@ -9,49 +9,134 @@ package main
 //     attacker's failed logins would lock out everybody. A header the proxy
 //     passes through from the client (X-Forwarded-For behind Cloudflare)
 //     must not be used: the client could pick its own address.
+//   - HBOX_OPTIONS_TRUSTED_PROXIES: the addresses (IPs or CIDRs, comma
+//     separated) the header is accepted from. Any other device that reaches
+//     the port directly could otherwise name a new address for every
+//     password guess. Unset, every peer on the local network is trusted, as
+//     before, and the log says so at startup.
 //   - Requests that arrived over HTTPS get Strict-Transport-Security, and the
 //     session cookies set on them get the Secure flag, so a later plain-HTTP
 //     request to the same host never carries them.
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
+
+	"github.com/rs/zerolog/log"
 )
 
-// clientIPHeader is set once at startup (newApp).
-var clientIPHeader string
+// Set once at startup (newApp).
+var (
+	clientIPHeader string
+	// trustedProxies: nil = every peer on the local network (loopback, RFC 1918, fc00::/7).
+	trustedProxies []*net.IPNet
+	// untrustedWarned: a header from a peer outside trustedProxies is logged once.
+	untrustedWarned atomic.Bool
+)
 
 func setClientIPHeader(h string) {
 	clientIPHeader = http.CanonicalHeaderKey(strings.TrimSpace(h))
 }
 
+// setTrustedProxies parses a comma separated list of IPs and CIDRs.
+func setTrustedProxies(list string) error {
+	var nets []*net.IPNet
+	for _, entry := range strings.Split(list, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			ip := net.ParseIP(entry)
+			if ip == nil {
+				return fmt.Errorf("trusted proxy %q is not an IP address or CIDR", entry)
+			}
+			bits := 128
+			if ip.To4() != nil {
+				ip, bits = ip.To4(), 32
+			}
+			nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, n, err := net.ParseCIDR(entry)
+		if err != nil {
+			return fmt.Errorf("trusted proxy %q is not an IP address or CIDR", entry)
+		}
+		nets = append(nets, n)
+	}
+	trustedProxies = nets
+	untrustedWarned.Store(false)
+	return nil
+}
+
+// configureClientIP applies both options and says in the log what they mean.
+func configureClientIP(header, proxies string) {
+	setClientIPHeader(header)
+	if err := setTrustedProxies(proxies); err != nil {
+		// Fail closed: with a broken list the header is trusted from nobody.
+		log.Error().Err(err).Msg("HBOX_OPTIONS_TRUSTED_PROXIES: the client IP header is ignored")
+		trustedProxies = []*net.IPNet{}
+	}
+	if clientIPHeader != "" && trustedProxies == nil {
+		log.Warn().Str("header", clientIPHeader).
+			Msg("HBOX_OPTIONS_TRUSTED_PROXIES is not set: the client IP header is accepted from every device " +
+				"on the local network. Set it to your reverse proxy's address.")
+	}
+}
+
 // clientIPFromHeader returns the configured header's IP, or "" when the
 // option is off or the header is missing/invalid. The header is only taken
-// from a peer on the local/private network (cloudflared on the same host or
-// LAN); a client reaching the port directly from the internet cannot pick
-// its own address.
+// from a trusted proxy (see setTrustedProxies); a client reaching the port
+// directly cannot pick its own address.
 func clientIPFromHeader(r *http.Request) string {
-	if clientIPHeader == "" || !fromPrivatePeer(r) {
+	if clientIPHeader == "" {
+		return ""
+	}
+	// All lines of the header: a proxy may add its own line instead of
+	// extending the one the client sent.
+	values := r.Header.Values(clientIPHeader)
+	if len(values) == 0 {
+		return ""
+	}
+	if !fromTrustedProxy(r) {
+		if !untrustedWarned.Swap(true) {
+			log.Warn().Str("header", clientIPHeader).Str("peer", r.RemoteAddr).
+				Msg("client IP header ignored: the request did not come from a trusted proxy " +
+					"(HBOX_OPTIONS_TRUSTED_PROXIES)")
+		}
 		return ""
 	}
 	// The last entry is the one the proxy next to us added; earlier ones (a
 	// proxy that appends to X-Forwarded-For) may come from the client.
-	ip := strings.TrimSpace(lastValue(r.Header.Get(clientIPHeader)))
+	ip := strings.TrimSpace(lastValue(values[len(values)-1]))
 	if net.ParseIP(ip) == nil {
 		return ""
 	}
 	return ip
 }
 
-func fromPrivatePeer(r *http.Request) bool {
+func fromTrustedProxy(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
 	ip := net.ParseIP(host)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
+	if ip == nil {
+		return false
+	}
+	if trustedProxies == nil {
+		return ip.IsLoopback() || ip.IsPrivate()
+	}
+	for _, n := range trustedProxies {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // loginsInFlight caps parallel attempts per client on the rate-limited auth

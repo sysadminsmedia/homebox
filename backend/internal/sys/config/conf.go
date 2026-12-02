@@ -146,6 +146,8 @@ type Options struct {
 	TrustProxy           bool   `yaml:"trust_proxy"             conf:"default:false"`
 	// Fork: read the client IP only from this header (e.g. CF-Connecting-IP behind a Cloudflare tunnel).
 	ClientIPHeader string `yaml:"client_ip_header"`
+	// Fork: accept that header only from these addresses (IPs/CIDRs, comma separated).
+	TrustedProxies string `yaml:"trusted_proxies"`
 }
 
 type Thumbnail struct {
