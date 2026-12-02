@@ -130,8 +130,8 @@ func TestTrustedProxies(t *testing.T) {
 	assert.Equal(t, "198.51.100.9", extractClientIP(req("[fd00::1]:1"), false))
 	assert.Equal(t, "fd00::2", extractClientIP(req("[fd00::2]:1"), false))
 
-	assert.Error(t, setTrustedProxies("caddy"))
-	assert.Error(t, setTrustedProxies("192.168.1.0/33"))
+	require.Error(t, setTrustedProxies("caddy"))
+	require.Error(t, setTrustedProxies("192.168.1.0/33"))
 
 	// A broken list trusts nobody.
 	configureClientIP("X-Forwarded-For", "not-an-ip")
