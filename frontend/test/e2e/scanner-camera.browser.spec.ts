@@ -322,6 +322,10 @@ async function login(page: Page) {
   await page.fill("input[type='password']", "demodemo");
   await page.click("button[type='submit']");
   await expect(page).toHaveURL("/home");
+  // WebKit re-renders the layout while the post-login home page loads, which
+  // detaches the header buttons. Let it settle before the tests click them.
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "Quick Statistics" })).toBeVisible();
 }
 
 function scannerDialog(page: Page) {
@@ -343,8 +347,14 @@ async function stubState(page: Page): Promise<StubState> {
 }
 
 async function openScannerButton(page: Page) {
-  await page.getByRole("button", { name: "Scanner", exact: true }).click();
-  await expect(scannerDialog(page)).toBeVisible();
+  // Re-resolve and retry if the header re-renders under the click, and never
+  // click again once the dialog is open.
+  await expect(async () => {
+    if (!(await scannerDialog(page).isVisible())) {
+      await page.getByRole("button", { name: "Scanner", exact: true }).click({ timeout: 5_000 });
+    }
+    await expect(scannerDialog(page)).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 async function closeScanner(page: Page) {
