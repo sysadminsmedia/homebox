@@ -96,7 +96,8 @@
     "autumn",
     "acid",
   ]);
-  const isEvilForegroundTheme = useIsThemeInList(["light", "aqua", "fantasy", "autumn", "night"]);
+  // Themes whose foreground colour is unreadable on the primary-coloured header.
+  const isEvilForegroundTheme = useIsThemeInList(["homebox", "light", "aqua", "fantasy", "autumn", "night"]);
   const isLofiTheme = useIsThemeInList(["lofi"]);
 
   const route = useRoute();
