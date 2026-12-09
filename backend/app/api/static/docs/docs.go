@@ -482,6 +482,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/entities/lookup": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the item or location in the current collection that carries the given external code\n(a pre-existing QR code, barcode or asset tag). The code is passed as a query parameter so\ncodes containing slashes or full URLs work. Responds 404 when no entity has the code.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Entities"
+                ],
+                "summary": "Lookup Entity by External Code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "External code",
+                        "name": "code",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.EntityOut"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/entities/tree": {
             "get": {
                 "security": [
@@ -4047,6 +4081,10 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "external_code": {
+                    "description": "ExternalCode holds the value of the \"external_code\" field.",
+                    "type": "string"
+                },
                 "id": {
                     "description": "ID of the ent.",
                     "type": "string"
@@ -4563,6 +4601,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/ent.GroupEdges"
                         }
                     ]
+                },
+                "external_codes_enabled": {
+                    "description": "ExternalCodesEnabled holds the value of the \"external_codes_enabled\" field.",
+                    "type": "boolean"
                 },
                 "id": {
                     "description": "ID of the ent.",
@@ -5653,6 +5695,13 @@ const docTemplate = `{
                     "x-nullable": true,
                     "x-omitempty": true
                 },
+                "externalCode": {
+                    "description": "ExternalCode is a pre-existing third-party code (QR code, barcode,\nasset tag). Unique within the group; empty means none.",
+                    "type": "string",
+                    "maxLength": 255,
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "fields": {
                     "type": "array",
                     "items": {
@@ -5788,6 +5837,10 @@ const docTemplate = `{
                     "x-nullable": true,
                     "x-omitempty": true
                 },
+                "externalCode": {
+                    "description": "ExternalCode is empty when the entity has none.",
+                    "type": "string"
+                },
                 "fields": {
                     "type": "array",
                     "items": {
@@ -5919,6 +5972,12 @@ const docTemplate = `{
                     "x-nullable": true,
                     "x-omitempty": true
                 },
+                "externalCode": {
+                    "description": "ExternalCode is optional. Omitted or null leaves it unchanged and\n\"\" removes it.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "id": {
                     "type": "string"
                 },
@@ -5996,6 +6055,10 @@ const docTemplate = `{
                     ],
                     "x-nullable": true,
                     "x-omitempty": true
+                },
+                "externalCode": {
+                    "description": "ExternalCode is empty when the entity has none.",
+                    "type": "string"
                 },
                 "id": {
                     "type": "string"
@@ -6425,6 +6488,12 @@ const docTemplate = `{
                     "x-nullable": true,
                     "x-omitempty": true
                 },
+                "externalCode": {
+                    "description": "ExternalCode is optional. Omitted or null keeps the current code and\n\"\" removes it, so clients that predate the field don't wipe it.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "fields": {
                     "type": "array",
                     "items": {
@@ -6569,6 +6638,10 @@ const docTemplate = `{
                 "currency": {
                     "type": "string"
                 },
+                "externalCodesEnabled": {
+                    "description": "ExternalCodesEnabled shows the external code UI (field, scanner\nlookup) for this group.",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -6625,6 +6698,12 @@ const docTemplate = `{
             "properties": {
                 "currency": {
                     "type": "string"
+                },
+                "externalCodesEnabled": {
+                    "description": "ExternalCodesEnabled is optional; omitted/null keeps the current\nsetting so older clients don't switch it off.",
+                    "type": "boolean",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "name": {
                     "type": "string"
@@ -7595,6 +7674,13 @@ const docTemplate = `{
                 "entityTypeId": {
                     "description": "EntityTypeID is the entity type selected by the user. When set it takes\nprecedence; when empty the repository falls back to the group's default.",
                     "type": "string"
+                },
+                "externalCode": {
+                    "description": "ExternalCode is an optional pre-existing third-party code for the new entity.",
+                    "type": "string",
+                    "maxLength": 255,
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "fields": {
                     "type": "array",

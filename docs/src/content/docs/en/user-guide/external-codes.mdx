@@ -1,0 +1,61 @@
+---
+title: External Codes
+description: Use the QR codes, barcodes and asset tags that are already on your things.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Many things already carry a code: an asset tag from work, a QR sticker from a previous inventory system, a barcode on a
+storage box. **External codes** let you attach that existing code to an item or a location, so scanning it in Homebox
+takes you straight there. You don't have to print and stick a Homebox label on top.
+
+External codes are **off by default**. While they are off, nothing in Homebox looks or behaves differently.
+
+## Turning external codes on
+
+<Steps>
+1. Open **Collection → Settings**.
+2. Switch on **External codes**.
+3. Select **Update Group**.
+</Steps>
+
+The setting applies to the whole collection and can only be changed by the collection owner. Turning it off again only
+hides the feature: codes you have assigned are kept and come back when you turn it on again.
+
+## Assigning a code
+
+- **When creating** an item or location, fill in the **External code** field. Type the code, use a handheld scanner, or
+  select the scan button next to the field to read it with your camera.
+- **On an existing item or location**, the code is shown under **Details**. Select the scan button there to scan a code
+  onto it, or change it on the **Edit** page.
+
+Each code identifies exactly one item or location in a collection. If a code is already in use, Homebox tells you which
+item or location has it instead of saving it twice. Duplicating an item does not copy its external code.
+
+## Scanning
+
+Open the scanner as usual. With external codes turned on:
+
+- A code that belongs to an item or location opens it.
+- Homebox's own labels work exactly as before.
+- For a code Homebox doesn't know yet you can create a **new item**, create a **new location**, or **assign it to an
+  existing** item or location. Product barcodes (EAN/UPC) still offer the product lookup.
+
+The scanner also has an **Enter code manually** field. Handheld (keyboard) scanners can type into it directly.
+
+<Aside type="tip">
+Codes are matched exactly, including upper and lower case. Leading and trailing spaces, and the Enter or Tab key a
+handheld scanner sends at the end, are removed.
+</Aside>
+
+## Searching
+
+External codes are included in the normal search. When your search is exactly an external code, the matching item or
+location is shown at the top of the results.
+
+## API
+
+- `GET /api/v1/entities/lookup?code=…` returns the item or location with that code, or `404`.
+- `externalCode` is part of the entity create, update and patch payloads. On update and patch, leaving it out keeps the
+  current code and an empty string removes it.
+- Saving a code that is already used in the collection responds with `409 Conflict`.

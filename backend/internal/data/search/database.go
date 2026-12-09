@@ -28,6 +28,7 @@ var entityColumns = []string{
 	entity.FieldManufacturer,
 	entity.FieldNotes,
 	entity.FieldPurchaseFrom,
+	entity.FieldExternalCode,
 }
 
 // DatabaseEngine implements Engine with tokenized substring matching executed

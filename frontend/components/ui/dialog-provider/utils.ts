@@ -67,8 +67,12 @@ export type DialogParamsMap = {
     itemId: string;
     attachmentId: string;
   };
-  [DialogID.CreateEntity]: { baseType: "item"; product?: BarcodeProduct; subItem?: true } | { baseType: "location" };
+  [DialogID.CreateEntity]:
+    | { baseType: "item"; product?: BarcodeProduct; subItem?: true; externalCode?: string }
+    | { baseType: "location"; externalCode?: string };
   [DialogID.ProductImport]?: { barcode?: string };
+  /** assignTo: scan a code onto this entity instead of looking it up. */
+  [DialogID.Scanner]?: { assignTo?: { id: string; name: string } };
   [DialogID.EditMaintenance]:
     | { type: "create"; itemId: string | string[] }
     | { type: "update"; maintenanceEntry: MaintenanceEntry | MaintenanceEntryWithDetails }
@@ -99,6 +103,7 @@ export type DialogResultMap = {
   [DialogID.ItemChangeDetails]?: boolean;
   [DialogID.WipeInventory]?: { wipeTags: boolean; wipeLocations: boolean; wipeMaintenance: boolean };
   [DialogID.CreateGroupInvite]?: GroupInvitation;
+  [DialogID.Scanner]?: { externalCode: string };
 };
 
 /** Helpers to split IDs by requirement */

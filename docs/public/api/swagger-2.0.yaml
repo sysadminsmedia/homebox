@@ -205,6 +205,9 @@ definitions:
         description: |-
           Edges holds the relations/edges for other nodes in the graph.
           The values are being populated by the EntityQuery when eager-loading is set.
+      external_code:
+        description: ExternalCode holds the value of the "external_code" field.
+        type: string
       id:
         description: ID of the ent.
         type: string
@@ -565,6 +568,10 @@ definitions:
         description: |-
           Edges holds the relations/edges for other nodes in the graph.
           The values are being populated by the GroupQuery when eager-loading is set.
+      external_codes_enabled:
+        description: ExternalCodesEnabled holds the value of the "external_codes_enabled"
+          field.
+        type: boolean
       id:
         description: ID of the ent.
         type: string
@@ -1326,6 +1333,14 @@ definitions:
         type: string
         x-nullable: true
         x-omitempty: true
+      externalCode:
+        description: |-
+          ExternalCode is a pre-existing third-party code (QR code, barcode,
+          asset tag). Unique within the group; empty means none.
+        maxLength: 255
+        type: string
+        x-nullable: true
+        x-omitempty: true
       fields:
         items:
           $ref: '#/definitions/repo.EntityFieldData'
@@ -1426,6 +1441,9 @@ definitions:
         - $ref: '#/definitions/repo.EntityTypeSummary'
         x-nullable: true
         x-omitempty: true
+      externalCode:
+        description: ExternalCode is empty when the entity has none.
+        type: string
       fields:
         items:
           $ref: '#/definitions/repo.EntityFieldData'
@@ -1521,6 +1539,13 @@ definitions:
         type: string
         x-nullable: true
         x-omitempty: true
+      externalCode:
+        description: |-
+          ExternalCode is optional. Omitted or null leaves it unchanged and
+          "" removes it.
+        type: string
+        x-nullable: true
+        x-omitempty: true
       id:
         type: string
       locationId:
@@ -1575,6 +1600,9 @@ definitions:
         - $ref: '#/definitions/repo.EntityTypeSummary'
         x-nullable: true
         x-omitempty: true
+      externalCode:
+        description: ExternalCode is empty when the entity has none.
+        type: string
       id:
         type: string
       imageId:
@@ -1874,6 +1902,13 @@ definitions:
         type: string
         x-nullable: true
         x-omitempty: true
+      externalCode:
+        description: |-
+          ExternalCode is optional. Omitted or null keeps the current code and
+          "" removes it, so clients that predate the field don't wipe it.
+        type: string
+        x-nullable: true
+        x-omitempty: true
       fields:
         items:
           $ref: '#/definitions/repo.EntityFieldData'
@@ -1983,6 +2018,11 @@ definitions:
         type: string
       currency:
         type: string
+      externalCodesEnabled:
+        description: |-
+          ExternalCodesEnabled shows the external code UI (field, scanner
+          lookup) for this group.
+        type: boolean
       id:
         type: string
       name:
@@ -2020,6 +2060,13 @@ definitions:
     properties:
       currency:
         type: string
+      externalCodesEnabled:
+        description: |-
+          ExternalCodesEnabled is optional; omitted/null keeps the current
+          setting so older clients don't switch it off.
+        type: boolean
+        x-nullable: true
+        x-omitempty: true
       name:
         type: string
     type: object
@@ -2677,6 +2724,13 @@ definitions:
           EntityTypeID is the entity type selected by the user. When set it takes
           precedence; when empty the repository falls back to the group's default.
         type: string
+      externalCode:
+        description: ExternalCode is an optional pre-existing third-party code for
+          the new entity.
+        maxLength: 255
+        type: string
+        x-nullable: true
+        x-omitempty: true
       fields:
         items:
           $ref: '#/definitions/repo.EntityFieldData'
@@ -3607,6 +3661,30 @@ paths:
       security:
       - Bearer: []
       summary: Import Entities
+      tags:
+      - Entities
+  /v1/entities/lookup:
+    get:
+      description: |-
+        Returns the item or location in the current collection that carries the given external code
+        (a pre-existing QR code, barcode or asset tag). The code is passed as a query parameter so
+        codes containing slashes or full URLs work. Responds 404 when no entity has the code.
+      parameters:
+      - description: External code
+        in: query
+        name: code
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.EntityOut'
+      security:
+      - Bearer: []
+      summary: Lookup Entity by External Code
       tags:
       - Entities
   /v1/entities/tree:

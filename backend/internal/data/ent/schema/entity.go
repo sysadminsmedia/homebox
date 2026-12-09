@@ -30,6 +30,12 @@ func (Entity) Indexes() []ent.Index {
 		index.Fields("serial_number"),
 		index.Fields("archived"),
 		index.Fields("asset_id"),
+		// An external code identifies exactly one entity within a group.
+		// Entities without a code store NULL, which unique indexes treat as
+		// distinct on both SQLite and PostgreSQL.
+		index.Fields("external_code").
+			Edges("group").
+			Unique(),
 	}
 }
 
@@ -64,6 +70,13 @@ func (Entity) Fields() []ent.Field {
 		field.String("manufacturer").
 			MaxLen(255).
 			Optional(),
+		// external_code is a pre-existing third-party code (QR code, barcode,
+		// asset tag) attached to the entity. Opt-in per group, see
+		// Group.external_codes_enabled. NULL when unset.
+		field.String("external_code").
+			MaxLen(255).
+			Optional().
+			Nillable(),
 
 		// ------------------------------------
 		// Item Warranty

@@ -47,6 +47,7 @@
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
+  import ExternalCodeDetailValue from "~/components/ExternalCode/DetailValue.vue";
 
   const { t } = useI18n();
 
@@ -61,6 +62,7 @@
 
   const itemId = computed<string>(() => route.params.id as string);
   const preferences = useViewPreferences();
+  const { enabled: externalCodesEnabled } = useExternalCodes();
 
   const temporaryDuplicateSettings = ref<DuplicateSettings>({
     copyMaintenance: preferences.value.duplicateSettings.copyMaintenance,
@@ -287,11 +289,21 @@
       }),
     ];
 
-    if (!preferences.value.showEmpty) {
-      return filterZeroValues(ret);
+    const details = preferences.value.showEmpty ? ret : filterZeroValues(ret);
+
+    // External code: shown (even when empty) whenever the collection uses
+    // them, so a code can be scanned onto the item right here.
+    if (externalCodesEnabled.value) {
+      const identification = ["items.serial_number", "items.model_number", "items.manufacturer", "items.quantity"];
+      const anchor = Math.max(...identification.map(name => details.findIndex(d => d.name === name)));
+      details.splice(anchor + 1, 0, {
+        name: "external_code.label",
+        text: item.value.externalCode,
+        slot: "external_code",
+      });
     }
 
-    return ret;
+    return details;
   });
 
   const showAttachments = computed(() => {
@@ -837,6 +849,14 @@
               <span v-if="item.location && hasParentItem" class="ml-1 text-foreground/70">
                 ({{ hasOwnLocation ? $t("items.own_location") : $t("items.location_from_parent") }})
               </span>
+            </template>
+            <template #external_code>
+              <ExternalCodeDetailValue
+                :code="item.externalCode"
+                :entity-id="item.id"
+                :entity-name="item.name"
+                @updated="refresh()"
+              />
             </template>
             <template #quantity="{ detail }">
               <div class="flex items-center">

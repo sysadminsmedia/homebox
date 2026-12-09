@@ -1,0 +1,110 @@
+import { faker } from "@faker-js/faker";
+import { describe, expect, test } from "vitest";
+import { factories } from "../factories";
+
+describe("external codes", () => {
+  test("the setting is off by default and survives updates from clients that don't send it", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: user } = await client.user.self();
+    const gid = user.item.defaultGroupId;
+
+    const { data: initial } = await client.group.get(gid);
+    expect(initial.externalCodesEnabled).toBe(false);
+
+    const { response, data: enabled } = await client.group.update(
+      { name: initial.name, currency: "eur", externalCodesEnabled: true },
+      gid
+    );
+    expect(response.status).toBe(200);
+    expect(enabled.externalCodesEnabled).toBe(true);
+
+    // An update without the field keeps the setting.
+    const { data: renamed } = await client.group.update({ name: faker.person.firstName(), currency: "eur" }, gid);
+    expect(renamed.externalCodesEnabled).toBe(true);
+  });
+
+  test("an item can be found by its external code, including codes that are URLs", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: types } = await client.entityTypes.getAll();
+    const itemType = types.find(t => !t.isLocation)!;
+    const locationType = types.find(t => t.isLocation)!;
+
+    const { data: location } = await client.items.createLocation({
+      name: "Shelf",
+      description: "",
+      parentId: null,
+      entityTypeId: locationType.id,
+      quantity: 1,
+      tagIds: [],
+      externalCode: "SHELF-01",
+    });
+    expect(location.externalCode).toBe("SHELF-01");
+
+    const code = `https://assets.example.com/tag/${faker.string.alphanumeric(8)}?src=qr#x`;
+    const { response, data: item } = await client.items.create({
+      name: "Drill",
+      description: "",
+      quantity: 1,
+      parentId: location.id,
+      entityTypeId: itemType.id,
+      tagIds: [],
+      // A trailing newline is what many handheld scanners append.
+      externalCode: `${code}\n`,
+    });
+    expect(response.status).toBe(201);
+    expect(item.externalCode).toBe(code);
+
+    const found = await client.items.lookupByExternalCode(code);
+    expect(found.response.status).toBe(200);
+    expect(found.data.id).toBe(item.id);
+
+    const foundLocation = await client.items.lookupByExternalCode("SHELF-01");
+    expect(foundLocation.data.id).toBe(location.id);
+
+    const missing = await client.items.lookupByExternalCode("does-not-exist");
+    expect(missing.response.status).toBe(404);
+  });
+
+  test("a code is unique within a collection", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: types } = await client.entityTypes.getAll();
+    const locationType = types.find(t => t.isLocation)!;
+
+    const create = (externalCode: string) =>
+      client.items.createLocation({
+        name: faker.word.noun(),
+        description: "",
+        parentId: null,
+        entityTypeId: locationType.id,
+        quantity: 1,
+        tagIds: [],
+        externalCode,
+      });
+
+    const first = await create("TAG-1");
+    expect(first.response.status).toBe(201);
+
+    const second = await create("TAG-1");
+    expect(second.response.status).toBe(409);
+
+    // Patching another entity onto the same code is rejected too.
+    const other = await create("");
+    expect(other.response.status).toBe(201);
+    const patch = await client.items.patch(other.data.id, { id: other.data.id, externalCode: "TAG-1" });
+    expect(patch.response.status).toBe(409);
+
+    // The same code is fine in another user's collection.
+    const { client: otherClient } = await factories.client.singleUse();
+    const { data: otherTypes } = await otherClient.entityTypes.getAll();
+    const otherLoc = await otherClient.items.createLocation({
+      name: "Elsewhere",
+      description: "",
+      parentId: null,
+      entityTypeId: otherTypes.find(t => t.isLocation)!.id,
+      quantity: 1,
+      tagIds: [],
+      externalCode: "TAG-1",
+    });
+    expect(otherLoc.response.status).toBe(201);
+  });
+});

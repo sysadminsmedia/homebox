@@ -116,6 +116,8 @@ type EntityTemplateCreateItemRequest struct {
 	EntityTypeID uuid.UUID   `json:"entityTypeId"`
 	TagIDs       []uuid.UUID `json:"tagIds"`
 	Quantity     *float64    `json:"quantity"`
+	// ExternalCode is an optional pre-existing third-party code for the new entity.
+	ExternalCode string `json:"externalCode" validate:"max=255" extensions:"x-nullable,x-omitempty"`
 }
 
 // mergeTemplateAndImportedFields replaces matching template defaults and keeps
@@ -192,6 +194,7 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreateItem() errchain.HandlerFunc
 			TagIDs:           body.TagIDs,
 			Insured:          template.DefaultInsured,
 			Manufacturer:     manufacturer,
+			ExternalCode:     body.ExternalCode,
 			ModelNumber:      modelNumber,
 			LifetimeWarranty: template.DefaultLifetimeWarranty,
 			WarrantyDetails:  template.DefaultWarrantyDetails,

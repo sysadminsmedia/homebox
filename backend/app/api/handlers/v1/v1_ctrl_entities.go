@@ -272,6 +272,40 @@ func (ctrl *V1Controller) HandleEntityGet() errchain.HandlerFunc {
 	return adapters.CommandID("id", fn, http.StatusOK)
 }
 
+// HandleEntityLookup godoc
+//
+//	@Summary		Lookup Entity by External Code
+//	@Description	Returns the item or location in the current collection that carries the given external code
+//	@Description	(a pre-existing QR code, barcode or asset tag). The code is passed as a query parameter so
+//	@Description	codes containing slashes or full URLs work. Responds 404 when no entity has the code.
+//	@Tags			Entities
+//	@Produce		json
+//	@Param			code	query		string	true	"External code"
+//	@Success		200		{object}	repo.EntityOut
+//	@Router			/v1/entities/lookup [GET]
+//	@Security		Bearer
+func (ctrl *V1Controller) HandleEntityLookup() errchain.HandlerFunc {
+	type query struct {
+		Code string `schema:"code" validate:"required,max=1024"`
+	}
+
+	fn := func(r *http.Request, q query) (repo.EntityOut, error) {
+		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityLookup",
+			attribute.Int("external_code.length", len(q.Code)))
+		defer span.End()
+
+		auth := services.NewContext(spanCtx)
+		span.SetAttributes(attribute.String("group.id", auth.GID.String()))
+		out, err := ctrl.repo.Entities.GetOneByExternalCode(auth, auth.GID, q.Code)
+		if err != nil {
+			recordCtrlSpanError(span, err)
+		}
+		return out, err
+	}
+
+	return adapters.Query(fn, http.StatusOK)
+}
+
 // HandleEntityDelete godoc
 //
 //	@Summary	Delete Entity

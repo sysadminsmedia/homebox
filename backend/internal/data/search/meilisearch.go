@@ -63,6 +63,7 @@ type meiliDocument struct {
 	Manufacturer string            `json:"manufacturer"`
 	Notes        string            `json:"notes"`
 	PurchaseFrom string            `json:"purchase_from"`
+	ExternalCode string            `json:"external_code"`
 	Tags         []string          `json:"tags"`
 	Fields       []meiliField      `json:"fields"`
 	FieldFacets  map[string]string `json:"field_facets"`
@@ -359,7 +360,7 @@ func (e *MeilisearchEngine) ensureIndex(ctx context.Context, uid string) error {
 	task, err = e.index.UpdateSettingsWithContext(ctx, &meilisearch.Settings{
 		SearchableAttributes: []string{
 			"name", "description", "serial_number", "model_number",
-			"manufacturer", "notes", "purchase_from", "tags", "fields.value",
+			"manufacturer", "notes", "purchase_from", "external_code", "tags", "fields.value",
 		},
 		// group_id scopes every query; tags and the per-field facets under
 		// field_facets.* are faceted for the tag/field filter UI. Marking the
@@ -550,6 +551,7 @@ func buildMeiliDocument(e *ent.Entity) meiliDocument {
 		Manufacturer: e.Manufacturer,
 		Notes:        e.Notes,
 		PurchaseFrom: e.PurchaseFrom,
+		ExternalCode: derefString(e.ExternalCode),
 		// empty slices/maps (not nil) so documents serialize as []/{} not null
 		Tags:        []string{},
 		Fields:      []meiliField{},
@@ -570,4 +572,12 @@ func buildMeiliDocument(e *ent.Entity) meiliDocument {
 		}
 	}
 	return doc
+}
+
+// derefString returns the pointed-to string, or "" for nil.
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
