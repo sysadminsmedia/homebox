@@ -85,15 +85,28 @@
           class="min-w-64 max-w-[min(calc(100vw_-_1rem),32rem)] md:w-auto md:max-w-lg"
         />
       </picture>
-      <Button variant="destructive" size="icon" class="absolute right-[84px] top-1" @click="deleteAttachment">
-        <MdiDelete />
+      <Button
+        variant="destructive"
+        size="icon"
+        class="absolute right-[84px] top-1"
+        :aria-label="$t('global.delete')"
+        @click="deleteAttachment"
+      >
+        <MdiDelete aria-hidden="true" />
       </Button>
-      <a :class="buttonVariants({ size: 'icon' })" :href="image.originalSrc" download class="absolute right-11 top-1">
-        <MdiDownload />
+      <a
+        :class="buttonVariants({ size: 'icon' })"
+        :href="image.originalSrc"
+        download
+        class="absolute right-11 top-1"
+        :aria-label="$t('global.download')"
+      >
+        <MdiDownload aria-hidden="true" />
       </a>
       <Button
         size="icon"
         class="absolute right-1 top-1"
+        :aria-label="$t('global.close')"
         @click="
           closeDialog(DialogID.ItemImage);
           image.originalSrc = '';

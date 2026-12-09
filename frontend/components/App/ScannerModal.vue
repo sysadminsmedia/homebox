@@ -36,7 +36,7 @@
         <video ref="video" class="aspect-video w-full rounded-lg bg-muted shadow" poster="data:image/gif,AAAA" />
         <div class="mt-4 flex flex-col gap-3">
           <Select v-model="selectedSource">
-            <SelectTrigger class="w-full">
+            <SelectTrigger class="w-full" :aria-label="t('scanner.select_video_source')">
               <SelectValue :placeholder="t('scanner.select_video_source')" />
             </SelectTrigger>
             <SelectContent>

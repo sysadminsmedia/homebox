@@ -114,13 +114,19 @@
 <template>
   <BaseContainer>
     <div class="mb-2 flex justify-between">
-      <BaseSectionHeader> {{ $t("menu.locations") }} </BaseSectionHeader>
+      <BaseSectionHeader as="h1"> {{ $t("menu.locations") }} </BaseSectionHeader>
       <div>
         <TooltipProvider :delay-duration="0">
           <ButtonGroup>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="start" @click="openAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="start"
+                  :aria-label="$t('locations.expand_tree')"
+                  @click="openAll"
+                >
                   <MdiExpandAllOutline />
                 </Button>
               </TooltipTrigger>
@@ -129,8 +135,14 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="middle" @click="closeAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="middle"
+                  :aria-label="$t('locations.collapse_tree')"
+                  @click="closeAll"
+                >
                   <MdiCollapseAllOutline />
                 </Button>
               </TooltipTrigger>
@@ -139,11 +151,13 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
+              <TooltipTrigger as-child>
                 <Button
                   size="icon"
                   :variant="showItems ? 'default' : 'outline'"
                   data-pos="end"
+                  :aria-label="$t('locations.show_items')"
+                  :aria-pressed="showItems"
                   @click="showItems = !showItems"
                 >
                   <MdiPackageVariant />

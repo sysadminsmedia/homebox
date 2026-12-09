@@ -16,8 +16,10 @@
         <TooltipProvider :delay-duration="0">
           <!-- Template selector button -->
           <Tooltip v-if="!selectedEntityType?.isLocation">
-            <TooltipTrigger>
-              <TemplateSelector v-model="selectedTemplate" compact @template-selected="handleTemplateSelected" />
+            <TooltipTrigger as-child>
+              <span class="inline-flex">
+                <TemplateSelector v-model="selectedTemplate" compact @template-selected="handleTemplateSelected" />
+              </span>
             </TooltipTrigger>
             <TooltipContent>
               <p>{{ $t("components.template.apply_template") }}</p>
@@ -26,9 +28,16 @@
 
           <ButtonGroup>
             <Tooltip>
-              <TooltipTrigger>
-                <Button variant="outline" :disabled="loading" size="icon" data-pos="start" @click="openQrScannerPage()">
-                  <MdiBarcodeScan class="size-5" />
+              <TooltipTrigger as-child>
+                <Button
+                  variant="outline"
+                  :disabled="loading"
+                  size="icon"
+                  data-pos="start"
+                  :aria-label="$t('components.entity.create_modal.product_tooltip_scan_barcode')"
+                  @click="openQrScannerPage()"
+                >
+                  <MdiBarcodeScan class="size-5" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
@@ -36,9 +45,16 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
-                <Button variant="outline" :disabled="loading" size="icon" data-pos="end" @click="openBarcodeDialog()">
-                  <MdiBarcode class="size-5" />
+              <TooltipTrigger as-child>
+                <Button
+                  variant="outline"
+                  :disabled="loading"
+                  size="icon"
+                  data-pos="end"
+                  :aria-label="$t('components.entity.create_modal.product_tooltip_input_barcode')"
+                  @click="openBarcodeDialog()"
+                >
+                  <MdiBarcode class="size-5" aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>

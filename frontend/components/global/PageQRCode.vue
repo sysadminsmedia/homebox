@@ -24,14 +24,18 @@
           {{ $t("components.global.page_qr_code.page_url") }}
         </DialogTitle>
       </DialogHeader>
-      <img :src="getQRCodeUrl()" />
+      <img :src="getQRCodeUrl()" :alt="$t('components.global.page_qr_code.qr_alt')" />
     </DialogContent>
   </Dialog>
 
   <Tooltip>
     <TooltipTrigger as-child>
-      <Button size="icon" @click="openDialog(DialogID.PageQRCode)">
-        <MdiQrcode name="mdi-qrcode" />
+      <Button
+        size="icon"
+        :aria-label="$t('components.global.page_qr_code.qr_tooltip')"
+        @click="openDialog(DialogID.PageQRCode)"
+      >
+        <MdiQrcode name="mdi-qrcode" aria-hidden="true" />
       </Button>
     </TooltipTrigger>
     <TooltipContent>

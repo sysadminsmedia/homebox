@@ -470,6 +470,7 @@
 
 <template>
   <BaseContainer>
+    <h1 class="sr-only">{{ $t("menu.search") }}</h1>
     <div v-if="locations && tags">
       <div class="flex flex-wrap items-end gap-4 md:flex-nowrap">
         <div class="w-full">
@@ -530,7 +531,7 @@
               </span>
 
               <Select v-model="orderBy">
-                <SelectTrigger>
+                <SelectTrigger :aria-label="$t('items.order_by')">
                   <SelectValue :placeholder="$t('items.order_by')" />
                 </SelectTrigger>
                 <SelectContent>
@@ -547,7 +548,7 @@
               </Select>
             </Label>
             <Select v-model="orderDirection">
-              <SelectTrigger>
+              <SelectTrigger :aria-label="$t('items.order_direction')">
                 <SelectValue :placeholder="$t('items.order_direction')" />
               </SelectTrigger>
               <SelectContent>
@@ -577,7 +578,12 @@
                 >
                   {{ saved.name }}
                 </Button>
-                <Button variant="destructive" size="icon" @click="deleteSavedSearch(saved.id)">
+                <Button
+                  variant="destructive"
+                  size="icon"
+                  :aria-label="$t('global.delete')"
+                  @click="deleteSavedSearch(saved.id)"
+                >
                   <MdiDelete />
                 </Button>
               </div>
@@ -625,7 +631,7 @@
           <div class="flex w-full flex-col gap-1 md:w-auto md:grow">
             <Label> {{ $t("items.field") }} </Label>
             <Select v-model="fieldTuples[idx]![0]" @update:model-value="fetchValues(f[0])">
-              <SelectTrigger>
+              <SelectTrigger :aria-label="$t('items.field')">
                 <SelectValue :placeholder="$t('items.select_field')" />
               </SelectTrigger>
               <SelectContent>
@@ -636,7 +642,7 @@
           <div class="flex w-full flex-col gap-1 md:w-auto md:grow">
             <Label> {{ $t("items.field_value") }} </Label>
             <Select v-model="fieldTuples[idx]![1]">
-              <SelectTrigger>
+              <SelectTrigger :aria-label="$t('items.field_value')">
                 <SelectValue :placeholder="$t('items.select_value')" />
               </SelectTrigger>
               <SelectContent>
@@ -646,7 +652,14 @@
               </SelectContent>
             </Select>
           </div>
-          <Button variant="destructive" type="button" size="icon" class="my-auto" @click="fieldTuples.splice(idx, 1)">
+          <Button
+            variant="destructive"
+            type="button"
+            size="icon"
+            class="my-auto"
+            :aria-label="$t('global.remove')"
+            @click="fieldTuples.splice(idx, 1)"
+          >
             <MdiDelete />
           </Button>
         </div>

@@ -6,6 +6,8 @@ export interface SidebarProps {
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
   class?: HTMLAttributes["class"];
+  /** Accessible name of the mobile sidebar dialog (rendered visually hidden). */
+  mobileTitle?: string;
 }
 
 export { default as Sidebar } from "./Sidebar.vue";

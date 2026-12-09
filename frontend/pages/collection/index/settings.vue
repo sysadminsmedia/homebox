@@ -143,12 +143,8 @@
 
         <div>
           <Label for="currency"> {{ $t("profile.currency_format") }} </Label>
-          <Select
-            id="currency"
-            :model-value="currencyCode"
-            @update:model-value="val => (currencyCode = String(val || ''))"
-          >
-            <SelectTrigger>
+          <Select :model-value="currencyCode" @update:model-value="val => (currencyCode = String(val || ''))">
+            <SelectTrigger id="currency">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

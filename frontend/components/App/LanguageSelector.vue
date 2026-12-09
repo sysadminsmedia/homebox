@@ -63,7 +63,6 @@
   <div class="w-full" :class="{ 'p-5 pt-0': expanded }">
     <Label v-if="expanded" for="language"> {{ $t("profile.language") }} </Label>
     <Select
-      id="language"
       v-model="$i18n.locale"
       @update:model-value="
         event => {
@@ -71,7 +70,7 @@
         }
       "
     >
-      <SelectTrigger>
+      <SelectTrigger id="language" :aria-label="$t('profile.language')">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -83,7 +82,6 @@
     <template v-if="expanded">
       <Label for="overrideLocale"> {{ $t("profile.override_locale") }} </Label>
       <Select
-        id="overrideLocale"
         :model-value="preferences.overrideFormatLocale"
         @update:model-value="
           val => {
@@ -91,7 +89,7 @@
           }
         "
       >
-        <SelectTrigger>
+        <SelectTrigger id="overrideLocale">
           <SelectValue :placeholder="$t('profile.no_override')" />
         </SelectTrigger>
         <SelectContent>
@@ -102,8 +100,8 @@
       </Select>
       <p class="m-2 text-sm">{{ $t("profile.example") }}: {{ $t("global.created") }} {{ dateExample }}</p>
       <Label for="measurementSystem"> {{ $t("profile.measurement_system") }} </Label>
-      <Select id="measurementSystem" v-model="measurementSystem">
-        <SelectTrigger>
+      <Select v-model="measurementSystem">
+        <SelectTrigger id="measurementSystem">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

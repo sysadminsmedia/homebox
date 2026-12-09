@@ -4,10 +4,20 @@
   import { FlexRender, type Column, type ColumnDef, type Table as TableType } from "@tanstack/vue-table";
   import type { EntitySummary } from "~/lib/api/types/data-contracts";
 
-  defineProps<{
+  const props = defineProps<{
     table: TableType<EntitySummary>;
     columns: ColumnDef<EntitySummary, TValue>[];
   }>();
+
+  const UNLINKED_COLUMNS = ["select", "actions", "location"];
+
+  // Every linked cell of a row points to the same page. Only one of them (the
+  // name, or the first visible linked column if name is hidden) is exposed to
+  // keyboard and screen reader users; the rest stay clickable for the mouse.
+  const primaryLinkColumn = computed(() => {
+    const visible = props.table.getVisibleLeafColumns().map(c => c.id);
+    return visible.includes("name") ? "name" : visible.find(id => !UNLINKED_COLUMNS.includes(id));
+  });
 
   const ariaSort = (column: Column<EntitySummary, unknown>) => {
     const s = column.getIsSorted();
@@ -46,10 +56,11 @@
               v-for="cell in row.getVisibleCells()"
               :key="cell.id"
               :href="
-                cell.column.id !== 'select' && cell.column.id !== 'actions' && cell.column.id !== 'location'
+                !UNLINKED_COLUMNS.includes(cell.column.id)
                   ? `/${cell.row.original.entityType?.isLocation ? 'location' : 'item'}/${row.original.id}`
                   : undefined
               "
+              :link-hidden="cell.column.id !== primaryLinkColumn"
               :class="cell.column.id === 'select' || cell.column.id === 'actions' ? 'w-10 px-3' : ''"
               :compact="cell.column.id === 'select' || cell.column.id === 'actions'"
             >

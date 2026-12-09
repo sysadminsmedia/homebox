@@ -106,7 +106,9 @@
             <TableRow>
               <TableHead>{{ $t("collection.members.name") }}</TableHead>
               <TableHead>{{ $t("collection.members.email") }}</TableHead>
-              <TableHead class="w-32 text-right"></TableHead>
+              <TableHead class="w-32 text-right">
+                <span class="sr-only">{{ $t("global.actions") }}</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

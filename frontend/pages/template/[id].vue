@@ -233,7 +233,13 @@
               :label="$t('components.template.form.default_value')"
               class="flex-1"
             />
-            <Button type="button" size="icon" variant="ghost" @click="updateData.fields.splice(idx, 1)">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              :aria-label="$t('global.remove')"
+              @click="updateData.fields.splice(idx, 1)"
+            >
               <MdiDelete class="size-4" />
             </Button>
           </div>
@@ -279,7 +285,7 @@
       <Separator class="my-3" />
       <div class="grid gap-4 text-sm md:grid-cols-2">
         <div>
-          <h3 class="mb-2 font-medium">{{ $t("components.template.detail.default_values") }}</h3>
+          <h2 class="mb-2 font-medium">{{ $t("components.template.detail.default_values") }}</h2>
           <dl class="flex flex-col gap-1">
             <div v-if="template.defaultName" class="flex justify-between">
               <dt class="text-muted-foreground">{{ $t("components.template.form.item_name") }}</dt>
@@ -320,7 +326,7 @@
           </dl>
         </div>
         <div v-if="template.fields.length > 0">
-          <h3 class="mb-2 font-medium">{{ $t("components.template.form.custom_fields") }}</h3>
+          <h2 class="mb-2 font-medium">{{ $t("components.template.form.custom_fields") }}</h2>
           <dl class="flex flex-col gap-1">
             <div v-for="field in template.fields" :key="field.id" class="flex justify-between">
               <dt class="text-muted-foreground">{{ field.name }}</dt>

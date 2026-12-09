@@ -114,7 +114,7 @@
     <div class="space-y-1.5">
       <Label class="text-xs">{{ $t("components.label_template.editor.properties.barcode_source") }}</Label>
       <Select :model-value="selectValue" @update:model-value="handleSourceChange">
-        <SelectTrigger class="h-8">
+        <SelectTrigger :aria-label="$t('components.label_template.editor.properties.barcode_source')" class="h-8">
           <SelectValue />
         </SelectTrigger>
         <SelectContent class="max-h-80">

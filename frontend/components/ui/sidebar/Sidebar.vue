@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { SIDEBAR_WIDTH_MOBILE, useSidebar } from "./utils";
   import type { SidebarProps } from ".";
-  import { Sheet, SheetContent } from "@/components/ui/sheet";
+  import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
   import { cn } from "@/lib/utils";
 
   defineOptions({
@@ -12,6 +12,7 @@
     side: "left",
     variant: "sidebar",
     collapsible: "offcanvas",
+    mobileTitle: "Sidebar",
   });
 
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
@@ -36,6 +37,8 @@
         '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
       }"
     >
+      <SheetTitle class="sr-only">{{ props.mobileTitle }}</SheetTitle>
+      <SheetDescription class="sr-only">{{ props.mobileTitle }}</SheetDescription>
       <div class="flex size-full flex-col">
         <slot />
       </div>
