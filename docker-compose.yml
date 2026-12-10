@@ -15,5 +15,6 @@ services:
     environment:
       - HBOX_LOG_LEVEL=-1
       - HBOX_AUTH_API_KEY_PEPPER=dev-only-pepper-not-for-production-use-32b+
+      # - HBOX_WEB_APP_BASE=/homebox  # Serve under a sub-path (default: /, trailing slash auto-added)
     ports:
       - 3100:7745
