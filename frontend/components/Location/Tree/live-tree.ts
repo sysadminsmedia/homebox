@@ -6,7 +6,8 @@ import type { TreeItem } from "~~/lib/api/types/data-contracts";
  * so entities created or moved elsewhere (another tab, the create dialog's
  * "create and add another", API clients) show up without a page reload.
  *
- * `load` returns null on failure, which keeps the last good tree. Overlapping
+ * `load` returns null on failure, which keeps the last good tree; a thrown
+ * error (e.g. the network is down) is treated the same way. Overlapping
  * refreshes are coalesced: a change that arrives mid-load triggers exactly one
  * more load afterwards, and a slow, older response can never overwrite a newer one.
  */
@@ -25,7 +26,12 @@ export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe
     pending = (async () => {
       do {
         again = false;
-        const data = await load();
+        let data: TreeItem[] | null;
+        try {
+          data = await load();
+        } catch {
+          data = null;
+        }
         if (data) {
           tree.value = data;
         } else if (tree.value === null) {

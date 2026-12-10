@@ -69,4 +69,23 @@ describe("live location tree", () => {
     // the older response must not win
     expect(tree.value).toEqual([loc("newest")]);
   });
+
+  test("a thrown error keeps the last good tree and still runs a queued reload", async () => {
+    const first = deferred<TreeItem[] | null>();
+    const load = vi
+      .fn<() => Promise<TreeItem[] | null>>()
+      .mockResolvedValueOnce([loc("keller")])
+      .mockImplementationOnce(() => first.promise.then(() => Promise.reject(new TypeError("Failed to fetch"))))
+      .mockResolvedValueOnce([loc("keller", [loc("led")])]);
+    const { tree, refresh, emit } = setup(load);
+
+    await refresh();
+    const failing = refresh();
+    emit(); // a change arrives while the failing load is in flight
+    first.resolve(null);
+    await expect(failing).resolves.toBeUndefined();
+
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(tree.value).toEqual([loc("keller", [loc("led")])]);
+  });
 });
