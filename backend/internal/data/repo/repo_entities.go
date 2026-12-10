@@ -583,8 +583,25 @@ func (r *EntityRepository) GetOneByGroup(ctx context.Context, gid, id uuid.UUID)
 	defer span.End()
 
 	out, err := r.getOne(ctx, entity.ID(id), entity.HasGroupWith(group.ID(gid)))
-	recordSpanError(span, err)
-	return out, err
+	if err != nil {
+		recordSpanError(span, err)
+		return out, err
+	}
+
+	// Child locations need the same item count the location list returns,
+	// so their cards on the location page can show it.
+	if len(out.Children) > 0 {
+		ids := lo.Map(out.Children, func(c EntitySummary, _ int) uuid.UUID { return c.ID })
+		counts, cErr := r.getChildItemCounts(ctx, gid, ids)
+		if cErr != nil {
+			recordSpanError(span, cErr)
+		} else {
+			for i := range out.Children {
+				out.Children[i].ItemCount = counts[out.Children[i].ID]
+			}
+		}
+	}
+	return out, nil
 }
 
 func entityQuerySpanAttrs(gid uuid.UUID, q EntityQuery) []attribute.KeyValue {
