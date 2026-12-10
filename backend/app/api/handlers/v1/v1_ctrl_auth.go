@@ -3,6 +3,7 @@ package v1
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,6 +43,27 @@ type CookieContents struct {
 	Token     string
 	ExpiresAt time.Time
 	Remember  bool
+}
+
+// clientIP returns the address to log for a request. Forwarding headers are
+// only honoured when TrustProxy is set, matching the rate limiter, so a client
+// cannot forge the logged IP by sending its own X-Forwarded-For.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if ip := r.Header.Get("X-Real-IP"); ip != "" {
+			return ip
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			first, _, _ := strings.Cut(xff, ",")
+			return strings.TrimSpace(first)
+		}
+	}
+
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
 }
 
 func GetCookies(r *http.Request) (*CookieContents, error) {
@@ -127,7 +149,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("auth.outcome", "authenticate_failed"))
-			log.Warn().Err(err).Msg("authentication failed")
+			log.Warn().Err(err).Str("ip", clientIP(r, ctrl.config.Options.TrustProxy)).Msg("authentication failed")
 			return validate.NewUnauthorizedError()
 		}
 		span.SetAttributes(
