@@ -32,7 +32,31 @@ var (
 	ErrorMailerNotConfigured  = errors.New("password reset by email is unavailable: SMTP is not configured")
 	ErrorPasswordResetInvalid = errors.New("password reset link is invalid or has expired")
 	ErrorPasswordTooShort     = fmt.Errorf("password must be at least %d characters", PasswordMinLength)
+
+	// ErrOIDCAccountExists is returned when an OIDC login presents an email that
+	// belongs to an existing account not linked to that identity. The login is
+	// refused rather than silently attaching the identity to the account.
+	ErrOIDCAccountExists = errors.New("an account with this email already exists; sign in and link your SSO account from your profile")
+	// ErrOIDCIdentityInUse is returned when linking an identity another account already holds.
+	ErrOIDCIdentityInUse = errors.New("this SSO identity is already linked to another account")
+	// ErrOIDCAlreadyLinked is returned when linking to an account that already has an identity.
+	ErrOIDCAlreadyLinked = errors.New("this account is already linked to an SSO identity; unlink it first")
+	// ErrOIDCNotLinked is returned when unlinking an account with no identity.
+	ErrOIDCNotLinked = errors.New("this account is not linked to an SSO identity")
+	// ErrOIDCPasswordRequired is returned when linking or unlinking an account that
+	// has no password: the password confirms the change, and without one an
+	// unlinked account could not sign in at all.
+	ErrOIDCPasswordRequired = errors.New("a password is required to link or unlink an SSO identity")
 )
+
+// OIDCIdentity is the verified identity an OIDC provider returned for a login or link.
+type OIDCIdentity struct {
+	Issuer        string
+	Subject       string
+	Email         string
+	Name          string
+	EmailVerified bool
+}
 
 // PasswordMinLength is the minimum length enforced server-side for any flow
 // that sets a user password (registration, reset, change). Matches the value
@@ -190,9 +214,32 @@ func (svc *UserService) RegisterUser(ctx context.Context, data UserRegistration,
 		IsOwner:        creatingGroup,
 	}
 
+	// Claim an invitation use before the user and membership are committed. The
+	// guarded decrement is atomic, so concurrent registrations racing on the same
+	// token can't all pass the Uses check above and oversubscribe it; losers fail
+	// here without creating anything. The use is handed back if creation fails.
+	if token.ID != uuid.Nil {
+		decCtx, decSpan := entityServiceTracer().Start(ctx, "service.UserService.RegisterUser.decrementInvitation")
+		log.Debug().Msg("decrementing invitation token")
+		err = svc.repos.Groups.InvitationDecrement(decCtx, token.ID)
+		if err != nil {
+			recordServiceSpanError(decSpan, err)
+			decSpan.End()
+			recordServiceSpanError(span, err)
+			log.Err(err).Msg("Failed to update invitation token")
+			return repo.UserOut{}, err
+		}
+		decSpan.End()
+	}
+
 	usr, err := svc.repos.Users.Create(ctx, usrCreate)
 	if err != nil {
 		recordServiceSpanError(span, err)
+		if token.ID != uuid.Nil {
+			if refundErr := svc.repos.Groups.InvitationRefund(context.WithoutCancel(ctx), token.ID); refundErr != nil {
+				log.Err(refundErr).Msg("Failed to refund invitation token use")
+			}
+		}
 		return repo.UserOut{}, err
 	}
 	span.SetAttributes(attribute.String("user.id", usr.ID.String()))
@@ -242,21 +289,6 @@ func (svc *UserService) RegisterUser(ctx context.Context, data UserRegistration,
 			attribute.Int("locations.created.count", locsCreated),
 		)
 		bootstrapSpan.End()
-	}
-
-	// Decrement the invitation token if it was used.
-	if token.ID != uuid.Nil {
-		decCtx, decSpan := entityServiceTracer().Start(ctx, "service.UserService.RegisterUser.decrementInvitation")
-		log.Debug().Msg("decrementing invitation token")
-		err = svc.repos.Groups.InvitationDecrement(decCtx, token.ID)
-		if err != nil {
-			recordServiceSpanError(decSpan, err)
-			decSpan.End()
-			recordServiceSpanError(span, err)
-			log.Err(err).Msg("Failed to update invitation token")
-			return repo.UserOut{}, err
-		}
-		decSpan.End()
 	}
 
 	return usr, nil
@@ -447,22 +479,35 @@ func (svc *UserService) Login(ctx context.Context, username, password string, ex
 }
 
 // LoginOIDC creates a session token for a user authenticated via OIDC.
-// It now uses issuer + subject for identity association (OIDC spec compliance).
-// If the user doesn't exist, it will create one.
-func (svc *UserService) LoginOIDC(ctx context.Context, issuer, subject, email, name string) (UserAuthTokenDetail, error) {
+//
+// Accounts are matched only by issuer + subject. When no account holds that
+// identity but one exists with the same email, the login is refused with
+// ErrOIDCAccountExists: matching on email alone would hand the account to anyone
+// able to put that address in an email claim. The user links the identity
+// explicitly from their profile instead (see LinkOIDC).
+//
+// autoLinkVerifiedEmail is an operator opt-in for SSO-only deployments. With it,
+// an existing account is linked on first login, but only when the provider
+// marks the email verified and the account has no OIDC identity yet; an
+// existing identity is never replaced.
+//
+// If no account matches at all, a new one is created.
+func (svc *UserService) LoginOIDC(ctx context.Context, id OIDCIdentity, autoLinkVerifiedEmail bool) (UserAuthTokenDetail, error) {
+	issuer := strings.TrimSpace(id.Issuer)
+	subject := strings.TrimSpace(id.Subject)
+	email := strings.ToLower(strings.TrimSpace(id.Email))
+	name := strings.TrimSpace(id.Name)
+
 	ctx, span := entityServiceTracer().Start(ctx, "service.UserService.LoginOIDC",
 		trace.WithAttributes(
 			attribute.String("oidc.issuer", issuer),
 			attribute.Int("oidc.subject.length", len(subject)),
 			attribute.Int("oidc.email.length", len(email)),
 			attribute.Int("oidc.name.length", len(name)),
+			attribute.Bool("oidc.email_verified", id.EmailVerified),
+			attribute.Bool("oidc.auto_link_verified_email", autoLinkVerifiedEmail),
 		))
 	defer span.End()
-
-	issuer = strings.TrimSpace(issuer)
-	subject = strings.TrimSpace(subject)
-	email = strings.ToLower(strings.TrimSpace(email))
-	name = strings.TrimSpace(name)
 
 	if issuer == "" || subject == "" {
 		log.Warn().Str("issuer", issuer).Str("subject", subject).Msg("OIDC login missing issuer or subject")
@@ -470,62 +515,20 @@ func (svc *UserService) LoginOIDC(ctx context.Context, issuer, subject, email, n
 		return UserAuthTokenDetail{}, ErrorInvalidLogin
 	}
 
-	// Try to get existing user by OIDC identity
 	usr, err := svc.repos.Users.GetOneOIDC(ctx, issuer, subject)
-	if err != nil {
-		if !ent.IsNotFound(err) {
+	switch {
+	case err == nil:
+		span.SetAttributes(attribute.String("oidc.outcome", "existing_user"))
+	case !ent.IsNotFound(err):
+		recordServiceSpanError(span, err)
+		log.Err(err).Str("issuer", issuer).Str("subject", subject).Msg("failed to lookup user by OIDC identity")
+		return UserAuthTokenDetail{}, err
+	default:
+		usr, err = svc.resolveUnlinkedOIDCLogin(ctx, issuer, subject, email, name, id.EmailVerified, autoLinkVerifiedEmail)
+		if err != nil {
 			recordServiceSpanError(span, err)
-			log.Err(err).Str("issuer", issuer).Str("subject", subject).Msg("failed to lookup user by OIDC identity")
 			return UserAuthTokenDetail{}, err
 		}
-		// Not found: attempt migration path by email (legacy) if email provided
-		if email != "" {
-			migrationCtx, migrationSpan := entityServiceTracer().Start(ctx, "service.UserService.LoginOIDC.legacyEmailMigration")
-			legacyUsr, lerr := svc.repos.Users.GetOneEmail(migrationCtx, email)
-			if lerr == nil {
-				log.Info().Str("email", email).Str("issuer", issuer).Str("subject", subject).Msg("migrating legacy email-based OIDC user to issuer+subject")
-				if uerr := svc.repos.Users.SetOIDCIdentity(migrationCtx, legacyUsr.ID, issuer, subject); uerr == nil {
-					usr = legacyUsr
-					migrationSpan.SetAttributes(
-						attribute.String("oidc.migration.outcome", "migrated"),
-						attribute.String("user.id", legacyUsr.ID.String()),
-					)
-				} else {
-					migrationSpan.SetAttributes(attribute.String("oidc.migration.outcome", "set_identity_failed"))
-					recordServiceSpanError(migrationSpan, uerr)
-					log.Err(uerr).Str("email", email).Msg("failed to set OIDC identity on legacy user")
-				}
-			} else {
-				migrationSpan.SetAttributes(attribute.String("oidc.migration.outcome", "no_legacy_user"))
-			}
-			migrationSpan.End()
-		}
-	}
-
-	// Create user if still not resolved
-	if usr.ID == uuid.Nil {
-		log.Debug().Str("issuer", issuer).Str("subject", subject).Msg("OIDC user not found, creating new user")
-		span.SetAttributes(attribute.String("oidc.outcome", "creating_user"))
-		usr, err = svc.registerOIDCUser(ctx, issuer, subject, email, name)
-		if err != nil {
-			if ent.IsConstraintError(err) {
-				if usr2, gerr := svc.repos.Users.GetOneOIDC(ctx, issuer, subject); gerr == nil {
-					log.Info().Str("issuer", issuer).Str("subject", subject).Msg("OIDC user created concurrently; proceeding")
-					usr = usr2
-					span.SetAttributes(attribute.String("oidc.outcome", "concurrent_create_resolved"))
-				} else {
-					recordServiceSpanError(span, gerr)
-					log.Err(gerr).Str("issuer", issuer).Str("subject", subject).Msg("failed to fetch user after constraint error")
-					return UserAuthTokenDetail{}, gerr
-				}
-			} else {
-				recordServiceSpanError(span, err)
-				log.Err(err).Str("issuer", issuer).Str("subject", subject).Msg("failed to create OIDC user")
-				return UserAuthTokenDetail{}, err
-			}
-		}
-	} else {
-		span.SetAttributes(attribute.String("oidc.outcome", "existing_user"))
 	}
 
 	span.SetAttributes(attribute.String("user.id", usr.ID.String()))
@@ -534,6 +537,197 @@ func (svc *UserService) LoginOIDC(ctx context.Context, issuer, subject, email, n
 		recordServiceSpanError(span, err)
 	}
 	return out, err
+}
+
+// resolveUnlinkedOIDCLogin handles an OIDC login whose identity no account holds:
+// it refuses or auto-links when the email belongs to an existing account, and
+// otherwise registers a new user.
+func (svc *UserService) resolveUnlinkedOIDCLogin(ctx context.Context, issuer, subject, email, name string, emailVerified, autoLink bool) (repo.UserOut, error) {
+	span := trace.SpanFromContext(ctx)
+
+	if email != "" {
+		existing, err := svc.repos.Users.GetOneEmail(ctx, email)
+		switch {
+		case err == nil:
+			return svc.autoLinkExistingOIDCUser(ctx, existing, issuer, subject, emailVerified, autoLink)
+		case !ent.IsNotFound(err):
+			log.Err(err).Msg("failed to look up user by email during OIDC login")
+			return repo.UserOut{}, err
+		}
+	}
+
+	log.Debug().Str("issuer", issuer).Str("subject", subject).Msg("OIDC user not found, creating new user")
+	span.SetAttributes(attribute.String("oidc.outcome", "creating_user"))
+	usr, err := svc.registerOIDCUser(ctx, issuer, subject, email, name)
+	if err == nil {
+		return usr, nil
+	}
+	if !ent.IsConstraintError(err) {
+		log.Err(err).Str("issuer", issuer).Str("subject", subject).Msg("failed to create OIDC user")
+		return repo.UserOut{}, err
+	}
+
+	// A concurrent login for the same identity may have created the user first.
+	usr, gerr := svc.repos.Users.GetOneOIDC(ctx, issuer, subject)
+	if gerr != nil {
+		// Not the same identity: the email was taken concurrently by another account.
+		log.Warn().Str("issuer", issuer).Str("subject", subject).Msg("OIDC user creation hit a constraint and no account holds the identity")
+		return repo.UserOut{}, ErrOIDCAccountExists
+	}
+	span.SetAttributes(attribute.String("oidc.outcome", "concurrent_create_resolved"))
+	return usr, nil
+}
+
+// autoLinkExistingOIDCUser decides whether an OIDC identity may attach to an
+// existing account that has the same email. It refuses unless the operator
+// enabled auto-linking, the provider verified the email, and the account has no
+// identity linked yet.
+func (svc *UserService) autoLinkExistingOIDCUser(ctx context.Context, existing repo.UserOut, issuer, subject string, emailVerified, autoLink bool) (repo.UserOut, error) {
+	span := trace.SpanFromContext(ctx)
+	refuse := func(reason string) (repo.UserOut, error) {
+		span.SetAttributes(attribute.String("oidc.outcome", "account_exists"), attribute.String("oidc.refused_reason", reason))
+		log.Warn().
+			Str("user_id", existing.ID.String()).
+			Str("issuer", issuer).
+			Str("reason", reason).
+			Msg("refused OIDC login: email belongs to an existing account not linked to this identity")
+		return repo.UserOut{}, ErrOIDCAccountExists
+	}
+
+	if !autoLink {
+		return refuse("auto_link_disabled")
+	}
+	if !emailVerified {
+		return refuse("email_not_verified")
+	}
+
+	linked, err := svc.repos.Users.SetOIDCIdentityIfUnset(ctx, existing.ID, issuer, subject)
+	if err != nil {
+		if ent.IsConstraintError(err) {
+			return refuse("identity_in_use")
+		}
+		return repo.UserOut{}, err
+	}
+	if !linked {
+		return refuse("account_has_other_identity")
+	}
+
+	span.SetAttributes(attribute.String("oidc.outcome", "auto_linked"))
+	log.Info().
+		Str("user_id", existing.ID.String()).
+		Str("issuer", issuer).
+		Msg("auto-linked OIDC identity to existing account by verified email")
+
+	return svc.repos.Users.GetOneOIDC(ctx, issuer, subject)
+}
+
+// CheckOIDCLinkAllowed verifies the current user may start linking an OIDC
+// identity: the account must have a password, the password must match, and no
+// identity may be linked yet. Re-entering the password means a stolen session
+// alone cannot attach an attacker's SSO identity to the account.
+func (svc *UserService) CheckOIDCLinkAllowed(ctx Context, password string) error {
+	spanCtx, span := entityServiceTracer().Start(ctx.Context, "service.UserService.CheckOIDCLinkAllowed",
+		trace.WithAttributes(attribute.String("user.id", ctx.UID.String())))
+	defer span.End()
+
+	usr, err := svc.verifyOIDCChangePassword(spanCtx, ctx.UID, password)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return err
+	}
+	if usr.OidcSubject != nil {
+		return ErrOIDCAlreadyLinked
+	}
+	return nil
+}
+
+// LinkOIDC attaches a verified OIDC identity to the given user. The caller must
+// have confirmed the user started the link (CheckOIDCLinkAllowed) and that the
+// session completing it belongs to that user. An identity held by another
+// account is refused, and an existing identity is never replaced.
+func (svc *UserService) LinkOIDC(ctx context.Context, uid uuid.UUID, id OIDCIdentity) error {
+	issuer := strings.TrimSpace(id.Issuer)
+	subject := strings.TrimSpace(id.Subject)
+
+	ctx, span := entityServiceTracer().Start(ctx, "service.UserService.LinkOIDC",
+		trace.WithAttributes(
+			attribute.String("user.id", uid.String()),
+			attribute.String("oidc.issuer", issuer),
+		))
+	defer span.End()
+
+	if issuer == "" || subject == "" {
+		return ErrorInvalidLogin
+	}
+
+	holder, err := svc.repos.Users.GetOneOIDC(ctx, issuer, subject)
+	switch {
+	case err == nil && holder.ID == uid:
+		return nil
+	case err == nil:
+		span.SetAttributes(attribute.String("oidc.link.outcome", "identity_in_use"))
+		return ErrOIDCIdentityInUse
+	case !ent.IsNotFound(err):
+		recordServiceSpanError(span, err)
+		return err
+	}
+
+	linked, err := svc.repos.Users.SetOIDCIdentityIfUnset(ctx, uid, issuer, subject)
+	if err != nil {
+		if ent.IsConstraintError(err) {
+			return ErrOIDCIdentityInUse
+		}
+		recordServiceSpanError(span, err)
+		return err
+	}
+	if !linked {
+		span.SetAttributes(attribute.String("oidc.link.outcome", "already_linked"))
+		return ErrOIDCAlreadyLinked
+	}
+
+	span.SetAttributes(attribute.String("oidc.link.outcome", "linked"))
+	log.Info().Str("user_id", uid.String()).Str("issuer", issuer).Msg("linked OIDC identity to account")
+	return nil
+}
+
+// UnlinkOIDC removes the current user's OIDC identity after confirming their
+// password. Accounts without a password cannot unlink, or they could no longer sign in.
+func (svc *UserService) UnlinkOIDC(ctx Context, password string) error {
+	spanCtx, span := entityServiceTracer().Start(ctx.Context, "service.UserService.UnlinkOIDC",
+		trace.WithAttributes(attribute.String("user.id", ctx.UID.String())))
+	defer span.End()
+
+	usr, err := svc.verifyOIDCChangePassword(spanCtx, ctx.UID, password)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return err
+	}
+	if usr.OidcSubject == nil {
+		return ErrOIDCNotLinked
+	}
+
+	if err := svc.repos.Users.ClearOIDCIdentity(spanCtx, ctx.UID); err != nil {
+		recordServiceSpanError(span, err)
+		return err
+	}
+	log.Info().Str("user_id", ctx.UID.String()).Msg("unlinked OIDC identity from account")
+	return nil
+}
+
+// verifyOIDCChangePassword loads the user and checks password, the confirmation
+// required before an OIDC identity is linked or unlinked.
+func (svc *UserService) verifyOIDCChangePassword(ctx context.Context, uid uuid.UUID, password string) (repo.UserOut, error) {
+	usr, err := svc.repos.Users.GetOneID(ctx, uid)
+	if err != nil {
+		return repo.UserOut{}, err
+	}
+	if usr.PasswordHash == "" {
+		return repo.UserOut{}, ErrOIDCPasswordRequired
+	}
+	if match, _ := hasher.CheckPasswordHashCtx(ctx, password, usr.PasswordHash); !match {
+		return repo.UserOut{}, ErrorInvalidLogin
+	}
+	return usr, nil
 }
 
 // registerOIDCUser creates a new user for OIDC authentication with issuer+subject identity.

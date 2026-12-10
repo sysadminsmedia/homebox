@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -30,6 +31,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/pkgs/utils"
 	"github.com/zeebo/blake3"
 	"go.opentelemetry.io/otel"
+
+	entsql "entgo.io/ent/dialect/sql"
 	"golang.org/x/image/draw"
 
 	"gocloud.dev/blob"
@@ -126,7 +129,17 @@ func ToItemAttachment(attachment *ent.Attachment) ItemAttachment {
 // This ensures consistent path separators for blob storage which expects forward slashes
 func normalizePath(path string) string {
 	path = strings.ReplaceAll(path, "\\", "/")
-	return strings.Trim(path, "/")
+	path = strings.Trim(path, "/")
+
+	// Validate against path traversal sequences for defense-in-depth
+	for _, segment := range strings.Split(path, "/") {
+		if segment == ".." {
+			log.Warn().Str("path", path).Msg("path traversal attempt detected")
+			return ""
+		}
+	}
+
+	return path
 }
 
 // legacyFlatPathToken is the gocloud fileblob escape sequence for a backslash
@@ -560,10 +573,35 @@ func (r *AttachmentRepo) Delete(ctx context.Context, gid uuid.UUID, id uuid.UUID
 	}
 	// If this is the last attachment for this path, delete the file
 	if len(all) == 1 {
-		thumb, err := doc.QueryThumbnail().First(ctx)
+		// Only follow the thumbnail edge to a row whose blob lives under this
+		// group's prefix. The attachment_thumbnail FK is id-only, so a row
+		// that was linked to another group's thumbnail (e.g. via a crafted
+		// import) must not be able to delete that group's blob or row.
+		thumb, err := doc.QueryThumbnail().
+			Where(attachment.PathHasPrefix(gid.String() + "/")).
+			First(ctx)
 		if err != nil && !ent.IsNotFound(err) {
 			log.Err(err).Msg("failed to query thumbnail for attachment")
 			return err
+		}
+		if thumb != nil {
+			// If any other attachment row still points at this thumbnail,
+			// just unlink ours and leave the shared row and blob alone.
+			others, err := r.db.Attachment.Query().
+				Where(
+					attachment.IDNEQ(doc.ID),
+					func(s *entsql.Selector) {
+						s.Where(entsql.EQ(s.C(attachment.ThumbnailColumn), thumb.ID))
+					},
+				).
+				Count(ctx)
+			if err != nil {
+				return err
+			}
+			if others > 0 {
+				_ = doc.Update().SetNillableThumbnailID(nil).SaveX(ctx)
+				thumb = nil
+			}
 		}
 		if thumb != nil {
 			thumbBucket, err := blob.OpenBucket(ctx, r.GetConnString())
@@ -617,6 +655,11 @@ func (r *AttachmentRepo) Rename(ctx context.Context, gid uuid.UUID, id uuid.UUID
 	return r.db.Attachment.UpdateOneID(id).SetTitle(title).Save(ctx)
 }
 
+// ErrThumbnailNotSupported is returned by CreateThumbnail for a file that no
+// thumbnail is made for, such as a PDF. This is expected for documents, so
+// callers log it at debug level, not as an error.
+var ErrThumbnailNotSupported = errors.New("file type is not supported for thumbnail creation")
+
 //nolint:gocyclo
 func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmentId uuid.UUID, title string, path string) error {
 	ctx, span := otel.Tracer("data").Start(ctx, "repo.AttachmentRepo.CreateThumbnail")
@@ -625,8 +668,11 @@ func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmen
 	log.Debug().Msg("starting thumbnail creation")
 	tx, err := r.db.Tx(ctx)
 	if err != nil {
-		return nil
+		return err
 	}
+	// Always end the transaction, whatever the return path
+	// After a successful Commit this is a no-op (returns sql.ErrTxDone)
+	defer func() { _ = tx.Rollback() }()
 	// If there is an error during file creation rollback the database
 	defer func() {
 		if v := recover(); v != nil {
@@ -724,6 +770,18 @@ func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmen
 		case strings.HasSuffix(title, ".jxl"):
 			contentType = "image/jxl"
 		}
+	}
+
+	// Read the declared dimensions before decoding. Decoded memory scales with
+	// width*height, which the file header sets independently of the compressed
+	// size, so a sub-megabyte image can otherwise force a multi-gigabyte
+	// allocation and take the whole process down.
+	if err := checkThumbnailSourceDimensions(contentType, contentBytes, r.thumbnail.MaxPixels); err != nil {
+		log.Warn().Err(err).Str("title", title).Msg("skipping thumbnail creation")
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return rbErr
+		}
+		return err
 	}
 
 	// Pre-read orientation once for all image types that support it
@@ -842,7 +900,7 @@ func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmen
 		}
 		att.SetPath(uploadResult.Path)
 	default:
-		return fmt.Errorf("file type %s is not supported for thumbnail creation or document thumnails disabled", title)
+		return fmt.Errorf("%w: %s (or document thumbnails are disabled)", ErrThumbnailNotSupported, title)
 	}
 
 	att.SetMimeType("image/webp")
@@ -861,7 +919,7 @@ func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmen
 	log.Debug().Msg("finishing thumbnail creation transaction")
 	if err := tx.Commit(); err != nil {
 		log.Err(err).Msg("failed to commit transaction")
-		return nil
+		return err
 	}
 	return nil
 }
@@ -985,6 +1043,50 @@ func (r *AttachmentRepo) UploadFile(ctx context.Context, itemGroup *ent.Group, d
 		Path:        relativePath,
 		ContentType: contentType,
 	}, nil
+}
+
+// checkThumbnailSourceDimensions reads only the header of an image and rejects it
+// when its decoded pixel count exceeds maxPixels. Content types the thumbnail
+// worker does not decode are passed through unchanged. maxPixels <= 0 disables
+// the check.
+func checkThumbnailSourceDimensions(contentType string, data []byte, maxPixels int) error {
+	if maxPixels <= 0 {
+		return nil
+	}
+
+	var (
+		cfg image.Config
+		err error
+	)
+
+	switch {
+	case isImageFile(contentType):
+		cfg, _, err = image.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/webp":
+		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/avif":
+		cfg, err = avif.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/heic" || contentType == "image/heif":
+		cfg, err = heic.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/jxl":
+		cfg, err = jpegxl.DecodeConfig(bytes.NewReader(data))
+	default:
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to read image dimensions: %w", err)
+	}
+
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return fmt.Errorf("image has invalid dimensions %dx%d", cfg.Width, cfg.Height)
+	}
+
+	if int64(cfg.Width)*int64(cfg.Height) > int64(maxPixels) {
+		return fmt.Errorf("image dimensions %dx%d exceed the %d pixel thumbnail limit", cfg.Width, cfg.Height, maxPixels)
+	}
+
+	return nil
 }
 
 func isImageFile(mimetype string) bool {

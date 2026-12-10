@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -306,5 +307,26 @@ func TestSanitizeHeaderRemovesControlCharacters(t *testing.T) {
 	got := sanitizeHeader("owner@example.com\r\nInjected: value\t")
 	if got != "owner@example.comInjected: value" {
 		t.Fatalf("unexpected sanitized header: %q", got)
+	}
+}
+
+// TestFetchImageBase64_BlocksInternalDestinations guards against SSRF through the
+// barcode image fetch: image URLs come from third-party product data, and a
+// redirect or a rebinding hostname must not let the server reach loopback.
+func TestFetchImageBase64_BlocksInternalDestinations(t *testing.T) {
+	var hits atomic.Int32
+	internal := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n"))
+	}))
+	defer internal.Close()
+
+	_, err := fetchImageBase64(internal.URL + "/internal.png")
+	if err == nil || !strings.Contains(err.Error(), "blocked by SSRF policy") {
+		t.Fatalf("expected SSRF policy error, got %v", err)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("loopback server was contacted %d times", n)
 	}
 }
