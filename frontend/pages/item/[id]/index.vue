@@ -38,7 +38,8 @@
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import TagChip from "~/components/Tag/Chip.vue";
   import DateTime from "~/components/global/DateTime.vue";
-  import LabelMaker from "~/components/global/LabelMaker.vue";
+  import PageQRCode from "~/components/global/PageQRCode.vue";
+  import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
   import Markdown from "~/components/global/Markdown.vue";
   import BaseCard from "@/components/Base/Card.vue";
   import CopyText from "@/components/global/CopyText.vue";
@@ -55,7 +56,6 @@
   });
 
   const route = useRoute();
-  const router = useRouter();
   const api = useUserApi();
 
   const itemId = computed<string>(() => route.params.id as string);
@@ -242,11 +242,11 @@
       },
       {
         name: "items.insured",
-        text: item.value?.insured ? "Yes" : "No",
+        text: item.value?.insured ? t("global.yes") : t("global.no"),
       },
       {
         name: "items.archived",
-        text: item.value?.archived ? "Yes" : "No",
+        text: item.value?.archived ? t("global.yes") : t("global.no"),
       },
       {
         name: "items.notes",
@@ -336,7 +336,7 @@
     const details: Details = [
       {
         name: "items.lifetime_warranty",
-        text: item.value?.lifetimeWarranty ? "Yes" : "No",
+        text: item.value?.lifetimeWarranty ? t("global.yes") : t("global.no"),
       },
     ];
 
@@ -404,7 +404,9 @@
     if (preferences.value.showEmpty) {
       return true;
     }
-    return item.value?.soldTo || item.value?.soldPrice !== 0 || validDate(item.value?.soldDate);
+    return (
+      item.value?.soldTo || item.value?.soldPrice !== 0 || validDate(item.value?.soldDate) || item.value?.soldNotes
+    );
   });
 
   const soldDetails = computed<Details>(() => {
@@ -423,6 +425,11 @@
         text: item.value?.soldDate || "",
         type: "date",
         date: true,
+      },
+      {
+        name: "items.sold_notes",
+        type: "markdown",
+        text: item.value?.soldNotes || "",
       },
     ];
 
@@ -619,14 +626,12 @@
   }
 
   async function createSubitem() {
-    // setting URL Parameter that is read and immidiately removed in the Item-CreateModal
-    await router.push({
-      query: {
-        subItemCreate: "y",
+    openDialog(DialogID.CreateEntity, {
+      params: {
+        baseType: "item",
+        subItem: true,
       },
     });
-
-    openDialog(DialogID.CreateItem);
   }
 </script>
 
@@ -703,12 +708,8 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelMaker
-                v-if="typeof item.assetId === 'string' && item.assetId != ''"
-                :id="item.assetId"
-                type="asset"
-              />
-              <LabelMaker v-else :id="item.id" type="item" />
+              <LabelTemplatePrintButton :id="item.id" type="item" />
+              <PageQRCode />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />
                 <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>
@@ -807,10 +808,7 @@
             <template #title> {{ $t("items.photos") }} </template>
             <div class="scroll-bg container mx-auto flex max-h-[500px] flex-wrap gap-2 overflow-y-scroll border-t p-4">
               <button v-for="(img, i) in photos" :key="i" @click="openImageDialog(img, item.id)">
-                <picture>
-                  <source :srcset="img.originalSrc" :type="img.originalType" />
-                  <img class="max-h-[200px] rounded" :src="img.thumbnailSrc" alt="attachment image" />
-                </picture>
+                <img class="max-h-[200px] rounded" :src="img.thumbnailSrc" :alt="$t('items.photo')" loading="lazy" />
               </button>
             </div>
           </BaseCard>

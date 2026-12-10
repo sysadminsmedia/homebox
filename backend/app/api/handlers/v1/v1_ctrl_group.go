@@ -8,7 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/hay-kot/httpkit/errchain"
-	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
@@ -26,10 +25,6 @@ type (
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expiresAt"`
 		Uses      int       `json:"uses"`
-	}
-
-	GroupMemberAdd struct {
-		UserID uuid.UUID `json:"userId" validate:"required"`
 	}
 
 	GroupAcceptInvitationResponse struct {
@@ -177,19 +172,8 @@ func (ctrl *V1Controller) HandleGroupDelete() errchain.HandlerFunc {
 			return nil, validate.NewRequestError(errors.New("cannot delete the only group you are a member of"), http.StatusBadRequest)
 		}
 
-		// If the group being deleted is the user's default group, reassign to another group
-		if currentUser.DefaultGroupID == auth.GID {
-			// Find another group the user is a member of
-			newDefaultGroupID, _ := lo.Find(currentUser.GroupIDs, func(gid uuid.UUID) bool {
-				return gid != auth.GID
-			})
-
-			// Update the user's default group
-			if err := ctrl.repo.Users.UpdateDefaultGroup(auth, auth.UID, newDefaultGroupID); err != nil {
-				return nil, err
-			}
-		}
-
+		// DeleteGroup reassigns every member's default group (the caller's
+		// included) in the same transaction as the delete.
 		err = ctrl.svc.Group.DeleteGroup(auth)
 		return nil, err
 	}
@@ -231,31 +215,12 @@ func (ctrl *V1Controller) HandleGroupMembersGetAll() errchain.HandlerFunc {
 	return adapters.Command(fn, http.StatusOK)
 }
 
-// HandleGroupMemberAdd godoc
-//
-//	@Summary	Add User to Group
-//	@Tags		Group
-//	@Produce	json
-//	@Param		payload	body		GroupMemberAdd	true	"User ID"
-//	@Success	204
-//	@Router		/v1/groups/members [Post]
-//	@Security	Bearer
-func (ctrl *V1Controller) HandleGroupMemberAdd() errchain.HandlerFunc {
-	fn := func(r *http.Request, body GroupMemberAdd) (any, error) {
-		auth := services.NewContext(r.Context())
-		err := ctrl.svc.Group.AddMember(auth, body.UserID)
-		return nil, err
-	}
-
-	return adapters.Action(fn, http.StatusNoContent)
-}
-
 // HandleGroupMemberRemove godoc
 //
 //	@Summary	Remove User from Group
 //	@Tags		Group
 //	@Produce	json
-//	@Param		user_id	path		string	true	"User ID"
+//	@Param		user_id	path	string	true	"User ID"
 //	@Success	204
 //	@Router		/v1/groups/members/{user_id} [Delete]
 //	@Security	Bearer
@@ -309,7 +274,7 @@ func (ctrl *V1Controller) HandleGroupInvitationsDelete() errchain.HandlerFunc {
 //	@ID			groupInvitationAccept
 //	@Tags		Group
 //	@Produce	json
-//	@Param		id	path	string	true	"Invitation Token"
+//	@Param		id	path		string	true	"Invitation Token"
 //	@Success	200	{object}	GroupAcceptInvitationResponse
 //	@Router		/v1/groups/invitations/{id} [Post]
 //	@Security	Bearer

@@ -98,6 +98,12 @@ func (r *EntityTypeRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]Ent
 
 // Create creates a new entity type for a group.
 func (r *EntityTypeRepository) Create(ctx context.Context, gid uuid.UUID, data EntityTypeCreate) (EntityTypeSummary, error) {
+	if data.DefaultTemplateID != nil {
+		if err := assertEntityTemplateInGroup(ctx, r.db.EntityTemplate, gid, *data.DefaultTemplateID); err != nil {
+			return EntityTypeSummary{}, err
+		}
+	}
+
 	q := r.db.EntityType.Create().
 		SetName(data.Name).
 		SetIsLocation(data.IsLocation).
@@ -119,6 +125,12 @@ func (r *EntityTypeRepository) Create(ctx context.Context, gid uuid.UUID, data E
 
 // Update updates an existing entity type.
 func (r *EntityTypeRepository) Update(ctx context.Context, gid uuid.UUID, data EntityTypeUpdate) (EntityTypeSummary, error) {
+	if data.DefaultTemplateID != nil {
+		if err := assertEntityTemplateInGroup(ctx, r.db.EntityTemplate, gid, *data.DefaultTemplateID); err != nil {
+			return EntityTypeSummary{}, err
+		}
+	}
+
 	q := r.db.EntityType.Update().
 		Where(
 			entitytype.ID(data.ID),
@@ -139,8 +151,14 @@ func (r *EntityTypeRepository) Update(ctx context.Context, gid uuid.UUID, data E
 		return EntityTypeSummary{}, err
 	}
 
+	// Re-read with the same group scope as the update: a foreign ID matches zero
+	// rows above without error, so an unscoped read here would return another
+	// group's entity type to the caller.
 	et, err := r.db.EntityType.Query().
-		Where(entitytype.ID(data.ID)).
+		Where(
+			entitytype.ID(data.ID),
+			entitytype.HasGroupWith(group.ID(gid)),
+		).
 		WithDefaultTemplate().
 		Only(ctx)
 	if err != nil {

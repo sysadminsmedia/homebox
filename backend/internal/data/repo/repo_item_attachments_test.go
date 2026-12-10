@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -13,7 +14,18 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/attachment"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"gocloud.dev/blob"
 )
+
+func TestMimeTypeForSourceType(t *testing.T) {
+	mime, ok := MimeTypeForSourceType("link")
+	assert.True(t, ok)
+	assert.Equal(t, MimeTypeLinkURL, mime)
+
+	mime, ok = MimeTypeForSourceType("unknown")
+	assert.False(t, ok)
+	assert.Empty(t, mime)
+}
 
 func TestAttachmentRepo_Create(t *testing.T) {
 	entity := useEntities(t, 1)[0]
@@ -126,6 +138,73 @@ func TestAttachmentRepo_Delete(t *testing.T) {
 
 	_, err = tRepos.Attachments.Get(context.Background(), tGroup.ID, entity.ID)
 	require.Error(t, err)
+}
+
+func TestAttachmentRepo_CreateExternalLink(t *testing.T) {
+	ctx := context.Background()
+	entity := useEntities(t, 1)[0]
+
+	att, err := tRepos.Attachments.CreateExternalLink(
+		ctx,
+		entity.ID,
+		"https://example.com/manual",
+		"Example Manual",
+		MimeTypeLinkURL,
+		attachment.TypeManual,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, att)
+
+	t.Cleanup(func() {
+		_ = tRepos.Attachments.Delete(ctx, tGroup.ID, att.ID)
+	})
+
+	assert.Equal(t, "https://example.com/manual", att.Path)
+	assert.Equal(t, "Example Manual", att.Title)
+	assert.Equal(t, MimeTypeLinkURL, att.MimeType)
+	assert.Equal(t, attachment.TypeManual, att.Type)
+	assert.False(t, att.Primary)
+}
+
+func TestAttachmentRepo_DeleteExternalLink(t *testing.T) {
+	ctx := context.Background()
+	entity := useEntities(t, 1)[0]
+
+	att, err := tRepos.Attachments.CreateExternalLink(
+		ctx,
+		entity.ID,
+		"https://example.com/receipt",
+		"Example Receipt",
+		MimeTypeLinkURL,
+		attachment.TypeReceipt,
+	)
+	require.NoError(t, err)
+
+	err = tRepos.Attachments.Delete(ctx, tGroup.ID, att.ID)
+	require.NoError(t, err)
+
+	_, err = tRepos.Attachments.Get(ctx, tGroup.ID, att.ID)
+	require.Error(t, err)
+}
+
+func TestAttachmentRepo_DeleteExternalLink_DoesNotRequireBlobStorage(t *testing.T) {
+	ctx := context.Background()
+
+	repos := New(tClient, tbus, config.Storage{PrefixPath: "/", ConnString: "mem://"}, "mem://{{ .Topic }}", config.Thumbnail{Enabled: false}, nil)
+	entity := useEntities(t, 1)[0]
+
+	att, err := repos.Attachments.CreateExternalLink(
+		ctx,
+		entity.ID,
+		"https://example.com/no-blob",
+		"No Blob",
+		MimeTypeLinkURL,
+		attachment.TypeAttachment,
+	)
+	require.NoError(t, err)
+
+	err = repos.Attachments.Delete(ctx, tGroup.ID, att.ID)
+	require.NoError(t, err)
 }
 
 func TestAttachmentRepo_EnsureSinglePrimaryAttachment(t *testing.T) {
@@ -394,4 +473,62 @@ func TestAttachmentRepo_MigrateLegacyFlatPaths_TargetExistsKeepsSource(t *testin
 	dst, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "new", string(dst), "target file should not be overwritten")
+}
+
+// TestAttachmentRepo_FilesystemRootBucket covers the Docker image defaults,
+// where the bucket root is "/" (file:///) and the prefix selects the data
+// directory. Keys under a root bucket must be readable and writable.
+func TestAttachmentRepo_FilesystemRootBucket(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("filesystem root bucket layout only applies to unix-like systems")
+	}
+
+	ctx := context.Background()
+	dataDir := t.TempDir()
+
+	r := &AttachmentRepo{storage: config.Storage{
+		ConnString: "file:///?no_tmp_dir=true",
+		PrefixPath: strings.TrimPrefix(dataDir, "/"),
+	}}
+
+	gid := uuid.New()
+	key := r.fullPath(r.path(gid, "hash"))
+
+	bucket, err := blob.OpenBucket(ctx, r.GetConnString())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = bucket.Close() })
+
+	require.NoError(t, bucket.WriteAll(ctx, key, []byte("hello"), nil))
+
+	got, err := bucket.ReadAll(ctx, key)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hello"), got)
+
+	onDisk, err := os.ReadFile(filepath.Join(dataDir, gid.String(), "documents", "hash"))
+	require.NoError(t, err)
+	assert.Equal(t, []byte("hello"), onDisk)
+
+	require.NoError(t, bucket.Delete(ctx, key))
+}
+
+// #1851: a PDF has no thumbnail, and that is not a failure. The caller can tell
+// this case from a real error and log it at debug level.
+func TestAttachmentRepo_CreateThumbnail_UnsupportedTypeIsNotSupportedError(t *testing.T) {
+	ctx := context.Background()
+	entity := useEntities(t, 1)[0]
+
+	pdf, err := tRepos.Attachments.Create(ctx, entity.ID, ItemCreateAttachment{Title: "manual.pdf", Content: strings.NewReader("%PDF-1.7\n%test\n")}, attachment.TypeManual, false)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = tRepos.Attachments.Delete(ctx, tGroup.ID, pdf.ID)
+	})
+
+	err = tRepos.Attachments.CreateThumbnail(ctx, tGroup.ID, pdf.ID, pdf.Title, pdf.Path)
+	require.Error(t, err)
+	require.ErrorIs(t, err, ErrThumbnailNotSupported)
+	assert.Contains(t, err.Error(), "manual.pdf")
+
+	got, err := tRepos.Attachments.Get(ctx, tGroup.ID, pdf.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Edges.Thumbnail, "no thumbnail is saved for an unsupported type")
 }

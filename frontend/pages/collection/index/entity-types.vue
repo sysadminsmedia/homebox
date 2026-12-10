@@ -16,32 +16,24 @@
   import { Badge } from "@/components/ui/badge";
   import { Card } from "@/components/ui/card";
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-  import {
-    Dialog,
-    DialogContent,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-  } from "@/components/ui/dialog";
+  import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import FormTextField from "~/components/Form/TextField.vue";
   import FormCheckbox from "~/components/Form/Checkbox.vue";
   import TemplateSelector from "~/components/Template/Selector.vue";
+  import { useEntityTypeStore } from "~/stores/entityTypes";
 
   const { t } = useI18n();
+
+  useHead({ title: `HomeBox | ${t("collection.tabs.entity_types")}` });
+
   const api = useUserApi();
   const confirm = useConfirm();
   const { openDialog, closeDialog } = useDialog();
+  const entityTypeStore = useEntityTypeStore();
 
-  const { data: entityTypes, refresh } = useAsyncData("entity-types", async () => {
-    const { data, error } = await api.entityTypes.getAll();
-    if (error) {
-      toast.error("Failed to load entity types");
-      return [];
-    }
-    return data;
-  });
+  const entityTypes = computed(() => entityTypeStore.allTypes);
 
   // Create form
   const createForm = reactive({
@@ -60,7 +52,7 @@
 
   async function create() {
     if (!createForm.name.trim()) {
-      toast.error("Name is required");
+      toast.error(t("components.entityTypes.toasts.name_required"));
       return;
     }
 
@@ -73,14 +65,14 @@
 
     const { error } = await api.entityTypes.create(payload);
     if (error) {
-      toast.error("Failed to create entity type");
+      toast.error(t("components.entityTypes.toasts.create_failed"));
       return;
     }
 
-    toast.success("Entity type created");
+    toast.success(t("components.entityTypes.toasts.create_success"));
     resetCreateForm();
     closeDialog(DialogID.CreateEntityType);
-    refresh();
+    entityTypeStore.refresh();
   }
 
   // Update form
@@ -89,6 +81,7 @@
     name: "",
     icon: "",
     isLocation: false,
+    originalIsItem: false,
   });
   const updateTemplate = ref<EntityTemplateSummary | null>(null);
 
@@ -97,15 +90,20 @@
     updateForm.name = et.name;
     updateForm.icon = et.icon;
     updateForm.isLocation = et.isLocation;
+    updateForm.originalIsItem = !et.isLocation;
     updateTemplate.value = et.defaultTemplate
-      ? { id: et.defaultTemplate.id, name: et.defaultTemplate.name, description: et.defaultTemplate.description } as EntityTemplateSummary
+      ? ({
+          id: et.defaultTemplate.id,
+          name: et.defaultTemplate.name,
+          description: et.defaultTemplate.description,
+        } as EntityTemplateSummary)
       : null;
     openDialog(DialogID.UpdateEntityType);
   }
 
   async function update() {
     if (!updateForm.name.trim()) {
-      toast.error("Name is required");
+      toast.error(t("components.entityTypes.toasts.name_required"));
       return;
     }
 
@@ -117,31 +115,36 @@
       ...(updateTemplate.value?.id ? { defaultTemplateId: updateTemplate.value.id } : {}),
     } as EntityTypeUpdate;
 
+    if (updateForm.originalIsItem && updateForm.isLocation) {
+      const { isCanceled } = await confirm.open(t("components.entityTypes.confirm.convert_item_to_location"));
+      if (isCanceled) return;
+    }
+
     const { error } = await api.entityTypes.update(updateForm.id, payload);
     if (error) {
-      toast.error("Failed to update entity type");
+      toast.error(t("components.entityTypes.toasts.update_failed"));
       return;
     }
 
-    toast.success("Entity type updated");
+    toast.success(t("components.entityTypes.toasts.update_success"));
     closeDialog(DialogID.UpdateEntityType);
-    refresh();
+    entityTypeStore.refresh();
   }
 
   async function deleteEntityType(et: EntityTypeSummary) {
     const { isCanceled } = await confirm.open(
-      `Are you sure you want to delete "${et.name}"? Entities using this type will need to be reassigned.`
+      t("components.entityTypes.confirm.delete_entity_type", { name: et.name })
     );
     if (isCanceled) return;
 
     const { error } = await api.entityTypes.delete(et.id);
     if (error) {
-      toast.error("Failed to delete entity type. Make sure no entities are using it.");
+      toast.error(t("components.entityTypes.toasts.delete_confirm_failed"));
       return;
     }
 
-    toast.success("Entity type deleted");
-    refresh();
+    toast.success(t("components.entityTypes.toasts.delete_success"));
+    entityTypeStore.refresh();
   }
 </script>
 
@@ -151,21 +154,24 @@
     <Dialog :dialog-id="DialogID.CreateEntityType">
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Create Entity Type</DialogTitle>
+          <DialogTitle>{{ t("components.entityTypes.create_dialog.title") }}</DialogTitle>
         </DialogHeader>
         <form class="flex flex-col gap-3" @submit.prevent="create">
           <FormTextField
             v-model="createForm.name"
             :autofocus="true"
-            label="Name"
+            :label="t('components.entityTypes.create_dialog.name_label')"
             :max-length="255"
             :min-length="1"
           />
-          <FormCheckbox v-model="createForm.isLocation" label="Is a container / location type" />
-          <TemplateSelector v-model="createTemplate" />
+          <FormCheckbox
+            v-model="createForm.isLocation"
+            :label="t('components.entityTypes.create_dialog.is_container_location_type_label')"
+          />
+          <TemplateSelector v-if="!createForm.isLocation" v-model="createTemplate" />
 
           <DialogFooter>
-            <Button type="submit">Create</Button>
+            <Button type="submit">{{ t("components.entityTypes.create_dialog.button") }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -175,50 +181,57 @@
     <Dialog :dialog-id="DialogID.UpdateEntityType">
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Update Entity Type</DialogTitle>
+          <DialogTitle>{{ t("components.entityTypes.update_dialog.title") }}</DialogTitle>
         </DialogHeader>
         <form class="flex flex-col gap-3" @submit.prevent="update">
           <FormTextField
             v-model="updateForm.name"
             :autofocus="true"
-            label="Name"
+            :label="t('components.entityTypes.update_dialog.name_label')"
             :max-length="255"
             :min-length="1"
           />
-          <FormCheckbox v-model="updateForm.isLocation" label="Is a container / location type" />
-          <TemplateSelector v-model="updateTemplate" />
+          <FormCheckbox
+            v-model="updateForm.isLocation"
+            :label="t('components.entityTypes.update_dialog.is_container_location_type_label')"
+          />
+          <TemplateSelector v-if="!updateForm.isLocation" v-model="updateTemplate" />
 
           <DialogFooter>
-            <Button type="submit">Update</Button>
+            <Button type="submit">{{ t("components.entityTypes.update_dialog.button") }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
 
     <!-- Page Content -->
-    <div class="flex items-center justify-between mb-4">
-      <h3 class="text-lg font-medium">Entity Types</h3>
+    <div class="mb-4 flex items-center justify-between">
+      <h3 class="text-lg font-medium">{{ t("components.entityTypes.page.title") }}</h3>
       <Button size="sm" @click="openDialog(DialogID.CreateEntityType)">
         <MdiPlus class="mr-1 size-4" />
-        Create
+        {{ t("components.entityTypes.page.create") }}
       </Button>
     </div>
 
-    <div v-if="entityTypes && entityTypes.length > 0" class="space-y-2">
+    <div v-if="entityTypes && entityTypes.length > 0" class="flex flex-col gap-2">
       <Card v-for="et in entityTypes" :key="et.id" class="p-4">
         <div class="flex items-center gap-3">
-          <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+          <div
+            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground"
+          >
             <MdiMapMarkerOutline v-if="et.isLocation" class="size-5" />
             <MdiPackageVariantClosed v-else class="size-5" />
           </div>
 
           <div class="mr-auto min-w-0">
             <div class="flex items-center gap-2">
-              <span class="font-medium">{{ et.name }}</span>
-              <Badge v-if="et.isLocation" variant="secondary" class="text-xs">Container</Badge>
+              <span class="font-medium">{{ t(et.name) }}</span>
+              <Badge v-if="et.isLocation" variant="secondary" class="text-xs">
+                {{ t("components.entityTypes.card.badge_container") }}
+              </Badge>
             </div>
-            <p v-if="et.defaultTemplate" class="text-xs text-muted-foreground">
-              Default template: {{ et.defaultTemplate.name }}
+            <p v-if="et.defaultTemplate && !et.isLocation" class="text-xs text-muted-foreground">
+              {{ t("components.entityTypes.card.default_template", { name: et.defaultTemplate.name }) }}
             </p>
           </div>
 
@@ -230,7 +243,7 @@
                     <MdiPencil class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Edit</TooltipContent>
+                <TooltipContent>{{ t("components.entityTypes.card.tooltip.edit") }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -238,7 +251,7 @@
                     <MdiDelete class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Delete</TooltipContent>
+                <TooltipContent>{{ t("components.entityTypes.card.tooltip.delete") }}</TooltipContent>
               </Tooltip>
             </div>
           </TooltipProvider>
@@ -247,10 +260,10 @@
     </div>
 
     <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-      <p class="mb-4 text-muted-foreground">No entity types defined yet.</p>
+      <p class="mb-4 text-muted-foreground">{{ t("components.entityTypes.page.empty_title") }}</p>
       <Button @click="openDialog(DialogID.CreateEntityType)">
         <MdiPlus class="mr-2" />
-        Create Entity Type
+        {{ t("components.entityTypes.page.empty_button") }}
       </Button>
     </div>
   </div>

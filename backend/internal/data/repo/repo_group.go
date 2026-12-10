@@ -18,6 +18,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
 )
 
 type GroupRepository struct {
@@ -27,7 +28,7 @@ type GroupRepository struct {
 	attachments      *AttachmentRepo
 }
 
-func NewGroupRepository(db *ent.Client) *GroupRepository {
+func NewGroupRepository(db *ent.Client, attachments *AttachmentRepo) *GroupRepository {
 	gmap := func(g *ent.Group) Group {
 		return Group{
 			ID:        g.ID,
@@ -51,6 +52,7 @@ func NewGroupRepository(db *ent.Client) *GroupRepository {
 		db:               db,
 		groupMapper:      gmap,
 		invitationMapper: imap,
+		attachments:      attachments,
 	}
 }
 
@@ -278,14 +280,36 @@ func (r *GroupRepository) StatsGroup(ctx context.Context, gid uuid.UUID) (GroupS
 }
 
 func (r *GroupRepository) GroupCreate(ctx context.Context, name string, userID uuid.UUID) (Group, error) {
-	createQuery := r.db.Group.Create().SetName(name)
-
-	// Only link user if a valid user ID is provided
-	if userID != uuid.Nil {
-		createQuery = createQuery.AddUserIDs(userID)
+	if userID == uuid.Nil {
+		return r.groupMapper.MapErr(r.db.Group.Create().SetName(name).Save(ctx))
 	}
 
-	return r.groupMapper.MapErr(createQuery.Save(ctx))
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return Group{}, err
+	}
+
+	g, err := tx.Group.Create().SetName(name).Save(ctx)
+	if err != nil {
+		_ = tx.Rollback()
+		return Group{}, err
+	}
+
+	// The user creating a group is its owner. This is the only place a fresh
+	// owner membership comes from outside registration.
+	if _, err := tx.UserGroup.Create().
+		SetUserID(userID).
+		SetGroupID(g.ID).
+		SetRole(usergroup.RoleOwner).
+		Save(ctx); err != nil {
+		_ = tx.Rollback()
+		return Group{}, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Group{}, err
+	}
+	return r.groupMapper.Map(g), nil
 }
 
 func (r *GroupRepository) GroupUpdate(ctx context.Context, id uuid.UUID, data GroupUpdate) (Group, error) {
@@ -301,27 +325,35 @@ func (r *GroupRepository) GroupByID(ctx context.Context, id uuid.UUID) (Group, e
 	return r.groupMapper.MapErr(r.db.Group.Get(ctx, id))
 }
 
-func (r *GroupRepository) GroupDelete(ctx context.Context, id uuid.UUID) error {
+// GroupDelete deletes the group and everything in it. It returns the IDs of any
+// personal collections created for members who had no other membership.
+func (r *GroupRepository) GroupDelete(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
 	tx, err := r.db.Tx(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	itm, err := tx.Entity.Query().
 		Where(entity.HasGroupWith(group.ID(id))).
-		WithGroup().
 		WithAttachments().
 		All(ctx)
 	if err != nil {
-		return err
+		if rerr := tx.Rollback(); rerr != nil {
+			log.Error().Err(rerr).Msg("failed to rollback transaction")
+		}
+		return nil, err
 	}
 
-	// Delete all attachments (and their files) before deleting the entities
+	// Keep attachment row operations on the same transaction.
+	attachments := *r.attachments
+	attachments.db = tx.Client()
+
+	// Delete all attachments (and their files) before deleting the entities.
 	for _, it := range itm {
 		for _, att := range it.Edges.Attachments {
-			if err := r.attachments.Delete(ctx, id, att.ID); err != nil {
-				log.Err(err).Str("attachment_id", att.ID.String()).Msg("failed to delete attachment during entity deletion")
-				// Continue with other attachments even if one fails
+			if err := attachments.Delete(ctx, id, att.ID); err != nil {
+				log.Err(err).Str("attachment_id", att.ID.String()).Msg("failed to delete attachment during group deletion")
+				// Continue with other attachments even if one fails.
 			}
 		}
 	}
@@ -333,7 +365,7 @@ func (r *GroupRepository) GroupDelete(ctx context.Context, id uuid.UUID) error {
 		if rerr := tx.Rollback(); rerr != nil {
 			log.Error().Err(rerr).Msg("failed to rollback transaction")
 		}
-		return err
+		return nil, err
 	}
 
 	// Delete any associated notifiers
@@ -343,7 +375,30 @@ func (r *GroupRepository) GroupDelete(ctx context.Context, id uuid.UUID) error {
 		if rerr := tx.Rollback(); rerr != nil {
 			log.Error().Err(rerr).Msg("failed to rollback transaction")
 		}
-		return err
+		return nil, err
+	}
+
+	// Move every member's default group off this one before it goes away.
+	// Otherwise the FK's ON DELETE SET NULL blanks default_group_id, and a
+	// member whose only collection this was is left with no tenant at all.
+	members, err := tx.UserGroup.Query().
+		Where(usergroup.GroupID(id)).
+		All(ctx)
+	if err != nil {
+		if rerr := tx.Rollback(); rerr != nil {
+			log.Error().Err(rerr).Msg("failed to rollback transaction")
+		}
+		return nil, err
+	}
+
+	created, err := reassignDefaultGroups(ctx, tx, id, lo.Map(members, func(m *ent.UserGroup, _ int) uuid.UUID {
+		return m.UserID
+	}))
+	if err != nil {
+		if rerr := tx.Rollback(); rerr != nil {
+			log.Error().Err(rerr).Msg("failed to rollback transaction")
+		}
+		return nil, err
 	}
 
 	// Delete the group
@@ -351,10 +406,13 @@ func (r *GroupRepository) GroupDelete(ctx context.Context, id uuid.UUID) error {
 		if rerr := tx.Rollback(); rerr != nil {
 			log.Error().Err(rerr).Msg("failed to rollback transaction")
 		}
-		return err
+		return nil, err
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return created, nil
 }
 
 func (r *GroupRepository) InvitationGet(ctx context.Context, token []byte) (GroupInvitation, error) {
@@ -429,12 +487,103 @@ func (r *GroupRepository) IsMember(ctx context.Context, groupID, userID uuid.UUI
 		Exist(ctx)
 }
 
-func (r *GroupRepository) AddMember(ctx context.Context, groupID, userID uuid.UUID) error {
-	return r.db.Group.UpdateOneID(groupID).AddUserIDs(userID).Exec(ctx)
+// IsOwnerOf reports whether userID has role=owner on groupID. This is the
+// authoritative per-group ownership check and the only one authorization
+// code should consult — there is intentionally no global owner flag.
+func (r *GroupRepository) IsOwnerOf(ctx context.Context, userID, groupID uuid.UUID) (bool, error) {
+	return r.db.UserGroup.Query().
+		Where(
+			usergroup.UserID(userID),
+			usergroup.GroupID(groupID),
+			usergroup.RoleEQ(usergroup.RoleOwner),
+		).
+		Exist(ctx)
 }
 
-func (r *GroupRepository) RemoveMember(ctx context.Context, groupID, userID uuid.UUID) error {
-	return r.db.Group.UpdateOneID(groupID).RemoveUserIDs(userID).Exec(ctx)
+// RemoveMember removes userID from groupID and, in the same transaction, moves
+// the user's default group off groupID. A user left with no memberships gets a
+// fresh personal collection: with zero groups every tenant-scoped route —
+// including logout and self-deletion — rejects them, and only database surgery
+// could restore the account. It returns the IDs of any collections it created
+// so the caller can seed them.
+func (r *GroupRepository) RemoveMember(ctx context.Context, groupID, userID uuid.UUID) ([]uuid.UUID, error) {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	n, err := tx.UserGroup.Delete().
+		Where(usergroup.UserID(userID), usergroup.GroupID(groupID)).
+		Exec(ctx)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	if n == 0 {
+		_ = tx.Rollback()
+		return nil, &ent.NotFoundError{}
+	}
+
+	created, err := reassignDefaultGroups(ctx, tx, groupID, []uuid.UUID{userID})
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
+// reassignDefaultGroups is run after userIDs have lost (or are about to lose)
+// their membership in leavingGroupID. Each user whose default group is
+// leavingGroupID, or unset, is pointed at another group they still belong to;
+// a user with no other membership is given a new collection they own, so no
+// account is ever left without a tenant. It returns the created group IDs.
+func reassignDefaultGroups(ctx context.Context, tx *ent.Tx, leavingGroupID uuid.UUID, userIDs []uuid.UUID) ([]uuid.UUID, error) {
+	var created []uuid.UUID
+
+	for _, uid := range userIDs {
+		u, err := tx.User.Get(ctx, uid)
+		if err != nil {
+			return nil, err
+		}
+
+		remaining, err := tx.UserGroup.Query().
+			Where(usergroup.UserID(uid), usergroup.GroupIDNEQ(leavingGroupID)).
+			All(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		if len(remaining) == 0 {
+			g, err := tx.Group.Create().SetName(fmt.Sprintf("%s's Home", u.Name)).Save(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.UserGroup.Create().
+				SetUserID(uid).
+				SetGroupID(g.ID).
+				SetRole(usergroup.RoleOwner).
+				Save(ctx); err != nil {
+				return nil, err
+			}
+			if err := tx.User.UpdateOneID(uid).SetDefaultGroupID(g.ID).Exec(ctx); err != nil {
+				return nil, err
+			}
+			created = append(created, g.ID)
+			continue
+		}
+
+		if u.DefaultGroupID == nil || *u.DefaultGroupID == leavingGroupID {
+			if err := tx.User.UpdateOneID(uid).SetDefaultGroupID(remaining[0].GroupID).Exec(ctx); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return created, nil
 }
 
 func (r *GroupRepository) InvitationDecrement(ctx context.Context, id uuid.UUID) error {
@@ -452,6 +601,12 @@ func (r *GroupRepository) InvitationDecrement(ctx context.Context, id uuid.UUID)
 		return fmt.Errorf("invitation used up")
 	}
 	return nil
+}
+
+// InvitationRefund returns a use claimed with InvitationDecrement, for when the
+// registration it was reserved for fails afterwards.
+func (r *GroupRepository) InvitationRefund(ctx context.Context, id uuid.UUID) error {
+	return r.db.GroupInvitationToken.UpdateOneID(id).AddUses(1).Exec(ctx)
 }
 
 func (r *GroupRepository) InvitationAccept(ctx context.Context, token []byte, userID uuid.UUID) (Group, error) {
@@ -503,9 +658,12 @@ func (r *GroupRepository) InvitationAccept(ctx context.Context, token []byte, us
 		return Group{}, fmt.Errorf("user already a member of this group")
 	}
 
-	// 4. Add member
-	err = tx.Group.UpdateOneID(invitation.Edges.Group.ID).AddUserIDs(userID).Exec(ctx)
-	if err != nil {
+	// 4. Add member with role=user; ownership is reserved for whoever created the group.
+	if _, err := tx.UserGroup.Create().
+		SetUserID(userID).
+		SetGroupID(invitation.Edges.Group.ID).
+		SetRole(usergroup.RoleUser).
+		Save(ctx); err != nil {
 		if err := tx.Rollback(); err != nil {
 			log.Warn().Err(err).Msg("failed to rollback transaction")
 		}

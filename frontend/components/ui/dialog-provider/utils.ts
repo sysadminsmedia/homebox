@@ -12,12 +12,15 @@ import type {
 export enum DialogID {
   AttachmentEdit = "attachment-edit",
   ChangePassword = "changePassword",
-  CreateItem = "create-item",
-  CreateLocation = "create-location",
+  CreateApiKey = "create-api-key",
+  CreateApiKeyResult = "create-api-key-result",
+  CreateEntity = "create-entity",
+  CreateLabelTemplate = "create-label-template",
   CreateTag = "create-tag",
   CreateCollection = "create-collection",
   CreateGroupInvite = "create-group-invite",
   JoinCollection = "join-collection",
+  OIDCConfirm = "oidc-confirm",
   CreateNotifier = "create-notifier",
   CreateTemplate = "create-template",
   DuplicateSettings = "duplicate-settings",
@@ -26,12 +29,13 @@ export enum DialogID {
   Import = "import",
   ItemImage = "item-image",
   ItemTableSettings = "item-table-settings",
-  PrintLabel = "print-label",
+  PrintLabelTemplate = "print-label-template",
   ProductImport = "product-import",
   QuickMenu = "quick-menu",
   Scanner = "scanner",
   PageQRCode = "page-qr-code",
   UpdateTag = "update-tag",
+  UpdateLabelTemplate = "update-label-template",
   UpdateLocation = "update-location",
   UpdateTemplate = "update-template",
   ItemChangeDetails = "item-table-updater",
@@ -62,7 +66,7 @@ export type DialogParamsMap = {
     itemId: string;
     attachmentId: string;
   };
-  [DialogID.CreateItem]?: { product?: BarcodeProduct };
+  [DialogID.CreateEntity]: { baseType: "item"; product?: BarcodeProduct; subItem?: true } | { baseType: "location" };
   [DialogID.ProductImport]?: { barcode?: string };
   [DialogID.EditMaintenance]:
     | { type: "create"; itemId: string | string[] }
@@ -76,6 +80,13 @@ export type DialogParamsMap = {
   };
   [DialogID.CreateCollection]?: { redirectTo?: string };
   [DialogID.JoinCollection]?: { redirectTo?: string; inviteCode?: string };
+  [DialogID.PrintLabelTemplate]: {
+    itemIds?: string[];
+    locationIds?: string[];
+  };
+  [DialogID.UpdateLabelTemplate]: {
+    templateId: string;
+  };
 };
 
 /**

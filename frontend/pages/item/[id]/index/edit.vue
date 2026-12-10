@@ -5,12 +5,12 @@
   import type { ItemAttachment, EntityFieldData, EntityOut, EntityUpdate } from "~~/lib/api/types/data-contracts";
   import { AttachmentTypes } from "~~/lib/api/types/non-generated";
   import { useTagStore } from "~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDelete from "~icons/mdi/delete";
   import MdiPencil from "~icons/mdi/pencil";
   import MdiContentSaveOutline from "~icons/mdi/content-save-outline";
   import MdiImageOutline from "~icons/mdi/image-outline";
+  import MdiOpenInNew from "~icons/mdi/open-in-new";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -31,6 +31,8 @@
   import BaseCard from "@/components/Base/Card.vue";
   import { Card } from "~/components/ui/card";
   import DropZone from "~/components/global/DropZone.vue";
+  import EntitySelector from "~/components/Entity/Selector.vue";
+  import { useEntityTypeStore } from "~/stores/entityTypes";
 
   const { t } = useI18n();
 
@@ -44,10 +46,9 @@
   const api = useUserApi();
   const preferences = useViewPreferences();
 
-  const itemId = computed<string>(() => route.params.id as string);
+  const entityTypeStore = useEntityTypeStore();
 
-  const locationStore = useLocationStore();
-  const locations = computed(() => locationStore.allLocations);
+  const itemId = computed<string>(() => route.params.id as string);
 
   const tagStore = useTagStore();
   const tags = computed(() => tagStore.tags);
@@ -67,6 +68,15 @@
     if (data.parent && data.parent.entityType && !data.parent.entityType.isLocation) {
       parent.value = data.parent;
     }
+
+    // The "Location" selector shows the resolved location (nearest ancestor
+    // that is a location-type entity), not the direct parent — when the item
+    // sits inside another item, the parent is shown in "Parent Item" and the
+    // location stays e.g. "Attic" (#1589).
+    location.value = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
+    // locationId is only set when the item has its own location, so it tells us
+    // whether to keep sending it back or let the item follow its parent (#1688).
+    locationExplicit.value = !!data.locationId;
 
     return data;
   });
@@ -89,12 +99,20 @@
   const saving = ref(false);
 
   async function saveItem(redirect: boolean) {
-    if (!item.value.parent?.id && !parent.value?.id) {
+    if (!location.value?.id && !parent.value?.id) {
       toast.error(t("items.toast.failed_save_no_location"));
       return;
     }
 
     saving.value = true;
+    const isConvertingToLocation = item.value.entityType?.isLocation;
+    if (isConvertingToLocation) {
+      const { isCanceled } = await confirm.open(t("items.edit.change_entity_type_confirm"));
+      if (isCanceled) {
+        saving.value = false;
+        return;
+      }
+    }
 
     let purchasePrice = 0;
     let soldPrice = 0;
@@ -110,7 +128,12 @@
 
     const payload: EntityUpdate = {
       ...item.value,
-      parentId: parent.value?.id || item.value.parent?.id || null,
+      // A selected parent item is the entity's real parent; otherwise the
+      // item hangs directly off the chosen location.
+      parentId: parent.value?.id || location.value?.id || null,
+      // Only when it's inside another item and the user picked a location —
+      // echoing back an inherited one would pin it (#1688).
+      locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
       purchasePrice,
@@ -119,6 +142,7 @@
       // backend. The form/picker hold strings; sending the spread above is
       // sufficient.
       syncChildEntityLocations: item.value.syncChildEntityLocations,
+      entityTypeId: item.value.entityType!.id,
     };
 
     const { error } = await api.items.update(itemId.value, payload);
@@ -131,7 +155,9 @@
     }
 
     toast.success(t("items.toast.item_saved"));
-    if (redirect) {
+    if (isConvertingToLocation) {
+      navigateTo("/location/" + itemId.value);
+    } else if (redirect) {
       navigateTo("/item/" + itemId.value);
     }
   }
@@ -153,6 +179,7 @@
     type: "number";
     label: string;
     ref: NonNullableNumberKeys<EntityOut> | NonNullableStringKeys<EntityOut>;
+    min?: number;
   };
 
   interface BoolFormField {
@@ -181,6 +208,7 @@
       type: "number",
       label: "items.quantity",
       ref: "quantity",
+      min: 0,
     },
     {
       type: "markdown",
@@ -265,7 +293,26 @@
       ref: "warrantyDetails",
       maxLength: 1000,
     },
+    {
+      type: "checkbox",
+      label: "items.notify_warranty_expiration",
+      ref: "notifyWarrantyExpiration",
+    },
   ];
+
+  const canNotifyWarrantyExpiration = computed(
+    () => !!item.value && !item.value.lifetimeWarranty && !!item.value.warrantyExpires
+  );
+
+  watchEffect(() => {
+    if (!item.value) {
+      return;
+    }
+
+    if (!canNotifyWarrantyExpiration.value && item.value.notifyWarrantyExpiration) {
+      item.value.notifyWarrantyExpiration = false;
+    }
+  });
 
   const soldFields: FormField[] = [
     {
@@ -283,6 +330,12 @@
       type: "date",
       label: "items.sold_at",
       ref: "soldDate",
+    },
+    {
+      type: "textarea",
+      label: "items.sold_notes",
+      ref: "soldNotes",
+      maxLength: 1000,
     },
   ];
 
@@ -319,15 +372,86 @@
   const dropManual = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Manual);
   const dropReceipt = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Receipt);
 
+  function getDroppedURL(event: DragEvent): string {
+    const dt = event.dataTransfer;
+    if (!dt) return "";
+
+    const mozUrl = dt.getData("text/x-moz-url").split("\n")[0]?.trim() || "";
+    const uriList = dt
+      .getData("text/uri-list")
+      .split("\n")
+      .find(u => u.trim() && !u.startsWith("#"))
+      ?.trim();
+
+    return (mozUrl || uriList || dt.getData("text/plain").trim()).trim();
+  }
+
+  function isValidHttpURL(value: string): boolean {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function fallbackLinkTitle(value: string): string {
+    try {
+      const parsed = new URL(value);
+      return parsed.hostname + parsed.pathname;
+    } catch {
+      return value;
+    }
+  }
+
+  async function handleAttachmentCardDrop(event: DragEvent) {
+    event.preventDefault();
+    const dt = event.dataTransfer;
+    if (!dt) return;
+
+    if (dt.files && dt.files.length > 0) {
+      return;
+    }
+
+    const droppedURL = getDroppedURL(event);
+    if (!droppedURL) return;
+
+    if (!isValidHttpURL(droppedURL)) {
+      toast.error(t("items.toast.failed_upload_attachment"));
+      return;
+    }
+
+    const targetEl = event.target as Element | null;
+    const zoneEl = targetEl?.closest("[data-link-type]");
+    const attachmentType = zoneEl?.getAttribute("data-link-type") || "attachment";
+
+    const title = fallbackLinkTitle(droppedURL);
+    const { data, error } = await api.items.attachments.addExternalLink(
+      itemId.value,
+      "link",
+      droppedURL,
+      title,
+      attachmentType
+    );
+
+    if (error) {
+      toast.error(t("items.toast.failed_upload_attachment"));
+      return;
+    }
+
+    toast.success(t("items.toast.attachment_uploaded"));
+    item.value.attachments = data.attachments;
+  }
+
   async function uploadAttachment(files: File[] | null, type: AttachmentTypes | null) {
     if (!files || files.length === 0 || !files[0]) {
       return;
     }
 
-    const { data, error } = await api.items.attachments.add(itemId.value, files[0], files[0].name, type);
+    const { data, error, status } = await api.items.attachments.add(itemId.value, files[0], files[0].name, type);
 
     if (error) {
-      toast.error(t("items.toast.failed_upload_attachment"));
+      toast.error(status === 413 ? t("items.toast.attachment_too_large") : t("items.toast.failed_upload_attachment"));
       return;
     }
 
@@ -423,6 +547,14 @@
 
   const { query, results, isLoading, triggerSearch } = useItemSearch(api, { immediate: false });
   const parent = ref();
+  // Resolved location shown in the "Location" selector. Kept separate from
+  // `parent` (the "Parent Item" selector): when a parent item is chosen it
+  // becomes the entity's real parent, while this stays the location the item
+  // ultimately lives in (#1589).
+  const location = ref();
+  // True when `location` is the user's own choice, not inherited. Only explicit
+  // choices are written back, so nested items follow their parent by default.
+  const locationExplicit = ref(false);
 
   async function keyboardSave(e: KeyboardEvent) {
     // Cmd + S
@@ -447,37 +579,34 @@
         return;
       }
 
+      // Show where it lands by default, i.e. the parent's location (#1589).
+      // Leave a location the user picked alone — overwriting it here is what
+      // made "child of X, stored in Y" impossible (#1688).
+      if (!locationExplicit.value) {
+        location.value = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
+      }
       if (data.syncChildEntityLocations) {
         toast.info(t("items.toast.sync_child_location"));
-        item.value.parent = data.parent;
       }
     }
   }
 
-  async function informAboutDesyncingLocationFromParent() {
-    if (parent.value && parent.value.id) {
-      const { data, error } = await api.items.get(parent.value.id);
-
-      if (error) {
-        toast.error(t("items.toast.error_loading_parent_data"));
-        return;
-      }
-
-      if (data.syncChildEntityLocations) {
-        toast.info(t("items.toast.child_location_desync"));
-      }
-    }
+  function onLocationChanged() {
+    // Location says where the item is stored, not what it belongs to, so the
+    // parent stays selected (#1688).
+    locationExplicit.value = !!location.value?.id;
   }
 
   async function syncChildEntityLocations() {
-    if (!item.value.parent?.id && !parent.value?.id) {
+    if (!location.value?.id && !parent.value?.id) {
       toast.error(t("items.toast.failed_save_no_location"));
       return;
     }
 
     const payload: EntityUpdate = {
       ...item.value,
-      parentId: parent.value?.id || item.value.parent?.id || null,
+      parentId: parent.value?.id || location.value?.id || null,
+      locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
       syncChildEntityLocations: item.value.syncChildEntityLocations,
@@ -579,7 +708,7 @@
         <BaseCard class="overflow-visible">
           <template #title> {{ $t("items.edit_details") }} </template>
           <div class="mb-6 grid gap-4 border-t px-5 pt-2 md:grid-cols-2">
-            <LocationSelector v-model="item.parent" @update:model-value="informAboutDesyncingLocationFromParent()" />
+            <LocationSelector v-model="location" @update:model-value="onLocationChanged()" />
             <ItemSelector
               v-model="parent"
               v-model:search="query"
@@ -597,6 +726,14 @@
               <Switch v-model="item.syncChildEntityLocations" @update:model-value="syncChildEntityLocations()" />
             </div>
             <TagSelector v-model="item.tagIds" :tags="tags" />
+            <div class="flex flex-col gap-1">
+              <Label class="px-1">{{ $t("global.entity_type") }}</Label>
+              <EntitySelector
+                :entity-types="entityTypeStore.allTypes"
+                :selected-entity-type="item.entityType?.id"
+                @entity-type-changed="id => (item.entityType = entityTypeStore.findById(id))"
+              />
+            </div>
           </div>
 
           <div class="border-t sm:p-0">
@@ -631,6 +768,7 @@
                   v-model.number="item[field.ref]"
                   type="number"
                   step="any"
+                  :min="field.min"
                   :label="$t(field.label)"
                   inline
                 />
@@ -638,7 +776,6 @@
                   v-else-if="field.type === 'date'"
                   v-model="item[field.ref]"
                   :label="$t(field.label)"
-                  date-only
                   inline
                 />
                 <FormCheckbox
@@ -680,21 +817,27 @@
           </div>
         </BaseCard>
 
-        <Card ref="attDropZone" class="overflow-visible shadow-xl">
+        <Card
+          ref="attDropZone"
+          class="overflow-visible shadow-xl"
+          @dragover.prevent
+          @drop.prevent="handleAttachmentCardDrop"
+        >
           <div class="px-4 py-5 sm:px-6">
             <h3 class="text-lg font-medium leading-6">{{ $t("items.attachments") }}</h3>
             <p class="text-xs">{{ $t("items.changes_persisted_immediately") }}</p>
           </div>
           <div class="border-t p-4">
             <div v-if="attDropZoneActive" class="grid grid-cols-4 gap-4">
-              <DropZone @drop="dropPhoto"> {{ $t("items.photos") }} </DropZone>
-              <DropZone @drop="dropWarranty"> {{ $t("items.warranty") }} </DropZone>
-              <DropZone @drop="dropManual"> {{ $t("items.manuals") }} </DropZone>
-              <DropZone @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
-              <DropZone @drop="dropReceipt"> {{ $t("items.receipts") }} </DropZone>
+              <DropZone data-link-type="photo" @drop="dropPhoto"> {{ $t("items.photos") }} </DropZone>
+              <DropZone data-link-type="warranty" @drop="dropWarranty"> {{ $t("items.warranty") }} </DropZone>
+              <DropZone data-link-type="manual" @drop="dropManual"> {{ $t("items.manuals") }} </DropZone>
+              <DropZone data-link-type="attachment" @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
+              <DropZone data-link-type="receipt" @drop="dropReceipt"> {{ $t("items.receipts") }} </DropZone>
             </div>
             <button
               v-else
+              data-link-type="attachment"
               class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
               @click="clickUpload"
             >
@@ -743,6 +886,24 @@
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>{{ $t("items.edit.view_image") }}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip
+                    v-if="
+                      attachment.mimeType === 'link/url' ||
+                      (attachment.path ?? '').startsWith('http://') ||
+                      (attachment.path ?? '').startsWith('https://')
+                    "
+                  >
+                    <TooltipTrigger as-child>
+                      <a :href="attachment.path" target="_blank" rel="noopener noreferrer">
+                        <Button variant="outline" size="icon">
+                          <MdiOpenInNew />
+                        </Button>
+                      </a>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {{ $t("components.item.attachments_list.open_new_tab") }}
+                    </TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
@@ -794,6 +955,7 @@
                   v-model.number="item[field.ref]"
                   type="number"
                   step="any"
+                  :min="field.min"
                   :label="$t(field.label)"
                   inline
                 />
@@ -801,7 +963,6 @@
                   v-else-if="field.type === 'date'"
                   v-model="item[field.ref]"
                   :label="$t(field.label)"
-                  date-only
                   inline
                 />
                 <FormCheckbox
@@ -821,7 +982,10 @@
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in warrantyFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
-              <div class="border-b px-4 pb-4 pt-2 sm:px-6">
+              <div
+                v-if="field.ref !== 'notifyWarrantyExpiration' || canNotifyWarrantyExpiration"
+                class="border-b px-4 pb-4 pt-2 sm:px-6"
+              >
                 <FormTextArea
                   v-if="field.type === 'textarea'"
                   v-model="item[field.ref]"
@@ -843,6 +1007,7 @@
                   v-model.number="item[field.ref]"
                   type="number"
                   step="any"
+                  :min="field.min"
                   :label="$t(field.label)"
                   inline
                 />
@@ -850,7 +1015,6 @@
                   v-else-if="field.type === 'date'"
                   v-model="item[field.ref]"
                   :label="$t(field.label)"
-                  date-only
                   inline
                 />
                 <FormCheckbox
@@ -892,6 +1056,7 @@
                   v-model.number="item[field.ref]"
                   type="number"
                   step="any"
+                  :min="field.min"
                   :label="$t(field.label)"
                   inline
                 />
@@ -899,7 +1064,6 @@
                   v-else-if="field.type === 'date'"
                   v-model="item[field.ref]"
                   :label="$t(field.label)"
-                  date-only
                   inline
                 />
                 <FormCheckbox

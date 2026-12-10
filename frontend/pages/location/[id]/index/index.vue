@@ -4,7 +4,6 @@
   import type { AnyDetail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
-  import { useLocationStore } from "~~/stores/locations";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiPencil from "~icons/mdi/pencil";
@@ -25,7 +24,8 @@
   import BaseCard from "@/components/Base/Card.vue";
   import Currency from "~/components/global/Currency.vue";
   import DateTime from "~/components/global/DateTime.vue";
-  import LabelMaker from "~/components/global/LabelMaker.vue";
+  import PageQRCode from "~/components/global/PageQRCode.vue";
+  import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
   import Markdown from "~/components/global/Markdown.vue";
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
@@ -49,7 +49,7 @@
 
   const locationId = computed<string>(() => route.params.id as string);
 
-  const { data: location, refresh } = useAsyncData(locationId.value, async () => {
+  const { data: location } = useAsyncData(locationId.value, async () => {
     const { data, error } = await api.items.getLocation(locationId.value);
     if (error) {
       toast.error(t("locations.toast.failed_load_location"));
@@ -79,14 +79,16 @@
   }
 
   function openCreateItem() {
-    openDialog(DialogID.CreateItem);
+    openDialog(DialogID.CreateEntity, {
+      params: {
+        baseType: "item",
+      },
+    });
   }
 
   function goToEdit() {
     navigateTo(`/location/${locationId.value}/edit`);
   }
-
-  const locationStore = useLocationStore();
 
   // Photos
   type Photo = {
@@ -150,7 +152,12 @@
         else acc.attachments.push(attachment);
         return acc;
       },
-      { attachments: [] as ItemAttachment[], warranty: [] as ItemAttachment[], manuals: [] as ItemAttachment[], receipts: [] as ItemAttachment[] }
+      {
+        attachments: [] as ItemAttachment[],
+        warranty: [] as ItemAttachment[],
+        manuals: [] as ItemAttachment[],
+        receipts: [] as ItemAttachment[],
+      }
     );
   });
 
@@ -171,12 +178,12 @@
         type: "markdown",
         text: location.value.notes,
       },
-      ...((location.value.fields || []).map(field => {
+      ...(location.value.fields || []).map(field => {
         return {
           name: field.name,
           text: field.textValue,
         } as AnyDetail;
-      })),
+      }),
     ];
 
     if (!preferences.value.showEmpty) {
@@ -224,7 +231,7 @@
           <button
             v-for="(photo, i) in photos"
             :key="i"
-            class="group relative aspect-square overflow-hidden rounded-lg border bg-muted"
+            class="group relative aspect-1 h-32 overflow-hidden rounded-lg border bg-muted"
             @click="openImageDialog(photo, location.id)"
           >
             <img
@@ -276,11 +283,12 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelMaker :id="location.id" type="location" />
+              <LabelTemplatePrintButton :id="location.id" type="location" variant="outline" />
+              <PageQRCode />
               <Button class="w-9 md:w-auto" @click="openCreateItem">
                 <MdiPlus name="mdi-plus" />
                 <span class="hidden md:inline">
-                  {{ $t("components.item.create_modal.title") }}
+                  {{ $t("components.location.create_item") }}
                 </span>
               </Button>
               <Button class="w-9 md:w-auto" @click="goToEdit">

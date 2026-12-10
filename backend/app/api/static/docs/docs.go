@@ -211,7 +211,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/v1/currency": {
+        "/v1/currencies": {
             "get": {
                 "produces": [
                     "application/json"
@@ -247,7 +247,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "search string",
+                        "description": "search string; matches names, descriptions, serial/model numbers, manufacturers, notes, purchase sources, tag names, and custom field values. Use #\u003cassetId\u003e to look up by asset ID and double quotes for exact phrases",
                         "name": "q",
                         "in": "query"
                     },
@@ -274,6 +274,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "require all selected tags to match (AND) instead of any (OR)",
+                        "name": "matchAllTags",
+                        "in": "query"
+                    },
+                    {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -281,6 +287,28 @@ const docTemplate = `{
                         "collectionFormat": "multi",
                         "description": "parent Ids",
                         "name": "parentIds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "entity type IDs; when provided this filter takes precedence over isLocation",
+                        "name": "entityTypeIds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "field to order by; valid values: name, createdAt, updatedAt, assetId",
+                        "name": "orderBy",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "order direction; valid values: asc, desc. Defaults to desc for createdAt and updatedAt, asc otherwise",
+                        "name": "orderDirection",
                         "in": "query"
                     }
                 ],
@@ -681,6 +709,58 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/validate.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/entities/{id}/attachments/external": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Links an entity to a document or URL in an external system without copying",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Entities Attachments"
+                ],
+                "summary": "Create External Link Attachment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Entity ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "External document reference",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.externalAttachmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.EntityOut"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/validate.ErrorResponse"
                         }
@@ -1103,6 +1183,183 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/group/exports": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns export job rows for the caller's group, newest first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "List Collection Exports",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.Results-repo_ExportOut"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Creates a pending export row and enqueues the build job. Poll the listing endpoint or watch the WebSocket for completion.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Start a Collection Export",
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/repo.ExportOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/group/exports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Get an Export",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Export ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.ExportOut"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Deletes the export row and its blob artifact.",
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Delete an Export",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Export ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/group/exports/{id}/download": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/zip"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Download an Export Artifact",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Export ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/group/import": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Uploads a collection-export zip and enqueues the import job. The destination group must be empty. Returns the tracked import row so clients can poll for progress.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Import a Collection Zip",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Export zip",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/repo.ExportOut"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/groups": {
             "get": {
                 "security": [
@@ -1387,36 +1644,6 @@ const docTemplate = `{
                         }
                     }
                 }
-            },
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Group"
-                ],
-                "summary": "Add User to Group",
-                "parameters": [
-                    {
-                        "description": "User ID",
-                        "name": "payload",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v1.GroupMemberAdd"
-                        }
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "No Content"
-                    }
-                }
             }
         },
         "/v1/groups/members/{user_id}": {
@@ -1560,6 +1787,516 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/repo.TotalsByOrganizer"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Get All Label Templates",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.LabelTemplateSummary"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Create Label Template",
+                "parameters": [
+                    {
+                        "description": "Template Data",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/barcode-formats": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Get Supported Barcode Formats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/labelmaker.BarcodeFormatInfo"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/presets": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Get Label Size Presets",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/labelmaker.LabelPreset"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Get Label Template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateOut"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Update Label Template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Template Data",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateUpdate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateOut"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Delete Label Template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/duplicate": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Duplicate Label Template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.LabelTemplateOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/preview": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "image/png"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Preview Label Template",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/print": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Print Labels",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Print request",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplatePrintRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplatePrintResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/print-locations": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Print Location Labels",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Print request",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplatePrintLocationsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplatePrintResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/render": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "image/png",
+                    "application/pdf"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Render Label for Items",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Items to render",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplateRenderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/render-assets": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Renders one label per asset ID in the range. Asset IDs that no entity has yet get a label with only the asset ID and asset URL, for pre-printing tags.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "image/png",
+                    "application/pdf"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Render Labels for an Asset ID Range",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Asset range to render",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplateRenderAssetsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/label-templates/{id}/render-locations": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "image/png",
+                    "application/pdf"
+                ],
+                "tags": [
+                    "Label Templates"
+                ],
+                "summary": "Render Label for Locations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Locations to render",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.LabelTemplateRenderLocationsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
                         }
                     }
                 }
@@ -2453,6 +3190,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/users/forgot-password": {
+            "post": {
+                "description": "Sends a password reset email if the address is associated with a local account.\nAlways returns 204 on success to avoid leaking whether the email is registered.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Request Password Reset",
+                "parameters": [
+                    {
+                        "description": "Email",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "missing or invalid request body, or empty email field",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "demo mode is enabled or local login is disabled",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "internal error while processing the request",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/users/login": {
             "post": {
                 "consumes": [
@@ -2556,6 +3342,25 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/users/logout/all": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Revokes every session token for the authenticated user across all\ndevices, including the current one. Use this to invalidate a session\ntoken that may have been leaked or stolen. API keys are stored\nseparately and are not affected; revoke them from the API keys page.",
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Log Out Of All Sessions",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/v1/users/refresh": {
             "get": {
                 "security": [
@@ -2601,6 +3406,55 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Local login is not enabled",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/reset-password": {
+            "post": {
+                "description": "Consumes a single-use reset token and changes the user's password.\nOn success, all existing sessions for the user are revoked.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Reset Password",
+                "parameters": [
+                    {
+                        "description": "Token + new password",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "invalid request body, password shorter than the minimum length, or token that is invalid / expired / already used",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "demo mode is enabled or local login is disabled",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "internal error while processing the request",
                         "schema": {
                             "type": "string"
                         }
@@ -2701,6 +3555,93 @@ const docTemplate = `{
                     "User"
                 ],
                 "summary": "Delete Account",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/users/self/api-keys": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "List API Keys",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.APIKeyOut"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Create API Key",
+                "parameters": [
+                    {
+                        "description": "API Key Data",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.APIKeyCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.APIKeyCreatedOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/api-keys/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Delete API Key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "API Key ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "204": {
                         "description": "No Content"
@@ -2847,6 +3788,60 @@ const docTemplate = `{
                 },
                 "symbol": {
                     "type": "string"
+                }
+            }
+        },
+        "ent.APIKey": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the APIKeyQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.APIKeyEdges"
+                        }
+                    ]
+                },
+                "expires_at": {
+                    "description": "ExpiresAt holds the value of the \"expires_at\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "description": "LastUsedAt holds the value of the \"last_used_at\" field.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.APIKeyEdges": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
                 }
             }
         },
@@ -3074,6 +4069,10 @@ const docTemplate = `{
                     "description": "Notes holds the value of the \"notes\" field.",
                     "type": "string"
                 },
+                "notify_warranty_expiration": {
+                    "description": "NotifyWarrantyExpiration holds the value of the \"notify_warranty_expiration\" field.",
+                    "type": "boolean"
+                },
                 "purchase_date": {
                     "description": "PurchaseDate holds the value of the \"purchase_date\" field.",
                     "type": "string"
@@ -3167,6 +4166,21 @@ const docTemplate = `{
                             "$ref": "#/definitions/ent.Group"
                         }
                     ]
+                },
+                "location": {
+                    "description": "Location holds the value of the location edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Entity"
+                        }
+                    ]
+                },
+                "location_entities": {
+                    "description": "LocationEntities holds the value of the location_entities edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.Entity"
+                    }
                 },
                 "maintenance_entries": {
                     "description": "MaintenanceEntries holds the value of the maintenance_entries edge.",
@@ -3447,6 +4461,80 @@ const docTemplate = `{
                 }
             }
         },
+        "ent.Export": {
+            "type": "object",
+            "properties": {
+                "artifact_path": {
+                    "description": "ArtifactPath holds the value of the \"artifact_path\" field.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the ExportQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.ExportEdges"
+                        }
+                    ]
+                },
+                "error": {
+                    "description": "Error holds the value of the \"error\" field.",
+                    "type": "string"
+                },
+                "group_id": {
+                    "description": "GroupID holds the value of the \"group_id\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind holds the value of the \"kind\" field.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/export.Kind"
+                        }
+                    ]
+                },
+                "progress": {
+                    "description": "Progress holds the value of the \"progress\" field.",
+                    "type": "integer"
+                },
+                "size_bytes": {
+                    "description": "SizeBytes holds the value of the \"size_bytes\" field.",
+                    "type": "integer"
+                },
+                "status": {
+                    "description": "Status holds the value of the \"status\" field.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/export.Status"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.ExportEdges": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "description": "Group holds the value of the group edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                }
+            }
+        },
         "ent.Group": {
             "type": "object",
             "properties": {
@@ -3504,11 +4592,25 @@ const docTemplate = `{
                         "$ref": "#/definitions/ent.EntityType"
                     }
                 },
+                "exports": {
+                    "description": "Exports holds the value of the exports edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.Export"
+                    }
+                },
                 "invitation_tokens": {
                     "description": "InvitationTokens holds the value of the invitation_tokens edge.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ent.GroupInvitationToken"
+                    }
+                },
+                "label_templates": {
+                    "description": "LabelTemplates holds the value of the label_templates edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.LabelTemplate"
                     }
                 },
                 "notifiers": {
@@ -3523,6 +4625,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ent.Tag"
+                    }
+                },
+                "user_groups": {
+                    "description": "UserGroups holds the value of the user_groups edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.UserGroup"
                     }
                 },
                 "users": {
@@ -3582,6 +4691,109 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.LabelTemplate": {
+            "type": "object",
+            "properties": {
+                "canvas_data": {
+                    "description": "Fabric.js compatible canvas JSON",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Description holds the value of the \"description\" field.",
+                    "type": "string"
+                },
+                "dpi": {
+                    "description": "Output DPI for rendering",
+                    "type": "integer"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the LabelTemplateQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.LabelTemplateEdges"
+                        }
+                    ]
+                },
+                "height": {
+                    "description": "Label height in mm",
+                    "type": "number"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "is_shared": {
+                    "description": "Whether template is shared with group",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "offset_x": {
+                    "description": "Horizontal print offset in mm; positive moves labels right",
+                    "type": "number"
+                },
+                "offset_y": {
+                    "description": "Vertical print offset in mm; positive moves labels down",
+                    "type": "number"
+                },
+                "output_format": {
+                    "description": "Output format: png, pdf",
+                    "type": "string"
+                },
+                "owner_id": {
+                    "description": "User who created this template",
+                    "type": "string"
+                },
+                "preset": {
+                    "description": "Preset size key like 'brother_dk2205'",
+                    "type": "string"
+                },
+                "sheet_layout": {
+                    "description": "Custom sheet layout (page size, grid, margins, gaps in mm); overrides the preset's",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "width": {
+                    "description": "Label width in mm",
+                    "type": "number"
+                }
+            }
+        },
+        "ent.LabelTemplateEdges": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "description": "Group holds the value of the group edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                },
+                "owner": {
+                    "description": "Owner holds the value of the owner edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
                         }
                     ]
                 }
@@ -3701,6 +4913,63 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.PasswordResetTokens": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the PasswordResetTokensQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.PasswordResetTokensEdges"
+                        }
+                    ]
+                },
+                "expires_at": {
+                    "description": "ExpiresAt holds the value of the \"expires_at\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "token": {
+                    "description": "Token holds the value of the \"token\" field.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "used_at": {
+                    "description": "UsedAt holds the value of the \"used_at\" field.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.PasswordResetTokensEdges": {
+            "type": "object",
+            "properties": {
                 "user": {
                     "description": "User holds the value of the user edge.",
                     "allOf": [
@@ -3904,14 +5173,6 @@ const docTemplate = `{
                     "description": "OidcSubject holds the value of the \"oidc_subject\" field.",
                     "type": "string"
                 },
-                "role": {
-                    "description": "Role holds the value of the \"role\" field.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/user.Role"
-                        }
-                    ]
-                },
                 "settings": {
                     "description": "Settings holds the value of the \"settings\" field.",
                     "type": "object",
@@ -3930,6 +5191,13 @@ const docTemplate = `{
         "ent.UserEdges": {
             "type": "object",
             "properties": {
+                "api_keys": {
+                    "description": "APIKeys holds the value of the api_keys edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.APIKey"
+                    }
+                },
                 "auth_tokens": {
                     "description": "AuthTokens holds the value of the auth_tokens edge.",
                     "type": "array",
@@ -3944,12 +5212,83 @@ const docTemplate = `{
                         "$ref": "#/definitions/ent.Group"
                     }
                 },
+                "label_templates": {
+                    "description": "LabelTemplates holds the value of the label_templates edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.LabelTemplate"
+                    }
+                },
                 "notifiers": {
                     "description": "Notifiers holds the value of the notifiers edge.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ent.Notifier"
                     }
+                },
+                "password_reset_tokens": {
+                    "description": "PasswordResetTokens holds the value of the password_reset_tokens edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.PasswordResetTokens"
+                    }
+                },
+                "user_groups": {
+                    "description": "UserGroups holds the value of the user_groups edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.UserGroup"
+                    }
+                }
+            }
+        },
+        "ent.UserGroup": {
+            "type": "object",
+            "properties": {
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the UserGroupQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.UserGroupEdges"
+                        }
+                    ]
+                },
+                "group_id": {
+                    "description": "GroupID holds the value of the \"group_id\" field.",
+                    "type": "string"
+                },
+                "role": {
+                    "description": "Role holds the value of the \"role\" field.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/usergroup.Role"
+                        }
+                    ]
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.UserGroupEdges": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "description": "Group holds the value of the group edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                },
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
                 }
             }
         },
@@ -3967,6 +5306,271 @@ const docTemplate = `{
                 "TypeBoolean",
                 "TypeTime"
             ]
+        },
+        "export.Kind": {
+            "type": "string",
+            "enum": [
+                "export",
+                "export",
+                "import"
+            ],
+            "x-enum-varnames": [
+                "DefaultKind",
+                "KindExport",
+                "KindImport"
+            ]
+        },
+        "export.Status": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "pending",
+                "running",
+                "completed",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "DefaultStatus",
+                "StatusPending",
+                "StatusRunning",
+                "StatusCompleted",
+                "StatusFailed"
+            ]
+        },
+        "labelmaker.BarcodeFormat": {
+            "type": "string",
+            "enum": [
+                "qr",
+                "code128",
+                "code39",
+                "datamatrix",
+                "ean13",
+                "ean8",
+                "upca"
+            ],
+            "x-enum-varnames": [
+                "BarcodeQR",
+                "BarcodeCode128",
+                "BarcodeCode39",
+                "BarcodeDataMatrix",
+                "BarcodeEAN13",
+                "BarcodeEAN8",
+                "BarcodeUPCA"
+            ]
+        },
+        "labelmaker.BarcodeFormatInfo": {
+            "type": "object",
+            "properties": {
+                "contentType": {
+                    "description": "What kind of content this format supports",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.ContentType"
+                        }
+                    ]
+                },
+                "description": {
+                    "type": "string"
+                },
+                "format": {
+                    "$ref": "#/definitions/labelmaker.BarcodeFormat"
+                },
+                "is2D": {
+                    "type": "boolean"
+                },
+                "maxLength": {
+                    "description": "0 means variable/unlimited",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "labelmaker.ContentType": {
+            "type": "string",
+            "enum": [
+                "any",
+                "alphanumeric",
+                "numeric"
+            ],
+            "x-enum-comments": {
+                "ContentTypeAlphanumeric": "Letters, numbers, limited symbols",
+                "ContentTypeAny": "Can encode any text (URLs, names, etc.)",
+                "ContentTypeNumeric": "Digits only"
+            },
+            "x-enum-descriptions": [
+                "Can encode any text (URLs, names, etc.)",
+                "Letters, numbers, limited symbols",
+                "Digits only"
+            ],
+            "x-enum-varnames": [
+                "ContentTypeAny",
+                "ContentTypeAlphanumeric",
+                "ContentTypeNumeric"
+            ]
+        },
+        "labelmaker.LabelPreset": {
+            "type": "object",
+            "properties": {
+                "brand": {
+                    "type": "string"
+                },
+                "continuous": {
+                    "description": "Whether this is continuous tape",
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "height": {
+                    "description": "Height in mm",
+                    "type": "number"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sheetLayout": {
+                    "description": "Sheet layout information (for Avery-style sheet labels)\nIf SheetLayout is set, labels are arranged on a printable sheet",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ]
+                },
+                "twoColor": {
+                    "description": "Whether this supports two-color printing (black/red)",
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width in mm",
+                    "type": "number"
+                }
+            }
+        },
+        "labelmaker.SheetLayout": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "description": "Number of labels across",
+                    "type": "integer",
+                    "maximum": 50,
+                    "minimum": 1
+                },
+                "gutterH": {
+                    "description": "Horizontal gap between labels in mm",
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
+                },
+                "gutterV": {
+                    "description": "Vertical gap between labels in mm",
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
+                },
+                "marginLeft": {
+                    "description": "Left margin in mm",
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
+                },
+                "marginTop": {
+                    "description": "Top margin in mm",
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
+                },
+                "pageHeight": {
+                    "description": "Sheet height in mm (e.g., 279.4 for Letter, 297 for A4)",
+                    "type": "number",
+                    "maximum": 1000
+                },
+                "pageWidth": {
+                    "description": "Sheet width in mm (e.g., 215.9 for Letter, 210 for A4)",
+                    "type": "number",
+                    "maximum": 1000
+                },
+                "rows": {
+                    "description": "Number of labels down",
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                }
+            }
+        },
+        "repo.APIKeyCreate": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "expiresAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                }
+            }
+        },
+        "repo.APIKeyCreatedOut": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lastUsedAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "repo.APIKeyOut": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lastUsedAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
         },
         "repo.BarcodeProduct": {
             "type": "object",
@@ -4027,7 +5631,28 @@ const docTemplate = `{
                     "maxLength": 1000
                 },
                 "entityTypeId": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "locationId": {
+                    "description": "Only needed when ParentID is another item and this lives elsewhere (#1688).",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "manufacturer": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "modelNumber": {
+                    "description": "Identifications — optional at create time; populated e.g. by the\nbarcode product-search import flow (#1578).",
+                    "type": "string",
+                    "maxLength": 255,
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "name": {
                     "type": "string",
@@ -4159,6 +5784,22 @@ const docTemplate = `{
                     "description": "Warranty",
                     "type": "boolean"
                 },
+                "location": {
+                    "description": "Location is resolved: this entity's own location, else the nearest\nlocation ancestor. Read-only — write via LocationID.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/repo.EntitySummary"
+                        }
+                    ],
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "locationId": {
+                    "description": "LocationID is set only when this entity has its own location, nil when\ninherited. Same name as the EntityUpdate field so a GET/PUT round trip\ndoesn't pin an inherited location or drop an explicit one.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "manufacturer": {
                     "type": "string"
                 },
@@ -4171,6 +5812,9 @@ const docTemplate = `{
                 "notes": {
                     "description": "Extras",
                     "type": "string"
+                },
+                "notifyWarrantyExpiration": {
+                    "type": "boolean"
                 },
                 "parent": {
                     "description": "Edges",
@@ -4249,6 +5893,11 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "locationId": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "parentId": {
                     "type": "string",
@@ -4734,7 +6383,9 @@ const docTemplate = `{
                     "maxLength": 1000
                 },
                 "entityTypeId": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "fields": {
                     "type": "array",
@@ -4752,6 +6403,12 @@ const docTemplate = `{
                     "description": "Warranty",
                     "type": "boolean"
                 },
+                "locationId": {
+                    "description": "Only needed when ParentID is another item and this lives elsewhere (#1688).\nOtherwise ParentID carries the location. See resolveLocationOverride.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "manufacturer": {
                     "type": "string"
                 },
@@ -4766,6 +6423,9 @@ const docTemplate = `{
                 "notes": {
                     "description": "Extras",
                     "type": "string"
+                },
+                "notifyWarrantyExpiration": {
+                    "type": "boolean"
                 },
                 "parentId": {
                     "type": "string",
@@ -4822,6 +6482,42 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "warrantyExpires": {
+                    "type": "string"
+                }
+            }
+        },
+        "repo.ExportOut": {
+            "type": "object",
+            "properties": {
+                "artifactPath": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "groupId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind is \"export\" for server-produced backup artifacts, \"import\" for\nuser-uploaded restore zips. The lifecycle fields below behave the\nsame for both.",
+                    "type": "string"
+                },
+                "progress": {
+                    "type": "integer"
+                },
+                "sizeBytes": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
                     "type": "string"
                 }
             }
@@ -4940,6 +6636,253 @@ const docTemplate = `{
                 },
                 "type": {
                     "type": "string"
+                }
+            }
+        },
+        "repo.LabelTemplateCreate": {
+            "type": "object",
+            "required": [
+                "height",
+                "name",
+                "width"
+            ],
+            "properties": {
+                "canvasData": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "dpi": {
+                    "type": "integer",
+                    "maximum": 1200,
+                    "minimum": 72
+                },
+                "height": {
+                    "type": "number",
+                    "maximum": 1000
+                },
+                "isShared": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "offsetX": {
+                    "type": "number",
+                    "maximum": 50,
+                    "minimum": -50
+                },
+                "offsetY": {
+                    "type": "number",
+                    "maximum": 50,
+                    "minimum": -50
+                },
+                "outputFormat": {
+                    "type": "string",
+                    "enum": [
+                        "png",
+                        "pdf"
+                    ]
+                },
+                "preset": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "sheetLayout": {
+                    "description": "SheetLayout overrides the preset's page layout; null follows the preset",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "width": {
+                    "type": "number",
+                    "maximum": 1000
+                }
+            }
+        },
+        "repo.LabelTemplateOut": {
+            "type": "object",
+            "properties": {
+                "canvasData": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "dpi": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isOwner": {
+                    "type": "boolean"
+                },
+                "isShared": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "offsetX": {
+                    "type": "number"
+                },
+                "offsetY": {
+                    "type": "number"
+                },
+                "outputFormat": {
+                    "type": "string"
+                },
+                "ownerId": {
+                    "type": "string"
+                },
+                "preset": {
+                    "type": "string"
+                },
+                "sheetLayout": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "number"
+                }
+            }
+        },
+        "repo.LabelTemplateSummary": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isOwner": {
+                    "type": "boolean"
+                },
+                "isShared": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "preset": {
+                    "type": "string"
+                },
+                "sheetLayout": {
+                    "description": "SheetLayout is the template's own page layout, null when it follows the preset",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "number"
+                }
+            }
+        },
+        "repo.LabelTemplateUpdate": {
+            "type": "object",
+            "required": [
+                "height",
+                "name",
+                "width"
+            ],
+            "properties": {
+                "canvasData": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "dpi": {
+                    "type": "integer",
+                    "maximum": 1200,
+                    "minimum": 72
+                },
+                "height": {
+                    "type": "number",
+                    "maximum": 1000
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isShared": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "offsetX": {
+                    "type": "number",
+                    "maximum": 50,
+                    "minimum": -50
+                },
+                "offsetY": {
+                    "type": "number",
+                    "maximum": 50,
+                    "minimum": -50
+                },
+                "outputFormat": {
+                    "type": "string",
+                    "enum": [
+                        "png",
+                        "pdf"
+                    ]
+                },
+                "preset": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "sheetLayout": {
+                    "description": "SheetLayout overrides the preset's page layout; null follows the preset",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/labelmaker.SheetLayout"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "width": {
+                    "type": "number",
+                    "maximum": 1000
                 }
             }
         },
@@ -5281,7 +7224,9 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "booleanValue": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "id": {
                     "type": "string"
@@ -5290,13 +7235,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "numberValue": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "textValue": {
                     "type": "string"
                 },
                 "timeValue": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "type": {
                     "type": "string"
@@ -5377,9 +7326,6 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
-                "isOwner": {
-                    "type": "boolean"
-                },
                 "isSuperuser": {
                     "type": "boolean"
                 },
@@ -5402,9 +7348,6 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
-                },
-                "isOwner": {
-                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -5502,7 +7445,7 @@ const docTemplate = `{
                 "TypeTime"
             ]
         },
-        "user.Role": {
+        "usergroup.Role": {
             "type": "string",
             "enum": [
                 "user",
@@ -5611,6 +7554,15 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 1000
                 },
+                "entityTypeId": {
+                    "description": "EntityTypeID is the entity type selected by the user. When set it takes\nprecedence; when empty the repository falls back to the group's default.",
+                    "type": "string"
+                },
+                "locationId": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 255,
@@ -5627,6 +7579,18 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "v1.ForgotPasswordRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "user@example.com"
                 }
             }
         },
@@ -5674,14 +7638,190 @@ const docTemplate = `{
                 }
             }
         },
-        "v1.GroupMemberAdd": {
+        "v1.LabelPrintItem": {
             "type": "object",
             "required": [
-                "userId"
+                "id"
             ],
             "properties": {
-                "userId": {
+                "id": {
                     "type": "string"
+                },
+                "quantity": {
+                    "description": "Number of copies for this item",
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.LabelPrintLocation": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "description": "Number of copies for this location",
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.LabelTemplatePrintLocationsRequest": {
+            "type": "object",
+            "properties": {
+                "copies": {
+                    "description": "Default copies per label",
+                    "type": "integer"
+                },
+                "locationIds": {
+                    "description": "Simple list (1 copy each)",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "locations": {
+                    "description": "Locations with individual quantities",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.LabelPrintLocation"
+                    }
+                }
+            }
+        },
+        "v1.LabelTemplatePrintRequest": {
+            "type": "object",
+            "properties": {
+                "copies": {
+                    "description": "Default copies per label (used if item.quantity is 0)",
+                    "type": "integer"
+                },
+                "itemIds": {
+                    "description": "Simple list (1 copy each) - for backward compatibility",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "items": {
+                    "description": "Items with individual quantities",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.LabelPrintItem"
+                    }
+                }
+            }
+        },
+        "v1.LabelTemplatePrintResponse": {
+            "type": "object",
+            "properties": {
+                "labelCount": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.LabelTemplateRenderAssetsRequest": {
+            "type": "object",
+            "properties": {
+                "endAssetId": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "format": {
+                    "description": "\"png\" or \"pdf\", defaults to \"pdf\"",
+                    "type": "string"
+                },
+                "pageSize": {
+                    "description": "\"Letter\" or \"A4\" for PDF",
+                    "type": "string"
+                },
+                "showCutGuides": {
+                    "description": "Draw light borders around labels for cutting",
+                    "type": "boolean"
+                },
+                "skipLabels": {
+                    "description": "Empty slots before the first label, for partly used sheets",
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 0
+                },
+                "startAssetId": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "v1.LabelTemplateRenderLocationsRequest": {
+            "type": "object",
+            "required": [
+                "locationIds"
+            ],
+            "properties": {
+                "format": {
+                    "description": "\"png\" or \"pdf\", defaults to \"png\"",
+                    "type": "string"
+                },
+                "locationIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pageSize": {
+                    "description": "\"Letter\", \"A4\", or \"Custom\" for PDF",
+                    "type": "string"
+                },
+                "showCutGuides": {
+                    "description": "Draw light borders around labels for cutting",
+                    "type": "boolean"
+                },
+                "skipLabels": {
+                    "description": "Leave this many positions empty on the first sheet",
+                    "type": "integer"
+                }
+            }
+        },
+        "v1.LabelTemplateRenderRequest": {
+            "type": "object",
+            "required": [
+                "itemIds"
+            ],
+            "properties": {
+                "canvasData": {
+                    "description": "Optional: canvas data for live preview (overrides saved template)",
+                    "type": "string"
+                },
+                "format": {
+                    "description": "\"png\" or \"pdf\", defaults to \"png\"",
+                    "type": "string"
+                },
+                "itemIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pageSize": {
+                    "description": "\"Letter\", \"A4\", or \"Custom\" for PDF",
+                    "type": "string"
+                },
+                "showCutGuides": {
+                    "description": "Draw light borders around labels for cutting",
+                    "type": "boolean"
+                },
+                "skipLabels": {
+                    "description": "Leave this many positions empty on the first sheet",
+                    "type": "integer"
                 }
             }
         },
@@ -5715,6 +7855,34 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                }
+            }
+        },
+        "v1.ResetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "token"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "minLength": 6
+                },
+                "token": {
+                    "type": "string",
+                    "minLength": 20
+                }
+            }
+        },
+        "v1.Results-repo_ExportOut": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.ExportOut"
+                    }
                 }
             }
         },
@@ -5758,6 +7926,23 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "item": {}
+            }
+        },
+        "v1.externalAttachmentRequest": {
+            "type": "object",
+            "properties": {
+                "attachment_type": {
+                    "type": "string"
+                },
+                "external_id": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
             }
         },
         "validate.ErrorResponse": {

@@ -42,14 +42,18 @@ func (Group) Edges() []ent.Edge {
 	}
 
 	return []ent.Edge{
-		// Use edge.From + Ref("groups") to model M:M between users and groups via junction table
-		edge.From("users", User.Type).Ref("groups"),
+		// M:M between users and groups; the user_groups join carries per-membership role.
+		edge.From("users", User.Type).
+			Ref("groups").
+			Through("user_groups", UserGroup.Type),
 		owned("entity_types", EntityType.Type),
 		owned("entities", Entity.Type),
 		owned("tags", Tag.Type),
 		owned("invitation_tokens", GroupInvitationToken.Type),
 		owned("notifiers", Notifier.Type),
 		owned("entity_templates", EntityTemplate.Type),
+		owned("exports", Export.Type),
+		owned("label_templates", LabelTemplate.Type),
 		// $scaffold_edge
 	}
 }
@@ -57,9 +61,9 @@ func (Group) Edges() []ent.Edge {
 // GroupMixin when embedded in an ent.Schema, adds a reference to
 // the Group entity.
 type GroupMixin struct {
+	mixin.Schema
 	ref   string
 	field string
-	mixin.Schema
 }
 
 func (g GroupMixin) Fields() []ent.Field {
