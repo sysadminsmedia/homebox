@@ -7,11 +7,15 @@
 
   import { Button, ButtonGroup } from "@/components/ui/button";
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-  import type { TreeItem } from "~/lib/api/types/data-contracts";
+  import type { EntitySummary, TreeItem } from "~/lib/api/types/data-contracts";
   import BaseContainer from "@/components/Base/Container.vue";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import LocationTreeRoot from "~/components/Location/Tree/Root.vue";
   import BaseCard from "@/components/Base/Card.vue";
+  import LocationSelector from "~/components/Location/Selector.vue";
+  import { toast } from "@/components/ui/sonner";
+  import { createTreeSelection, TreeSelectionKey } from "~/components/Location/Tree/tree-selection";
+  import MdiClose from "~icons/mdi/close";
 
   const { t } = useI18n();
 
@@ -27,7 +31,7 @@
 
   const api = useUserApi();
 
-  const { data: tree } = useAsyncData(async () => {
+  const { data: tree, refresh } = useAsyncData(async () => {
     const { data, error } = await api.items.getTree({
       withItems: true,
     });
@@ -44,6 +48,52 @@
 
   const treeState = useTreeState(locationTreeId);
   const showItems = ref(true);
+
+  // ---- selection / drag & drop moving ----
+  const selection = createTreeSelection(tree, showItems, async (ids, targetId) => {
+    const target = selection.index.value.get(targetId)?.item;
+    // Sequential on purpose: concurrent writes make SQLite fail with SQLITE_BUSY.
+    let ok = 0;
+    let failed = 0;
+    for (const id of ids) {
+      const { error } = await api.items.patch(id, { id, parentId: targetId });
+      if (error) failed++;
+      else ok++;
+    }
+
+    await refresh();
+
+    if (ok > 0) {
+      toast.success(t("locations.move.moved", { count: ok, target: target?.name ?? "" }));
+      // the moved entities should be visible at their new place
+      if (target) treeState.value[target.id.replace(/-/g, "").substring(0, 8)] = true;
+      const next = new Set(selection.selected.value);
+      ids.forEach(id => next.delete(id));
+      selection.selected.value = next;
+    }
+    if (failed > 0) {
+      toast.error(t("locations.move.failed", { count: failed }));
+    }
+  });
+  provide(TreeSelectionKey, selection);
+
+  const moveTarget = ref<EntitySummary | null>(null);
+  watch(moveTarget, async target => {
+    if (!target) return;
+    const ids = selection.topMost(selection.selected.value);
+    if (!selection.canDrop(ids, target.id)) {
+      toast.error(t("locations.move.invalid_target"));
+    } else {
+      await selection.move(ids, target.id);
+    }
+    moveTarget.value = null;
+  });
+
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && selection.active.value) selection.disable();
+  }
+  onMounted(() => window.addEventListener("keydown", onKeydown));
+  onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
   const route = useRouter();
 
@@ -156,8 +206,30 @@
         </TooltipProvider>
       </div>
     </div>
+    <div
+      v-if="selection.active.value"
+      class="sticky top-2 z-10 mb-2 flex flex-wrap items-end gap-2 rounded-md border bg-background p-2 shadow-sm"
+    >
+      <div class="flex items-center gap-2 self-center">
+        <Button size="icon" variant="ghost" :aria-label="$t('locations.move.cancel')" @click="selection.disable()">
+          <MdiClose />
+        </Button>
+        <span class="text-sm font-medium">
+          {{ $t("locations.move.selected_count", { count: selection.selected.value.size }) }}
+        </span>
+      </div>
+      <p class="hidden flex-1 self-center text-xs text-muted-foreground md:block">
+        {{ $t("locations.move.drag_hint") }}
+      </p>
+      <div class="w-full sm:w-72">
+        <LocationSelector
+          v-model="moveTarget"
+          :class="{ 'pointer-events-none opacity-50': selection.selected.value.size === 0 || selection.moving.value }"
+        />
+      </div>
+    </div>
     <BaseCard>
-      <div class="p-2">
+      <div class="p-2" :class="{ 'pointer-events-none opacity-70': selection.moving.value }">
         <LocationTreeRoot
           v-if="tree && Array.isArray(tree)"
           :locs="tree"
