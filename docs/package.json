@@ -20,7 +20,7 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.4.0",
+    "astro": "^7.5.0",
     "astro-icon": "^1.2.0",
     "astro-theme-toggle": "^0.8.2",
     "sharp": "^0.35.5",
@@ -49,6 +49,13 @@
       "allowedVersions": {
         "@ascorbic/loader-utils>astro": "7"
       }
+    },
+    "overrides": {
+      "fast-uri@>=3 <3.1.9": "^3.1.9",
+      "form-data@>=4 <4.0.6": "^4.0.6",
+      "postcss-selector-parser@<6.1.5": "^6.1.5",
+      "undici@>=7 <7.30.1": "^7.30.1",
+      "ws@>=8 <8.23.0": "^8.23.0"
     }
   }
 }
