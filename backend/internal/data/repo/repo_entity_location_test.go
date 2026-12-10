@@ -520,3 +520,47 @@ func TestEntityLocation_DeletingLocationFallsBackToInheritance(t *testing.T) {
 	require.NotNil(t, survived.Parent)
 	assert.Equal(t, parent.ID, survived.Parent.ID)
 }
+
+// #1871: child locations returned with a location must carry their item count,
+// like the location list does.
+func TestEntityLocation_GetOneByGroupChildItemCount(t *testing.T) {
+	ctx := context.Background()
+	f := newLocationFixture(t, "loc-child-item-count")
+
+	locType, err := tRepos.EntityTypes.GetDefault(ctx, f.gid, true)
+	require.NoError(t, err)
+
+	withItems, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name:         "Shelf",
+		EntityTypeID: locType.ID,
+		ParentID:     f.attic.ID,
+	})
+	require.NoError(t, err)
+	empty, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name:         "Box",
+		EntityTypeID: locType.ID,
+		ParentID:     f.attic.ID,
+	})
+	require.NoError(t, err)
+
+	for _, qty := range []float64{2, 5} {
+		_, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+			Name:         "Item",
+			EntityTypeID: f.itemType,
+			ParentID:     withItems.ID,
+			Quantity:     qty,
+		})
+		require.NoError(t, err)
+	}
+
+	attic, err := tRepos.Entities.GetOneByGroup(ctx, f.gid, f.attic.ID)
+	require.NoError(t, err)
+	require.Len(t, attic.Children, 2)
+
+	counts := map[uuid.UUID]float64{}
+	for _, c := range attic.Children {
+		counts[c.ID] = c.ItemCount
+	}
+	assert.InDelta(t, 7, counts[withItems.ID], 0)
+	assert.InDelta(t, 0, counts[empty.ID], 0)
+}

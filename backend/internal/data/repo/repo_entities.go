@@ -148,7 +148,8 @@ type (
 		Archived                 bool      `json:"archived"`
 		SyncChildEntityLocations bool      `json:"syncChildEntityLocations"`
 		// Warranty
-		LifetimeWarranty bool `json:"lifetimeWarranty"`
+		LifetimeWarranty         bool `json:"lifetimeWarranty"`
+		NotifyWarrantyExpiration bool `json:"notifyWarrantyExpiration"`
 	}
 
 	EntityPatch struct {
@@ -209,9 +210,10 @@ type (
 		Manufacturer string `json:"manufacturer"`
 
 		// Warranty
-		LifetimeWarranty bool       `json:"lifetimeWarranty"`
-		WarrantyExpires  types.Date `json:"warrantyExpires"`
-		WarrantyDetails  string     `json:"warrantyDetails"`
+		LifetimeWarranty         bool       `json:"lifetimeWarranty"`
+		WarrantyExpires          types.Date `json:"warrantyExpires"`
+		WarrantyDetails          string     `json:"warrantyDetails"`
+		NotifyWarrantyExpiration bool       `json:"notifyWarrantyExpiration"`
 
 		// Purchase
 		PurchaseDate types.Date `json:"purchaseDate"`
@@ -351,6 +353,7 @@ func mapEntityOut(e *ent.Entity) EntityOut {
 		LifetimeWarranty:         e.LifetimeWarranty,
 		WarrantyExpires:          types.DateFromDBTime(e.WarrantyExpires),
 		WarrantyDetails:          e.WarrantyDetails,
+		NotifyWarrantyExpiration: e.NotifyWarrantyExpiration,
 		SyncChildEntityLocations: e.SyncChildEntityLocations,
 
 		// Identification
@@ -376,7 +379,29 @@ func mapEntityOut(e *ent.Entity) EntityOut {
 	}
 }
 
-// resolveDefaultEntityType finds or creates the default entity type for a group.
+// GetWarrantyExpiringOn returns the entities in a group whose warranty expires
+// on the given date and that have opted in to warranty-expiration notifications.
+func (r *EntityRepository) GetWarrantyExpiringOn(ctx context.Context, gid uuid.UUID, dt types.Date) ([]EntityOut, error) {
+	start := dt.Time()
+	end := start.AddDate(0, 0, 1)
+
+	entities, err := r.db.Entity.Query().
+		Where(
+			entity.HasGroupWith(group.ID(gid)),
+			entity.NotifyWarrantyExpiration(true),
+			entity.LifetimeWarranty(false),
+			entity.WarrantyExpiresGTE(start),
+			entity.WarrantyExpiresLT(end),
+		).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mapEach(entities, mapEntityOut), nil
+}
+
+// resolveDefaultEntityType finds or creates the default location entity type for a group.
 func (r *EntityRepository) resolveDefaultEntityType(ctx context.Context, gid uuid.UUID, isLocation bool) (uuid.UUID, error) {
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.resolveDefaultEntityType",
 		trace.WithAttributes(
@@ -458,6 +483,10 @@ func (r *EntityRepository) getOneTx(ctx context.Context, tx *ent.Tx, where ...pr
 		WithGroup().
 		WithChildren(func(eq *ent.EntityQuery) {
 			eq.WithEntityType()
+			// Match the case-insensitive name order of the locations tree.
+			eq.Order(func(s *sql.Selector) {
+				s.OrderBy(sql.Lower(s.C(entity.FieldName)), s.C(entity.FieldID))
+			})
 		}).
 		WithAttachments().
 		Only(ctx)
@@ -583,8 +612,25 @@ func (r *EntityRepository) GetOneByGroup(ctx context.Context, gid, id uuid.UUID)
 	defer span.End()
 
 	out, err := r.getOne(ctx, entity.ID(id), entity.HasGroupWith(group.ID(gid)))
-	recordSpanError(span, err)
-	return out, err
+	if err != nil {
+		recordSpanError(span, err)
+		return out, err
+	}
+
+	// Child locations need the same item count the location list returns,
+	// so their cards on the location page can show it.
+	if len(out.Children) > 0 {
+		ids := lo.Map(out.Children, func(c EntitySummary, _ int) uuid.UUID { return c.ID })
+		counts, cErr := r.getChildItemCounts(ctx, gid, ids)
+		if cErr != nil {
+			recordSpanError(span, cErr)
+		} else {
+			for i := range out.Children {
+				out.Children[i].ItemCount = counts[out.Children[i].ID]
+			}
+		}
+	}
+	return out, nil
 }
 
 func entityQuerySpanAttrs(gid uuid.UUID, q EntityQuery) []attribute.KeyValue {
@@ -1829,6 +1875,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		SetSoldNotes(data.SoldNotes).
 		SetNotes(data.Notes).
 		SetLifetimeWarranty(data.LifetimeWarranty).
+		SetNotifyWarrantyExpiration(data.NotifyWarrantyExpiration).
 		SetInsured(data.Insured).
 		SetWarrantyDetails(data.WarrantyDetails).
 		SetQuantity(data.Quantity).
@@ -3154,7 +3201,8 @@ func (r *EntityRepository) Tree(ctx context.Context, gid uuid.UUID, tq TreeQuery
 				) tree
 		ORDER BY node_type DESC, -- sort locations before items
 				 level,
-				 lower(NAME)`
+				 lower(NAME),
+				 id`
 
 	if tq.WithItems {
 		// Items hang off their effective location. The base arm uses the

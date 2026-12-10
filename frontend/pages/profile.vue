@@ -8,6 +8,7 @@
   import MdiFill from "~icons/mdi/fill";
   import MdiKeyVariant from "~icons/mdi/key-variant";
   import MdiContentCopy from "~icons/mdi/content-copy";
+  import MdiShieldAccount from "~icons/mdi/shield-account";
   import { Button } from "@/components/ui/button";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -226,6 +227,89 @@
     toast.success(t("profile.toast.api_key_deleted"));
     await loadApiKeys();
   }
+
+  // --- Single sign-on (OIDC) linking ---------------------------------------
+  const route = useRoute();
+  const router = useRouter();
+  const publicApi = usePublicApi();
+
+  const { data: serverStatus } = useAsyncData("profile-status", async () => {
+    const { data } = await publicApi.status();
+    return data;
+  });
+  const { data: self, refresh: refreshSelf } = useAsyncData("profile-self", async () => {
+    const { data } = await api.user.self();
+    return data?.item;
+  });
+
+  const ssoEnabled = computed(() => serverStatus.value?.oidc?.enabled === true);
+  const ssoLinked = computed(() => !!self.value?.oidcSubject);
+  const hasPassword = computed(() => self.value?.hasPassword !== false);
+
+  const ssoConfirm = reactive({
+    mode: "link" as "link" | "unlink",
+    password: "",
+    loading: false,
+  });
+
+  function openSsoConfirm(mode: "link" | "unlink") {
+    ssoConfirm.mode = mode;
+    ssoConfirm.password = "";
+    ssoConfirm.loading = false;
+    openDialog(DialogID.OIDCConfirm);
+  }
+
+  async function submitSsoConfirm() {
+    ssoConfirm.loading = true;
+    try {
+      if (ssoConfirm.mode === "link") {
+        const { data, error, response } = await api.user.startOidcLink(ssoConfirm.password);
+        if (error || !data?.authUrl) {
+          toast.error(
+            response?.status === 401 ? t("profile.toast.sso_wrong_password") : t("profile.toast.failed_sso_link")
+          );
+          return;
+        }
+        // Hand off to the identity provider; it redirects back to this page.
+        window.location.href = data.authUrl;
+        return;
+      }
+
+      const { error, response } = await api.user.unlinkOidc(ssoConfirm.password);
+      if (error) {
+        toast.error(
+          response?.status === 401 ? t("profile.toast.sso_wrong_password") : t("profile.toast.failed_sso_unlink")
+        );
+        return;
+      }
+      toast.success(t("profile.toast.sso_unlinked"));
+      closeDialog(DialogID.OIDCConfirm);
+      await refreshSelf();
+    } finally {
+      ssoConfirm.password = "";
+      ssoConfirm.loading = false;
+    }
+  }
+
+  // Report the outcome of a link flow, which returns here from the provider.
+  onMounted(() => {
+    const linked = route.query.oidc_linked;
+    const linkError = route.query.oidc_error;
+    if (!linked && typeof linkError !== "string") {
+      return;
+    }
+
+    if (linked) {
+      toast.success(t("profile.toast.sso_linked"));
+    } else if (typeof linkError === "string" && linkError.startsWith("oidc_link_")) {
+      toast.error(t(`profile.toast.${linkError}`));
+    }
+
+    const query = { ...route.query };
+    delete query.oidc_linked;
+    delete query.oidc_error;
+    router.replace({ query });
+  });
 </script>
 
 <template>
@@ -308,6 +392,38 @@
       </DialogContent>
     </Dialog>
 
+    <Dialog :dialog-id="DialogID.OIDCConfirm">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {{
+              ssoConfirm.mode === "link" ? $t("profile.sso_confirm_link_title") : $t("profile.sso_confirm_unlink_title")
+            }}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form id="sso-confirm-form" name="sso-confirm" method="post" @submit.prevent="submitSsoConfirm">
+          <p class="mb-2 text-sm text-muted-foreground">{{ $t("profile.sso_confirm_description") }}</p>
+          <FormPassword
+            id="sso-current-password"
+            v-model="ssoConfirm.password"
+            :label="$t('profile.current_password')"
+            name="current-password"
+            autocomplete="current-password"
+            placeholder=""
+            :required="true"
+          />
+
+          <DialogFooter class="mt-4">
+            <Button :disabled="!ssoConfirm.password || ssoConfirm.loading" type="submit">
+              <MdiLoading v-if="ssoConfirm.loading" class="animate-spin" />
+              {{ ssoConfirm.mode === "link" ? $t("profile.sso_link") : $t("profile.sso_unlink") }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
     <Dialog :dialog-id="DialogID.ChangePassword">
       <DialogContent>
         <DialogHeader>
@@ -374,6 +490,29 @@
           </div>
         </div>
         <LanguageSelector />
+      </BaseCard>
+
+      <BaseCard v-if="ssoEnabled">
+        <template #title>
+          <BaseSectionHeader>
+            <MdiShieldAccount class="-mt-1 mr-2" />
+            <span>{{ $t("profile.sso") }}</span>
+            <template #description>{{ $t("profile.sso_sub") }}</template>
+          </BaseSectionHeader>
+        </template>
+
+        <div class="space-y-3 px-4 pb-4 text-sm">
+          <p>{{ ssoLinked ? $t("profile.sso_linked") : $t("profile.sso_not_linked") }}</p>
+          <p v-if="ssoLinked && !hasPassword" class="text-muted-foreground">{{ $t("profile.sso_no_password") }}</p>
+          <div v-if="hasPassword">
+            <Button v-if="!ssoLinked" variant="secondary" size="sm" @click="openSsoConfirm('link')">
+              {{ $t("profile.sso_link") }}
+            </Button>
+            <Button v-else variant="secondary" size="sm" @click="openSsoConfirm('unlink')">
+              {{ $t("profile.sso_unlink") }}
+            </Button>
+          </div>
+        </div>
       </BaseCard>
 
       <BaseCard>

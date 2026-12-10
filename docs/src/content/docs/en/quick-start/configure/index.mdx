@@ -70,6 +70,7 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_OIDC_ALLOWED_GROUPS                |                                                                                                | comma-separated list of groups that are allowed to login (empty means all groups allowed)                                                                                                 |
 | HBOX_OIDC_AUTO_REDIRECT                 | false                                                                                          | auto redirect to OIDC authentication (automatically redirects to OIDC provider, but does not disable local login. See HBOX_OPTIONS_ALLOW_LOCAL_LOGIN)                                     |
 | HBOX_OIDC_VERIFY_EMAIL                  | false                                                                                          | require email verification from OIDC provider                                                                                                                                             |
+| HBOX_OIDC_AUTO_LINK_VERIFIED_EMAIL      | false                                                                                          | link a first-time OIDC login to the existing account with the same email, if the provider verified the email and the account has no OIDC identity yet. See the OIDC page before enabling |
 | HBOX_OIDC_GROUP_CLAIM                   | groups                                                                                         | name of the claim in the ID token that contains user groups                                                                                                                               |
 | HBOX_OIDC_EMAIL_CLAIM                   | email                                                                                          | name of the claim in the ID token that contains user email                                                                                                                                |
 | HBOX_OIDC_NAME_CLAIM                    | name                                                                                           | name of the claim in the ID token that contains user display name                                                                                                                         |
@@ -92,6 +93,7 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_THUMBNAIL_ENABLED                  | true                                                                                           | enable thumbnail generation for images, supports PNG, JPEG, AVIF, WEBP, GIF file types                                                                                                    |
 | HBOX_THUMBNAIL_WIDTH                    | 500                                                                                            | width for generated thumbnails in pixels                                                                                                                                                  |
 | HBOX_THUMBNAIL_HEIGHT                   | 500                                                                                            | height for generated thumbnails in pixels                                                                                                                                                 |
+| HBOX_THUMBNAIL_MAX_PIXELS               | 120000000                                                                                      | largest source image (width x height) that will be decoded to make a thumbnail; larger images are stored without a thumbnail                                                             |
 | HBOX_BARCODE_TOKEN_BARCODESPIDER        |                                                                                                | API token for BarcodeSpider.com service used for barcode product lookups. If not set, BarcodeSpider lookups will not be performed.                                                        |
 | HBOX_BARCODE_OPEN_FOOD_FACTS_CONTACT    |                                                                                                | Optional contact value included in the User-Agent for Open Food Facts, Open Beauty Facts, and Open Products Facts barcode lookups. This is sent to third-party APIs, so avoid secrets or personal PII and prefer a role/contact alias. |
 | HBOX_NOTIFIER_ALLOW_NETS                |                                                                                                | semicolon-separated list of CIDR networks to allow for notifiers (e.g., `192.168.1.0/24;10.0.0.0/8`). If set, only these networks will be allowed and all block rules are bypassed.         |
@@ -177,6 +179,7 @@ OPTIONS
       --notifier-block-localhost            <bool>      (default: false)
       --notifier-dns64-nets                 <string>    (default: 64:ff9b::/96;64:ff9b:1::/48)
       --oidc-allowed-groups                 <string>
+      --oidc-auto-link-verified-email       <bool>      (default: false)
       --oidc-auto-redirect                  <bool>      (default: false)
       --oidc-button-text                    <string>    (default: Sign in with OIDC)
       --oidc-client-id                      <string>
@@ -220,6 +223,7 @@ OPTIONS
       --storage-prefix-path                 <string>    (default: .data)
       --thumbnail-enabled                   <bool>      (default: true)
       --thumbnail-height                    <int>       (default: 500)
+      --thumbnail-max-pixels                <int>       (default: 120000000)
       --thumbnail-width                     <int>       (default: 500)
   -v, --version                                                                                                                                                    display version
       --web-host                            <string>

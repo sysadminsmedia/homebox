@@ -20,6 +20,7 @@ export enum DialogID {
   CreateCollection = "create-collection",
   CreateGroupInvite = "create-group-invite",
   JoinCollection = "join-collection",
+  OIDCConfirm = "oidc-confirm",
   CreateNotifier = "create-notifier",
   CreateTemplate = "create-template",
   DuplicateSettings = "duplicate-settings",

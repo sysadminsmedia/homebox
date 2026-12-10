@@ -150,6 +150,10 @@ type Thumbnail struct {
 	Enabled bool `yaml:"enabled" conf:"default:true"`
 	Width   int  `yaml:"width"   conf:"default:500"`
 	Height  int  `yaml:"height"  conf:"default:500"`
+	// MaxPixels caps the decoded size (width * height) of a source image the
+	// thumbnail worker will decode. Decoded memory scales with pixel count, not
+	// file size, so a tiny compressed image can otherwise demand gigabytes.
+	MaxPixels int `yaml:"max_pixels" conf:"default:120000000"`
 }
 
 type DebugConf struct {
@@ -209,6 +213,13 @@ type OIDCConf struct {
 	Enabled            bool          `yaml:"enabled"              conf:"default:false"`
 	AutoRedirect       bool          `yaml:"auto_redirect"        conf:"default:false"`
 	VerifyEmail        bool          `yaml:"verify_email"         conf:"default:false"`
+	// AutoLinkVerifiedEmail lets a first-time OIDC login attach to an existing
+	// account with the same email, instead of refusing the login. It only applies
+	// when the provider marks the email as verified and the account has no OIDC
+	// identity linked yet. Off by default: whoever controls an email claim at the
+	// provider would otherwise get that Homebox account. Users can always link
+	// explicitly from their profile instead.
+	AutoLinkVerifiedEmail bool `yaml:"auto_link_verified_email" conf:"default:false"`
 }
 
 func (c OIDCConf) MarshalJSON() ([]byte, error) {
