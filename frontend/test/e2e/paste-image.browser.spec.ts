@@ -26,11 +26,18 @@ async function api(request: APIRequestContext, token: string, method: "get" | "p
   return response.status() === 204 ? null : response.json();
 }
 
-/**
- * Registers a throwaway user and seeds it with a location and an item. The user lands in
- * its own group, so nothing already in the database is touched.
- */
-async function seed(request: APIRequestContext): Promise<Fixture> {
+type User = Pick<Fixture, "email" | "password" | "token" | "attachmentToken">;
+
+// One throwaway user per worker: registration is rate limited (5/min per IP), so
+// registering for every test trips it once a few browsers run in parallel. Each test
+// still gets its own location and item below, so the tests stay independent.
+let workerUser: User | undefined;
+
+async function user(request: APIRequestContext): Promise<User> {
+  if (workerUser) {
+    return workerUser;
+  }
+
   const email = `paste-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
   await api(request, "", "post", "/users/register", { email, name: "Paste Test", password: PASSWORD });
@@ -40,6 +47,17 @@ async function seed(request: APIRequestContext): Promise<Fixture> {
     password: PASSWORD,
     stayLoggedIn: false,
   });
+
+  workerUser = { email, password: PASSWORD, token, attachmentToken };
+  return workerUser;
+}
+
+/**
+ * Seeds this worker's throwaway user with a fresh location and item. The user lives in
+ * its own group, so nothing already in the database is touched.
+ */
+async function seed(request: APIRequestContext): Promise<Fixture> {
+  const { email, token, attachmentToken } = await user(request);
 
   const entityTypes = await api(request, token, "get", "/entity-types");
   const typeId = (isLocation: boolean) =>
@@ -103,6 +121,9 @@ async function login(page: Page, fixture: Fixture) {
     ]);
   await page.goto("/home");
   await expect(page).toHaveURL("/home");
+  // Let the home page finish loading: navigating away mid-load makes WebKit abort the
+  // next page.goto with "Frame load interrupted".
+  await page.waitForLoadState("networkidle");
 }
 
 /**
@@ -141,9 +162,10 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("paste image from clipboard", () => {
   test("pastes into the entity create modal", async ({ page, request }) => {
+    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
+
     const fixture = await seed(request);
     await login(page, fixture);
-    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
 
     await page.getByRole("button", { name: "Create", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Item / Asset" }).click();
@@ -156,7 +178,8 @@ test.describe("paste image from clipboard", () => {
     // The pasted image shows up as a preview thumbnail before the item is created.
     await expect(page.locator("img[src^='data:image/png']").first()).toBeVisible();
 
-    await page.getByLabel(/^Item Name/).fill("Pasted Photo Item");
+    const itemName = `Pasted Photo Item ${Date.now()}`;
+    await page.getByLabel(/^Item Name/).fill(itemName);
     await page.getByRole("combobox", { name: /Parent Location/ }).click();
     await page.getByPlaceholder("Search Locations").fill("Paste Test Location");
     await expect(page.getByRole("option", { name: "Paste Test Location" })).toBeVisible();
@@ -171,7 +194,7 @@ test.describe("paste image from clipboard", () => {
     await upload;
 
     // ...and is attached to the item that gets created.
-    const created = await api(request, fixture.token, "get", "/entities?q=Pasted Photo Item");
+    const created = await api(request, fixture.token, "get", `/entities?q=${encodeURIComponent(itemName)}`);
     const detail = await api(request, fixture.token, "get", `/entities/${created.items[0].id}`);
     expect(detail.attachments).toHaveLength(1);
     expect(detail.attachments[0].title).toMatch(/^pasted-image-\d{8}-\d{6}\.png$/);
@@ -179,10 +202,10 @@ test.describe("paste image from clipboard", () => {
   });
 
   test("pastes an attachment onto the item edit page", async ({ page, request }) => {
+    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
+
     const fixture = await seed(request);
     await login(page, fixture);
-
-    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
 
     expect(await attachmentCount(request, fixture, fixture.itemId)).toBe(0);
 
@@ -196,10 +219,10 @@ test.describe("paste image from clipboard", () => {
   });
 
   test("pastes an attachment onto the location edit page", async ({ page, request }) => {
+    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
+
     const fixture = await seed(request);
     await login(page, fixture);
-
-    test.skip(!(await supportsSyntheticPaste(page)), "browser cannot carry a file in a synthetic paste");
 
     expect(await attachmentCount(request, fixture, fixture.locationId)).toBe(0);
 
