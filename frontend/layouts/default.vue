@@ -131,9 +131,11 @@
                           <component :is="n.icon" />
                           <span>{{ n.name.value }}</span>
                         </SidebarMenuLink>
+                        <!-- Icon-only sidebar: no room for the toggle, and the sub-menu is
+                             already hidden there, so it would have no effect. -->
                         <CollapsibleTrigger as-child>
                           <SidebarMenuButton
-                            class="flex size-12 items-center justify-center"
+                            class="flex size-12 items-center justify-center group-data-[collapsible=icon]:hidden"
                             :aria-label="$t('components.app.sidebar.toggle_section', { name: n.name.value })"
                           >
                             <MdiChevronRight
