@@ -27,7 +27,8 @@ export function entityPath(entity: Pick<EntitySummary, "id" | "entityType">): st
  */
 export function useExternalCodes() {
   const api = useUserApi();
-  const { selectedCollection } = useCollections();
+  const { selectedCollection, ensureLoaded } = useCollections();
+  ensureLoaded();
 
   const enabled = computed(() => selectedCollection.value?.externalCodesEnabled === true);
 

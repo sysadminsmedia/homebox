@@ -12,6 +12,7 @@ export type CollectionSummary = {
 const collections = ref<CollectionSummary[]>([]);
 const selectedId = ref<string | null>(null);
 const refreshing = ref(false);
+const loaded = ref(false);
 
 export const useCollections = () => {
   const load = async () => {
@@ -87,6 +88,7 @@ export const useCollections = () => {
       console.error("[useCollections] Error loading collections:", e);
     } finally {
       refreshing.value = false;
+      loaded.value = true;
       console.debug("[useCollections] Load complete", { selectedId: selectedId.value });
     }
   };
@@ -105,6 +107,18 @@ export const useCollections = () => {
     set(null);
   };
 
+  /**
+   * Loads the collections once if nothing has loaded them yet. The sidebar's
+   * collection selector normally does this, but on small screens the sidebar
+   * is not mounted until it is opened, so per-collection settings read on a
+   * page would otherwise stay unknown.
+   */
+  const ensureLoaded = () => {
+    if (import.meta.client && !loaded.value && !refreshing.value) {
+      void load();
+    }
+  };
+
   const selectedCollection = computed(() => collections.value.find(c => c.id === selectedId.value) ?? null);
 
   return {
@@ -113,6 +127,7 @@ export const useCollections = () => {
     selectedCollection,
     refreshing,
     load,
+    ensureLoaded,
     set,
     clear,
   };
