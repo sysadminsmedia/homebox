@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const crossTenantFieldName = "poc-test"
+
 // TestEntityRepository_UpdateByGroup_CrossTenantLeak guards against a cross-tenant
 // IDOR in the entity update path. PUT /entities/{id} calls UpdateByGroup; the update
 // itself is group-scoped (a no-op across tenants), but the record returned in the
@@ -37,7 +39,7 @@ func TestEntityRepository_UpdateByGroup_CrossTenantLeak(t *testing.T) {
 	// minimal body. gid is the attacker's group, ID is the victim's entity.
 	out, err := tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
 		ID:   victim.ID,
-		Name: "poc-test",
+		Name: crossTenantFieldName,
 	})
 
 	// The attacker must NOT receive the victim's record back.
@@ -93,7 +95,7 @@ func TestEntityRepository_UpdateByGroup_CrossTenantFieldWrite(t *testing.T) {
 	// entity UUID: the delete branch would remove every existing field.
 	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
 		ID:     victim.ID,
-		Name:   "poc-test",
+		Name:   crossTenantFieldName,
 		Fields: []EntityFieldData{},
 	})
 	require.Error(t, err, "cross-tenant update must be rejected")
@@ -101,7 +103,7 @@ func TestEntityRepository_UpdateByGroup_CrossTenantFieldWrite(t *testing.T) {
 	// Attacker attempts to inject a new field onto the victim's entity.
 	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
 		ID:   victim.ID,
-		Name: "poc-test",
+		Name: crossTenantFieldName,
 		Fields: []EntityFieldData{
 			{Name: "attacker-injected", Type: "text", TextValue: "pwned"},
 		},
@@ -111,7 +113,7 @@ func TestEntityRepository_UpdateByGroup_CrossTenantFieldWrite(t *testing.T) {
 	// Attacker attempts to overwrite the known field by ID.
 	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
 		ID:   victim.ID,
-		Name: "poc-test",
+		Name: crossTenantFieldName,
 		Fields: []EntityFieldData{
 			{ID: seeded.Fields[0].ID, Name: fieldName, Type: "text", TextValue: "tampered"},
 		},
@@ -142,7 +144,7 @@ func TestEntityTypeRepository_Update_CrossTenantLeak(t *testing.T) {
 
 	out, err := tRepos.EntityTypes.Update(ctx, tGroup.ID, EntityTypeUpdate{
 		ID:   victimET.ID,
-		Name: "poc-test",
+		Name: crossTenantFieldName,
 	})
 
 	require.Error(t, err, "cross-tenant entity type update must be rejected, not leak the row")
