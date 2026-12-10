@@ -1279,6 +1279,8 @@
         "notifiers_sub": "Get notifications for upcoming maintenance reminders and warranty expirations",
         "override_locale": "Override Date and Currency Language",
         "test": "Test",
+        "theme_dark": "Dark Themes",
+        "theme_light": "Light Themes",
         "theme_settings": "Theme Settings",
         "sso": "Single sign-on",
         "sso_confirm_description": "Enter your current password to continue.",
