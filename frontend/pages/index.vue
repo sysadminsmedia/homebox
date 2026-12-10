@@ -74,7 +74,13 @@
     }
 
     // Auto-redirect to OIDC if autoRedirect is enabled, but not if there's an OIDC initialization error
-    if (status?.oidc?.enabled && status?.oidc?.autoRedirect && !oidcError.value && !shownErrorMessage.value) {
+    if (
+      status?.oidc?.enabled &&
+      status?.oidc?.initialized &&
+      status?.oidc?.autoRedirect &&
+      !oidcError.value &&
+      !shownErrorMessage.value
+    ) {
       loginWithOIDC();
     }
   });
@@ -422,7 +428,7 @@
                   </Button>
 
                   <div
-                    v-if="status?.oidc?.enabled && status?.oidc?.allowLocal !== false"
+                    v-if="status?.oidc?.enabled && status?.oidc?.initialized && status?.oidc?.allowLocal !== false"
                     class="flex w-full items-center gap-2"
                   >
                     <hr class="flex-1" />
@@ -431,7 +437,7 @@
                   </div>
 
                   <Button
-                    v-if="status?.oidc?.enabled"
+                    v-if="status?.oidc?.enabled && status?.oidc?.initialized"
                     type="button"
                     variant="outline"
                     class="w-full"
@@ -439,6 +445,13 @@
                   >
                     {{ status.oidc.buttonText || "Sign in with OIDC" }}
                   </Button>
+
+                  <p
+                    v-if="status?.oidc?.enabled && !status?.oidc?.initialized && status?.oidc?.allowLocal === false"
+                    class="text-center text-sm text-destructive"
+                  >
+                    {{ $t("index.oidc_unavailable") }}
+                  </p>
                 </CardFooter>
               </Card>
             </form>
