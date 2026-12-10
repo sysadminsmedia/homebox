@@ -213,6 +213,13 @@ type OIDCConf struct {
 	Enabled            bool          `yaml:"enabled"              conf:"default:false"`
 	AutoRedirect       bool          `yaml:"auto_redirect"        conf:"default:false"`
 	VerifyEmail        bool          `yaml:"verify_email"         conf:"default:false"`
+	// AutoLinkVerifiedEmail lets a first-time OIDC login attach to an existing
+	// account with the same email, instead of refusing the login. It only applies
+	// when the provider marks the email as verified and the account has no OIDC
+	// identity linked yet. Off by default: whoever controls an email claim at the
+	// provider would otherwise get that Homebox account. Users can always link
+	// explicitly from their profile instead.
+	AutoLinkVerifiedEmail bool `yaml:"auto_link_verified_email" conf:"default:false"`
 }
 
 func (c OIDCConf) MarshalJSON() ([]byte, error) {

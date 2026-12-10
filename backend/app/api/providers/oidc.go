@@ -13,12 +13,17 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"golang.org/x/oauth2"
 )
+
+// oidcLinkCookie marks an authorization flow started to link an identity to the
+// signed-in user rather than to log in. It holds that user's ID.
+const oidcLinkCookie = "oidc_link"
 
 type OIDCProvider struct {
 	service      *services.UserService
@@ -135,12 +140,31 @@ func (p *OIDCProvider) Authenticate(w http.ResponseWriter, r *http.Request) (ser
 	return services.UserAuthTokenDetail{}, fmt.Errorf("OIDC authentication uses dedicated endpoints: /api/v1/users/login/oidc")
 }
 
-// AuthenticateWithBaseURL is the main authentication method that requires baseURL
-// Called from handleCallback after state, nonce, and PKCE verification
+// AuthenticateWithBaseURL completes an OIDC login: it verifies the callback and
+// signs in the account holding the returned identity. Called from handleCallback
+// after state, nonce, and PKCE verification.
 func (p *OIDCProvider) AuthenticateWithBaseURL(baseURL, expectedNonce, pkceVerifier string, _ http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
+	identity, err := p.verifyCallback(baseURL, expectedNonce, pkceVerifier, r)
+	if err != nil {
+		return services.UserAuthTokenDetail{}, err
+	}
+
+	sessionToken, err := p.service.LoginOIDC(r.Context(), identity, p.config.AutoLinkVerifiedEmail)
+	if err != nil {
+		log.Err(err).Str("issuer", identity.Issuer).Msg("OIDC login failed")
+		return services.UserAuthTokenDetail{}, fmt.Errorf("OIDC login failed: %w", err)
+	}
+
+	return sessionToken, nil
+}
+
+// verifyCallback exchanges the authorization code, verifies the ID token and its
+// nonce, enforces the email-verification and group policies, and returns the
+// identity the provider vouched for.
+func (p *OIDCProvider) verifyCallback(baseURL, expectedNonce, pkceVerifier string, r *http.Request) (services.OIDCIdentity, error) {
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		return services.UserAuthTokenDetail{}, fmt.Errorf("missing authorization code")
+		return services.OIDCIdentity{}, fmt.Errorf("missing authorization code")
 	}
 
 	// Get OAuth2 config for this request
@@ -153,13 +177,13 @@ func (p *OIDCProvider) AuthenticateWithBaseURL(baseURL, expectedNonce, pkceVerif
 	token, err := oauth2Config.Exchange(ctx, code, oauth2.SetAuthURLParam("code_verifier", pkceVerifier))
 	if err != nil {
 		log.Err(err).Msg("failed to exchange OIDC code for token")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("failed to exchange code for token")
+		return services.OIDCIdentity{}, fmt.Errorf("failed to exchange code for token")
 	}
 
 	// Extract ID token
 	idToken, ok := token.Extra("id_token").(string)
 	if !ok {
-		return services.UserAuthTokenDetail{}, fmt.Errorf("no id_token in response")
+		return services.OIDCIdentity{}, fmt.Errorf("no id_token in response")
 	}
 
 	// Parse and validate the ID token using the library's verifier with timeout
@@ -169,14 +193,14 @@ func (p *OIDCProvider) AuthenticateWithBaseURL(baseURL, expectedNonce, pkceVerif
 	idTokenStruct, err := p.verifier.Verify(verifyCtx, idToken)
 	if err != nil {
 		log.Err(err).Msg("failed to verify ID token")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("failed to verify ID token")
+		return services.OIDCIdentity{}, fmt.Errorf("failed to verify ID token")
 	}
 
 	// Extract claims from the verified token using dynamic parsing
 	var rawClaims map[string]interface{}
 	if err := idTokenStruct.Claims(&rawClaims); err != nil {
 		log.Err(err).Msg("failed to extract claims from ID token")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("failed to extract claims from ID token")
+		return services.OIDCIdentity{}, fmt.Errorf("failed to extract claims from ID token")
 	}
 
 	// Attempt to retrieve UserInfo claims; use them as primary, fallback to ID token claims.
@@ -201,35 +225,35 @@ func (p *OIDCProvider) AuthenticateWithBaseURL(baseURL, expectedNonce, pkceVerif
 	claims, err := p.parseOIDCClaims(finalClaims)
 	if err != nil {
 		log.Err(err).Msg("failed to parse OIDC claims")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("failed to parse OIDC claims: %w", err)
+		return services.OIDCIdentity{}, fmt.Errorf("failed to parse OIDC claims: %w", err)
 	}
 
 	// Verify nonce claim matches expected value (nonce only from ID token; ensure preserved in merged map)
 	tokenNonce, exists := finalClaims["nonce"]
 	if !exists {
 		log.Warn().Msg("nonce claim missing from ID token - possible replay attack")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("nonce claim missing from token")
+		return services.OIDCIdentity{}, fmt.Errorf("nonce claim missing from token")
 	}
 
 	tokenNonceStr, ok := tokenNonce.(string)
 	if !ok {
 		log.Warn().Msg("nonce claim is not a string in ID token")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("invalid nonce claim format")
+		return services.OIDCIdentity{}, fmt.Errorf("invalid nonce claim format")
 	}
 
 	if tokenNonceStr != expectedNonce {
 		log.Warn().Str("received", tokenNonceStr).Str("expected", expectedNonce).Msg("OIDC nonce mismatch - possible replay attack")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("nonce parameter mismatch")
+		return services.OIDCIdentity{}, fmt.Errorf("nonce parameter mismatch")
 	}
 
 	// Check if email is verified
 	if p.config.VerifyEmail {
 		if claims.EmailVerified == nil {
-			return services.UserAuthTokenDetail{}, fmt.Errorf("email verification status not found in token claims")
+			return services.OIDCIdentity{}, fmt.Errorf("email verification status not found in token claims")
 		}
 
 		if !*claims.EmailVerified {
-			return services.UserAuthTokenDetail{}, fmt.Errorf("email not verified")
+			return services.OIDCIdentity{}, fmt.Errorf("email not verified")
 		}
 	}
 
@@ -242,30 +266,29 @@ func (p *OIDCProvider) AuthenticateWithBaseURL(baseURL, expectedNonce, pkceVerif
 				Strs("allowed_groups", allowedGroups).
 				Str("user", claims.Email).
 				Msg("user not in allowed groups")
-			return services.UserAuthTokenDetail{}, fmt.Errorf("user not in allowed groups")
+			return services.OIDCIdentity{}, fmt.Errorf("user not in allowed groups")
 		}
 	}
 
 	// Determine username from claims
 	email := claims.Email
 	if email == "" {
-		return services.UserAuthTokenDetail{}, fmt.Errorf("no email found in token claims")
+		return services.OIDCIdentity{}, fmt.Errorf("no email found in token claims")
 	}
 	if claims.Subject == "" {
-		return services.UserAuthTokenDetail{}, fmt.Errorf("no subject (sub) claim present")
+		return services.OIDCIdentity{}, fmt.Errorf("no subject (sub) claim present")
 	}
 	if claims.Issuer == "" {
 		claims.Issuer = p.config.IssuerURL // fallback to configured issuer, though spec requires 'iss'
 	}
 
-	// Use the dedicated OIDC login method (issuer + subject identity)
-	sessionToken, err := p.service.LoginOIDC(r.Context(), claims.Issuer, claims.Subject, email, claims.Name)
-	if err != nil {
-		log.Err(err).Str("email", email).Str("issuer", claims.Issuer).Str("subject", claims.Subject).Msg("OIDC login failed")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("OIDC login failed: %w", err)
-	}
-
-	return sessionToken, nil
+	return services.OIDCIdentity{
+		Issuer:        claims.Issuer,
+		Subject:       claims.Subject,
+		Email:         email,
+		Name:          claims.Name,
+		EmailVerified: claims.EmailVerified != nil && *claims.EmailVerified,
+	}, nil
 }
 
 func (p *OIDCProvider) parseOIDCClaims(rawClaims map[string]interface{}) (OIDCClaims, error) {
@@ -282,20 +305,19 @@ func (p *OIDCProvider) parseOIDCClaims(rawClaims map[string]interface{}) (OIDCCl
 		}
 	}
 
-	// Parse email_verified claim
-	if p.config.VerifyEmail {
-		key = p.config.EmailVerifiedClaim
-		if key == "" {
-			key = "email_verified"
-		}
-		if emailVerifiedValue, exists := rawClaims[key]; exists {
-			switch v := emailVerifiedValue.(type) {
-			case bool:
-				claims.EmailVerified = &v
-			case string:
-				if b, err := strconv.ParseBool(v); err == nil {
-					claims.EmailVerified = &b
-				}
+	// Parse email_verified claim. Always read: VerifyEmail enforces it on every
+	// login, and auto-linking to an existing account requires it regardless.
+	key = p.config.EmailVerifiedClaim
+	if key == "" {
+		key = "email_verified"
+	}
+	if emailVerifiedValue, exists := rawClaims[key]; exists {
+		switch v := emailVerifiedValue.(type) {
+		case bool:
+			claims.EmailVerified = &v
+		case string:
+			if b, err := strconv.ParseBool(v); err == nil {
+				claims.EmailVerified = &b
 			}
 		}
 	}
@@ -389,25 +411,67 @@ func (p *OIDCProvider) getOAuth2Config(baseURL string) oauth2.Config {
 
 // initiateOIDCFlow handles the initial OIDC authentication request by redirecting to the provider
 func (p *OIDCProvider) initiateOIDCFlow(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
+	authURL, err := p.startFlow(w, r, uuid.Nil)
+	if err != nil {
+		return services.UserAuthTokenDetail{}, err
+	}
+
+	http.Redirect(w, r, authURL, http.StatusFound)
+
+	// Return empty token since this is a redirect response
+	return services.UserAuthTokenDetail{}, nil
+}
+
+// InitiateLinkFlow starts an authorization flow whose callback links the
+// returned identity to linkUID instead of signing in. It returns the provider
+// URL for the browser to navigate to. The caller must already have confirmed
+// the user (see UserService.CheckOIDCLinkAllowed).
+func (p *OIDCProvider) InitiateLinkFlow(w http.ResponseWriter, r *http.Request, linkUID uuid.UUID) (string, error) {
+	if linkUID == uuid.Nil {
+		return "", fmt.Errorf("link flow requires a user")
+	}
+	return p.startFlow(w, r, linkUID)
+}
+
+// LinkIntent reports whether the callback request belongs to a link flow, and
+// for which user. The cookie only marks intent; the callback must still check
+// that the signed-in session belongs to the same user.
+func (p *OIDCProvider) LinkIntent(r *http.Request) (uuid.UUID, bool) {
+	c, err := r.Cookie(oidcLinkCookie)
+	if err != nil || c.Value == "" {
+		return uuid.Nil, false
+	}
+	uid, err := uuid.Parse(c.Value)
+	if err != nil || uid == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return uid, true
+}
+
+// startFlow sets the state, nonce, PKCE, and link-intent cookies for a new
+// authorization request and returns the provider's authorization URL. A login
+// flow (linkUID == uuid.Nil) clears any stale link intent so an abandoned link
+// attempt can never turn a later login into a link.
+func (p *OIDCProvider) startFlow(w http.ResponseWriter, r *http.Request, linkUID uuid.UUID) (string, error) {
 	// Generate state parameter for CSRF protection
 	state, err := generateSecureToken()
 	if err != nil {
 		log.Err(err).Msg("failed to generate OIDC state parameter")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("internal server error")
+		return "", fmt.Errorf("internal server error")
 	}
 
 	// Generate nonce parameter for replay attack protection
 	nonce, err := generateSecureToken()
 	if err != nil {
 		log.Err(err).Msg("failed to generate OIDC nonce parameter")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("internal server error")
+		return "", fmt.Errorf("internal server error")
 	}
 
 	// Generate PKCE verifier for code interception protection
 	pkceVerifier, err := generatePKCEVerifier()
 	if err != nil {
 		log.Err(err).Msg("failed to generate OIDC PKCE verifier")
-		return services.UserAuthTokenDetail{}, fmt.Errorf("internal server error")
+		return "", fmt.Errorf("internal server error")
 	}
 
 	// Get base URL from request
@@ -454,18 +518,51 @@ func (p *OIDCProvider) initiateOIDCFlow(w http.ResponseWriter, r *http.Request) 
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	// Generate auth URL and redirect
-	authURL := p.GetAuthURL(baseURL, state, nonce, pkceVerifier)
-	http.Redirect(w, r, authURL, http.StatusFound)
+	linkValue, linkExpires := "", time.Unix(0, 0)
+	if linkUID != uuid.Nil {
+		linkValue, linkExpires = linkUID.String(), time.Now().Add(p.config.StateExpiry)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     oidcLinkCookie,
+		Value:    linkValue,
+		Expires:  linkExpires,
+		Domain:   domain,
+		Secure:   p.isSecure(r),
+		HttpOnly: true,
+		Path:     "/",
+		SameSite: http.SameSiteLaxMode,
+	})
 
-	// Return empty token since this is a redirect response
-	return services.UserAuthTokenDetail{}, nil
+	return p.GetAuthURL(baseURL, state, nonce, pkceVerifier), nil
 }
 
-// handleCallback processes the OAuth2 callback from the OIDC provider
+// handleCallback processes the OAuth2 callback from the OIDC provider for a login.
 func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
+	baseURL, nonce, pkceVerifier, err := p.checkCallback(w, r)
+	if err != nil {
+		return services.UserAuthTokenDetail{}, err
+	}
+
+	return p.AuthenticateWithBaseURL(baseURL, nonce, pkceVerifier, w, r)
+}
+
+// HandleLinkCallback processes the OAuth2 callback for a link flow and returns
+// the verified identity without signing anyone in.
+func (p *OIDCProvider) HandleLinkCallback(w http.ResponseWriter, r *http.Request) (services.OIDCIdentity, error) {
+	baseURL, nonce, pkceVerifier, err := p.checkCallback(w, r)
+	if err != nil {
+		return services.OIDCIdentity{}, err
+	}
+
+	return p.verifyCallback(baseURL, nonce, pkceVerifier, r)
+}
+
+// checkCallback validates the callback's state against its cookie, reads the
+// nonce and PKCE verifier, and clears every flow cookie (including link intent)
+// whatever the outcome.
+func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (baseURL, nonce, pkceVerifier string, err error) {
 	// Helper to clear state cookie using computed domain
-	baseURL := p.getBaseURL(r)
+	baseURL = p.getBaseURL(r)
 	u, _ := url.Parse(baseURL)
 	domain := u.Hostname()
 	if domain == "" {
@@ -495,6 +592,17 @@ func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (s
 			SameSite: http.SameSiteLaxMode,
 		})
 		http.SetCookie(w, &http.Cookie{
+			Name:     oidcLinkCookie,
+			Value:    "",
+			Expires:  time.Unix(0, 0),
+			Domain:   domain,
+			MaxAge:   -1,
+			Secure:   p.isSecure(r),
+			HttpOnly: true,
+			Path:     "/",
+			SameSite: http.SameSiteLaxMode,
+		})
+		http.SetCookie(w, &http.Cookie{
 			Name:     "oidc_pkce_verifier",
 			Value:    "",
 			Expires:  time.Unix(0, 0),
@@ -512,7 +620,7 @@ func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (s
 		errDesc := r.URL.Query().Get("error_description")
 		log.Warn().Str("error", errCode).Str("description", errDesc).Msg("OIDC provider returned error")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("OIDC provider error: %s - %s", errCode, errDesc)
+		return "", "", "", fmt.Errorf("OIDC provider error: %s - %s", errCode, errDesc)
 	}
 
 	// Verify state parameter
@@ -520,20 +628,20 @@ func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (s
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC state cookie not found - possible CSRF attack or expired session")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("state cookie not found")
+		return "", "", "", fmt.Errorf("state cookie not found")
 	}
 
 	stateParam := r.URL.Query().Get("state")
 	if stateParam == "" {
 		log.Warn().Msg("OIDC state parameter missing from callback")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("state parameter missing")
+		return "", "", "", fmt.Errorf("state parameter missing")
 	}
 
 	if stateParam != stateCookie.Value {
 		log.Warn().Str("received", stateParam).Str("expected", stateCookie.Value).Msg("OIDC state mismatch - possible CSRF attack")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("state parameter mismatch")
+		return "", "", "", fmt.Errorf("state parameter mismatch")
 	}
 
 	// Verify nonce parameter
@@ -541,7 +649,7 @@ func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (s
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC nonce cookie not found - possible replay attack or expired session")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("nonce cookie not found")
+		return "", "", "", fmt.Errorf("nonce cookie not found")
 	}
 
 	// Verify PKCE verifier parameter
@@ -549,14 +657,13 @@ func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (s
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC PKCE verifier cookie not found - possible code interception attack or expired session")
 		clearCookies()
-		return services.UserAuthTokenDetail{}, fmt.Errorf("PKCE verifier cookie not found")
+		return "", "", "", fmt.Errorf("PKCE verifier cookie not found")
 	}
 
 	// Clear cookies before proceeding to token verification
 	clearCookies()
 
-	// Use the existing callback logic but return the token instead of redirecting
-	return p.AuthenticateWithBaseURL(baseURL, nonceCookie.Value, pkceCookie.Value, w, r)
+	return baseURL, nonceCookie.Value, pkceCookie.Value, nil
 }
 
 // Helper functions

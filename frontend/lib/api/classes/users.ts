@@ -2,9 +2,33 @@ import { BaseAPI, route } from "../base";
 import type { APIKeyCreate, APIKeyCreatedOut, APIKeyOut, ChangePassword, UserOut } from "../types/data-contracts";
 import type { Result } from "../types/non-generated";
 
+/** Response from starting an SSO link: the provider URL to navigate to. */
+export type OIDCLinkStartOut = { authUrl: string };
+
+/** The current user, including whether the account has a password (needed to
+ * link or unlink an SSO identity). */
+export type UserSelf = UserOut & { hasPassword?: boolean };
+
 export class UserApi extends BaseAPI {
   public self() {
-    return this.http.get<Result<UserOut>>({ url: route("/users/self") });
+    return this.http.get<Result<UserSelf>>({ url: route("/users/self") });
+  }
+
+  /** Confirms the current password and starts linking an SSO identity. The
+   * browser must then navigate to the returned authUrl. */
+  public startOidcLink(password: string) {
+    return this.http.post<{ password: string }, OIDCLinkStartOut>({
+      url: route("/users/self/oidc/link"),
+      body: { password },
+    });
+  }
+
+  /** Confirms the current password and removes the linked SSO identity. */
+  public unlinkOidc(password: string) {
+    return this.http.post<{ password: string }, void>({
+      url: route("/users/self/oidc/unlink"),
+      body: { password },
+    });
   }
 
   public logout() {
