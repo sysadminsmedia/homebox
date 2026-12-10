@@ -381,7 +381,7 @@
                   </Button>
 
                   <div
-                    v-if="status?.oidc?.enabled && status?.oidc?.allowLocal !== false"
+                    v-if="status?.oidc?.enabled && status?.oidc?.initialized && status?.oidc?.allowLocal !== false"
                     class="flex w-full items-center gap-2"
                   >
                     <hr class="flex-1" />
@@ -398,6 +398,13 @@
                   >
                     {{ status.oidc.buttonText || "Sign in with OIDC" }}
                   </Button>
+
+                  <p
+                    v-if="status?.oidc?.enabled && !status?.oidc?.initialized && status?.oidc?.allowLocal === false"
+                    class="text-center text-sm text-destructive"
+                  >
+                    {{ $t("index.oidc_unavailable") }}
+                  </p>
                 </CardFooter>
               </Card>
             </form>

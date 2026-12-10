@@ -463,6 +463,7 @@
         "dont_join_group": "Don't want to join a group?",
         "joining_group": "You're Joining an Existing Group!",
         "login": "Login",
+        "oidc_unavailable": "Single sign-on is unavailable right now. Please contact your administrator.",
         "or": "or",
         "register": "Register",
         "remember_me": "Remember Me",
