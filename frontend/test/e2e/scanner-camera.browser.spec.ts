@@ -316,12 +316,36 @@ function installCameraStub(config: typeof CAMERAS) {
 }
 
 async function login(page: Page) {
+  // Log in through the API and write the session straight into the cookie jar. Driving
+  // the login form doesn't work on webkit: the backend sets its auth cookies with
+  // Domain=localhost, and WebKit rejects a Domain attribute on a single-label host
+  // (https://bugs.webkit.org/show_bug.cgi?id=160368), so the app bounces back to the
+  // login page. addCookies bypasses Set-Cookie parsing. The login form itself is
+  // covered by login.browser.spec.ts.
+  const response = await page.request.post("/api/v1/users/login", {
+    data: { username: "demo@example.com", password: "demodemo", stayLoggedIn: false },
+  });
+  expect(response.ok()).toBe(true);
+  const { token, attachmentToken } = await response.json();
+  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3000").origin;
+  const cookie = (name: string, value: string, httpOnly: boolean) => ({
+    name,
+    value,
+    url: origin,
+    httpOnly,
+    sameSite: "Lax" as const,
+  });
+  await page
+    .context()
+    .addCookies([
+      cookie("hb.auth.token", String(token).replace(/^Bearer /, ""), true),
+      cookie("hb.auth.remember", "false", true),
+      cookie("hb.auth.session", "true", false),
+      cookie("hb.auth.attachment_token", attachmentToken, false),
+    ]);
   await page.goto("/home");
-  await expect(page).toHaveURL("/");
-  await page.fill("input[type='text']", "demo@example.com");
-  await page.fill("input[type='password']", "demodemo");
-  await page.click("button[type='submit']");
   await expect(page).toHaveURL("/home");
+
   // WebKit re-renders the layout while the post-login home page loads, which
   // detaches the header buttons. Let it settle before the tests click them.
   await page.waitForLoadState("networkidle");
