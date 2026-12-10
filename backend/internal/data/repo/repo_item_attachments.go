@@ -766,6 +766,18 @@ func (r *AttachmentRepo) CreateThumbnail(ctx context.Context, groupId, attachmen
 		}
 	}
 
+	// Read the declared dimensions before decoding. Decoded memory scales with
+	// width*height, which the file header sets independently of the compressed
+	// size, so a sub-megabyte image can otherwise force a multi-gigabyte
+	// allocation and take the whole process down.
+	if err := checkThumbnailSourceDimensions(contentType, contentBytes, r.thumbnail.MaxPixels); err != nil {
+		log.Warn().Err(err).Str("title", title).Msg("skipping thumbnail creation")
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return rbErr
+		}
+		return err
+	}
+
 	// Pre-read orientation once for all image types that support it
 	// This avoids re-decoding the metadata for each image type
 	var orientation uint16 = 1 // Default orientation
@@ -1025,6 +1037,50 @@ func (r *AttachmentRepo) UploadFile(ctx context.Context, itemGroup *ent.Group, d
 		Path:        relativePath,
 		ContentType: contentType,
 	}, nil
+}
+
+// checkThumbnailSourceDimensions reads only the header of an image and rejects it
+// when its decoded pixel count exceeds maxPixels. Content types the thumbnail
+// worker does not decode are passed through unchanged. maxPixels <= 0 disables
+// the check.
+func checkThumbnailSourceDimensions(contentType string, data []byte, maxPixels int) error {
+	if maxPixels <= 0 {
+		return nil
+	}
+
+	var (
+		cfg image.Config
+		err error
+	)
+
+	switch {
+	case isImageFile(contentType):
+		cfg, _, err = image.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/webp":
+		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/avif":
+		cfg, err = avif.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/heic" || contentType == "image/heif":
+		cfg, err = heic.DecodeConfig(bytes.NewReader(data))
+	case contentType == "image/jxl":
+		cfg, err = jpegxl.DecodeConfig(bytes.NewReader(data))
+	default:
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to read image dimensions: %w", err)
+	}
+
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return fmt.Errorf("image has invalid dimensions %dx%d", cfg.Width, cfg.Height)
+	}
+
+	if int64(cfg.Width)*int64(cfg.Height) > int64(maxPixels) {
+		return fmt.Errorf("image dimensions %dx%d exceed the %d pixel thumbnail limit", cfg.Width, cfg.Height, maxPixels)
+	}
+
+	return nil
 }
 
 func isImageFile(mimetype string) bool {

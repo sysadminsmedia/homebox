@@ -134,7 +134,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 			attribute.String("auth.session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
 		return server.JSON(w, http.StatusOK, TokenResponse{
 			Token:           "Bearer " + newToken.Raw,
 			ExpiresAt:       newToken.ExpiresAt,
@@ -348,7 +348,7 @@ func (ctrl *V1Controller) HandleAuthLogout() errchain.HandlerFunc {
 		}
 
 		span.SetAttributes(attribute.String("logout.outcome", "success"))
-		ctrl.unsetCookies(w, noPort(r.Host))
+		ctrl.unsetCookies(w, r, noPort(r.Host))
 		return server.JSON(w, http.StatusNoContent, nil)
 	}
 }
@@ -383,7 +383,7 @@ func (ctrl *V1Controller) HandleAuthLogoutAll() errchain.HandlerFunc {
 			attribute.Int("logout_all.sessions_revoked", revoked),
 			attribute.String("logout_all.outcome", "success"),
 		)
-		ctrl.unsetCookies(w, noPort(r.Host))
+		ctrl.unsetCookies(w, r, noPort(r.Host))
 		return server.JSON(w, http.StatusNoContent, nil)
 	}
 }
@@ -430,22 +430,39 @@ func (ctrl *V1Controller) HandleAuthRefresh() errchain.HandlerFunc {
 			attribute.String("refresh.outcome", "success"),
 			attribute.String("refresh.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, false, newToken.AttachmentToken)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, false, newToken.AttachmentToken)
 		return server.JSON(w, http.StatusOK, newToken)
 	}
+}
+
+// secureCookies reports whether auth cookies set on this response should carry the
+// Secure attribute. It is on whenever the request reached Homebox over HTTPS
+// (directly, or via a trusted proxy's X-Forwarded-Proto) or the configured public
+// hostname is https, so a session established over HTTPS is never replayed over
+// plain HTTP. Plain-HTTP deployments keep working because neither condition holds.
+func (ctrl *V1Controller) secureCookies(r *http.Request) bool {
+	if ctrl.cookieSecure {
+		return true
+	}
+	if getScheme(r, ctrl.config.Options.TrustProxy) == schemeHTTPS {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(ctrl.config.Options.Hostname), schemeHTTPS+"://")
 }
 
 func noPort(host string) string {
 	return strings.Split(host, ":")[0]
 }
 
-func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string, expires time.Time, remember bool, attachmentToken string) {
+func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, domain, token string, expires time.Time, remember bool, attachmentToken string) {
+	secure := ctrl.secureCookies(r)
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieNameRemember,
 		Value:    strconv.FormatBool(remember),
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -457,7 +474,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 		Value:    token,
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -469,7 +486,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 		Value:    "true",
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -482,7 +499,7 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 			Value:    attachmentToken,
 			Expires:  expires,
 			Domain:   domain,
-			Secure:   ctrl.cookieSecure,
+			Secure:   secure,
 			HttpOnly: false,
 			Path:     "/",
 			SameSite: http.SameSiteLaxMode,
@@ -490,13 +507,15 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 	}
 }
 
-func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
+func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, domain string) {
+	secure := ctrl.secureCookies(r)
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieNameToken,
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -507,7 +526,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "false",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -519,7 +538,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "false",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -531,7 +550,7 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
@@ -612,7 +631,7 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("oidc.outcome", "success"),
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
 		http.Redirect(w, r, "/home", http.StatusFound)
 		return nil
 	}

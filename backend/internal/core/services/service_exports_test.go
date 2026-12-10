@@ -632,3 +632,53 @@ func TestRejectUnmappedFKColumns(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, `"b_fk"`)
 }
+
+// TestExportOmitsNotifierURLs guards against cross-user credential disclosure:
+// any group member can create and download an export, but notifier URLs carry
+// each member's third-party credentials and are otherwise only visible to their
+// owner. The archive must not contain them.
+func TestExportOmitsNotifierURLs(t *testing.T) {
+	ctx := context.Background()
+
+	g, err := tRepos.Groups.GroupCreate(ctx, "export-notifier-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	const secretURL = "smtp://user:s3cret-pass@mail.example:25/?fromAddress=a@example.com&toAddresses=b@example.com"
+	_, err = tRepos.Notifiers.Create(ctx, g.ID, tUser.ID, repo.NotifierCreate{
+		Name:     "mail",
+		URL:      secretURL,
+		IsActive: true,
+	})
+	require.NoError(t, err)
+
+	expRow, err := tRepos.Exports.Create(ctx, g.ID)
+	require.NoError(t, err)
+	artifactPath, _, err := tSvc.Exports.buildArtifact(ctx, expRow.ID, g.ID)
+	require.NoError(t, err)
+
+	att := tSvc.Exports.repos.Attachments
+	bk, err := blob.OpenBucket(ctx, att.GetConnString())
+	require.NoError(t, err)
+	defer func() { _ = bk.Close() }()
+	raw, err := bk.ReadAll(ctx, att.GetFullPath(artifactPath))
+	require.NoError(t, err)
+
+	assert.NotContains(t, string(raw), "s3cret-pass", "raw archive must not contain notifier credentials")
+
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	require.NoError(t, err)
+	found := false
+	for _, f := range zr.File {
+		if f.Name != "notifiers.json" {
+			continue
+		}
+		found = true
+		rc, err := f.Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(rc)
+		_ = rc.Close()
+		require.NoError(t, err)
+		assert.JSONEq(t, "[]", string(data))
+	}
+	assert.True(t, found, "notifiers.json should still be present so the archive layout is unchanged")
+}

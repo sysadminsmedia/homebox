@@ -92,6 +92,7 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_THUMBNAIL_ENABLED                  | true                                                                                           | enable thumbnail generation for images, supports PNG, JPEG, AVIF, WEBP, GIF file types                                                                                                    |
 | HBOX_THUMBNAIL_WIDTH                    | 500                                                                                            | width for generated thumbnails in pixels                                                                                                                                                  |
 | HBOX_THUMBNAIL_HEIGHT                   | 500                                                                                            | height for generated thumbnails in pixels                                                                                                                                                 |
+| HBOX_THUMBNAIL_MAX_PIXELS               | 120000000                                                                                      | largest source image (width x height) that will be decoded to make a thumbnail; larger images are stored without a thumbnail                                                             |
 | HBOX_BARCODE_TOKEN_BARCODESPIDER        |                                                                                                | API token for BarcodeSpider.com service used for barcode product lookups. If not set, BarcodeSpider lookups will not be performed.                                                        |
 | HBOX_BARCODE_OPEN_FOOD_FACTS_CONTACT    |                                                                                                | Optional contact value included in the User-Agent for Open Food Facts, Open Beauty Facts, and Open Products Facts barcode lookups. This is sent to third-party APIs, so avoid secrets or personal PII and prefer a role/contact alias. |
 | HBOX_NOTIFIER_ALLOW_NETS                |                                                                                                | semicolon-separated list of CIDR networks to allow for notifiers (e.g., `192.168.1.0/24;10.0.0.0/8`). If set, only these networks will be allowed and all block rules are bypassed.         |
@@ -220,6 +221,7 @@ OPTIONS
       --storage-prefix-path                 <string>    (default: .data)
       --thumbnail-enabled                   <bool>      (default: true)
       --thumbnail-height                    <int>       (default: 500)
+      --thumbnail-max-pixels                <int>       (default: 120000000)
       --thumbnail-width                     <int>       (default: 500)
   -v, --version                                                                                                                                                    display version
       --web-host                            <string>

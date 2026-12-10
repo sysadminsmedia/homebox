@@ -613,9 +613,20 @@ func (p *OIDCProvider) getBaseURL(r *http.Request) string {
 	return scheme + "://" + host
 }
 
+// isSecure reports whether cookies set on this response should carry the Secure
+// attribute: always when configured, and otherwise whenever the request arrived
+// over HTTPS (directly or via a trusted proxy) or the public hostname is https.
 func (p *OIDCProvider) isSecure(r *http.Request) bool {
-	_ = r
-	return p.cookieSecure
+	if p.cookieSecure || r.TLS != nil {
+		return true
+	}
+	if p.options.TrustProxy {
+		proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+		if strings.EqualFold(strings.TrimSpace(proto), "https") {
+			return true
+		}
+	}
+	return strings.HasPrefix(strings.ToLower(p.options.Hostname), "https://")
 }
 
 // InitiateOIDCFlow starts the OIDC authentication flow by redirecting to the provider

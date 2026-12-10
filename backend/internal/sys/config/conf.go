@@ -150,6 +150,10 @@ type Thumbnail struct {
 	Enabled bool `yaml:"enabled" conf:"default:true"`
 	Width   int  `yaml:"width"   conf:"default:500"`
 	Height  int  `yaml:"height"  conf:"default:500"`
+	// MaxPixels caps the decoded size (width * height) of a source image the
+	// thumbnail worker will decode. Decoded memory scales with pixel count, not
+	// file size, so a tiny compressed image can otherwise demand gigabytes.
+	MaxPixels int `yaml:"max_pixels" conf:"default:120000000"`
 }
 
 type DebugConf struct {
