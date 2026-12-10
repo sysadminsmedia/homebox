@@ -18,6 +18,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/analytics"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/otel"
@@ -125,11 +126,11 @@ func run(cfg *config.Config) error {
 	}
 	hasher.SetAPIKeyPepper([]byte(cfg.Auth.APIKeyPepper))
 
-	// Harden http.DefaultClient so notifier redirects are re-validated against the
-	// SSRF policy on every hop. shoutrrr's generic service delivers via
-	// http.DefaultClient with no CheckRedirect, so without this a notifier that
-	// passes the initial URL gate could be 30x-redirected to localhost / cloud
-	// metadata / other blocked destinations. Installed before any notifier can fire.
+	// Backstop only: harden http.DefaultClient so any redirect made through it is
+	// re-validated against the notifier SSRF policy. Notifier delivery itself goes
+	// through validate.SendNotifierMessage, which supplies its own guarded client —
+	// shoutrrr builds its own clients and never touches http.DefaultClient, so a
+	// guard installed here alone never ran on the delivery path.
 	validate.InstallNotifierRedirectGuard(&cfg.Notifier)
 
 	// =========================================================================
@@ -172,7 +173,13 @@ func run(cfg *config.Config) error {
 
 	app.bus = eventbus.New()
 	app.db = c
-	app.repos = repo.New(c, app.bus, cfg.Storage, cfg.Database.PubSubConnString, cfg.Thumbnail)
+
+	searchEngine, err := search.NewEngine(cfg.Search, c, app.bus)
+	if err != nil {
+		log.Error().Err(err).Str("driver", cfg.Search.Driver).Msg("failed to create search engine")
+		return err
+	}
+	app.repos = repo.New(c, app.bus, cfg.Storage, cfg.Database.PubSubConnString, cfg.Thumbnail, searchEngine)
 
 	// Attachment-key escaping in fileblob only flattens paths on Windows
 	// (where os.PathSeparator is "\"), so the legacy-path rename is a Windows-

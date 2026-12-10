@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hay-kot/httpkit/errchain"
@@ -17,6 +18,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/adapters"
 )
 
@@ -32,6 +34,50 @@ const (
 // barcodeHTTPClient is shared by every barcode lookup so outbound requests reuse a
 // single connection pool instead of allocating a client per call.
 var barcodeHTTPClient = &http.Client{Timeout: barcodeHTTPTimeoutSec * time.Second}
+
+// barcodeImageMaxRedirects caps redirect hops when fetching a product image.
+const barcodeImageMaxRedirects = 5
+
+// barcodeImagePolicy is the destination policy for product image fetches. Image
+// URLs come from third-party product databases (UPCItemDB lists arbitrary
+// retailer URLs), so they are untrusted: block every non-public range.
+var barcodeImagePolicy = &config.NotifierConf{
+	BlockLocalhost:     true,
+	BlockLocalNets:     true,
+	BlockBogonNets:     true,
+	BlockCloudMetadata: true,
+	Dns64Nets:          []string{"64:ff9b::/96", "64:ff9b:1::/48"},
+}
+
+// barcodeImageHTTPClient fetches product images. Its dialer resolves each host,
+// rejects non-public addresses, and dials the address it validated, so neither
+// the initial URL, a redirect hop, nor a DNS-rebinding host can reach internal
+// services. Redirects must also stay on HTTPS.
+var barcodeImageHTTPClient = newBarcodeImageHTTPClient()
+
+func newBarcodeImageHTTPClient() *http.Client {
+	client := &http.Client{
+		Timeout: barcodeHTTPTimeoutSec * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= barcodeImageMaxRedirects {
+				return fmt.Errorf("stopped after %d redirects", barcodeImageMaxRedirects)
+			}
+			if req.URL.Scheme != schemeHTTPS {
+				return fmt.Errorf("refusing non-HTTPS image redirect to %s", req.URL.Redacted())
+			}
+			return nil
+		},
+	}
+
+	if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+		guarded := transport.Clone()
+		guarded.Proxy = nil
+		guarded.DialContext = validate.PolicyDialContext(barcodeImagePolicy)
+		client.Transport = guarded
+	}
+
+	return client
+}
 
 // decodeBarcodeResponse streams the response body into v. Decoding directly off the
 // body avoids materializing the whole payload before parsing it.
@@ -412,7 +458,7 @@ func lookupOpenFacts(contact string, source openFactsSource, iEan string) ([]rep
 
 // fetchImageBase64 fetches an image from the given HTTPS URL and returns it as a base64-encoded data URI.
 func fetchImageBase64(imageURL string) (string, error) {
-	res, err := barcodeHTTPClient.Get(imageURL)
+	res, err := barcodeImageHTTPClient.Get(imageURL)
 	if err != nil {
 		return "", err
 	}
@@ -477,35 +523,58 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 		}
 
 		log.Info().Msg("Processing barcode lookup request on: " + q.EAN)
-
-		// Sized for one hit from each configured upstream: upcitemdb, barcodespider,
-		// and the three Open*Facts sources.
-		products := make([]repo.BarcodeProduct, 0, 2+len(openFactsSources))
+		// A provider timeout must not consume the server's write deadline and
+		// prevent already available results from reaching the client.
+		allowSlowResponse(w, r)
 
 		// www.ean-search.org/: not free
 
 		// Example code: dewalt 5035048748428
-
-		ps, err := lookupUPCItemDB(q.EAN)
-		if err != nil {
-			log.Error().Msg("Can not retrieve product from upcitemdb.com: " + err.Error())
+		type lookup struct {
+			name string
+			run  func() ([]repo.BarcodeProduct, error)
 		}
-		products = append(products, ps...)
+		lookups := []lookup{{
+			name: "upcitemdb.com",
+			run:  func() ([]repo.BarcodeProduct, error) { return lookupUPCItemDB(q.EAN) },
+		}}
 
 		if conf.TokenBarcodespider != "" {
-			ps2, err := lookupBarcodespider(conf.TokenBarcodespider, q.EAN)
-			if err != nil {
-				log.Error().Msg("Can not retrieve product from barcodespider.com: " + err.Error())
-			}
-			products = append(products, ps2...)
+			lookups = append(lookups, lookup{
+				name: "barcodespider.com",
+				run: func() ([]repo.BarcodeProduct, error) {
+					return lookupBarcodespider(conf.TokenBarcodespider, q.EAN)
+				},
+			})
 		}
 
 		for _, source := range openFactsSources {
-			ps3, err := lookupOpenFacts(conf.OpenFoodFactsContact, source, q.EAN)
-			if err != nil {
-				log.Error().Msg("Can not retrieve product from " + source.Name + ": " + err.Error())
-			}
-			products = append(products, ps3...)
+			lookups = append(lookups, lookup{
+				name: source.Name,
+				run: func() ([]repo.BarcodeProduct, error) {
+					return lookupOpenFacts(conf.OpenFoodFactsContact, source, q.EAN)
+				},
+			})
+		}
+
+		results := make([][]repo.BarcodeProduct, len(lookups))
+		var wg sync.WaitGroup
+		for i, lookup := range lookups {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				ps, err := lookup.run()
+				if err != nil {
+					log.Error().Msg("Can not retrieve product from " + lookup.name + ": " + err.Error())
+				}
+				results[i] = ps
+			}()
+		}
+		wg.Wait()
+
+		products := make([]repo.BarcodeProduct, 0, len(results))
+		for _, result := range results {
+			products = append(products, result...)
 		}
 
 		// Retrieve images if possible

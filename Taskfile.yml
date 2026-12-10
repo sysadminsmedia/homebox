@@ -37,10 +37,15 @@ tasks:
       - cp -r ./docs/openapi-3.json ../../../../docs/public/api/openapi-3.0.json
       - cp -r ./docs/openapi-3.yaml ../../../../docs/public/api/openapi-3.0.yaml
     sources:
-      - "./backend/app/api/**/*"
-      - "./backend/internal/data/**"
-      - "./backend/internal/core/services/**/*"
-      - "./backend/app/tools/typegen/main.go"
+      # Relative to `dir:` above, not the repo root. Deliberately excludes
+      # static/, where swag writes its own output - covering it would make this
+      # task perpetually out-of-date instead of perpetually up-to-date.
+      - "../*.go"
+      - "../handlers/**/*.go"
+      - "../providers/**/*.go"
+      - "../../../internal/data/**/*.go"
+      - "../../../internal/core/services/**/*.go"
+      - "../../tools/typegen/main.go"
   typescript-types:
     desc: Generates typescript types from swagger definition
     cmds:
@@ -119,6 +124,23 @@ tasks:
     cmds:
       - go test {{ .CLI_ARGS }} ./...
 
+  go:test:meilisearch:
+    desc: Runs the Meilisearch search engine integration tests against a dockerized instance
+    dir: backend
+    cmds:
+      - docker run -d --rm --name homebox-meili-test -p 7711:7700 -e MEILI_MASTER_KEY=test-master-key -e MEILI_NO_ANALYTICS=true getmeili/meilisearch:v1.22
+      - defer: docker stop homebox-meili-test
+      - |
+        i=0
+        while [ "$i" -lt 60 ]; do
+          if curl -sf http://localhost:7711/health > /dev/null; then exit 0; fi
+          i=$((i + 1))
+          sleep 0.5
+        done
+        echo "Meilisearch did not become healthy within 30s" >&2
+        exit 1
+      - TEST_MEILISEARCH_URL=http://localhost:7711 TEST_MEILISEARCH_KEY=test-master-key go test ./internal/data/search/ -v -count=1
+
   go:coverage:
     desc: Runs all go tests with -race flag and generates a coverage report
     dir: backend
@@ -157,7 +179,8 @@ tasks:
     cmds:
       - CGO_ENABLED=0 go generate ./...
     sources:
-      - "./backend/internal/data/ent/schema/**/*"
+      # Relative to `dir:` above, not the repo root.
+      - "./data/ent/schema/**/*"
 
   ui:watch:
     desc: Starts the vitest test runner in watch mode
@@ -193,6 +216,8 @@ tasks:
   test:ci:
     env:
       UNSAFE_DISABLE_PASSWORD_PROJECTION: "yes_i_am_sure"
+      # The suite registers and logs in many users from one address
+      HBOX_AUTH_RATE_LIMIT_ENABLED: "false"
     desc: Runs end-to-end test on a live server (only for use in CI)
     cmds:
       - cd backend && go build ./app/api
@@ -204,6 +229,7 @@ tasks:
   test:ci:postgresql:
     env:
       UNSAFE_DISABLE_PASSWORD_PROJECTION: "yes_i_am_sure"
+      HBOX_AUTH_RATE_LIMIT_ENABLED: "false"
       HBOX_DATABASE_DRIVER: postgres
       HBOX_DATABASE_USERNAME: homebox
       HBOX_DATABASE_PASSWORD: homebox

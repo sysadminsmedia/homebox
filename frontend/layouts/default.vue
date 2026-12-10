@@ -10,6 +10,7 @@
     <EntityCreateModal />
     <WipeInventoryDialog />
     <TagCreateModal />
+    <LabelTemplatePrintDialog />
     <ItemBarcodeModal />
     <AppQuickMenuModal :actions="quickMenuActions" />
     <AppScannerModal />
@@ -202,7 +203,7 @@
                 </Button>
               </div>
               <div>
-                <Button size="icon" @click="openScanner">
+                <Button size="icon" :aria-label="$t('menu.scanner')" @click="openDialog(DialogID.Scanner)">
                   <MdiQrcodeScan />
                 </Button>
               </div>
@@ -283,13 +284,13 @@
   import { useDialog } from "~/components/ui/dialog-provider";
   import { Input } from "~/components/ui/input";
   import { Button } from "~/components/ui/button";
-  import { toast } from "@/components/ui/sonner";
   import { DialogID, type NoParamDialogIDs } from "~/components/ui/dialog-provider/utils";
   import ModalConfirm from "~/components/ModalConfirm.vue";
   import OutdatedModal from "~/components/App/OutdatedModal.vue";
   import EntityCreateModal from "~/components/Entity/CreateModal.vue";
   import WipeInventoryDialog from "~/components/WipeInventoryDialog.vue";
   import TagCreateModal from "~/components/Tag/CreateModal.vue";
+  import LabelTemplatePrintDialog from "~/components/LabelTemplate/PrintDialog.vue";
   import ItemBarcodeModal from "~/components/Item/BarcodeModal.vue";
   import AppQuickMenuModal from "~/components/App/QuickMenuModal.vue";
   import AppScannerModal from "~/components/App/ScannerModal.vue";
@@ -325,29 +326,15 @@
 
   const triggerSearch = () => {
     if (search.value) {
-      navigateTo(`/items?q=${encodeURIComponent(search.value)}`);
+      navigateTo({
+        path: "/search",
+        query: { q: search.value },
+      });
       search.value = "";
       // remove focus from input
       if (document.activeElement && "blur" in document.activeElement) {
         (document.activeElement as HTMLElement).blur();
       }
-    }
-  };
-
-  const openScanner = () => {
-    // request permission
-    if (navigator.mediaDevices) {
-      navigator.mediaDevices
-        .getUserMedia({ video: true })
-        .then(() => {
-          openDialog(DialogID.Scanner);
-        })
-        .catch(err => {
-          console.error(err);
-          toast.error(t("scanner.permission_denied"));
-        });
-    } else {
-      toast.error(t("scanner.unsupported"));
     }
   };
 
@@ -422,9 +409,9 @@
     {
       icon: MdiMagnify,
       id: 3,
-      active: computed(() => route.path === "/items"),
+      active: computed(() => route.path === "/search"),
       name: computed(() => t("menu.search")),
-      to: "/items",
+      to: "/search",
     },
     {
       icon: MdiFileDocumentMultiple,
@@ -443,9 +430,24 @@
     {
       icon: MdiAccount,
       id: 6,
-      active: computed(() => route.path === "/profile"),
+      active: computed(() => route.path === "/profile" || route.path.startsWith("/label-templates")),
       name: computed(() => t("menu.profile")),
       to: "/profile",
+      // Label templates are personal unless shared, so they live under the profile
+      collapsible: [
+        {
+          id: 51,
+          active: computed(() => route.path === "/profile"),
+          name: computed(() => t("profile.user_profile")),
+          to: "/profile",
+        },
+        {
+          id: 52,
+          active: computed(() => route.path.startsWith("/label-templates")),
+          name: computed(() => t("menu.label_templates")),
+          to: "/label-templates",
+        },
+      ],
     },
     {
       icon: MdiCog,
