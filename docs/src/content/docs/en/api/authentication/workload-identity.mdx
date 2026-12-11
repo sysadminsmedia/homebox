@@ -1,0 +1,170 @@
+---
+title: Workload identity federation
+description: Exchange a token from a trusted OIDC issuer for a short-lived HomeBox token, with no stored secret.
+sidebar:
+  order: 2
+---
+
+Workload identity federation lets automation call the HomeBox API without a stored secret. A workload that already
+holds an OIDC token from a platform you trust (a CI job, a Kubernetes service account, an identity provider such as
+Keycloak or Authentik) exchanges that token for a short-lived HomeBox token.
+
+Nothing long-lived is created or copied. The exchanged token lasts at most as long as the workload's own token, and
+never more than `HBOX_AUTH_WORKLOAD_IDENTITY_TOKEN_TTL` (1 hour by default).
+
+For step-by-step setup, see the getting-started guides:
+[Keycloak](../getting-started/keycloak/) ·
+[Authentik](../getting-started/authentik/) ·
+[GitHub Actions](../getting-started/github-actions/) ·
+[GitLab CI](../getting-started/gitlab-ci/) ·
+[Kubernetes](../getting-started/kubernetes/)
+
+## How it works
+
+1. The server administrator lists the token issuers HomeBox may trust.
+2. A user adds a **federated credential** on their profile page. It's a trust rule: tokens from this **issuer**,
+   whose subject matches this **subject**, for this **audience**, and carrying these **claims**, may act as me.
+3. The workload sends its token, and the credential's ID, to `POST /api/v1/users/token-exchange`
+   ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) token exchange).
+4. HomeBox fetches the issuer's signing keys through OIDC discovery and checks the signature, issuer, audience,
+   expiry, subject, and claim conditions. If everything matches, it returns a bearer token that acts as the
+   credential's owner.
+
+A token is only accepted for the credential named in the request, so two users can trust the same workload without
+interfering with each other.
+
+## Requirements for an issuer
+
+Any issuer works if it:
+
+- publishes an OIDC discovery document at `<issuer>/.well-known/openid-configuration` with a `jwks_uri`, and lists
+  its signing algorithm in `id_token_signing_alg_values_supported`;
+- signs tokens with an asymmetric key (RS256, ES256, …) published in that JWKS;
+- puts `iss`, `sub`, `aud`, and `exp` in the token.
+
+Opaque (non-JWT) access tokens, and tokens signed with a shared secret (HS256), can't be verified and are refused.
+
+## Server configuration
+
+Workload identity federation is off until at least one issuer is allowed.
+
+| Variable                                     | Default | Description                                                                          |
+|----------------------------------------------|---------|--------------------------------------------------------------------------------------|
+| HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS  |         | Semicolon-separated issuer URLs, exactly as they appear in the tokens' `iss` claim. |
+| HBOX_AUTH_WORKLOAD_IDENTITY_TOKEN_TTL        | 1h      | Longest lifetime of an exchanged token.                                              |
+
+```yaml
+environment:
+  HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://token.actions.githubusercontent.com;https://sso.example.com/realms/homelab"
+```
+
+- Issuers are compared **exactly**, including any trailing slash. Copy the `issuer` value from the provider's
+  discovery document.
+- Issuers must use `https`. Plain `http` is accepted only for loopback and private IP addresses.
+- Only allowed issuers can be used, so users can't make the server fetch keys from arbitrary URLs. Removing an issuer
+  from the list stops every credential that uses it.
+
+## Federated credentials
+
+On **Profile → Workload identity federation**, choose **Add federated credential**:
+
+| Field                | Matched against | Notes                                                                                                         |
+|----------------------|-----------------|---------------------------------------------------------------------------------------------------------------|
+| **Issuer**           | `iss`           | One of the allowed issuers.                                                                                   |
+| **Subject**          | `sub`           | Exact, or a pattern with `*`; see [Subject patterns](#subject-patterns).                                     |
+| **Audience**         | `aud`           | The token's audience must include this value. Prefer one that belongs to this HomeBox server, so a token minted for another service can't be used here. |
+| **Claim conditions** | any claim       | Optional. Each listed claim must be present with exactly this value. String, number, and boolean claims can be matched; arrays and objects can't. |
+
+After saving, copy the **Credential ID**. The workload sends it as `client_id`.
+
+### Subject patterns
+
+Each `*` in the subject matches any run of characters, including none, and including `:` and `/`. Everything else
+must match exactly, and a subject without `*` is an exact match. `*` is always a wildcard; there is no escape for a
+literal `*`.
+
+| Subject                                         | Matches                                            | Does not match                                    |
+|-------------------------------------------------|----------------------------------------------------|---------------------------------------------------|
+| `repo:my-org/my-repo:*`                         | any job in `my-org/my-repo`                        | `repo:my-org/my-repo-fork:ref:refs/heads/main`    |
+| `repo:my-org/my-repo:run:*:ref:refs/heads/main` | `repo:my-org/my-repo:run:4821:ref:refs/heads/main` | `repo:my-org/my-repo:run:4821:ref:refs/heads/dev` |
+| `system:serviceaccount:ci:*`                    | any service account in the `ci` namespace          | `system:serviceaccount:ci-staging:runner`         |
+
+Patterns aren't restricted, so a broad one is your responsibility. On a shared issuer such as GitHub, `*` or
+`repo:*` matches every workload on that platform, and `repo:my-org/my-repo*` also matches `my-org/my-repo-fork`.
+Keep patterns as narrow as you can, and pin whatever the wildcard leaves open with claim conditions.
+
+## Exchanging a token
+
+```bash
+curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+  -d client_id=<credential id> \
+  --data-urlencode "subject_token=$WORKLOAD_JWT"
+```
+
+```json
+{
+  "access_token": "hbwi_…",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+  "token_type": "Bearer",
+  "expires_in": 299
+}
+```
+
+| Parameter            | Required | Value                                                                                         |
+|----------------------|----------|-----------------------------------------------------------------------------------------------|
+| `grant_type`         | yes      | `urn:ietf:params:oauth:grant-type:token-exchange`                                             |
+| `subject_token`      | yes      | The workload's JWT                                                                            |
+| `client_id`          | yes      | The federated credential's ID                                                                 |
+| `subject_token_type` | no       | `urn:ietf:params:oauth:token-type:jwt` (default) or `urn:ietf:params:oauth:token-type:id_token` |
+
+The body can be form-encoded or JSON with the same field names. Use `access_token` as
+`Authorization: Bearer <token>`; there is no refresh, so exchange a fresh workload token when it expires.
+
+Errors use the OAuth error format:
+
+| Status | `error`                   | Meaning                                                                                |
+|--------|---------------------------|----------------------------------------------------------------------------------------|
+| 400    | `invalid_request`         | Missing or malformed parameters                                                        |
+| 400    | `unsupported_grant_type`  | Wrong `grant_type`, or workload identity federation is disabled                        |
+| 401    | `invalid_client`          | `client_id` isn't a credential ID                                                      |
+| 400    | `invalid_grant`           | The token doesn't satisfy the credential (or the credential doesn't exist)             |
+| 503    | `temporarily_unavailable` | HomeBox couldn't fetch the issuer's discovery document or keys; retry later            |
+
+The reason a token was rejected is written to the server log (`workload identity token exchange rejected`, with a
+`reason`), not returned to the caller.
+
+## What an exchanged token can do
+
+An exchanged token has the same access as an API key for its owner: it can read and change inventory in any
+collection the owner belongs to (select one with the `X-Tenant` header). It's refused on anything that manages the
+account itself:
+
+- API keys and federated credentials
+- password, profile, SSO linking, and account deletion
+- sessions (refresh, logout, logout everywhere)
+- creating collections, collection settings, members, and invitations
+
+It's only accepted in the `Authorization` header, never in a cookie or query string.
+
+## Revoking access
+
+Deleting a federated credential revokes every token issued through it immediately. Expired tokens are removed from
+the database automatically.
+
+## Troubleshooting
+
+Decode a token to see the claims you need to match (the payload is only base64-encoded):
+
+```bash
+echo "$WORKLOAD_JWT" | jq -R 'split(".")[1] | @base64d | fromjson'
+```
+
+| Symptom                                                 | Likely cause                                                                                                       |
+|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
+| Can't pick the issuer when adding a credential          | It isn't in `HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS`, or differs from it (a trailing slash counts).           |
+| `invalid_grant`, log says `token_verification_failed`   | Audience not in `aud`, token expired, issuer mismatch, or the token is HS256-signed or opaque. The log has detail. |
+| `invalid_grant`, log says `subject_mismatch`            | `sub` doesn't match the credential's subject. Decode the token and compare.                                        |
+| `invalid_grant`, log says `claim_condition_failed:<x>`  | Claim `<x>` is missing or has a different value.                                                                   |
+| `temporarily_unavailable`                               | HomeBox can't reach `<issuer>/.well-known/openid-configuration` or the JWKS. Check DNS, TLS, and firewalls from the HomeBox host. |

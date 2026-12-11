@@ -1240,6 +1240,43 @@ export interface ExportOut {
   updatedAt: Date | string;
 }
 
+export interface FederatedCredentialCreate {
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  audience: string;
+  /** Extra claims the token must carry, each compared exactly against its string value. */
+  claimConditions?: Record<string, string>;
+  /**
+   * @minLength 1
+   * @maxLength 2048
+   */
+  issuer: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  subject: string;
+}
+
+export interface FederatedCredentialOut {
+  audience: string;
+  claimConditions: Record<string, string>;
+  createdAt: Date | string;
+  id: string;
+  issuer: string;
+  lastUsedAt?: string | null;
+  name: string;
+  subject: string;
+  userId: string;
+}
+
 export interface Group {
   createdAt: Date | string;
   currency: string;
@@ -1598,6 +1635,13 @@ export interface Latest {
   version: string;
 }
 
+export interface WorkloadIdentityConfigOut {
+  allowedIssuers: string[];
+  enabled: boolean;
+  /** The longest an exchanged token can live. */
+  maxTokenLifetimeSeconds: number;
+}
+
 export interface UserRegistration {
   email: string;
   name: string;
@@ -1801,6 +1845,13 @@ export interface TokenResponse {
   attachmentToken: string;
   expiresAt: Date | string;
   token: string;
+}
+
+export interface TokenExchangeResponse {
+  access_token: string;
+  expires_in: number;
+  issued_token_type: string;
+  token_type: string;
 }
 
 export interface WipeInventoryOptions {

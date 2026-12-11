@@ -21,6 +21,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
@@ -53,6 +55,8 @@ const (
 	TypeEntityTemplate       = "EntityTemplate"
 	TypeEntityType           = "EntityType"
 	TypeExport               = "Export"
+	TypeFederatedCredential  = "FederatedCredential"
+	TypeFederatedToken       = "FederatedToken"
 	TypeGroup                = "Group"
 	TypeGroupInvitationToken = "GroupInvitationToken"
 	TypeLabelTemplate        = "LabelTemplate"
@@ -9693,6 +9697,1552 @@ func (m *ExportMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Export edge %s", name)
 }
 
+// FederatedCredentialMutation represents an operation that mutates the FederatedCredential nodes in the graph.
+type FederatedCredentialMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	name             *string
+	issuer           *string
+	subject          *string
+	audience         *string
+	claim_conditions *map[string]string
+	last_used_at     *time.Time
+	clearedFields    map[string]struct{}
+	user             *uuid.UUID
+	cleareduser      bool
+	tokens           map[uuid.UUID]struct{}
+	removedtokens    map[uuid.UUID]struct{}
+	clearedtokens    bool
+	done             bool
+	oldValue         func(context.Context) (*FederatedCredential, error)
+	predicates       []predicate.FederatedCredential
+}
+
+var _ ent.Mutation = (*FederatedCredentialMutation)(nil)
+
+// federatedcredentialOption allows management of the mutation configuration using functional options.
+type federatedcredentialOption func(*FederatedCredentialMutation)
+
+// newFederatedCredentialMutation creates new mutation for the FederatedCredential entity.
+func newFederatedCredentialMutation(c config, op Op, opts ...federatedcredentialOption) *FederatedCredentialMutation {
+	m := &FederatedCredentialMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeFederatedCredential,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withFederatedCredentialID sets the ID field of the mutation.
+func withFederatedCredentialID(id uuid.UUID) federatedcredentialOption {
+	return func(m *FederatedCredentialMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *FederatedCredential
+		)
+		m.oldValue = func(ctx context.Context) (*FederatedCredential, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().FederatedCredential.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withFederatedCredential sets the old FederatedCredential of the mutation.
+func withFederatedCredential(node *FederatedCredential) federatedcredentialOption {
+	return func(m *FederatedCredentialMutation) {
+		m.oldValue = func(context.Context) (*FederatedCredential, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m FederatedCredentialMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m FederatedCredentialMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of FederatedCredential entities.
+func (m *FederatedCredentialMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *FederatedCredentialMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *FederatedCredentialMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().FederatedCredential.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *FederatedCredentialMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *FederatedCredentialMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *FederatedCredentialMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *FederatedCredentialMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *FederatedCredentialMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *FederatedCredentialMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *FederatedCredentialMutation) SetUserID(u uuid.UUID) {
+	m.user = &u
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *FederatedCredentialMutation) UserID() (r uuid.UUID, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *FederatedCredentialMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetName sets the "name" field.
+func (m *FederatedCredentialMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *FederatedCredentialMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *FederatedCredentialMutation) ResetName() {
+	m.name = nil
+}
+
+// SetIssuer sets the "issuer" field.
+func (m *FederatedCredentialMutation) SetIssuer(s string) {
+	m.issuer = &s
+}
+
+// Issuer returns the value of the "issuer" field in the mutation.
+func (m *FederatedCredentialMutation) Issuer() (r string, exists bool) {
+	v := m.issuer
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssuer returns the old "issuer" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldIssuer(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssuer is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssuer requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssuer: %w", err)
+	}
+	return oldValue.Issuer, nil
+}
+
+// ResetIssuer resets all changes to the "issuer" field.
+func (m *FederatedCredentialMutation) ResetIssuer() {
+	m.issuer = nil
+}
+
+// SetSubject sets the "subject" field.
+func (m *FederatedCredentialMutation) SetSubject(s string) {
+	m.subject = &s
+}
+
+// Subject returns the value of the "subject" field in the mutation.
+func (m *FederatedCredentialMutation) Subject() (r string, exists bool) {
+	v := m.subject
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubject returns the old "subject" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldSubject(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubject is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubject requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubject: %w", err)
+	}
+	return oldValue.Subject, nil
+}
+
+// ResetSubject resets all changes to the "subject" field.
+func (m *FederatedCredentialMutation) ResetSubject() {
+	m.subject = nil
+}
+
+// SetAudience sets the "audience" field.
+func (m *FederatedCredentialMutation) SetAudience(s string) {
+	m.audience = &s
+}
+
+// Audience returns the value of the "audience" field in the mutation.
+func (m *FederatedCredentialMutation) Audience() (r string, exists bool) {
+	v := m.audience
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAudience returns the old "audience" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldAudience(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAudience is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAudience requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAudience: %w", err)
+	}
+	return oldValue.Audience, nil
+}
+
+// ResetAudience resets all changes to the "audience" field.
+func (m *FederatedCredentialMutation) ResetAudience() {
+	m.audience = nil
+}
+
+// SetClaimConditions sets the "claim_conditions" field.
+func (m *FederatedCredentialMutation) SetClaimConditions(value map[string]string) {
+	m.claim_conditions = &value
+}
+
+// ClaimConditions returns the value of the "claim_conditions" field in the mutation.
+func (m *FederatedCredentialMutation) ClaimConditions() (r map[string]string, exists bool) {
+	v := m.claim_conditions
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClaimConditions returns the old "claim_conditions" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldClaimConditions(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClaimConditions is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClaimConditions requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClaimConditions: %w", err)
+	}
+	return oldValue.ClaimConditions, nil
+}
+
+// ClearClaimConditions clears the value of the "claim_conditions" field.
+func (m *FederatedCredentialMutation) ClearClaimConditions() {
+	m.claim_conditions = nil
+	m.clearedFields[federatedcredential.FieldClaimConditions] = struct{}{}
+}
+
+// ClaimConditionsCleared returns if the "claim_conditions" field was cleared in this mutation.
+func (m *FederatedCredentialMutation) ClaimConditionsCleared() bool {
+	_, ok := m.clearedFields[federatedcredential.FieldClaimConditions]
+	return ok
+}
+
+// ResetClaimConditions resets all changes to the "claim_conditions" field.
+func (m *FederatedCredentialMutation) ResetClaimConditions() {
+	m.claim_conditions = nil
+	delete(m.clearedFields, federatedcredential.FieldClaimConditions)
+}
+
+// SetLastUsedAt sets the "last_used_at" field.
+func (m *FederatedCredentialMutation) SetLastUsedAt(t time.Time) {
+	m.last_used_at = &t
+}
+
+// LastUsedAt returns the value of the "last_used_at" field in the mutation.
+func (m *FederatedCredentialMutation) LastUsedAt() (r time.Time, exists bool) {
+	v := m.last_used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastUsedAt returns the old "last_used_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldLastUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastUsedAt: %w", err)
+	}
+	return oldValue.LastUsedAt, nil
+}
+
+// ClearLastUsedAt clears the value of the "last_used_at" field.
+func (m *FederatedCredentialMutation) ClearLastUsedAt() {
+	m.last_used_at = nil
+	m.clearedFields[federatedcredential.FieldLastUsedAt] = struct{}{}
+}
+
+// LastUsedAtCleared returns if the "last_used_at" field was cleared in this mutation.
+func (m *FederatedCredentialMutation) LastUsedAtCleared() bool {
+	_, ok := m.clearedFields[federatedcredential.FieldLastUsedAt]
+	return ok
+}
+
+// ResetLastUsedAt resets all changes to the "last_used_at" field.
+func (m *FederatedCredentialMutation) ResetLastUsedAt() {
+	m.last_used_at = nil
+	delete(m.clearedFields, federatedcredential.FieldLastUsedAt)
+}
+
+// ClearUser clears the "user" edge to the User entity.
+func (m *FederatedCredentialMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[federatedcredential.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the User entity was cleared.
+func (m *FederatedCredentialMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *FederatedCredentialMutation) UserIDs() (ids []uuid.UUID) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *FederatedCredentialMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// AddTokenIDs adds the "tokens" edge to the FederatedToken entity by ids.
+func (m *FederatedCredentialMutation) AddTokenIDs(ids ...uuid.UUID) {
+	if m.tokens == nil {
+		m.tokens = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.tokens[ids[i]] = struct{}{}
+	}
+}
+
+// ClearTokens clears the "tokens" edge to the FederatedToken entity.
+func (m *FederatedCredentialMutation) ClearTokens() {
+	m.clearedtokens = true
+}
+
+// TokensCleared reports if the "tokens" edge to the FederatedToken entity was cleared.
+func (m *FederatedCredentialMutation) TokensCleared() bool {
+	return m.clearedtokens
+}
+
+// RemoveTokenIDs removes the "tokens" edge to the FederatedToken entity by IDs.
+func (m *FederatedCredentialMutation) RemoveTokenIDs(ids ...uuid.UUID) {
+	if m.removedtokens == nil {
+		m.removedtokens = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.tokens, ids[i])
+		m.removedtokens[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedTokens returns the removed IDs of the "tokens" edge to the FederatedToken entity.
+func (m *FederatedCredentialMutation) RemovedTokensIDs() (ids []uuid.UUID) {
+	for id := range m.removedtokens {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// TokensIDs returns the "tokens" edge IDs in the mutation.
+func (m *FederatedCredentialMutation) TokensIDs() (ids []uuid.UUID) {
+	for id := range m.tokens {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetTokens resets all changes to the "tokens" edge.
+func (m *FederatedCredentialMutation) ResetTokens() {
+	m.tokens = nil
+	m.clearedtokens = false
+	m.removedtokens = nil
+}
+
+// Where appends a list predicates to the FederatedCredentialMutation builder.
+func (m *FederatedCredentialMutation) Where(ps ...predicate.FederatedCredential) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the FederatedCredentialMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *FederatedCredentialMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.FederatedCredential, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *FederatedCredentialMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *FederatedCredentialMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (FederatedCredential).
+func (m *FederatedCredentialMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *FederatedCredentialMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.created_at != nil {
+		fields = append(fields, federatedcredential.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, federatedcredential.FieldUpdatedAt)
+	}
+	if m.user != nil {
+		fields = append(fields, federatedcredential.FieldUserID)
+	}
+	if m.name != nil {
+		fields = append(fields, federatedcredential.FieldName)
+	}
+	if m.issuer != nil {
+		fields = append(fields, federatedcredential.FieldIssuer)
+	}
+	if m.subject != nil {
+		fields = append(fields, federatedcredential.FieldSubject)
+	}
+	if m.audience != nil {
+		fields = append(fields, federatedcredential.FieldAudience)
+	}
+	if m.claim_conditions != nil {
+		fields = append(fields, federatedcredential.FieldClaimConditions)
+	}
+	if m.last_used_at != nil {
+		fields = append(fields, federatedcredential.FieldLastUsedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *FederatedCredentialMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		return m.CreatedAt()
+	case federatedcredential.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case federatedcredential.FieldUserID:
+		return m.UserID()
+	case federatedcredential.FieldName:
+		return m.Name()
+	case federatedcredential.FieldIssuer:
+		return m.Issuer()
+	case federatedcredential.FieldSubject:
+		return m.Subject()
+	case federatedcredential.FieldAudience:
+		return m.Audience()
+	case federatedcredential.FieldClaimConditions:
+		return m.ClaimConditions()
+	case federatedcredential.FieldLastUsedAt:
+		return m.LastUsedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *FederatedCredentialMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case federatedcredential.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case federatedcredential.FieldUserID:
+		return m.OldUserID(ctx)
+	case federatedcredential.FieldName:
+		return m.OldName(ctx)
+	case federatedcredential.FieldIssuer:
+		return m.OldIssuer(ctx)
+	case federatedcredential.FieldSubject:
+		return m.OldSubject(ctx)
+	case federatedcredential.FieldAudience:
+		return m.OldAudience(ctx)
+	case federatedcredential.FieldClaimConditions:
+		return m.OldClaimConditions(ctx)
+	case federatedcredential.FieldLastUsedAt:
+		return m.OldLastUsedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedCredentialMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case federatedcredential.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case federatedcredential.FieldUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case federatedcredential.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case federatedcredential.FieldIssuer:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssuer(v)
+		return nil
+	case federatedcredential.FieldSubject:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubject(v)
+		return nil
+	case federatedcredential.FieldAudience:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAudience(v)
+		return nil
+	case federatedcredential.FieldClaimConditions:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClaimConditions(v)
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastUsedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *FederatedCredentialMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *FederatedCredentialMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedCredentialMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown FederatedCredential numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *FederatedCredentialMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(federatedcredential.FieldClaimConditions) {
+		fields = append(fields, federatedcredential.FieldClaimConditions)
+	}
+	if m.FieldCleared(federatedcredential.FieldLastUsedAt) {
+		fields = append(fields, federatedcredential.FieldLastUsedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *FederatedCredentialMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *FederatedCredentialMutation) ClearField(name string) error {
+	switch name {
+	case federatedcredential.FieldClaimConditions:
+		m.ClearClaimConditions()
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		m.ClearLastUsedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *FederatedCredentialMutation) ResetField(name string) error {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case federatedcredential.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case federatedcredential.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case federatedcredential.FieldName:
+		m.ResetName()
+		return nil
+	case federatedcredential.FieldIssuer:
+		m.ResetIssuer()
+		return nil
+	case federatedcredential.FieldSubject:
+		m.ResetSubject()
+		return nil
+	case federatedcredential.FieldAudience:
+		m.ResetAudience()
+		return nil
+	case federatedcredential.FieldClaimConditions:
+		m.ResetClaimConditions()
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		m.ResetLastUsedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *FederatedCredentialMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.user != nil {
+		edges = append(edges, federatedcredential.EdgeUser)
+	}
+	if m.tokens != nil {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *FederatedCredentialMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case federatedcredential.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	case federatedcredential.EdgeTokens:
+		ids := make([]ent.Value, 0, len(m.tokens))
+		for id := range m.tokens {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *FederatedCredentialMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.removedtokens != nil {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *FederatedCredentialMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case federatedcredential.EdgeTokens:
+		ids := make([]ent.Value, 0, len(m.removedtokens))
+		for id := range m.removedtokens {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *FederatedCredentialMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.cleareduser {
+		edges = append(edges, federatedcredential.EdgeUser)
+	}
+	if m.clearedtokens {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *FederatedCredentialMutation) EdgeCleared(name string) bool {
+	switch name {
+	case federatedcredential.EdgeUser:
+		return m.cleareduser
+	case federatedcredential.EdgeTokens:
+		return m.clearedtokens
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *FederatedCredentialMutation) ClearEdge(name string) error {
+	switch name {
+	case federatedcredential.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *FederatedCredentialMutation) ResetEdge(name string) error {
+	switch name {
+	case federatedcredential.EdgeUser:
+		m.ResetUser()
+		return nil
+	case federatedcredential.EdgeTokens:
+		m.ResetTokens()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential edge %s", name)
+}
+
+// FederatedTokenMutation represents an operation that mutates the FederatedToken nodes in the graph.
+type FederatedTokenMutation struct {
+	config
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	token             *[]byte
+	expires_at        *time.Time
+	clearedFields     map[string]struct{}
+	credential        *uuid.UUID
+	clearedcredential bool
+	done              bool
+	oldValue          func(context.Context) (*FederatedToken, error)
+	predicates        []predicate.FederatedToken
+}
+
+var _ ent.Mutation = (*FederatedTokenMutation)(nil)
+
+// federatedtokenOption allows management of the mutation configuration using functional options.
+type federatedtokenOption func(*FederatedTokenMutation)
+
+// newFederatedTokenMutation creates new mutation for the FederatedToken entity.
+func newFederatedTokenMutation(c config, op Op, opts ...federatedtokenOption) *FederatedTokenMutation {
+	m := &FederatedTokenMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeFederatedToken,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withFederatedTokenID sets the ID field of the mutation.
+func withFederatedTokenID(id uuid.UUID) federatedtokenOption {
+	return func(m *FederatedTokenMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *FederatedToken
+		)
+		m.oldValue = func(ctx context.Context) (*FederatedToken, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().FederatedToken.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withFederatedToken sets the old FederatedToken of the mutation.
+func withFederatedToken(node *FederatedToken) federatedtokenOption {
+	return func(m *FederatedTokenMutation) {
+		m.oldValue = func(context.Context) (*FederatedToken, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m FederatedTokenMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m FederatedTokenMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of FederatedToken entities.
+func (m *FederatedTokenMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *FederatedTokenMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *FederatedTokenMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().FederatedToken.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *FederatedTokenMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *FederatedTokenMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *FederatedTokenMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *FederatedTokenMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *FederatedTokenMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *FederatedTokenMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetCredentialID sets the "credential_id" field.
+func (m *FederatedTokenMutation) SetCredentialID(u uuid.UUID) {
+	m.credential = &u
+}
+
+// CredentialID returns the value of the "credential_id" field in the mutation.
+func (m *FederatedTokenMutation) CredentialID() (r uuid.UUID, exists bool) {
+	v := m.credential
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialID returns the old "credential_id" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldCredentialID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialID: %w", err)
+	}
+	return oldValue.CredentialID, nil
+}
+
+// ResetCredentialID resets all changes to the "credential_id" field.
+func (m *FederatedTokenMutation) ResetCredentialID() {
+	m.credential = nil
+}
+
+// SetToken sets the "token" field.
+func (m *FederatedTokenMutation) SetToken(b []byte) {
+	m.token = &b
+}
+
+// Token returns the value of the "token" field in the mutation.
+func (m *FederatedTokenMutation) Token() (r []byte, exists bool) {
+	v := m.token
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldToken returns the old "token" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldToken(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldToken is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldToken requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldToken: %w", err)
+	}
+	return oldValue.Token, nil
+}
+
+// ResetToken resets all changes to the "token" field.
+func (m *FederatedTokenMutation) ResetToken() {
+	m.token = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *FederatedTokenMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *FederatedTokenMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *FederatedTokenMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// ClearCredential clears the "credential" edge to the FederatedCredential entity.
+func (m *FederatedTokenMutation) ClearCredential() {
+	m.clearedcredential = true
+	m.clearedFields[federatedtoken.FieldCredentialID] = struct{}{}
+}
+
+// CredentialCleared reports if the "credential" edge to the FederatedCredential entity was cleared.
+func (m *FederatedTokenMutation) CredentialCleared() bool {
+	return m.clearedcredential
+}
+
+// CredentialIDs returns the "credential" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// CredentialID instead. It exists only for internal usage by the builders.
+func (m *FederatedTokenMutation) CredentialIDs() (ids []uuid.UUID) {
+	if id := m.credential; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetCredential resets all changes to the "credential" edge.
+func (m *FederatedTokenMutation) ResetCredential() {
+	m.credential = nil
+	m.clearedcredential = false
+}
+
+// Where appends a list predicates to the FederatedTokenMutation builder.
+func (m *FederatedTokenMutation) Where(ps ...predicate.FederatedToken) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the FederatedTokenMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *FederatedTokenMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.FederatedToken, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *FederatedTokenMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *FederatedTokenMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (FederatedToken).
+func (m *FederatedTokenMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *FederatedTokenMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, federatedtoken.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, federatedtoken.FieldUpdatedAt)
+	}
+	if m.credential != nil {
+		fields = append(fields, federatedtoken.FieldCredentialID)
+	}
+	if m.token != nil {
+		fields = append(fields, federatedtoken.FieldToken)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, federatedtoken.FieldExpiresAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *FederatedTokenMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		return m.CreatedAt()
+	case federatedtoken.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case federatedtoken.FieldCredentialID:
+		return m.CredentialID()
+	case federatedtoken.FieldToken:
+		return m.Token()
+	case federatedtoken.FieldExpiresAt:
+		return m.ExpiresAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *FederatedTokenMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case federatedtoken.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case federatedtoken.FieldCredentialID:
+		return m.OldCredentialID(ctx)
+	case federatedtoken.FieldToken:
+		return m.OldToken(ctx)
+	case federatedtoken.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedTokenMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case federatedtoken.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case federatedtoken.FieldCredentialID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialID(v)
+		return nil
+	case federatedtoken.FieldToken:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetToken(v)
+		return nil
+	case federatedtoken.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *FederatedTokenMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *FederatedTokenMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedTokenMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown FederatedToken numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *FederatedTokenMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *FederatedTokenMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *FederatedTokenMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown FederatedToken nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *FederatedTokenMutation) ResetField(name string) error {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case federatedtoken.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case federatedtoken.FieldCredentialID:
+		m.ResetCredentialID()
+		return nil
+	case federatedtoken.FieldToken:
+		m.ResetToken()
+		return nil
+	case federatedtoken.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *FederatedTokenMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.credential != nil {
+		edges = append(edges, federatedtoken.EdgeCredential)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *FederatedTokenMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		if id := m.credential; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *FederatedTokenMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *FederatedTokenMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *FederatedTokenMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedcredential {
+		edges = append(edges, federatedtoken.EdgeCredential)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *FederatedTokenMutation) EdgeCleared(name string) bool {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		return m.clearedcredential
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *FederatedTokenMutation) ClearEdge(name string) error {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		m.ClearCredential()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *FederatedTokenMutation) ResetEdge(name string) error {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		m.ResetCredential()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken edge %s", name)
+}
+
 // GroupMutation represents an operation that mutates the Group nodes in the graph.
 type GroupMutation struct {
 	config
@@ -17252,6 +18802,9 @@ type UserMutation struct {
 	api_keys                     map[uuid.UUID]struct{}
 	removedapi_keys              map[uuid.UUID]struct{}
 	clearedapi_keys              bool
+	federated_credentials        map[uuid.UUID]struct{}
+	removedfederated_credentials map[uuid.UUID]struct{}
+	clearedfederated_credentials bool
 	notifiers                    map[uuid.UUID]struct{}
 	removednotifiers             map[uuid.UUID]struct{}
 	clearednotifiers             bool
@@ -18093,6 +19646,60 @@ func (m *UserMutation) ResetAPIKeys() {
 	m.removedapi_keys = nil
 }
 
+// AddFederatedCredentialIDs adds the "federated_credentials" edge to the FederatedCredential entity by ids.
+func (m *UserMutation) AddFederatedCredentialIDs(ids ...uuid.UUID) {
+	if m.federated_credentials == nil {
+		m.federated_credentials = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.federated_credentials[ids[i]] = struct{}{}
+	}
+}
+
+// ClearFederatedCredentials clears the "federated_credentials" edge to the FederatedCredential entity.
+func (m *UserMutation) ClearFederatedCredentials() {
+	m.clearedfederated_credentials = true
+}
+
+// FederatedCredentialsCleared reports if the "federated_credentials" edge to the FederatedCredential entity was cleared.
+func (m *UserMutation) FederatedCredentialsCleared() bool {
+	return m.clearedfederated_credentials
+}
+
+// RemoveFederatedCredentialIDs removes the "federated_credentials" edge to the FederatedCredential entity by IDs.
+func (m *UserMutation) RemoveFederatedCredentialIDs(ids ...uuid.UUID) {
+	if m.removedfederated_credentials == nil {
+		m.removedfederated_credentials = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.federated_credentials, ids[i])
+		m.removedfederated_credentials[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedFederatedCredentials returns the removed IDs of the "federated_credentials" edge to the FederatedCredential entity.
+func (m *UserMutation) RemovedFederatedCredentialsIDs() (ids []uuid.UUID) {
+	for id := range m.removedfederated_credentials {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// FederatedCredentialsIDs returns the "federated_credentials" edge IDs in the mutation.
+func (m *UserMutation) FederatedCredentialsIDs() (ids []uuid.UUID) {
+	for id := range m.federated_credentials {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetFederatedCredentials resets all changes to the "federated_credentials" edge.
+func (m *UserMutation) ResetFederatedCredentials() {
+	m.federated_credentials = nil
+	m.clearedfederated_credentials = false
+	m.removedfederated_credentials = nil
+}
+
 // AddNotifierIDs adds the "notifiers" edge to the Notifier entity by ids.
 func (m *UserMutation) AddNotifierIDs(ids ...uuid.UUID) {
 	if m.notifiers == nil {
@@ -18560,7 +20167,7 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.groups != nil {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -18572,6 +20179,9 @@ func (m *UserMutation) AddedEdges() []string {
 	}
 	if m.api_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
+	}
+	if m.federated_credentials != nil {
+		edges = append(edges, user.EdgeFederatedCredentials)
 	}
 	if m.notifiers != nil {
 		edges = append(edges, user.EdgeNotifiers)
@@ -18610,6 +20220,12 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeFederatedCredentials:
+		ids := make([]ent.Value, 0, len(m.federated_credentials))
+		for id := range m.federated_credentials {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgeNotifiers:
 		ids := make([]ent.Value, 0, len(m.notifiers))
 		for id := range m.notifiers {
@@ -18628,7 +20244,7 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.removedgroups != nil {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -18640,6 +20256,9 @@ func (m *UserMutation) RemovedEdges() []string {
 	}
 	if m.removedapi_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
+	}
+	if m.removedfederated_credentials != nil {
+		edges = append(edges, user.EdgeFederatedCredentials)
 	}
 	if m.removednotifiers != nil {
 		edges = append(edges, user.EdgeNotifiers)
@@ -18678,6 +20297,12 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeFederatedCredentials:
+		ids := make([]ent.Value, 0, len(m.removedfederated_credentials))
+		for id := range m.removedfederated_credentials {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgeNotifiers:
 		ids := make([]ent.Value, 0, len(m.removednotifiers))
 		for id := range m.removednotifiers {
@@ -18696,7 +20321,7 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedgroups {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -18708,6 +20333,9 @@ func (m *UserMutation) ClearedEdges() []string {
 	}
 	if m.clearedapi_keys {
 		edges = append(edges, user.EdgeAPIKeys)
+	}
+	if m.clearedfederated_credentials {
+		edges = append(edges, user.EdgeFederatedCredentials)
 	}
 	if m.clearednotifiers {
 		edges = append(edges, user.EdgeNotifiers)
@@ -18730,6 +20358,8 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 		return m.clearedpassword_reset_tokens
 	case user.EdgeAPIKeys:
 		return m.clearedapi_keys
+	case user.EdgeFederatedCredentials:
+		return m.clearedfederated_credentials
 	case user.EdgeNotifiers:
 		return m.clearednotifiers
 	case user.EdgeLabelTemplates:
@@ -18761,6 +20391,9 @@ func (m *UserMutation) ResetEdge(name string) error {
 		return nil
 	case user.EdgeAPIKeys:
 		m.ResetAPIKeys()
+		return nil
+	case user.EdgeFederatedCredentials:
+		m.ResetFederatedCredentials()
 		return nil
 	case user.EdgeNotifiers:
 		m.ResetNotifiers()

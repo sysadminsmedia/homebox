@@ -25,6 +25,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
@@ -60,6 +62,10 @@ type Client struct {
 	EntityType *EntityTypeClient
 	// Export is the client for interacting with the Export builders.
 	Export *ExportClient
+	// FederatedCredential is the client for interacting with the FederatedCredential builders.
+	FederatedCredential *FederatedCredentialClient
+	// FederatedToken is the client for interacting with the FederatedToken builders.
+	FederatedToken *FederatedTokenClient
 	// Group is the client for interacting with the Group builders.
 	Group *GroupClient
 	// GroupInvitationToken is the client for interacting with the GroupInvitationToken builders.
@@ -100,6 +106,8 @@ func (c *Client) init() {
 	c.EntityTemplate = NewEntityTemplateClient(c.config)
 	c.EntityType = NewEntityTypeClient(c.config)
 	c.Export = NewExportClient(c.config)
+	c.FederatedCredential = NewFederatedCredentialClient(c.config)
+	c.FederatedToken = NewFederatedTokenClient(c.config)
 	c.Group = NewGroupClient(c.config)
 	c.GroupInvitationToken = NewGroupInvitationTokenClient(c.config)
 	c.LabelTemplate = NewLabelTemplateClient(c.config)
@@ -211,6 +219,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
 		Export:               NewExportClient(cfg),
+		FederatedCredential:  NewFederatedCredentialClient(cfg),
+		FederatedToken:       NewFederatedTokenClient(cfg),
 		Group:                NewGroupClient(cfg),
 		GroupInvitationToken: NewGroupInvitationTokenClient(cfg),
 		LabelTemplate:        NewLabelTemplateClient(cfg),
@@ -249,6 +259,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
 		Export:               NewExportClient(cfg),
+		FederatedCredential:  NewFederatedCredentialClient(cfg),
+		FederatedToken:       NewFederatedTokenClient(cfg),
 		Group:                NewGroupClient(cfg),
 		GroupInvitationToken: NewGroupInvitationTokenClient(cfg),
 		LabelTemplate:        NewLabelTemplateClient(cfg),
@@ -289,9 +301,10 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.Group, c.GroupInvitationToken,
-		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
-		c.TemplateField, c.User, c.UserGroup,
+		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
+		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
+		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
+		c.User, c.UserGroup,
 	} {
 		n.Use(hooks...)
 	}
@@ -302,9 +315,10 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.Group, c.GroupInvitationToken,
-		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
-		c.TemplateField, c.User, c.UserGroup,
+		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
+		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
+		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
+		c.User, c.UserGroup,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -331,6 +345,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EntityType.mutate(ctx, m)
 	case *ExportMutation:
 		return c.Export.mutate(ctx, m)
+	case *FederatedCredentialMutation:
+		return c.FederatedCredential.mutate(ctx, m)
+	case *FederatedTokenMutation:
+		return c.FederatedToken.mutate(ctx, m)
 	case *GroupMutation:
 		return c.Group.mutate(ctx, m)
 	case *GroupInvitationTokenMutation:
@@ -1937,6 +1955,320 @@ func (c *ExportClient) mutate(ctx context.Context, m *ExportMutation) (Value, er
 	}
 }
 
+// FederatedCredentialClient is a client for the FederatedCredential schema.
+type FederatedCredentialClient struct {
+	config
+}
+
+// NewFederatedCredentialClient returns a client for the FederatedCredential from the given config.
+func NewFederatedCredentialClient(c config) *FederatedCredentialClient {
+	return &FederatedCredentialClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `federatedcredential.Hooks(f(g(h())))`.
+func (c *FederatedCredentialClient) Use(hooks ...Hook) {
+	c.hooks.FederatedCredential = append(c.hooks.FederatedCredential, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `federatedcredential.Intercept(f(g(h())))`.
+func (c *FederatedCredentialClient) Intercept(interceptors ...Interceptor) {
+	c.inters.FederatedCredential = append(c.inters.FederatedCredential, interceptors...)
+}
+
+// Create returns a builder for creating a FederatedCredential entity.
+func (c *FederatedCredentialClient) Create() *FederatedCredentialCreate {
+	mutation := newFederatedCredentialMutation(c.config, OpCreate)
+	return &FederatedCredentialCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of FederatedCredential entities.
+func (c *FederatedCredentialClient) CreateBulk(builders ...*FederatedCredentialCreate) *FederatedCredentialCreateBulk {
+	return &FederatedCredentialCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *FederatedCredentialClient) MapCreateBulk(slice any, setFunc func(*FederatedCredentialCreate, int)) *FederatedCredentialCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &FederatedCredentialCreateBulk{err: fmt.Errorf("calling to FederatedCredentialClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*FederatedCredentialCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &FederatedCredentialCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for FederatedCredential.
+func (c *FederatedCredentialClient) Update() *FederatedCredentialUpdate {
+	mutation := newFederatedCredentialMutation(c.config, OpUpdate)
+	return &FederatedCredentialUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *FederatedCredentialClient) UpdateOne(_m *FederatedCredential) *FederatedCredentialUpdateOne {
+	mutation := newFederatedCredentialMutation(c.config, OpUpdateOne, withFederatedCredential(_m))
+	return &FederatedCredentialUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *FederatedCredentialClient) UpdateOneID(id uuid.UUID) *FederatedCredentialUpdateOne {
+	mutation := newFederatedCredentialMutation(c.config, OpUpdateOne, withFederatedCredentialID(id))
+	return &FederatedCredentialUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for FederatedCredential.
+func (c *FederatedCredentialClient) Delete() *FederatedCredentialDelete {
+	mutation := newFederatedCredentialMutation(c.config, OpDelete)
+	return &FederatedCredentialDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *FederatedCredentialClient) DeleteOne(_m *FederatedCredential) *FederatedCredentialDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *FederatedCredentialClient) DeleteOneID(id uuid.UUID) *FederatedCredentialDeleteOne {
+	builder := c.Delete().Where(federatedcredential.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &FederatedCredentialDeleteOne{builder}
+}
+
+// Query returns a query builder for FederatedCredential.
+func (c *FederatedCredentialClient) Query() *FederatedCredentialQuery {
+	return &FederatedCredentialQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeFederatedCredential},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a FederatedCredential entity by its id.
+func (c *FederatedCredentialClient) Get(ctx context.Context, id uuid.UUID) (*FederatedCredential, error) {
+	return c.Query().Where(federatedcredential.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *FederatedCredentialClient) GetX(ctx context.Context, id uuid.UUID) *FederatedCredential {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryUser queries the user edge of a FederatedCredential.
+func (c *FederatedCredentialClient) QueryUser(_m *FederatedCredential) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(federatedcredential.Table, federatedcredential.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, federatedcredential.UserTable, federatedcredential.UserColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryTokens queries the tokens edge of a FederatedCredential.
+func (c *FederatedCredentialClient) QueryTokens(_m *FederatedCredential) *FederatedTokenQuery {
+	query := (&FederatedTokenClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(federatedcredential.Table, federatedcredential.FieldID, id),
+			sqlgraph.To(federatedtoken.Table, federatedtoken.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, federatedcredential.TokensTable, federatedcredential.TokensColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *FederatedCredentialClient) Hooks() []Hook {
+	return c.hooks.FederatedCredential
+}
+
+// Interceptors returns the client interceptors.
+func (c *FederatedCredentialClient) Interceptors() []Interceptor {
+	return c.inters.FederatedCredential
+}
+
+func (c *FederatedCredentialClient) mutate(ctx context.Context, m *FederatedCredentialMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&FederatedCredentialCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&FederatedCredentialUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&FederatedCredentialUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&FederatedCredentialDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown FederatedCredential mutation op: %q", m.Op())
+	}
+}
+
+// FederatedTokenClient is a client for the FederatedToken schema.
+type FederatedTokenClient struct {
+	config
+}
+
+// NewFederatedTokenClient returns a client for the FederatedToken from the given config.
+func NewFederatedTokenClient(c config) *FederatedTokenClient {
+	return &FederatedTokenClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `federatedtoken.Hooks(f(g(h())))`.
+func (c *FederatedTokenClient) Use(hooks ...Hook) {
+	c.hooks.FederatedToken = append(c.hooks.FederatedToken, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `federatedtoken.Intercept(f(g(h())))`.
+func (c *FederatedTokenClient) Intercept(interceptors ...Interceptor) {
+	c.inters.FederatedToken = append(c.inters.FederatedToken, interceptors...)
+}
+
+// Create returns a builder for creating a FederatedToken entity.
+func (c *FederatedTokenClient) Create() *FederatedTokenCreate {
+	mutation := newFederatedTokenMutation(c.config, OpCreate)
+	return &FederatedTokenCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of FederatedToken entities.
+func (c *FederatedTokenClient) CreateBulk(builders ...*FederatedTokenCreate) *FederatedTokenCreateBulk {
+	return &FederatedTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *FederatedTokenClient) MapCreateBulk(slice any, setFunc func(*FederatedTokenCreate, int)) *FederatedTokenCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &FederatedTokenCreateBulk{err: fmt.Errorf("calling to FederatedTokenClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*FederatedTokenCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &FederatedTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for FederatedToken.
+func (c *FederatedTokenClient) Update() *FederatedTokenUpdate {
+	mutation := newFederatedTokenMutation(c.config, OpUpdate)
+	return &FederatedTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *FederatedTokenClient) UpdateOne(_m *FederatedToken) *FederatedTokenUpdateOne {
+	mutation := newFederatedTokenMutation(c.config, OpUpdateOne, withFederatedToken(_m))
+	return &FederatedTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *FederatedTokenClient) UpdateOneID(id uuid.UUID) *FederatedTokenUpdateOne {
+	mutation := newFederatedTokenMutation(c.config, OpUpdateOne, withFederatedTokenID(id))
+	return &FederatedTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for FederatedToken.
+func (c *FederatedTokenClient) Delete() *FederatedTokenDelete {
+	mutation := newFederatedTokenMutation(c.config, OpDelete)
+	return &FederatedTokenDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *FederatedTokenClient) DeleteOne(_m *FederatedToken) *FederatedTokenDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *FederatedTokenClient) DeleteOneID(id uuid.UUID) *FederatedTokenDeleteOne {
+	builder := c.Delete().Where(federatedtoken.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &FederatedTokenDeleteOne{builder}
+}
+
+// Query returns a query builder for FederatedToken.
+func (c *FederatedTokenClient) Query() *FederatedTokenQuery {
+	return &FederatedTokenQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeFederatedToken},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a FederatedToken entity by its id.
+func (c *FederatedTokenClient) Get(ctx context.Context, id uuid.UUID) (*FederatedToken, error) {
+	return c.Query().Where(federatedtoken.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *FederatedTokenClient) GetX(ctx context.Context, id uuid.UUID) *FederatedToken {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryCredential queries the credential edge of a FederatedToken.
+func (c *FederatedTokenClient) QueryCredential(_m *FederatedToken) *FederatedCredentialQuery {
+	query := (&FederatedCredentialClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(federatedtoken.Table, federatedtoken.FieldID, id),
+			sqlgraph.To(federatedcredential.Table, federatedcredential.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, federatedtoken.CredentialTable, federatedtoken.CredentialColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *FederatedTokenClient) Hooks() []Hook {
+	return c.hooks.FederatedToken
+}
+
+// Interceptors returns the client interceptors.
+func (c *FederatedTokenClient) Interceptors() []Interceptor {
+	return c.inters.FederatedToken
+}
+
+func (c *FederatedTokenClient) mutate(ctx context.Context, m *FederatedTokenMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&FederatedTokenCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&FederatedTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&FederatedTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&FederatedTokenDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown FederatedToken mutation op: %q", m.Op())
+	}
+}
+
 // GroupClient is a client for the Group schema.
 type GroupClient struct {
 	config
@@ -3525,6 +3857,22 @@ func (c *UserClient) QueryAPIKeys(_m *User) *APIKeyQuery {
 	return query
 }
 
+// QueryFederatedCredentials queries the federated_credentials edge of a User.
+func (c *UserClient) QueryFederatedCredentials(_m *User) *FederatedCredentialQuery {
+	query := (&FederatedCredentialClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(federatedcredential.Table, federatedcredential.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.FederatedCredentialsTable, user.FederatedCredentialsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryNotifiers queries the notifiers edge of a User.
 func (c *UserClient) QueryNotifiers(_m *User) *NotifierQuery {
 	query := (&NotifierClient{config: c.config}).Query()
@@ -3718,14 +4066,14 @@ func (c *UserGroupClient) mutate(ctx context.Context, m *UserGroupMutation) (Val
 type (
 	hooks struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, Group, GroupInvitationToken, LabelTemplate,
-		MaintenanceEntry, Notifier, PasswordResetTokens, Tag, TemplateField, User,
-		UserGroup []ent.Hook
+		EntityType, Export, FederatedCredential, FederatedToken, Group,
+		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
+		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
 	}
 	inters struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, Group, GroupInvitationToken, LabelTemplate,
-		MaintenanceEntry, Notifier, PasswordResetTokens, Tag, TemplateField, User,
-		UserGroup []ent.Interceptor
+		EntityType, Export, FederatedCredential, FederatedToken, Group,
+		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
+		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
 	}
 )

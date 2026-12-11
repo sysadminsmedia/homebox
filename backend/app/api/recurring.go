@@ -18,25 +18,20 @@ import (
 	"gocloud.dev/pubsub"
 )
 
-func registerRecurringTasks(app *app, cfg *config.Config, runner *graceful.Runner) {
-	runner.AddFunc("eventbus", app.bus.Run)
-
-	runner.AddFunc("seed_database", func(ctx context.Context) error {
-		if cfg.Demo {
-			log.Info().Msg("Running in demo mode, creating demo data")
-			err := app.SetupDemo()
-			if err != nil {
-				log.Error().Err(err).Msg("failed to setup demo data")
-				return fmt.Errorf("failed to setup demo data: %w", err)
-			}
-		}
-		return nil
-	})
-
+// registerPurgeTasks schedules the cleanup of expired tokens, invitations,
+// and exports.
+func registerPurgeTasks(app *app, runner *graceful.Runner) {
 	runner.AddPlugin(NewTask("purge-tokens", 24*time.Hour, func(ctx context.Context) {
 		_, err := app.repos.AuthTokens.PurgeExpiredTokens(ctx)
 		if err != nil {
 			log.Error().Err(err).Msg("failed to purge expired tokens")
+		}
+	}))
+
+	runner.AddPlugin(NewTask("purge-federated-tokens", time.Hour, func(ctx context.Context) {
+		_, err := app.repos.FederatedCreds.PurgeExpiredTokens(ctx)
+		if err != nil {
+			log.Error().Err(err).Msg("failed to purge expired federated tokens")
 		}
 	}))
 
@@ -57,6 +52,24 @@ func registerRecurringTasks(app *app, cfg *config.Config, runner *graceful.Runne
 	runner.AddPlugin(NewTask("purge-stale-exports", 24*time.Hour, func(ctx context.Context) {
 		purgeStaleExports(ctx, app)
 	}))
+}
+
+func registerRecurringTasks(app *app, cfg *config.Config, runner *graceful.Runner) {
+	runner.AddFunc("eventbus", app.bus.Run)
+
+	runner.AddFunc("seed_database", func(ctx context.Context) error {
+		if cfg.Demo {
+			log.Info().Msg("Running in demo mode, creating demo data")
+			err := app.SetupDemo()
+			if err != nil {
+				log.Error().Err(err).Msg("failed to setup demo data")
+				return fmt.Errorf("failed to setup demo data: %w", err)
+			}
+		}
+		return nil
+	})
+
+	registerPurgeTasks(app, runner)
 
 	runner.AddPlugin(NewTask("send-notifications", time.Hour, func(ctx context.Context) {
 		now := time.Now()

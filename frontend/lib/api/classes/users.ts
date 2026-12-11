@@ -1,5 +1,14 @@
 import { BaseAPI, route } from "../base";
-import type { APIKeyCreate, APIKeyCreatedOut, APIKeyOut, ChangePassword, UserOut } from "../types/data-contracts";
+import type {
+  APIKeyCreate,
+  APIKeyCreatedOut,
+  APIKeyOut,
+  ChangePassword,
+  FederatedCredentialCreate,
+  FederatedCredentialOut,
+  UserOut,
+  WorkloadIdentityConfigOut,
+} from "../types/data-contracts";
 import type { Result } from "../types/non-generated";
 
 /** Response from starting an SSO link: the provider URL to navigate to. */
@@ -81,5 +90,26 @@ export class UserApi extends BaseAPI {
 
   public deleteApiKey(id: string) {
     return this.http.delete<void>({ url: route(`/users/self/api-keys/${id}`) });
+  }
+
+  /** Whether workload identity federation is enabled, and which issuers a
+   * federated credential may trust. */
+  public workloadIdentityConfig() {
+    return this.http.get<WorkloadIdentityConfigOut>({ url: route("/users/self/federated-credentials/config") });
+  }
+
+  public listFederatedCredentials() {
+    return this.http.get<FederatedCredentialOut[]>({ url: route("/users/self/federated-credentials") });
+  }
+
+  public createFederatedCredential(body: FederatedCredentialCreate) {
+    return this.http.post<FederatedCredentialCreate, FederatedCredentialOut>({
+      url: route("/users/self/federated-credentials"),
+      body,
+    });
+  }
+
+  public deleteFederatedCredential(id: string) {
+    return this.http.delete<void>({ url: route(`/users/self/federated-credentials/${id}`) });
   }
 }

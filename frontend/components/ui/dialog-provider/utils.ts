@@ -15,6 +15,7 @@ export enum DialogID {
   CreateApiKey = "create-api-key",
   CreateApiKeyResult = "create-api-key-result",
   CreateEntity = "create-entity",
+  CreateFederatedCredential = "create-federated-credential",
   CreateLabelTemplate = "create-label-template",
   CreateTag = "create-tag",
   CreateCollection = "create-collection",

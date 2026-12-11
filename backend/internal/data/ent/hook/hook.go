@@ -117,6 +117,30 @@ func (f ExportFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, erro
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExportMutation", m)
 }
 
+// The FederatedCredentialFunc type is an adapter to allow the use of ordinary
+// function as FederatedCredential mutator.
+type FederatedCredentialFunc func(context.Context, *ent.FederatedCredentialMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f FederatedCredentialFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.FederatedCredentialMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.FederatedCredentialMutation", m)
+}
+
+// The FederatedTokenFunc type is an adapter to allow the use of ordinary
+// function as FederatedToken mutator.
+type FederatedTokenFunc func(context.Context, *ent.FederatedTokenMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f FederatedTokenFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.FederatedTokenMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.FederatedTokenMutation", m)
+}
+
 // The GroupFunc type is an adapter to allow the use of ordinary
 // function as Group mutator.
 type GroupFunc func(context.Context, *ent.GroupMutation) (ent.Value, error)

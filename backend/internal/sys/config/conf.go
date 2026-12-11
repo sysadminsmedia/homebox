@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -254,6 +255,70 @@ type AuthConfig struct {
 	// Must stay stable across restarts — rotating it invalidates every issued key.
 	// Generate with `openssl rand -base64 48`.
 	APIKeyPepper string `yaml:"api_key_pepper" conf:"mask"`
+	// WorkloadIdentity configures workload identity federation: exchanging a
+	// token from an external OIDC issuer (CI jobs, Kubernetes service
+	// accounts, other identity providers) for a short-lived Homebox token.
+	WorkloadIdentity WorkloadIdentityConf `yaml:"workload_identity"`
+}
+
+// WorkloadIdentityConf controls workload identity federation. The feature is
+// off until at least one issuer is allowed. Only issuers listed here can be
+// used in a federated credential, so users cannot make the server fetch
+// discovery documents or keys from arbitrary URLs.
+type WorkloadIdentityConf struct {
+	// AllowedIssuers are the OIDC issuer URLs (exactly as they appear in the
+	// tokens' "iss" claim) that federated credentials may trust, separated by
+	// semicolons, e.g. https://token.actions.githubusercontent.com.
+	AllowedIssuers []string `yaml:"allowed_issuers"`
+	// TokenTTL is the longest lifetime of an exchanged token. The token never
+	// outlives the external token it was exchanged for.
+	TokenTTL time.Duration `yaml:"token_ttl" conf:"default:1h"`
+}
+
+// Enabled reports whether any issuer is allowed.
+func (c WorkloadIdentityConf) Enabled() bool {
+	return len(c.AllowedIssuers) > 0
+}
+
+// IsAllowedIssuer reports whether issuer is in the allow list. Issuers are
+// compared exactly, as the "iss" claim must be.
+func (c WorkloadIdentityConf) IsAllowedIssuer(issuer string) bool {
+	return slices.Contains(c.AllowedIssuers, issuer)
+}
+
+// Validate checks each allowed issuer is an absolute URL. https is required,
+// except for loopback and private addresses (see IsLocalNetworkIP), since the
+// signing keys are fetched from the issuer and must not be open to tampering.
+func (c *WorkloadIdentityConf) Validate() error {
+	cleaned := make([]string, 0, len(c.AllowedIssuers))
+	for _, raw := range c.AllowedIssuers {
+		issuer := strings.TrimSpace(raw)
+		if issuer == "" {
+			continue
+		}
+		u, err := url.Parse(issuer)
+		if err != nil || u.Hostname() == "" {
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q is not an absolute URL", issuer)
+		}
+		switch u.Scheme {
+		case "https":
+		case "http":
+			if ip := net.ParseIP(u.Hostname()); ip == nil || !IsLocalNetworkIP(ip) {
+				return fmt.Errorf("auth.workload_identity.allowed_issuers: %q uses insecure http for a non-local host: use https", issuer)
+			}
+		default:
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q has unsupported scheme %q", issuer, u.Scheme)
+		}
+		if u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q must not have a query or fragment", issuer)
+		}
+		cleaned = append(cleaned, issuer)
+	}
+	if c.TokenTTL <= 0 {
+		return errors.New("auth.workload_identity.token_ttl must be positive")
+	}
+	c.AllowedIssuers = cleaned
+	return nil
 }
 
 func (c AuthConfig) MarshalJSON() ([]byte, error) {
@@ -327,6 +392,10 @@ func New(buildstr string, description string) (*Config, error) {
 		if err := cfg.Search.Meilisearch.Validate(); err != nil {
 			return &cfg, fmt.Errorf("invalid meilisearch config: %w", err)
 		}
+	}
+
+	if err := cfg.Auth.WorkloadIdentity.Validate(); err != nil {
+		return &cfg, fmt.Errorf("invalid workload identity config: %w", err)
 	}
 
 	cfg.Web.AppBase, err = normalizePath(cfg.Web.AppBase)

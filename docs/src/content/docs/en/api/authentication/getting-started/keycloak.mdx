@@ -1,0 +1,102 @@
+---
+title: Keycloak
+description: Let a Keycloak client call the HomeBox API with its client-credentials token.
+sidebar:
+  order: 1
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+A Keycloak client with a service account gets a signed JWT through the client-credentials grant, and exchanges it
+for a HomeBox token. Tested with Keycloak 26.4.
+
+In this guide the realm is `homelab`, the client is `homebox-ci`, and HomeBox runs at `https://homebox.example.com`.
+
+## 1. Create the client in Keycloak
+
+<Steps>
+
+1. In the `homelab` realm, open **Clients → Create client**. Keep **Client type** as *OpenID Connect*, set
+   **Client ID** to `homebox-ci`, and choose **Next**.
+
+2. Turn **Client authentication** on. Under **Authentication flow**, clear *Standard flow* and
+   *Direct access grants*, and select *Service accounts roles*. Choose **Next**, then **Save**.
+
+3. On the **Credentials** tab, copy the **Client Secret**.
+
+4. Add HomeBox as an audience. Keycloak's access tokens are issued for `account` by default, so HomeBox needs its
+   own audience in the token. On the **Client scopes** tab, open `homebox-ci-dedicated`, choose
+   **Configure a new mapper → Audience**, and set:
+   - **Name**: `homebox-audience`
+   - **Included Custom Audience**: `https://homebox.example.com`
+   - **Add to access token**: on
+
+   Then **Save**.
+
+</Steps>
+
+Check the token:
+
+```bash
+ISSUER=https://sso.example.com/realms/homelab
+TOKEN=$(curl -s "$ISSUER/protocol/openid-connect/token" \
+  -d grant_type=client_credentials -d client_id=homebox-ci -d client_secret="$CLIENT_SECRET" | jq -r .access_token)
+echo "$TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson | {iss, sub, aud, azp}'
+```
+
+```json
+{
+  "iss": "https://sso.example.com/realms/homelab",
+  "sub": "769dc6c7-7bb2-43d5-9336-2ba684c43ccd",
+  "aud": ["https://homebox.example.com", "account"],
+  "azp": "homebox-ci"
+}
+```
+
+`sub` is the ID of the client's service-account user. It stays the same for the life of the client.
+
+## 2. Allow the issuer in HomeBox
+
+Add the realm's issuer to the server configuration (see
+[Server configuration](../../workload-identity/#server-configuration)):
+
+```yaml
+HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://sso.example.com/realms/homelab"
+```
+
+## 3. Add a federated credential
+
+On **Profile → Workload identity federation → Add federated credential** in HomeBox:
+
+| Field       | Value                                                     |
+|-------------|-----------------------------------------------------------|
+| Issuer      | `https://sso.example.com/realms/homelab`                  |
+| Subject     | the token's `sub`, e.g. `769dc6c7-7bb2-43d5-9336-2ba684c43ccd` |
+| Audience    | `https://homebox.example.com`                             |
+
+Alternatively, trust the client rather than its service-account ID: set **Subject** to `*` and add the claim
+condition `azp` = `homebox-ci`. Only tokens issued to that client in this realm will match.
+
+Copy the **Credential ID** after saving.
+
+## 4. Exchange and call the API
+
+```bash
+HB_TOKEN=$(curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d client_id="$CREDENTIAL_ID" \
+  --data-urlencode "subject_token=$TOKEN" | jq -r .access_token)
+
+curl -sH "Authorization: Bearer $HB_TOKEN" https://homebox.example.com/api/v1/entities
+```
+
+The HomeBox token lives as long as the Keycloak token (5 minutes by default, set by the realm's
+*Access Token Lifespan*). Get a new Keycloak token and exchange it again when it expires.
+
+## Troubleshooting
+
+- **`invalid_grant`, log mentions the audience**: the audience mapper is missing or isn't added to the access
+  token, so `aud` is only `account`.
+- **The issuer can't be selected**: it must match the token's `iss` exactly. Keycloak builds `iss` from the URL
+  the token was requested on, so request tokens using the same hostname HomeBox is configured with (or set the
+  realm's *Frontend URL*).

@@ -24,6 +24,7 @@
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import DetailsSection from "@/components/global/DetailsSection/DetailsSection.vue";
   import DateTime from "@/components/global/DateTime.vue";
+  import ProfileWorkloadIdentity from "~/components/Profile/WorkloadIdentity.vue";
   import PasswordScore from "~/components/global/PasswordScore.vue";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
   import type { APIKeyOut } from "~~/lib/api/types/data-contracts";
@@ -566,6 +567,8 @@
           </div>
         </div>
       </BaseCard>
+
+      <ProfileWorkloadIdentity />
 
       <!-- TODO: Remove this notice once users are familiar with the collection-based settings. -->
       <BaseCard>

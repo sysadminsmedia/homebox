@@ -172,7 +172,20 @@ export default defineConfig({
                             link: '/api/',
                             id: "api",
                             icon: 'forward-slash',
-                            items: [...openAPISidebarGroups],
+                            items: [
+                                {
+                                    label: 'Authentication',
+                                    items: [
+                                        { slug: 'api/authentication' },
+                                        { slug: 'api/authentication/workload-identity' },
+                                        {
+                                            label: 'Getting Started',
+                                            items: [{ autogenerate: { directory: 'api/authentication/getting-started' } }],
+                                        },
+                                    ],
+                                },
+                                ...openAPISidebarGroups,
+                            ],
                         },
                         {
                             label: { en: 'Demo' },
