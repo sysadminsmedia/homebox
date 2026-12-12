@@ -56,12 +56,21 @@ export function useFloorplan(
   // Counts opens and cancels, so an open that finishes after the drawing was closed or the layout changed is dropped.
   let session = 0;
   // The size the server has for the layout, which a partly failed save may have changed.
-  let committed = { width: 0, height: 0 };
+  const committed = ref({ width: 0, height: 0 });
+  // Old editor files that a failed save left behind, per layout, to remove with the next save that works.
+  const stale = new Map<string, Set<string>>();
   let history: EditHistory<D.Drawing> | null = null;
   // The shape a drag or a run of typed numbers last changed, so the next change to it replaces that step.
   let last: string | null = null;
 
   const changes = computed(() => (history && drawing.value ? D.drawingChanges(history.start, drawing.value) : []));
+  // A size the server has that the drawing no longer has still needs saving.
+  const sizeDirty = computed(
+    () =>
+      !!drawing.value &&
+      (drawing.value.width !== committed.value.width || drawing.value.height !== committed.value.height)
+  );
+  const dirty = computed(() => changes.value.length > 0 || sizeDirty.value);
   const shape = computed(() =>
     picked.value ? (drawing.value?.shapes.find(s => s.id === picked.value) ?? null) : null
   );
@@ -111,7 +120,7 @@ export function useFloorplan(
       if (mine !== session || layout.value?.id !== l.id) {
         return false;
       }
-      committed = { width: l.size.width, height: l.size.height };
+      committed.value = { width: l.size.width, height: l.size.height };
       history = new EditHistory(d);
       drawing.value = d;
       canUndo.value = false;
@@ -182,13 +191,13 @@ export function useFloorplan(
     if (!drawing.value) {
       return;
     }
+    const mine = session;
     const type = await pictureType(file);
     if (!type) {
       error.value = "not a picture";
       return;
     }
     error.value = "";
-    const mine = session;
     const url = await dataUrl(file, type);
     const aspect = await aspectOf(file, type, url);
     // Read the drawing only now: it may have been edited, or closed, while the file was read.
@@ -253,23 +262,27 @@ export function useFloorplan(
   async function save(): Promise<boolean> {
     const l = layout.value;
     const d = drawing.value;
-    if (!l || !d || !history || changes.value.length === 0) {
+    if (!l || !d || !history || !dirty.value) {
       return false;
     }
     saving.value = true;
     error.value = "";
+    let sizeWritten = false;
     try {
-      if (d.width !== committed.width || d.height !== committed.height) {
+      if (sizeDirty.value) {
         if (!(await writeSize({ width: d.width, height: d.height }))) {
           throw new Error("size");
         }
-        committed = { width: d.width, height: d.height };
+        committed.value = { width: d.width, height: d.height };
+        sizeWritten = true;
       }
       const { data: before, error: lookup } = await api.items.getLocation(l.id);
       if (lookup || !before) {
         throw new Error("lookup");
       }
-      const old = replacedBy(before?.attachments).map(a => a.id);
+      // Files from an earlier failed save stay on the list until they are removed.
+      const old = new Set([...(stale.get(l.id) ?? []), ...replacedBy(before?.attachments).map(a => a.id)]);
+      stale.set(l.id, old);
       const svg = D.drawingSvg(d);
       const png = await renderPng(svg, d.width, d.height);
       if (!png) {
@@ -293,8 +306,14 @@ export function useFloorplan(
       }
       cleanup.value = false;
       for (const id of old) {
-        const gone = await api.items.attachments.delete(l.id, id);
-        if (gone.error) {
+        try {
+          const gone = await api.items.attachments.delete(l.id, id);
+          if (gone.error) {
+            cleanup.value = true;
+          } else {
+            old.delete(id);
+          }
+        } catch {
           cleanup.value = true;
         }
       }
@@ -303,6 +322,10 @@ export function useFloorplan(
       return true;
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
+      if (sizeWritten) {
+        // The layout has the new size now: show it, so the next open and save start from what the server has.
+        await reload().catch(() => undefined);
+      }
       return false;
     } finally {
       saving.value = false;
@@ -314,6 +337,7 @@ export function useFloorplan(
     picked,
     shape,
     changes,
+    dirty,
     canUndo,
     saving,
     starting,
