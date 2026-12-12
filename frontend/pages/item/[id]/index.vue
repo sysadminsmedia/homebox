@@ -4,6 +4,7 @@
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
+  import { fieldDetail } from "~~/lib/fields/fieldDetail";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiMinus from "~icons/mdi/minus";
@@ -34,6 +35,7 @@
   import { Card } from "@/components/ui/card";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import BaseContainer from "@/components/Base/Container.vue";
+  import LayoutShowOnLayout from "~/components/Layout/ShowOnLayout.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import ItemDuplicateSettings from "~/components/Item/DuplicateSettings.vue";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -270,7 +272,7 @@
         /**
          * Support Special URL Syntax
          */
-        const url = maybeUrl(field.textValue);
+        const url = field.type === "text" ? maybeUrl(field.textValue) : { isUrl: false, text: "", url: "" };
         if (url.isUrl) {
           return {
             type: "link",
@@ -280,10 +282,7 @@
           } as AnyDetail;
         }
 
-        return {
-          name: field.name,
-          text: field.textValue,
-        };
+        return fieldDetail(field, { yes: t("global.yes"), no: t("global.no") });
       }),
     ];
 
@@ -756,6 +755,7 @@
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="item.id" type="item" />
               <PageQRCode />
+              <LayoutShowOnLayout :entity-id="item.id" />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />
                 <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>

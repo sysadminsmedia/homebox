@@ -1,9 +1,10 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
-  import type { AnyDetail, Details } from "~~/components/global/DetailsSection/types";
+  import type { Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
+  import { fieldDetail } from "~~/lib/fields/fieldDetail";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiPencil from "~icons/mdi/pencil";
@@ -31,6 +32,8 @@
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
+  import LayoutShowOnLayout from "~/components/Layout/ShowOnLayout.vue";
+  import LayoutToggle from "~/components/Layout/LayoutToggle.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import LocationCard from "~/components/Location/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
@@ -178,12 +181,7 @@
         type: "markdown",
         text: location.value.notes,
       },
-      ...(location.value.fields || []).map(field => {
-        return {
-          name: field.name,
-          text: field.textValue,
-        } as AnyDetail;
-      }),
+      ...(location.value.fields || []).map(field => fieldDetail(field, { yes: t("global.yes"), no: t("global.no") })),
     ];
 
     if (!preferences.value.showEmpty) {
@@ -285,6 +283,8 @@
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="location.id" type="location" variant="outline" />
               <PageQRCode />
+              <LayoutShowOnLayout :entity-id="location.id" />
+              <LayoutToggle v-if="!location.parent" :location-id="location.id" />
               <Button class="w-9 md:w-auto" @click="openCreateItem">
                 <MdiPlus name="mdi-plus" />
                 <span class="hidden md:inline">

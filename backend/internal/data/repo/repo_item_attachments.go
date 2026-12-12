@@ -1026,7 +1026,7 @@ func (r *AttachmentRepo) UploadFile(ctx context.Context, itemGroup *ent.Group, d
 		}
 	}(bucket)
 
-	contentType := http.DetectContentType(contentBytes[:min(512, len(contentBytes))])
+	contentType := detectContentType(contentBytes[:min(2048, len(contentBytes))])
 	options := &blob.WriterOptions{
 		ContentType: contentType,
 		ContentMD5:  md5Hasher.Sum(nil),

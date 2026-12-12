@@ -1,0 +1,305 @@
+// Drawing a layout's floor plan: shapes added, moved, resized, turned and deleted, with undo. It is saved to HomeBox as
+// two attachments of the layout's location: an SVG to edit again and a PNG that is the primary photo shown under the
+// racks. It starts from the layout's SVG, else its photo; with neither, from nothing. The SVG keeps the companion
+// app's format, so either can open the other's floor plan.
+import type { Ref } from "vue";
+import { EditHistory } from "~~/lib/map/history";
+import * as D from "~~/lib/map/floorplan";
+import type { Furniture } from "~~/lib/map/furniture";
+import { aspectOf, dataUrl, pictureType } from "~~/lib/map/pictures";
+import { isOurs, sourceSvgOf } from "~~/lib/map/mapDrawing";
+import type { MapPlan } from "~~/lib/map/mapPlan";
+import { AttachmentTypes } from "~~/lib/api/types/non-generated";
+
+// The shapes drawn as a PNG at the layout's own size, for the photo under the racks.
+function renderPng(svg: string, width: number, height: number): Promise<Blob | null> {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        URL.revokeObjectURL(url);
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(resolve, "image/png");
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+// writeSize stores a changed width and height on the layout (the page owns how that is written).
+export function useFloorplan(
+  layout: Ref<MapPlan | null | undefined>,
+  reload: () => Promise<void>,
+  writeSize: (size: { width: number; height: number }) => Promise<boolean>
+) {
+  const api = useUserApi();
+  const drawing = shallowRef<D.Drawing | null>(null);
+  const picked = ref<string | null>(null);
+  const canUndo = ref(false);
+  const saving = ref(false);
+  const starting = ref(false);
+  const error = ref("");
+  let history: EditHistory<D.Drawing> | null = null;
+  // The shape a drag or a run of typed numbers last changed, so the next change to it replaces that step.
+  let last: string | null = null;
+
+  const changes = computed(() => (history && drawing.value ? D.drawingChanges(history.start, drawing.value) : []));
+  const shape = computed(() =>
+    picked.value ? (drawing.value?.shapes.find(s => s.id === picked.value) ?? null) : null
+  );
+  const active = computed(() => drawing.value !== null);
+
+  const fileUrl = (l: MapPlan, id: string) => api.authURL(`/entities/${l.id}/attachments/${id}`);
+
+  // The drawing the layout has in HomeBox now: its SVG, else the picture under the racks.
+  async function current(l: MapPlan): Promise<D.Drawing> {
+    const { width, height } = l.size;
+    const { data: loc } = await api.items.getLocation(l.id);
+    const source = sourceSvgOf(loc?.attachments);
+    const id = source?.id ?? l.backdrop;
+    if (!id) {
+      return D.emptyDrawing(width, height);
+    }
+    const res = await fetch(fileUrl(l, id));
+    if (!res.ok) {
+      throw new Error(String(res.status));
+    }
+    const file = await res.blob();
+    const type = await pictureType(file);
+    if (type === "image/svg+xml") {
+      return D.parseDrawing(await file.text(), width, height);
+    }
+    if (type) {
+      const url = await dataUrl(file, type);
+      return D.pictureDrawing(url, width, height, await aspectOf(file, type, url));
+    }
+    return D.emptyDrawing(width, height);
+  }
+
+  async function begin(): Promise<boolean> {
+    const l = layout.value;
+    if (!l || starting.value) {
+      return false;
+    }
+    starting.value = true;
+    error.value = "";
+    try {
+      const d = await current(l);
+      history = new EditHistory(d);
+      drawing.value = d;
+      canUndo.value = false;
+      picked.value = null;
+      last = null;
+      return true;
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      starting.value = false;
+    }
+  }
+
+  function apply(next: D.Drawing, step: "push" | "replace" = "push"): void {
+    if (!history) {
+      return;
+    }
+    if (step === "replace") {
+      history.replace(next);
+    } else {
+      history.push(next);
+    }
+    drawing.value = history.current;
+    canUndo.value = history.canUndo;
+  }
+  const stepFor = (id: string, step: "push" | "replace") => {
+    const out = step === "replace" && last === id ? "replace" : "push";
+    last = id;
+    return out;
+  };
+
+  function pick(id: string | null): void {
+    picked.value = id;
+    last = null;
+  }
+  function change(id: string, patch: Partial<D.Shape>, step: "push" | "replace" = "push"): void {
+    if (drawing.value) {
+      apply(D.changeShape(drawing.value, id, patch), stepFor(id, step));
+    }
+  }
+  function add(what: D.NewShape): void {
+    if (!drawing.value) {
+      return;
+    }
+    const out = D.addShape(drawing.value, what);
+    apply(out.drawing);
+    pick(out.id);
+  }
+  function addFurniture(piece: Furniture): void {
+    if (!drawing.value) {
+      return;
+    }
+    const out = D.addFurniture(drawing.value, piece);
+    apply(out.drawing);
+    pick(out.id);
+  }
+  // Gives an outline one more corner, or takes its last one away.
+  function corner(id: string, how: "add" | "remove"): void {
+    last = null;
+    if (drawing.value) {
+      apply(how === "add" ? D.addCorner(drawing.value, id) : D.removeCorner(drawing.value, id));
+    }
+  }
+  // Adds a picture file (SVG, PNG, JPEG, GIF or WebP) in the middle of the layout.
+  async function addPicture(file: Blob): Promise<void> {
+    if (!drawing.value) {
+      return;
+    }
+    const type = await pictureType(file);
+    if (!type) {
+      error.value = "not a picture";
+      return;
+    }
+    error.value = "";
+    const url = await dataUrl(file, type);
+    const out = D.addPicture(drawing.value, url, await aspectOf(file, type, url));
+    apply(out.drawing);
+    pick(out.id);
+  }
+  function remove(id: string): void {
+    if (!drawing.value) {
+      return;
+    }
+    apply(D.removeShape(drawing.value, id));
+    if (picked.value === id) {
+      picked.value = null;
+    }
+    last = null;
+  }
+  function reorder(id: string, to: "front" | "back"): void {
+    last = null;
+    if (drawing.value) {
+      apply(D.reorder(drawing.value, id, to));
+    }
+  }
+  // Changes the layout's size (saved with the floor plan); it cannot go under the racks already on it.
+  function resize(width: number, height: number): void {
+    const d = drawing.value;
+    const l = layout.value;
+    if (!d || !l) {
+      return;
+    }
+    const reach = {
+      w: Math.max(0, ...l.racks.map(r => r.box.x + r.box.w)),
+      h: Math.max(0, ...l.racks.map(r => r.box.y + r.box.h)),
+    };
+    last = null;
+    apply(D.resizeDrawing(d, width, height, reach));
+  }
+  function undo(): void {
+    if (!history) {
+      return;
+    }
+    drawing.value = history.undo();
+    canUndo.value = history.canUndo;
+    if (picked.value && !drawing.value.shapes.some(s => s.id === picked.value)) {
+      picked.value = null;
+    }
+    last = null;
+  }
+  function cancel(): void {
+    history = null;
+    drawing.value = null;
+    picked.value = null;
+    error.value = "";
+  }
+
+  // Writes the drawing as a PNG primary photo and an SVG to edit again, then removes the floor plan files they
+  // replace. Pictures someone attached themselves stay.
+  async function save(): Promise<boolean> {
+    const l = layout.value;
+    const d = drawing.value;
+    if (!l || !d || !history || changes.value.length === 0) {
+      return false;
+    }
+    saving.value = true;
+    error.value = "";
+    try {
+      if (d.width !== history.start.width || d.height !== history.start.height) {
+        if (!(await writeSize({ width: d.width, height: d.height }))) {
+          throw new Error("size");
+        }
+      }
+      const { data: before } = await api.items.getLocation(l.id);
+      const old = (before?.attachments ?? []).filter(isOurs).map(a => a.id);
+      const svg = D.drawingSvg(d);
+      const png = await renderPng(svg, d.width, d.height);
+      if (!png) {
+        throw new Error("png");
+      }
+      const stamp = Date.now();
+      const photo = await api.items.attachments.add(l.id, png, `layout-${stamp}.png`, AttachmentTypes.Photo, true);
+      if (photo.error) {
+        throw new Error("upload");
+      }
+      const file = new Blob([svg], { type: "image/svg+xml" });
+      const source = await api.items.attachments.add(
+        l.id,
+        file,
+        `layout-${stamp}.svg`,
+        AttachmentTypes.Attachment,
+        false
+      );
+      if (source.error) {
+        throw new Error("upload");
+      }
+      for (const id of old) {
+        await api.items.attachments.delete(l.id, id);
+      }
+      cancel();
+      await reload();
+      return true;
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      saving.value = false;
+    }
+  }
+
+  return {
+    drawing,
+    picked,
+    shape,
+    changes,
+    canUndo,
+    saving,
+    starting,
+    error,
+    active,
+    begin,
+    pick,
+    change,
+    add,
+    addFurniture,
+    corner,
+    addPicture,
+    remove,
+    reorder,
+    resize,
+    undo,
+    cancel,
+    save,
+  };
+}
