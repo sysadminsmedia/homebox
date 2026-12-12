@@ -939,6 +939,11 @@ export interface EntityListResult {
   totalPrice: number;
 }
 
+/** EntityOrder lists children of one parent in the order they should sit. */
+export interface EntityOrder {
+  ids: string[];
+}
+
 export interface EntityOut {
   archived: boolean;
   /** @example "0" */
@@ -955,6 +960,8 @@ export interface EntityOut {
   insured: boolean;
   /** Container-specific (populated when querying locations) */
   itemCount: number;
+  /** LayoutOrder is its place among its siblings on a layout; 0 for all until someone orders them. */
+  layoutOrder: number;
   /** Warranty */
   lifetimeWarranty: boolean;
   /**
@@ -1023,12 +1030,17 @@ export interface EntitySummary {
   insured: boolean;
   /** Container-specific (populated when querying locations) */
   itemCount: number;
+
+  /** LayoutOrder is its place among its siblings on a layout; 0 for all until someone orders them. */
+  layoutOrder: number;
+
   /**
    * Location is set only when this entity has its own location, i.e. it is
    * stored somewhere other than its parent item. Unlike EntityOut.Location
    * it is not resolved, which would cost an ancestor walk per row.
    */
   location?: EntitySummary | null;
+
   name: string;
   /** Edges */
   parent?: EntitySummary | null;
@@ -1430,6 +1442,43 @@ export interface LabelTemplateUpdate {
   width: number;
 }
 
+export interface LayoutOut {
+  drawingId?: string | null;
+  height: number;
+  /** ID is the id of the location that is the layout. */
+  id: string;
+  name: string;
+  placements: LayoutPlacement[];
+  width: number;
+}
+
+export interface LayoutPlacement {
+  entityId: string;
+  h: number;
+  name: string;
+  pictureId?: string | null;
+  /** Rotate is in degrees, -179 to 180. */
+  rotate: number;
+  w: number;
+  x: number;
+  y: number;
+}
+
+export interface LayoutSave {
+  height?: number | null;
+  placements: PlacementIn[];
+  remove: string[];
+  width?: number | null;
+}
+
+export interface LayoutSummary {
+  height: number;
+  /** ID is the id of the location that is the layout. */
+  id: string;
+  name: string;
+  width: number;
+}
+
 export interface MaintenanceEntry {
   completedDate: Date | string;
   /** @example "0" */
@@ -1506,6 +1555,16 @@ export interface PaginationResultEntitySummary {
   page: number;
   pageSize: number;
   total: number;
+}
+
+export interface PlacementIn {
+  entityId: string;
+  h: number;
+  pictureId?: string | null;
+  rotate: number;
+  w: number;
+  x: number;
+  y: number;
 }
 
 export interface TagCreate {
@@ -1808,6 +1867,16 @@ export interface LabelTemplateRenderRequest {
   showCutGuides: boolean;
   /** Leave this many positions empty on the first sheet */
   skipLabels: number;
+}
+
+export interface LayoutCreate {
+  height: number;
+  locationId: string;
+  width: number;
+}
+
+export interface LayoutDrawingSet {
+  attachmentId?: string | null;
 }
 
 export interface LoginForm {

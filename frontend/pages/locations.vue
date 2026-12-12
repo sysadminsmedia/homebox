@@ -115,7 +115,10 @@
   <BaseContainer>
     <div class="mb-2 flex justify-between">
       <BaseSectionHeader> {{ $t("menu.locations") }} </BaseSectionHeader>
-      <div>
+      <div class="flex items-center gap-2">
+        <Button as-child variant="outline">
+          <NuxtLink to="/layout" data-layout-link>{{ $t("layout.title") }}</NuxtLink>
+        </Button>
         <TooltipProvider :delay-duration="0">
           <ButtonGroup>
             <Tooltip>

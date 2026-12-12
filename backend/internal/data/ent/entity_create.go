@@ -75,6 +75,20 @@ func (_c *EntityCreate) SetNillableDescription(v *string) *EntityCreate {
 	return _c
 }
 
+// SetLayoutOrder sets the "layout_order" field.
+func (_c *EntityCreate) SetLayoutOrder(v int) *EntityCreate {
+	_c.mutation.SetLayoutOrder(v)
+	return _c
+}
+
+// SetNillableLayoutOrder sets the "layout_order" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableLayoutOrder(v *int) *EntityCreate {
+	if v != nil {
+		_c.SetLayoutOrder(*v)
+	}
+	return _c
+}
+
 // SetImportRef sets the "import_ref" field.
 func (_c *EntityCreate) SetImportRef(v string) *EntityCreate {
 	_c.mutation.SetImportRef(v)
@@ -576,6 +590,10 @@ func (_c *EntityCreate) defaults() {
 		v := entity.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.LayoutOrder(); !ok {
+		v := entity.DefaultLayoutOrder
+		_c.mutation.SetLayoutOrder(v)
+	}
 	if _, ok := _c.mutation.Quantity(); !ok {
 		v := entity.DefaultQuantity
 		_c.mutation.SetQuantity(v)
@@ -638,6 +656,9 @@ func (_c *EntityCreate) check() error {
 		if err := entity.DescriptionValidator(v); err != nil {
 			return &ValidationError{Name: "description", err: fmt.Errorf(`ent: validator failed for field "Entity.description": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.LayoutOrder(); !ok {
+		return &ValidationError{Name: "layout_order", err: errors.New(`ent: missing required field "Entity.layout_order"`)}
 	}
 	if v, ok := _c.mutation.ImportRef(); ok {
 		if err := entity.ImportRefValidator(v); err != nil {
@@ -757,6 +778,10 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Description(); ok {
 		_spec.SetField(entity.FieldDescription, field.TypeString, value)
 		_node.Description = value
+	}
+	if value, ok := _c.mutation.LayoutOrder(); ok {
+		_spec.SetField(entity.FieldLayoutOrder, field.TypeInt, value)
+		_node.LayoutOrder = value
 	}
 	if value, ok := _c.mutation.ImportRef(); ok {
 		_spec.SetField(entity.FieldImportRef, field.TypeString, value)

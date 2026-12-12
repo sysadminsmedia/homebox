@@ -18,6 +18,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitylayout"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityplacement"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
@@ -52,6 +54,8 @@ const (
 	TypeAuthTokens           = "AuthTokens"
 	TypeEntity               = "Entity"
 	TypeEntityField          = "EntityField"
+	TypeEntityLayout         = "EntityLayout"
+	TypeEntityPlacement      = "EntityPlacement"
 	TypeEntityTemplate       = "EntityTemplate"
 	TypeEntityType           = "EntityType"
 	TypeExport               = "Export"
@@ -2625,6 +2629,8 @@ type EntityMutation struct {
 	updated_at                  *time.Time
 	name                        *string
 	description                 *string
+	layout_order                *int
+	addlayout_order             *int
 	import_ref                  *string
 	notes                       *string
 	quantity                    *float64
@@ -2941,6 +2947,62 @@ func (m *EntityMutation) DescriptionCleared() bool {
 func (m *EntityMutation) ResetDescription() {
 	m.description = nil
 	delete(m.clearedFields, entity.FieldDescription)
+}
+
+// SetLayoutOrder sets the "layout_order" field.
+func (m *EntityMutation) SetLayoutOrder(i int) {
+	m.layout_order = &i
+	m.addlayout_order = nil
+}
+
+// LayoutOrder returns the value of the "layout_order" field in the mutation.
+func (m *EntityMutation) LayoutOrder() (r int, exists bool) {
+	v := m.layout_order
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLayoutOrder returns the old "layout_order" field's value of the Entity entity.
+// If the Entity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityMutation) OldLayoutOrder(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLayoutOrder is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLayoutOrder requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLayoutOrder: %w", err)
+	}
+	return oldValue.LayoutOrder, nil
+}
+
+// AddLayoutOrder adds i to the "layout_order" field.
+func (m *EntityMutation) AddLayoutOrder(i int) {
+	if m.addlayout_order != nil {
+		*m.addlayout_order += i
+	} else {
+		m.addlayout_order = &i
+	}
+}
+
+// AddedLayoutOrder returns the value that was added to the "layout_order" field in this mutation.
+func (m *EntityMutation) AddedLayoutOrder() (r int, exists bool) {
+	v := m.addlayout_order
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLayoutOrder resets all changes to the "layout_order" field.
+func (m *EntityMutation) ResetLayoutOrder() {
+	m.layout_order = nil
+	m.addlayout_order = nil
 }
 
 // SetImportRef sets the "import_ref" field.
@@ -4449,7 +4511,7 @@ func (m *EntityMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 26)
 	if m.created_at != nil {
 		fields = append(fields, entity.FieldCreatedAt)
 	}
@@ -4461,6 +4523,9 @@ func (m *EntityMutation) Fields() []string {
 	}
 	if m.description != nil {
 		fields = append(fields, entity.FieldDescription)
+	}
+	if m.layout_order != nil {
+		fields = append(fields, entity.FieldLayoutOrder)
 	}
 	if m.import_ref != nil {
 		fields = append(fields, entity.FieldImportRef)
@@ -4541,6 +4606,8 @@ func (m *EntityMutation) Field(name string) (ent.Value, bool) {
 		return m.Name()
 	case entity.FieldDescription:
 		return m.Description()
+	case entity.FieldLayoutOrder:
+		return m.LayoutOrder()
 	case entity.FieldImportRef:
 		return m.ImportRef()
 	case entity.FieldNotes:
@@ -4600,6 +4667,8 @@ func (m *EntityMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldName(ctx)
 	case entity.FieldDescription:
 		return m.OldDescription(ctx)
+	case entity.FieldLayoutOrder:
+		return m.OldLayoutOrder(ctx)
 	case entity.FieldImportRef:
 		return m.OldImportRef(ctx)
 	case entity.FieldNotes:
@@ -4678,6 +4747,13 @@ func (m *EntityMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDescription(v)
+		return nil
+	case entity.FieldLayoutOrder:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLayoutOrder(v)
 		return nil
 	case entity.FieldImportRef:
 		v, ok := value.(string)
@@ -4834,6 +4910,9 @@ func (m *EntityMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *EntityMutation) AddedFields() []string {
 	var fields []string
+	if m.addlayout_order != nil {
+		fields = append(fields, entity.FieldLayoutOrder)
+	}
 	if m.addquantity != nil {
 		fields = append(fields, entity.FieldQuantity)
 	}
@@ -4854,6 +4933,8 @@ func (m *EntityMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *EntityMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case entity.FieldLayoutOrder:
+		return m.AddedLayoutOrder()
 	case entity.FieldQuantity:
 		return m.AddedQuantity()
 	case entity.FieldAssetID:
@@ -4871,6 +4952,13 @@ func (m *EntityMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *EntityMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case entity.FieldLayoutOrder:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLayoutOrder(v)
+		return nil
 	case entity.FieldQuantity:
 		v, ok := value.(float64)
 		if !ok {
@@ -5018,6 +5106,9 @@ func (m *EntityMutation) ResetField(name string) error {
 		return nil
 	case entity.FieldDescription:
 		m.ResetDescription()
+		return nil
+	case entity.FieldLayoutOrder:
+		m.ResetLayoutOrder()
 		return nil
 	case entity.FieldImportRef:
 		m.ResetImportRef()
@@ -6298,6 +6389,1789 @@ func (m *EntityFieldMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown EntityField edge %s", name)
+}
+
+// EntityLayoutMutation represents an operation that mutates the EntityLayout nodes in the graph.
+type EntityLayoutMutation struct {
+	config
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	width             *float64
+	addwidth          *float64
+	height            *float64
+	addheight         *float64
+	clearedFields     map[string]struct{}
+	entity            *uuid.UUID
+	clearedentity     bool
+	drawing           *uuid.UUID
+	cleareddrawing    bool
+	placements        map[uuid.UUID]struct{}
+	removedplacements map[uuid.UUID]struct{}
+	clearedplacements bool
+	done              bool
+	oldValue          func(context.Context) (*EntityLayout, error)
+	predicates        []predicate.EntityLayout
+}
+
+var _ ent.Mutation = (*EntityLayoutMutation)(nil)
+
+// entitylayoutOption allows management of the mutation configuration using functional options.
+type entitylayoutOption func(*EntityLayoutMutation)
+
+// newEntityLayoutMutation creates new mutation for the EntityLayout entity.
+func newEntityLayoutMutation(c config, op Op, opts ...entitylayoutOption) *EntityLayoutMutation {
+	m := &EntityLayoutMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeEntityLayout,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withEntityLayoutID sets the ID field of the mutation.
+func withEntityLayoutID(id uuid.UUID) entitylayoutOption {
+	return func(m *EntityLayoutMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *EntityLayout
+		)
+		m.oldValue = func(ctx context.Context) (*EntityLayout, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().EntityLayout.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withEntityLayout sets the old EntityLayout of the mutation.
+func withEntityLayout(node *EntityLayout) entitylayoutOption {
+	return func(m *EntityLayoutMutation) {
+		m.oldValue = func(context.Context) (*EntityLayout, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m EntityLayoutMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m EntityLayoutMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of EntityLayout entities.
+func (m *EntityLayoutMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *EntityLayoutMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *EntityLayoutMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().EntityLayout.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *EntityLayoutMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *EntityLayoutMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the EntityLayout entity.
+// If the EntityLayout object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityLayoutMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *EntityLayoutMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *EntityLayoutMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *EntityLayoutMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the EntityLayout entity.
+// If the EntityLayout object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityLayoutMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *EntityLayoutMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetWidth sets the "width" field.
+func (m *EntityLayoutMutation) SetWidth(f float64) {
+	m.width = &f
+	m.addwidth = nil
+}
+
+// Width returns the value of the "width" field in the mutation.
+func (m *EntityLayoutMutation) Width() (r float64, exists bool) {
+	v := m.width
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWidth returns the old "width" field's value of the EntityLayout entity.
+// If the EntityLayout object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityLayoutMutation) OldWidth(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWidth is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWidth requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWidth: %w", err)
+	}
+	return oldValue.Width, nil
+}
+
+// AddWidth adds f to the "width" field.
+func (m *EntityLayoutMutation) AddWidth(f float64) {
+	if m.addwidth != nil {
+		*m.addwidth += f
+	} else {
+		m.addwidth = &f
+	}
+}
+
+// AddedWidth returns the value that was added to the "width" field in this mutation.
+func (m *EntityLayoutMutation) AddedWidth() (r float64, exists bool) {
+	v := m.addwidth
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetWidth resets all changes to the "width" field.
+func (m *EntityLayoutMutation) ResetWidth() {
+	m.width = nil
+	m.addwidth = nil
+}
+
+// SetHeight sets the "height" field.
+func (m *EntityLayoutMutation) SetHeight(f float64) {
+	m.height = &f
+	m.addheight = nil
+}
+
+// Height returns the value of the "height" field in the mutation.
+func (m *EntityLayoutMutation) Height() (r float64, exists bool) {
+	v := m.height
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHeight returns the old "height" field's value of the EntityLayout entity.
+// If the EntityLayout object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityLayoutMutation) OldHeight(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHeight is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHeight requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHeight: %w", err)
+	}
+	return oldValue.Height, nil
+}
+
+// AddHeight adds f to the "height" field.
+func (m *EntityLayoutMutation) AddHeight(f float64) {
+	if m.addheight != nil {
+		*m.addheight += f
+	} else {
+		m.addheight = &f
+	}
+}
+
+// AddedHeight returns the value that was added to the "height" field in this mutation.
+func (m *EntityLayoutMutation) AddedHeight() (r float64, exists bool) {
+	v := m.addheight
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetHeight resets all changes to the "height" field.
+func (m *EntityLayoutMutation) ResetHeight() {
+	m.height = nil
+	m.addheight = nil
+}
+
+// SetEntityID sets the "entity" edge to the Entity entity by id.
+func (m *EntityLayoutMutation) SetEntityID(id uuid.UUID) {
+	m.entity = &id
+}
+
+// ClearEntity clears the "entity" edge to the Entity entity.
+func (m *EntityLayoutMutation) ClearEntity() {
+	m.clearedentity = true
+}
+
+// EntityCleared reports if the "entity" edge to the Entity entity was cleared.
+func (m *EntityLayoutMutation) EntityCleared() bool {
+	return m.clearedentity
+}
+
+// EntityID returns the "entity" edge ID in the mutation.
+func (m *EntityLayoutMutation) EntityID() (id uuid.UUID, exists bool) {
+	if m.entity != nil {
+		return *m.entity, true
+	}
+	return
+}
+
+// EntityIDs returns the "entity" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EntityID instead. It exists only for internal usage by the builders.
+func (m *EntityLayoutMutation) EntityIDs() (ids []uuid.UUID) {
+	if id := m.entity; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEntity resets all changes to the "entity" edge.
+func (m *EntityLayoutMutation) ResetEntity() {
+	m.entity = nil
+	m.clearedentity = false
+}
+
+// SetDrawingID sets the "drawing" edge to the Attachment entity by id.
+func (m *EntityLayoutMutation) SetDrawingID(id uuid.UUID) {
+	m.drawing = &id
+}
+
+// ClearDrawing clears the "drawing" edge to the Attachment entity.
+func (m *EntityLayoutMutation) ClearDrawing() {
+	m.cleareddrawing = true
+}
+
+// DrawingCleared reports if the "drawing" edge to the Attachment entity was cleared.
+func (m *EntityLayoutMutation) DrawingCleared() bool {
+	return m.cleareddrawing
+}
+
+// DrawingID returns the "drawing" edge ID in the mutation.
+func (m *EntityLayoutMutation) DrawingID() (id uuid.UUID, exists bool) {
+	if m.drawing != nil {
+		return *m.drawing, true
+	}
+	return
+}
+
+// DrawingIDs returns the "drawing" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DrawingID instead. It exists only for internal usage by the builders.
+func (m *EntityLayoutMutation) DrawingIDs() (ids []uuid.UUID) {
+	if id := m.drawing; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDrawing resets all changes to the "drawing" edge.
+func (m *EntityLayoutMutation) ResetDrawing() {
+	m.drawing = nil
+	m.cleareddrawing = false
+}
+
+// AddPlacementIDs adds the "placements" edge to the EntityPlacement entity by ids.
+func (m *EntityLayoutMutation) AddPlacementIDs(ids ...uuid.UUID) {
+	if m.placements == nil {
+		m.placements = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.placements[ids[i]] = struct{}{}
+	}
+}
+
+// ClearPlacements clears the "placements" edge to the EntityPlacement entity.
+func (m *EntityLayoutMutation) ClearPlacements() {
+	m.clearedplacements = true
+}
+
+// PlacementsCleared reports if the "placements" edge to the EntityPlacement entity was cleared.
+func (m *EntityLayoutMutation) PlacementsCleared() bool {
+	return m.clearedplacements
+}
+
+// RemovePlacementIDs removes the "placements" edge to the EntityPlacement entity by IDs.
+func (m *EntityLayoutMutation) RemovePlacementIDs(ids ...uuid.UUID) {
+	if m.removedplacements == nil {
+		m.removedplacements = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.placements, ids[i])
+		m.removedplacements[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedPlacements returns the removed IDs of the "placements" edge to the EntityPlacement entity.
+func (m *EntityLayoutMutation) RemovedPlacementsIDs() (ids []uuid.UUID) {
+	for id := range m.removedplacements {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// PlacementsIDs returns the "placements" edge IDs in the mutation.
+func (m *EntityLayoutMutation) PlacementsIDs() (ids []uuid.UUID) {
+	for id := range m.placements {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetPlacements resets all changes to the "placements" edge.
+func (m *EntityLayoutMutation) ResetPlacements() {
+	m.placements = nil
+	m.clearedplacements = false
+	m.removedplacements = nil
+}
+
+// Where appends a list predicates to the EntityLayoutMutation builder.
+func (m *EntityLayoutMutation) Where(ps ...predicate.EntityLayout) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the EntityLayoutMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *EntityLayoutMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.EntityLayout, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *EntityLayoutMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *EntityLayoutMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (EntityLayout).
+func (m *EntityLayoutMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *EntityLayoutMutation) Fields() []string {
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, entitylayout.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, entitylayout.FieldUpdatedAt)
+	}
+	if m.width != nil {
+		fields = append(fields, entitylayout.FieldWidth)
+	}
+	if m.height != nil {
+		fields = append(fields, entitylayout.FieldHeight)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *EntityLayoutMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case entitylayout.FieldCreatedAt:
+		return m.CreatedAt()
+	case entitylayout.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case entitylayout.FieldWidth:
+		return m.Width()
+	case entitylayout.FieldHeight:
+		return m.Height()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *EntityLayoutMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case entitylayout.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case entitylayout.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case entitylayout.FieldWidth:
+		return m.OldWidth(ctx)
+	case entitylayout.FieldHeight:
+		return m.OldHeight(ctx)
+	}
+	return nil, fmt.Errorf("unknown EntityLayout field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityLayoutMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case entitylayout.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case entitylayout.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case entitylayout.FieldWidth:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWidth(v)
+		return nil
+	case entitylayout.FieldHeight:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHeight(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityLayout field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *EntityLayoutMutation) AddedFields() []string {
+	var fields []string
+	if m.addwidth != nil {
+		fields = append(fields, entitylayout.FieldWidth)
+	}
+	if m.addheight != nil {
+		fields = append(fields, entitylayout.FieldHeight)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *EntityLayoutMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case entitylayout.FieldWidth:
+		return m.AddedWidth()
+	case entitylayout.FieldHeight:
+		return m.AddedHeight()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityLayoutMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case entitylayout.FieldWidth:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddWidth(v)
+		return nil
+	case entitylayout.FieldHeight:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHeight(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityLayout numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *EntityLayoutMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *EntityLayoutMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *EntityLayoutMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown EntityLayout nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *EntityLayoutMutation) ResetField(name string) error {
+	switch name {
+	case entitylayout.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case entitylayout.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case entitylayout.FieldWidth:
+		m.ResetWidth()
+		return nil
+	case entitylayout.FieldHeight:
+		m.ResetHeight()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityLayout field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *EntityLayoutMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.entity != nil {
+		edges = append(edges, entitylayout.EdgeEntity)
+	}
+	if m.drawing != nil {
+		edges = append(edges, entitylayout.EdgeDrawing)
+	}
+	if m.placements != nil {
+		edges = append(edges, entitylayout.EdgePlacements)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *EntityLayoutMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case entitylayout.EdgeEntity:
+		if id := m.entity; id != nil {
+			return []ent.Value{*id}
+		}
+	case entitylayout.EdgeDrawing:
+		if id := m.drawing; id != nil {
+			return []ent.Value{*id}
+		}
+	case entitylayout.EdgePlacements:
+		ids := make([]ent.Value, 0, len(m.placements))
+		for id := range m.placements {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *EntityLayoutMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.removedplacements != nil {
+		edges = append(edges, entitylayout.EdgePlacements)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *EntityLayoutMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case entitylayout.EdgePlacements:
+		ids := make([]ent.Value, 0, len(m.removedplacements))
+		for id := range m.removedplacements {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *EntityLayoutMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedentity {
+		edges = append(edges, entitylayout.EdgeEntity)
+	}
+	if m.cleareddrawing {
+		edges = append(edges, entitylayout.EdgeDrawing)
+	}
+	if m.clearedplacements {
+		edges = append(edges, entitylayout.EdgePlacements)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *EntityLayoutMutation) EdgeCleared(name string) bool {
+	switch name {
+	case entitylayout.EdgeEntity:
+		return m.clearedentity
+	case entitylayout.EdgeDrawing:
+		return m.cleareddrawing
+	case entitylayout.EdgePlacements:
+		return m.clearedplacements
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *EntityLayoutMutation) ClearEdge(name string) error {
+	switch name {
+	case entitylayout.EdgeEntity:
+		m.ClearEntity()
+		return nil
+	case entitylayout.EdgeDrawing:
+		m.ClearDrawing()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityLayout unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *EntityLayoutMutation) ResetEdge(name string) error {
+	switch name {
+	case entitylayout.EdgeEntity:
+		m.ResetEntity()
+		return nil
+	case entitylayout.EdgeDrawing:
+		m.ResetDrawing()
+		return nil
+	case entitylayout.EdgePlacements:
+		m.ResetPlacements()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityLayout edge %s", name)
+}
+
+// EntityPlacementMutation represents an operation that mutates the EntityPlacement nodes in the graph.
+type EntityPlacementMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	created_at     *time.Time
+	updated_at     *time.Time
+	x              *float64
+	addx           *float64
+	y              *float64
+	addy           *float64
+	w              *float64
+	addw           *float64
+	h              *float64
+	addh           *float64
+	rotate         *float64
+	addrotate      *float64
+	clearedFields  map[string]struct{}
+	entity         *uuid.UUID
+	clearedentity  bool
+	layout         *uuid.UUID
+	clearedlayout  bool
+	picture        *uuid.UUID
+	clearedpicture bool
+	done           bool
+	oldValue       func(context.Context) (*EntityPlacement, error)
+	predicates     []predicate.EntityPlacement
+}
+
+var _ ent.Mutation = (*EntityPlacementMutation)(nil)
+
+// entityplacementOption allows management of the mutation configuration using functional options.
+type entityplacementOption func(*EntityPlacementMutation)
+
+// newEntityPlacementMutation creates new mutation for the EntityPlacement entity.
+func newEntityPlacementMutation(c config, op Op, opts ...entityplacementOption) *EntityPlacementMutation {
+	m := &EntityPlacementMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeEntityPlacement,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withEntityPlacementID sets the ID field of the mutation.
+func withEntityPlacementID(id uuid.UUID) entityplacementOption {
+	return func(m *EntityPlacementMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *EntityPlacement
+		)
+		m.oldValue = func(ctx context.Context) (*EntityPlacement, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().EntityPlacement.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withEntityPlacement sets the old EntityPlacement of the mutation.
+func withEntityPlacement(node *EntityPlacement) entityplacementOption {
+	return func(m *EntityPlacementMutation) {
+		m.oldValue = func(context.Context) (*EntityPlacement, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m EntityPlacementMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m EntityPlacementMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of EntityPlacement entities.
+func (m *EntityPlacementMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *EntityPlacementMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *EntityPlacementMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().EntityPlacement.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *EntityPlacementMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *EntityPlacementMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *EntityPlacementMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *EntityPlacementMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *EntityPlacementMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *EntityPlacementMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetX sets the "x" field.
+func (m *EntityPlacementMutation) SetX(f float64) {
+	m.x = &f
+	m.addx = nil
+}
+
+// X returns the value of the "x" field in the mutation.
+func (m *EntityPlacementMutation) X() (r float64, exists bool) {
+	v := m.x
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldX returns the old "x" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldX(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldX is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldX requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldX: %w", err)
+	}
+	return oldValue.X, nil
+}
+
+// AddX adds f to the "x" field.
+func (m *EntityPlacementMutation) AddX(f float64) {
+	if m.addx != nil {
+		*m.addx += f
+	} else {
+		m.addx = &f
+	}
+}
+
+// AddedX returns the value that was added to the "x" field in this mutation.
+func (m *EntityPlacementMutation) AddedX() (r float64, exists bool) {
+	v := m.addx
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetX resets all changes to the "x" field.
+func (m *EntityPlacementMutation) ResetX() {
+	m.x = nil
+	m.addx = nil
+}
+
+// SetY sets the "y" field.
+func (m *EntityPlacementMutation) SetY(f float64) {
+	m.y = &f
+	m.addy = nil
+}
+
+// Y returns the value of the "y" field in the mutation.
+func (m *EntityPlacementMutation) Y() (r float64, exists bool) {
+	v := m.y
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldY returns the old "y" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldY(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldY is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldY requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldY: %w", err)
+	}
+	return oldValue.Y, nil
+}
+
+// AddY adds f to the "y" field.
+func (m *EntityPlacementMutation) AddY(f float64) {
+	if m.addy != nil {
+		*m.addy += f
+	} else {
+		m.addy = &f
+	}
+}
+
+// AddedY returns the value that was added to the "y" field in this mutation.
+func (m *EntityPlacementMutation) AddedY() (r float64, exists bool) {
+	v := m.addy
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetY resets all changes to the "y" field.
+func (m *EntityPlacementMutation) ResetY() {
+	m.y = nil
+	m.addy = nil
+}
+
+// SetW sets the "w" field.
+func (m *EntityPlacementMutation) SetW(f float64) {
+	m.w = &f
+	m.addw = nil
+}
+
+// W returns the value of the "w" field in the mutation.
+func (m *EntityPlacementMutation) W() (r float64, exists bool) {
+	v := m.w
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldW returns the old "w" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldW(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldW is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldW requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldW: %w", err)
+	}
+	return oldValue.W, nil
+}
+
+// AddW adds f to the "w" field.
+func (m *EntityPlacementMutation) AddW(f float64) {
+	if m.addw != nil {
+		*m.addw += f
+	} else {
+		m.addw = &f
+	}
+}
+
+// AddedW returns the value that was added to the "w" field in this mutation.
+func (m *EntityPlacementMutation) AddedW() (r float64, exists bool) {
+	v := m.addw
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetW resets all changes to the "w" field.
+func (m *EntityPlacementMutation) ResetW() {
+	m.w = nil
+	m.addw = nil
+}
+
+// SetH sets the "h" field.
+func (m *EntityPlacementMutation) SetH(f float64) {
+	m.h = &f
+	m.addh = nil
+}
+
+// H returns the value of the "h" field in the mutation.
+func (m *EntityPlacementMutation) H() (r float64, exists bool) {
+	v := m.h
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldH returns the old "h" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldH(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldH is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldH requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldH: %w", err)
+	}
+	return oldValue.H, nil
+}
+
+// AddH adds f to the "h" field.
+func (m *EntityPlacementMutation) AddH(f float64) {
+	if m.addh != nil {
+		*m.addh += f
+	} else {
+		m.addh = &f
+	}
+}
+
+// AddedH returns the value that was added to the "h" field in this mutation.
+func (m *EntityPlacementMutation) AddedH() (r float64, exists bool) {
+	v := m.addh
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetH resets all changes to the "h" field.
+func (m *EntityPlacementMutation) ResetH() {
+	m.h = nil
+	m.addh = nil
+}
+
+// SetRotate sets the "rotate" field.
+func (m *EntityPlacementMutation) SetRotate(f float64) {
+	m.rotate = &f
+	m.addrotate = nil
+}
+
+// Rotate returns the value of the "rotate" field in the mutation.
+func (m *EntityPlacementMutation) Rotate() (r float64, exists bool) {
+	v := m.rotate
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRotate returns the old "rotate" field's value of the EntityPlacement entity.
+// If the EntityPlacement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityPlacementMutation) OldRotate(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRotate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRotate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRotate: %w", err)
+	}
+	return oldValue.Rotate, nil
+}
+
+// AddRotate adds f to the "rotate" field.
+func (m *EntityPlacementMutation) AddRotate(f float64) {
+	if m.addrotate != nil {
+		*m.addrotate += f
+	} else {
+		m.addrotate = &f
+	}
+}
+
+// AddedRotate returns the value that was added to the "rotate" field in this mutation.
+func (m *EntityPlacementMutation) AddedRotate() (r float64, exists bool) {
+	v := m.addrotate
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRotate resets all changes to the "rotate" field.
+func (m *EntityPlacementMutation) ResetRotate() {
+	m.rotate = nil
+	m.addrotate = nil
+}
+
+// SetEntityID sets the "entity" edge to the Entity entity by id.
+func (m *EntityPlacementMutation) SetEntityID(id uuid.UUID) {
+	m.entity = &id
+}
+
+// ClearEntity clears the "entity" edge to the Entity entity.
+func (m *EntityPlacementMutation) ClearEntity() {
+	m.clearedentity = true
+}
+
+// EntityCleared reports if the "entity" edge to the Entity entity was cleared.
+func (m *EntityPlacementMutation) EntityCleared() bool {
+	return m.clearedentity
+}
+
+// EntityID returns the "entity" edge ID in the mutation.
+func (m *EntityPlacementMutation) EntityID() (id uuid.UUID, exists bool) {
+	if m.entity != nil {
+		return *m.entity, true
+	}
+	return
+}
+
+// EntityIDs returns the "entity" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EntityID instead. It exists only for internal usage by the builders.
+func (m *EntityPlacementMutation) EntityIDs() (ids []uuid.UUID) {
+	if id := m.entity; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEntity resets all changes to the "entity" edge.
+func (m *EntityPlacementMutation) ResetEntity() {
+	m.entity = nil
+	m.clearedentity = false
+}
+
+// SetLayoutID sets the "layout" edge to the EntityLayout entity by id.
+func (m *EntityPlacementMutation) SetLayoutID(id uuid.UUID) {
+	m.layout = &id
+}
+
+// ClearLayout clears the "layout" edge to the EntityLayout entity.
+func (m *EntityPlacementMutation) ClearLayout() {
+	m.clearedlayout = true
+}
+
+// LayoutCleared reports if the "layout" edge to the EntityLayout entity was cleared.
+func (m *EntityPlacementMutation) LayoutCleared() bool {
+	return m.clearedlayout
+}
+
+// LayoutID returns the "layout" edge ID in the mutation.
+func (m *EntityPlacementMutation) LayoutID() (id uuid.UUID, exists bool) {
+	if m.layout != nil {
+		return *m.layout, true
+	}
+	return
+}
+
+// LayoutIDs returns the "layout" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// LayoutID instead. It exists only for internal usage by the builders.
+func (m *EntityPlacementMutation) LayoutIDs() (ids []uuid.UUID) {
+	if id := m.layout; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetLayout resets all changes to the "layout" edge.
+func (m *EntityPlacementMutation) ResetLayout() {
+	m.layout = nil
+	m.clearedlayout = false
+}
+
+// SetPictureID sets the "picture" edge to the Attachment entity by id.
+func (m *EntityPlacementMutation) SetPictureID(id uuid.UUID) {
+	m.picture = &id
+}
+
+// ClearPicture clears the "picture" edge to the Attachment entity.
+func (m *EntityPlacementMutation) ClearPicture() {
+	m.clearedpicture = true
+}
+
+// PictureCleared reports if the "picture" edge to the Attachment entity was cleared.
+func (m *EntityPlacementMutation) PictureCleared() bool {
+	return m.clearedpicture
+}
+
+// PictureID returns the "picture" edge ID in the mutation.
+func (m *EntityPlacementMutation) PictureID() (id uuid.UUID, exists bool) {
+	if m.picture != nil {
+		return *m.picture, true
+	}
+	return
+}
+
+// PictureIDs returns the "picture" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// PictureID instead. It exists only for internal usage by the builders.
+func (m *EntityPlacementMutation) PictureIDs() (ids []uuid.UUID) {
+	if id := m.picture; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetPicture resets all changes to the "picture" edge.
+func (m *EntityPlacementMutation) ResetPicture() {
+	m.picture = nil
+	m.clearedpicture = false
+}
+
+// Where appends a list predicates to the EntityPlacementMutation builder.
+func (m *EntityPlacementMutation) Where(ps ...predicate.EntityPlacement) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the EntityPlacementMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *EntityPlacementMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.EntityPlacement, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *EntityPlacementMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *EntityPlacementMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (EntityPlacement).
+func (m *EntityPlacementMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *EntityPlacementMutation) Fields() []string {
+	fields := make([]string, 0, 7)
+	if m.created_at != nil {
+		fields = append(fields, entityplacement.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, entityplacement.FieldUpdatedAt)
+	}
+	if m.x != nil {
+		fields = append(fields, entityplacement.FieldX)
+	}
+	if m.y != nil {
+		fields = append(fields, entityplacement.FieldY)
+	}
+	if m.w != nil {
+		fields = append(fields, entityplacement.FieldW)
+	}
+	if m.h != nil {
+		fields = append(fields, entityplacement.FieldH)
+	}
+	if m.rotate != nil {
+		fields = append(fields, entityplacement.FieldRotate)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *EntityPlacementMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case entityplacement.FieldCreatedAt:
+		return m.CreatedAt()
+	case entityplacement.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case entityplacement.FieldX:
+		return m.X()
+	case entityplacement.FieldY:
+		return m.Y()
+	case entityplacement.FieldW:
+		return m.W()
+	case entityplacement.FieldH:
+		return m.H()
+	case entityplacement.FieldRotate:
+		return m.Rotate()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *EntityPlacementMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case entityplacement.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case entityplacement.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case entityplacement.FieldX:
+		return m.OldX(ctx)
+	case entityplacement.FieldY:
+		return m.OldY(ctx)
+	case entityplacement.FieldW:
+		return m.OldW(ctx)
+	case entityplacement.FieldH:
+		return m.OldH(ctx)
+	case entityplacement.FieldRotate:
+		return m.OldRotate(ctx)
+	}
+	return nil, fmt.Errorf("unknown EntityPlacement field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityPlacementMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case entityplacement.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case entityplacement.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case entityplacement.FieldX:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetX(v)
+		return nil
+	case entityplacement.FieldY:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetY(v)
+		return nil
+	case entityplacement.FieldW:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetW(v)
+		return nil
+	case entityplacement.FieldH:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetH(v)
+		return nil
+	case entityplacement.FieldRotate:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRotate(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityPlacement field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *EntityPlacementMutation) AddedFields() []string {
+	var fields []string
+	if m.addx != nil {
+		fields = append(fields, entityplacement.FieldX)
+	}
+	if m.addy != nil {
+		fields = append(fields, entityplacement.FieldY)
+	}
+	if m.addw != nil {
+		fields = append(fields, entityplacement.FieldW)
+	}
+	if m.addh != nil {
+		fields = append(fields, entityplacement.FieldH)
+	}
+	if m.addrotate != nil {
+		fields = append(fields, entityplacement.FieldRotate)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *EntityPlacementMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case entityplacement.FieldX:
+		return m.AddedX()
+	case entityplacement.FieldY:
+		return m.AddedY()
+	case entityplacement.FieldW:
+		return m.AddedW()
+	case entityplacement.FieldH:
+		return m.AddedH()
+	case entityplacement.FieldRotate:
+		return m.AddedRotate()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityPlacementMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case entityplacement.FieldX:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddX(v)
+		return nil
+	case entityplacement.FieldY:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddY(v)
+		return nil
+	case entityplacement.FieldW:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddW(v)
+		return nil
+	case entityplacement.FieldH:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddH(v)
+		return nil
+	case entityplacement.FieldRotate:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRotate(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityPlacement numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *EntityPlacementMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *EntityPlacementMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *EntityPlacementMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown EntityPlacement nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *EntityPlacementMutation) ResetField(name string) error {
+	switch name {
+	case entityplacement.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case entityplacement.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case entityplacement.FieldX:
+		m.ResetX()
+		return nil
+	case entityplacement.FieldY:
+		m.ResetY()
+		return nil
+	case entityplacement.FieldW:
+		m.ResetW()
+		return nil
+	case entityplacement.FieldH:
+		m.ResetH()
+		return nil
+	case entityplacement.FieldRotate:
+		m.ResetRotate()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityPlacement field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *EntityPlacementMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.entity != nil {
+		edges = append(edges, entityplacement.EdgeEntity)
+	}
+	if m.layout != nil {
+		edges = append(edges, entityplacement.EdgeLayout)
+	}
+	if m.picture != nil {
+		edges = append(edges, entityplacement.EdgePicture)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *EntityPlacementMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case entityplacement.EdgeEntity:
+		if id := m.entity; id != nil {
+			return []ent.Value{*id}
+		}
+	case entityplacement.EdgeLayout:
+		if id := m.layout; id != nil {
+			return []ent.Value{*id}
+		}
+	case entityplacement.EdgePicture:
+		if id := m.picture; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *EntityPlacementMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *EntityPlacementMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *EntityPlacementMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedentity {
+		edges = append(edges, entityplacement.EdgeEntity)
+	}
+	if m.clearedlayout {
+		edges = append(edges, entityplacement.EdgeLayout)
+	}
+	if m.clearedpicture {
+		edges = append(edges, entityplacement.EdgePicture)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *EntityPlacementMutation) EdgeCleared(name string) bool {
+	switch name {
+	case entityplacement.EdgeEntity:
+		return m.clearedentity
+	case entityplacement.EdgeLayout:
+		return m.clearedlayout
+	case entityplacement.EdgePicture:
+		return m.clearedpicture
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *EntityPlacementMutation) ClearEdge(name string) error {
+	switch name {
+	case entityplacement.EdgeEntity:
+		m.ClearEntity()
+		return nil
+	case entityplacement.EdgeLayout:
+		m.ClearLayout()
+		return nil
+	case entityplacement.EdgePicture:
+		m.ClearPicture()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityPlacement unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *EntityPlacementMutation) ResetEdge(name string) error {
+	switch name {
+	case entityplacement.EdgeEntity:
+		m.ResetEntity()
+		return nil
+	case entityplacement.EdgeLayout:
+		m.ResetLayout()
+		return nil
+	case entityplacement.EdgePicture:
+		m.ResetPicture()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityPlacement edge %s", name)
 }
 
 // EntityTemplateMutation represents an operation that mutates the EntityTemplate nodes in the graph.
