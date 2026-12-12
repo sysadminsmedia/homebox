@@ -17,7 +17,7 @@ export async function pictureType(b: Blob): Promise<string | null> {
   if (head[0] === 0xff && head[1] === 0xd8) return "image/jpeg";
   if (head[0] === 0x47 && head[1] === 0x49) return "image/gif";
   if (String.fromCharCode(...head.subarray(8, 12)) === "WEBP") return "image/webp";
-  const text = (await b.slice(0, 512).text()).trimStart();
+  const text = (await b.slice(0, 65536).text()).trimStart();
   return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text) ? "image/svg+xml" : null;
 }
 

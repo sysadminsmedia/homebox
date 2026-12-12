@@ -54,6 +54,12 @@ describe("withBoxFields", () => {
     type: "number",
   });
 
+  test("leaves a text field named like an inherited property alone", () => {
+    const own: EntityFieldData = { ...field("constructor", 0, "keep me"), type: "text" };
+    const out = withBoxFields([own], rack.box);
+    expect(out.find(f => f.name === "constructor")).toEqual(own);
+  });
+
   test("updates the number and its text copy and keeps the field id", () => {
     const out = withBoxFields(
       [field("layout_x", 1), field("layout_y", 2), field("layout_w", 3), field("layout_h", 4)],

@@ -9,6 +9,13 @@ export function isOurs(a: Pick<ItemAttachment, "title">): boolean {
   return OURS.test(a.title) || a.title === PLAN_TITLE || a.title === SOURCE_TITLE;
 }
 
+/** The files a saved drawing replaces: the SVG sources and the primary photo. A picture someone attached that only shares a title stays. */
+export function replacedBy(attachments: ItemAttachment[] | null | undefined): ItemAttachment[] {
+  return (attachments ?? []).filter(
+    a => isOurs(a) && (a.primary || a.title.endsWith(".svg") || a.title === SOURCE_TITLE)
+  );
+}
+
 /** The newest svg that holds the shapes to edit again (ours or the companion's); null when there is none. */
 export function sourceSvgOf(attachments: ItemAttachment[] | null | undefined): ItemAttachment | null {
   const svgs = (attachments ?? []).filter(a => isOurs(a) && (a.title.endsWith(".svg") || a.title === SOURCE_TITLE));

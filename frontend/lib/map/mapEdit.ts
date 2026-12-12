@@ -51,7 +51,7 @@ export function withBoxFields(fields: EntityFieldData[], box: RackBox): EntityFi
   if (box.rotate !== 0 || hadTurn) {
     wanted[RACK_TURN.rotate] = box.rotate;
   }
-  const out = fields.map(f => (f.name in wanted ? numberField(f.name, wanted[f.name]!, f) : f));
+  const out = fields.map(f => (Object.hasOwn(wanted, f.name) ? numberField(f.name, wanted[f.name]!, f) : f));
   for (const [name, n] of Object.entries(wanted)) {
     if (!fields.some(f => f.name === name)) {
       out.push(numberField(name, n));
@@ -101,7 +101,7 @@ export function withoutBoxFields(fields: EntityFieldData[]): EntityFieldData[] {
 /** A map location's fields with its size written in; other fields are kept. */
 export function withSizeFields(fields: EntityFieldData[], size: MapSize): EntityFieldData[] {
   const wanted: Record<string, number> = { [MAP_SIZE.width]: size.width, [MAP_SIZE.height]: size.height };
-  const out = fields.map(f => (f.name in wanted ? numberField(f.name, wanted[f.name]!, f) : f));
+  const out = fields.map(f => (Object.hasOwn(wanted, f.name) ? numberField(f.name, wanted[f.name]!, f) : f));
   for (const [name, n] of Object.entries(wanted)) {
     if (!fields.some(f => f.name === name)) {
       out.push(numberField(name, n));

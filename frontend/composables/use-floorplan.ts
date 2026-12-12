@@ -7,7 +7,7 @@ import { EditHistory } from "~~/lib/map/history";
 import * as D from "~~/lib/map/floorplan";
 import type { Furniture } from "~~/lib/map/furniture";
 import { aspectOf, dataUrl, pictureType } from "~~/lib/map/pictures";
-import { isOurs, sourceSvgOf } from "~~/lib/map/mapDrawing";
+import { replacedBy, sourceSvgOf } from "~~/lib/map/mapDrawing";
 import type { MapPlan } from "~~/lib/map/mapPlan";
 import { AttachmentTypes } from "~~/lib/api/types/non-generated";
 
@@ -51,6 +51,10 @@ export function useFloorplan(
   const saving = ref(false);
   const starting = ref(false);
   const error = ref("");
+  // Set when a save worked but an old floor plan file could not be removed.
+  const cleanup = ref(false);
+  // Counts opens and cancels, so an open that finishes after the drawing was closed or the layout changed is dropped.
+  let session = 0;
   let history: EditHistory<D.Drawing> | null = null;
   // The shape a drag or a run of typed numbers last changed, so the next change to it replaces that step.
   let last: string | null = null;
@@ -66,7 +70,10 @@ export function useFloorplan(
   // The drawing the layout has in HomeBox now: its SVG, else the picture under the racks.
   async function current(l: MapPlan): Promise<D.Drawing> {
     const { width, height } = l.size;
-    const { data: loc } = await api.items.getLocation(l.id);
+    const { data: loc, error: lookup } = await api.items.getLocation(l.id);
+    if (lookup || !loc) {
+      throw new Error("lookup");
+    }
     const source = sourceSvgOf(loc?.attachments);
     const id = source?.id ?? l.backdrop;
     if (!id) {
@@ -85,7 +92,8 @@ export function useFloorplan(
       const url = await dataUrl(file, type);
       return D.pictureDrawing(url, width, height, await aspectOf(file, type, url));
     }
-    return D.emptyDrawing(width, height);
+    // A file that is there but is not a picture must not open as an empty drawing: saving would replace it.
+    throw new Error("unreadable");
   }
 
   async function begin(): Promise<boolean> {
@@ -95,8 +103,12 @@ export function useFloorplan(
     }
     starting.value = true;
     error.value = "";
+    const mine = ++session;
     try {
       const d = await current(l);
+      if (mine !== session || layout.value?.id !== l.id) {
+        return false;
+      }
       history = new EditHistory(d);
       drawing.value = d;
       canUndo.value = false;
@@ -112,7 +124,8 @@ export function useFloorplan(
   }
 
   function apply(next: D.Drawing, step: "push" | "replace" = "push"): void {
-    if (!history) {
+    // The drawing is being saved; an edit now would be lost when the editor closes.
+    if (!history || saving.value) {
       return;
     }
     if (step === "replace") {
@@ -208,7 +221,7 @@ export function useFloorplan(
     apply(D.resizeDrawing(d, width, height, reach));
   }
   function undo(): void {
-    if (!history) {
+    if (!history || saving.value) {
       return;
     }
     drawing.value = history.undo();
@@ -219,6 +232,7 @@ export function useFloorplan(
     last = null;
   }
   function cancel(): void {
+    session++;
     history = null;
     drawing.value = null;
     picked.value = null;
@@ -241,8 +255,11 @@ export function useFloorplan(
           throw new Error("size");
         }
       }
-      const { data: before } = await api.items.getLocation(l.id);
-      const old = (before?.attachments ?? []).filter(isOurs).map(a => a.id);
+      const { data: before, error: lookup } = await api.items.getLocation(l.id);
+      if (lookup || !before) {
+        throw new Error("lookup");
+      }
+      const old = replacedBy(before?.attachments).map(a => a.id);
       const svg = D.drawingSvg(d);
       const png = await renderPng(svg, d.width, d.height);
       if (!png) {
@@ -264,8 +281,12 @@ export function useFloorplan(
       if (source.error) {
         throw new Error("upload");
       }
+      cleanup.value = false;
       for (const id of old) {
-        await api.items.attachments.delete(l.id, id);
+        const gone = await api.items.attachments.delete(l.id, id);
+        if (gone.error) {
+          cleanup.value = true;
+        }
       }
       cancel();
       await reload();
@@ -287,6 +308,7 @@ export function useFloorplan(
     saving,
     starting,
     error,
+    cleanup,
     active,
     begin,
     pick,

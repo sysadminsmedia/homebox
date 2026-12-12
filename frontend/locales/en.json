@@ -1242,6 +1242,7 @@
         "toast": {
             "saved": "Layout saved",
             "save_failed": "Could not save the layout",
+            "cleanup_failed": "Saved, but an old floor plan file could not be removed",
             "draw_failed": "Could not open the floor plan",
             "made": "Layout made",
             "order_failed": "Could not save the order",

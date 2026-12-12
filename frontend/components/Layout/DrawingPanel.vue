@@ -33,6 +33,12 @@
       emit("change", { [field]: v } as Partial<D.Shape>, step);
     }
   }
+  // A drag of the slider is one undo step: its first change is a new step, the rest replace it.
+  let sliding = false;
+  function slide(e: Event, end = false): void {
+    set("rotate", e, sliding ? "replace" : "push");
+    sliding = !end;
+  }
   // One corner of an outline moved to a typed place.
   function setCorner(i: number, axis: 0 | 1, e: Event): void {
     const s = props.shape;
@@ -255,8 +261,8 @@
             step="1"
             :value="turns.rotate"
             data-turn="slider"
-            @input="set('rotate', $event, 'replace')"
-            @change="set('rotate', $event, 'replace')"
+            @input="slide($event)"
+            @change="slide($event, true)"
           />
           <div class="flex items-center gap-2">
             <input

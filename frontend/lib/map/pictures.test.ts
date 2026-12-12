@@ -28,6 +28,7 @@ describe("pictureType", () => {
       await pictureType(new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], { type: "text/plain" }))
     ).toBe("image/svg+xml");
     expect(await pictureType(new Blob(['<?xml version="1.0"?>\n<svg></svg>']))).toBe("image/svg+xml");
+    expect(await pictureType(new Blob([`<!-- ${"x".repeat(900)} -->\n<svg></svg>`]))).toBe("image/svg+xml");
   });
 
   test("is null for anything else", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isOurs, sourceSvgOf } from "./mapDrawing";
+import { isOurs, replacedBy, sourceSvgOf } from "./mapDrawing";
 
 describe("sourceSvgOf", () => {
   const att = (id: string, title: string, createdAt: string) =>
@@ -30,5 +30,25 @@ describe("sourceSvgOf", () => {
       isOurs({ title: "Floor plan" }),
       isOurs({ title: "photo.png" }),
     ]).toEqual([true, true, false]);
+  });
+});
+
+describe("replacedBy", () => {
+  const att = (id: string, title: string, primary: boolean) =>
+    ({
+      id,
+      title,
+      primary,
+      createdAt: "2026-01-01T00:00:00Z",
+    }) as unknown as import("~~/lib/api/types/data-contracts").ItemAttachment;
+
+  test("keeps a picture someone attached that only shares a title", () => {
+    const list = [
+      att("svg", "layout-100.svg", false),
+      att("png", "layout-100.png", true),
+      att("mine", "Floor plan", false),
+      att("other", "front.jpg", true),
+    ];
+    expect(replacedBy(list).map(a => a.id)).toEqual(["svg", "png"]);
   });
 });

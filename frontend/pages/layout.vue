@@ -168,7 +168,11 @@
     );
   }
 
+  // While Save is writing, the draft is left alone: an edit now would be cleared when editing ends.
   function addRack(id: string) {
+    if (saving.value) {
+      return;
+    }
     const c = addable.value.find(a => a.id === id);
     if (!c) {
       return;
@@ -179,13 +183,16 @@
   }
 
   function removePicked() {
+    if (saving.value) {
+      return;
+    }
     draft.value = draft.value.filter(r => r.id !== selected.value);
     selected.value = null;
     refreshAddable();
   }
 
   function setSize(key: "width" | "height", value: number) {
-    if (Number.isFinite(value)) {
+    if (!saving.value && Number.isFinite(value)) {
       sizeDraft.value[key] = clampMapSize(value);
     }
   }
@@ -251,7 +258,7 @@
 
   function dragStart(e: PointerEvent, id: string, mode: "move" | "resize" | "turn" = "move") {
     const at = unitsAt(e);
-    if (!editing.value || !at) {
+    if (!editing.value || saving.value || !at) {
       return;
     }
     e.stopPropagation();
@@ -290,7 +297,7 @@
   // Turn the picked rack: an angle typed in, or a step of 90 degrees.
   function turnPicked(deg: number, by = false) {
     const i = draft.value.findIndex(r => r.id === selected.value);
-    if (i >= 0 && Number.isFinite(deg)) {
+    if (!saving.value && i >= 0 && Number.isFinite(deg)) {
       draft.value[i] = turnRack(draft.value[i]!, deg, by);
     }
   }
@@ -324,6 +331,9 @@
   async function saveDrawing() {
     if (await fp.save()) {
       toast.success(t("layout.toast.saved"));
+      if (fp.cleanup.value) {
+        toast.error(t("layout.toast.cleanup_failed"));
+      }
     } else {
       toast.error(t("layout.toast.save_failed"));
     }
@@ -336,16 +346,22 @@
     }
     saving.value = true;
     let ok = true;
-    for (const rack of changedRacks(p.racks, draft.value)) {
-      ok = ok && (await writeFields(rack.id, f => withBoxFields(f, rack.box)));
+    try {
+      for (const rack of changedRacks(p.racks, draft.value)) {
+        ok = ok && (await writeFields(rack.id, f => withBoxFields(f, rack.box)));
+      }
+      for (const id of removedRacks(p.racks, draft.value)) {
+        ok = ok && (await writeFields(id, withoutBoxFields));
+      }
+      if (ok && (sizeDraft.value.width !== p.size.width || sizeDraft.value.height !== p.size.height)) {
+        ok = await writeFields(p.id, f => withSizeFields(f, sizeDraft.value));
+      }
+    } catch {
+      // A lost connection: keep the draft so the edits are not lost.
+      ok = false;
+    } finally {
+      saving.value = false;
     }
-    for (const id of removedRacks(p.racks, draft.value)) {
-      ok = ok && (await writeFields(id, withoutBoxFields));
-    }
-    if (ok && (sizeDraft.value.width !== p.size.width || sizeDraft.value.height !== p.size.height)) {
-      ok = await writeFields(p.id, f => withSizeFields(f, sizeDraft.value));
-    }
-    saving.value = false;
     if (!ok) {
       toast.error(t("layout.toast.save_failed"));
       return;
