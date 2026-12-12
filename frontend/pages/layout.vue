@@ -45,15 +45,19 @@
   type LayoutChoice = { id: string; name: string };
 
   // A layout is a top-level location with a size, so read each top-level location once.
-  const { data: layouts } = useAsyncData("layouts", async (): Promise<LayoutChoice[]> => {
-    const { data: tree } = await api.items.getTree({ withItems: false });
-    if (!tree) {
-      return [];
+  // A failed request is an error to show with a retry, not data to use.
+  const { data: layouts, error: listError } = useAsyncData("layouts", async (): Promise<LayoutChoice[]> => {
+    const { data: tree, error: treeError } = await api.items.getTree({ withItems: false });
+    if (treeError || !Array.isArray(tree)) {
+      throw new Error("layouts");
     }
     const found: LayoutChoice[] = [];
     for (const node of tree) {
-      const { data } = await api.items.getLocation(node.id);
-      if (data && mapSizeOf(data)) {
+      const { data, error } = await api.items.getLocation(node.id);
+      if (error || !data) {
+        throw new Error("layouts");
+      }
+      if (mapSizeOf(data)) {
         found.push({ id: node.id, name: node.name });
       }
     }
@@ -65,27 +69,34 @@
     return (layouts.value ?? []).find(m => m.id === wanted)?.id ?? layouts.value?.[0]?.id ?? null;
   });
 
-  const { data: plan } = useAsyncData(
+  const { data: plan, error: planError } = useAsyncData(
     "layout-plan",
     async (): Promise<MapPlan | null> => {
       if (!chosen.value) {
         return null;
       }
-      const { data: layout } = await api.items.getLocation(chosen.value);
-      if (!layout) {
-        return null;
+      const { data: layout, error } = await api.items.getLocation(chosen.value);
+      if (error || !layout) {
+        throw new Error("layout");
       }
       const racks = [];
       for (const child of layout.children ?? []) {
-        const { data } = await api.items.getLocation(child.id);
-        if (data) {
-          racks.push(data);
+        const { data, error: rackError } = await api.items.getLocation(child.id);
+        if (rackError || !data) {
+          throw new Error("layout");
         }
+        racks.push(data);
       }
       return planOf(layout, racks);
     },
     { watch: [chosen] }
   );
+  // The loaded layout is the one selected; right after a switch it is still the previous one.
+  const ready = computed(() => !!plan.value && plan.value.id === chosen.value);
+  const loadFailed = computed(() => !!listError.value || !!planError.value);
+  function retryLoad() {
+    return Promise.all([refreshNuxtData("layouts"), refreshNuxtData("layout-plan")]);
+  }
 
   // Drawing the floor plan: shapes added, moved, resized and turned in their own editor. It is saved as an svg to
   // edit again and a png that is the picture under the racks.
@@ -113,6 +124,8 @@
   const editing = ref(false);
   const draft = ref<MapRack[]>([]);
   const saving = ref(false);
+  // The layout the draft was made from; Save only writes to that one.
+  let draftFor = "";
   const svg = ref<SVGSVGElement | null>(null);
   const selected = ref<string | null>(null);
   const sizeDraft = ref({ width: 0, height: 0 });
@@ -149,9 +162,10 @@
 
   async function startEditing() {
     const p = plan.value;
-    if (!p) {
+    if (!p || !ready.value) {
       return;
     }
+    draftFor = p.id;
     draft.value = p.racks.map(r => ({ ...r, box: { ...r.box } }));
     sizeDraft.value = { ...p.size };
     editing.value = true;
@@ -276,7 +290,7 @@
     if (!drag || !at) {
       return;
     }
-    const { id, last } = drag;
+    const { id } = drag;
     const i = draft.value.findIndex(r => r.id === id);
     if (i < 0) {
       return;
@@ -285,9 +299,9 @@
       draft.value[i] = turnRackByPointer(drag.from, drag.pressed, at, e.shiftKey);
     } else {
       const change = drag.mode === "resize" ? resizeRack : moveRack;
-      draft.value[i] = change(draft.value[i]!, at.x - last.x, at.y - last.y, sizeDraft.value);
+      // From where the drag began, so slow movement is not lost to rounding at each step.
+      draft.value[i] = change(drag.from, at.x - drag.pressed.x, at.y - drag.pressed.y, sizeDraft.value);
     }
-    drag.last = at;
   }
 
   function dragEnd() {
@@ -341,7 +355,7 @@
 
   async function save() {
     const p = plan.value;
-    if (!p) {
+    if (!p || p.id !== draftFor) {
       return;
     }
     saving.value = true;
@@ -392,12 +406,17 @@
       </select>
     </label>
 
+    <div v-if="loadFailed" class="flex items-center gap-2 text-sm" data-layout-load-failed>
+      <span class="text-destructive">{{ $t("layout.load_failed") }}</span>
+      <Button variant="outline" size="sm" @click="retryLoad">{{ $t("layout.retry") }}</Button>
+    </div>
+
     <div v-if="plan" class="flex items-center gap-2">
       <template v-if="!editing && !drawing">
-        <Button variant="outline" size="sm" data-layout-edit @click="startEditing">
+        <Button variant="outline" size="sm" :disabled="!ready" data-layout-edit @click="startEditing">
           {{ $t("global.edit") }}
         </Button>
-        <Button variant="outline" size="sm" data-layout-draw @click="startDrawing">
+        <Button variant="outline" size="sm" :disabled="!ready" data-layout-draw @click="startDrawing">
           {{ $t("layout.draw") }}
         </Button>
         <Button variant="outline" size="sm" as-child data-layout-open-location>

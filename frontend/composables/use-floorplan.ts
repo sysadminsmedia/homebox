@@ -55,6 +55,8 @@ export function useFloorplan(
   const cleanup = ref(false);
   // Counts opens and cancels, so an open that finishes after the drawing was closed or the layout changed is dropped.
   let session = 0;
+  // The size the server has for the layout, which a partly failed save may have changed.
+  let committed = { width: 0, height: 0 };
   let history: EditHistory<D.Drawing> | null = null;
   // The shape a drag or a run of typed numbers last changed, so the next change to it replaces that step.
   let last: string | null = null;
@@ -109,6 +111,7 @@ export function useFloorplan(
       if (mine !== session || layout.value?.id !== l.id) {
         return false;
       }
+      committed = { width: l.size.width, height: l.size.height };
       history = new EditHistory(d);
       drawing.value = d;
       canUndo.value = false;
@@ -185,8 +188,14 @@ export function useFloorplan(
       return;
     }
     error.value = "";
+    const mine = session;
     const url = await dataUrl(file, type);
-    const out = D.addPicture(drawing.value, url, await aspectOf(file, type, url));
+    const aspect = await aspectOf(file, type, url);
+    // Read the drawing only now: it may have been edited, or closed, while the file was read.
+    if (mine !== session || !drawing.value) {
+      return;
+    }
+    const out = D.addPicture(drawing.value, url, aspect);
     apply(out.drawing);
     pick(out.id);
   }
@@ -250,10 +259,11 @@ export function useFloorplan(
     saving.value = true;
     error.value = "";
     try {
-      if (d.width !== history.start.width || d.height !== history.start.height) {
+      if (d.width !== committed.width || d.height !== committed.height) {
         if (!(await writeSize({ width: d.width, height: d.height }))) {
           throw new Error("size");
         }
+        committed = { width: d.width, height: d.height };
       }
       const { data: before, error: lookup } = await api.items.getLocation(l.id);
       if (lookup || !before) {

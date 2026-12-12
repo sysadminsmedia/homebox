@@ -1158,6 +1158,8 @@
     "layout": {
         "title": "Layout",
         "switch": "Layout",
+        "load_failed": "Could not load the layout",
+        "retry": "Retry",
         "save": "Save layout",
         "drag_hint": "Drag a rack to move it, or pick one to turn or resize it.",
         "turn": "Turn",
