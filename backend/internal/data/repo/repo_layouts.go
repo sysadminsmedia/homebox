@@ -143,16 +143,20 @@ func (r *LayoutRepository) toOut(ctx context.Context, c *ent.Client, m *ent.Enti
 	if err != nil {
 		return LayoutOut{}, err
 	}
+	placed := make([]uuid.UUID, 0, len(rows))
+	for _, p := range rows {
+		if p.Edges.Entity != nil {
+			placed = append(placed, p.Edges.Entity.ID)
+		}
+	}
+	inside, err := inTreeMany(ctx, c, placed, loc.ID)
+	if err != nil {
+		return LayoutOut{}, err
+	}
 	for _, p := range rows {
 		// A rack moved to another location keeps its placement row; it is no longer on this layout.
-		if p.Edges.Entity != nil {
-			inside, err := inTree(ctx, c, p.Edges.Entity.ID, loc.ID)
-			if err != nil {
-				return LayoutOut{}, err
-			}
-			if !inside {
-				continue
-			}
+		if p.Edges.Entity != nil && !inside[p.Edges.Entity.ID] {
+			continue
 		}
 		mp := LayoutPlacement{X: p.X, Y: p.Y, W: p.W, H: p.H, Rotate: p.Rotate}
 		if p.Edges.Entity != nil {
@@ -304,6 +308,54 @@ func inTree(ctx context.Context, c *ent.Client, id, rootID uuid.UUID) (bool, err
 		id = parents[0]
 	}
 	return false, nil
+}
+
+// inTreeMany reports, for each id, whether it is below rootID through the parent chain. It reads one level of
+// parents for all the ids at once, so the number of queries is the depth, not the number of ids.
+func inTreeMany(ctx context.Context, c *ent.Client, ids []uuid.UUID, rootID uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := make(map[uuid.UUID]bool, len(ids))
+	// cursor is where each id's chain has got to.
+	cursor := make(map[uuid.UUID]uuid.UUID, len(ids))
+	for _, id := range ids {
+		cursor[id] = id
+	}
+	// A parent chain is shallow; the bound only stops a bad cycle.
+	for range 1000 {
+		if len(cursor) == 0 {
+			break
+		}
+		at := make([]uuid.UUID, 0, len(cursor))
+		seen := map[uuid.UUID]bool{}
+		for _, v := range cursor {
+			if !seen[v] {
+				seen[v] = true
+				at = append(at, v)
+			}
+		}
+		rows, err := c.Entity.Query().Where(entity.IDIn(at...)).WithParent().All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		parentOf := make(map[uuid.UUID]uuid.UUID, len(rows))
+		for _, r := range rows {
+			if r.Edges.Parent != nil {
+				parentOf[r.ID] = r.Edges.Parent.ID
+			}
+		}
+		for id, pos := range cursor {
+			parent, ok := parentOf[pos]
+			switch {
+			case !ok:
+				delete(cursor, id)
+			case parent == rootID:
+				out[id] = true
+				delete(cursor, id)
+			default:
+				cursor[id] = parent
+			}
+		}
+	}
+	return out, nil
 }
 
 // SaveLayout applies a whole layout in one transaction: the size, the

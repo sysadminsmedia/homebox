@@ -16,8 +16,12 @@
     }
     // An item can sit somewhere other than in its parent: follow where it is stored.
     const { data: self } = await api.items.get(props.entityId);
-    const path = await api.items.fullpath(self?.locationId ?? props.entityId);
-    const ids = path.data?.map(p => p.id) ?? [];
+    // Where it is stored, and where it is as an item: either can be the rack's way down to it.
+    const [stored, own] = await Promise.all([
+      self?.locationId ? api.items.fullpath(self.locationId) : null,
+      api.items.fullpath(props.entityId),
+    ]);
+    const ids = [...(stored?.data ?? []), ...(own.data ?? [])].map(p => p.id);
     if (ids.length === 0) {
       return null;
     }

@@ -116,6 +116,10 @@
   const panelName = computed(() => layout.value?.placements.find(p => p.entityId === panelRack.value)?.name ?? "");
 
   function pick(id: string) {
+    // Switching clears the draft, which a save in progress is still reading.
+    if (saving.value || fp.saving.value) {
+      return;
+    }
     panelRack.value = null;
     leaveEditing();
     fp.cancel();
@@ -354,6 +358,7 @@
       <select
         class="rounded-md border bg-background px-3 py-1"
         :value="chosen"
+        :disabled="saving || fp.saving.value"
         data-layout-select
         @change="pick(($event.target as HTMLSelectElement).value)"
       >
@@ -379,12 +384,7 @@
         </Button>
       </template>
       <template v-else-if="drawing">
-        <Button
-          size="sm"
-          :disabled="fp.changes.value.length === 0 || fp.saving.value"
-          data-layout-draw-save
-          @click="saveDrawing"
-        >
+        <Button size="sm" :disabled="!fp.dirty.value || fp.saving.value" data-layout-draw-save @click="saveDrawing">
           {{ $t("layout.draw_save") }}
         </Button>
         <Button variant="outline" size="sm" :disabled="!fp.canUndo.value" data-layout-draw-undo @click="fp.undo()">
