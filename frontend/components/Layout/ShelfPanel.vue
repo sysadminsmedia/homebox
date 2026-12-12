@@ -25,7 +25,9 @@
 
   async function itemsIn(id: string): Promise<EntitySummary[]> {
     const { data } = await api.items.getAll({ parentIds: [id], orderBy: "layoutOrder" });
-    return data?.items ?? [];
+    // parentIds is where things are stored; only direct children can be put in order, so a thing stored here but
+    // contained in another is left out.
+    return (data?.items ?? []).filter(i => i.parent?.id === id);
   }
 
   // The rack's own items, then each shelf inside it with what is on that shelf.

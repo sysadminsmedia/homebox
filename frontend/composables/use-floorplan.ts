@@ -17,6 +17,12 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
   const saving = ref(false);
   const starting = ref(false);
   const error = ref("");
+  // Set when a save worked but the old drawing file could not be removed.
+  const cleanup = ref(false);
+  // Counts opens and cancels, so an open that finishes after the drawing was closed or the layout changed is dropped.
+  let session = 0;
+  // The size the server has for the layout, which a partly failed save may have changed.
+  let committed = { width: 0, height: 0 };
   let history: EditHistory<D.Drawing> | null = null;
   // The shape a drag or a run of typed numbers last changed, so the next change to it replaces that step.
   let last: string | null = null;
@@ -45,7 +51,8 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
       const url = await dataUrl(file, type);
       return D.pictureDrawing(url, l.width, l.height, await aspectOf(file, type, url));
     }
-    return D.emptyDrawing(l.width, l.height);
+    // A file that is there but is not a picture must not open as an empty drawing: saving would replace it.
+    throw new Error("unreadable");
   }
 
   async function begin(): Promise<boolean> {
@@ -55,8 +62,13 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
     }
     starting.value = true;
     error.value = "";
+    const mine = ++session;
     try {
       const d = await current(l);
+      if (mine !== session || layout.value?.id !== l.id) {
+        return false;
+      }
+      committed = { width: l.width, height: l.height };
       history = new EditHistory(d);
       drawing.value = d;
       canUndo.value = false;
@@ -72,7 +84,8 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
   }
 
   function apply(next: D.Drawing, step: "push" | "replace" = "push"): void {
-    if (!history) {
+    // The drawing is being saved; an edit now would be lost when the editor closes.
+    if (!history || saving.value) {
       return;
     }
     if (step === "replace") {
@@ -132,8 +145,14 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
       return;
     }
     error.value = "";
+    const mine = session;
     const url = await dataUrl(file, type);
-    const out = D.addPicture(drawing.value, url, await aspectOf(file, type, url));
+    const aspect = await aspectOf(file, type, url);
+    // Read the drawing only now: it may have been edited, or closed, while the file was read.
+    if (mine !== session || !drawing.value) {
+      return;
+    }
+    const out = D.addPicture(drawing.value, url, aspect);
     apply(out.drawing);
     pick(out.id);
   }
@@ -168,7 +187,7 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
     apply(D.resizeDrawing(d, width, height, reach));
   }
   function undo(): void {
-    if (!history) {
+    if (!history || saving.value) {
       return;
     }
     drawing.value = history.undo();
@@ -179,6 +198,7 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
     last = null;
   }
   function cancel(): void {
+    session++;
     history = null;
     drawing.value = null;
     picked.value = null;
@@ -196,7 +216,7 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
     saving.value = true;
     error.value = "";
     try {
-      if (d.width !== history.start.width || d.height !== history.start.height) {
+      if (d.width !== committed.width || d.height !== committed.height) {
         const { error: sizeError } = await api.layouts.saveLayout(l.id, {
           placements: [],
           remove: [],
@@ -206,8 +226,12 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
         if (sizeError) {
           throw new Error("size");
         }
+        committed = { width: d.width, height: d.height };
       }
-      const { data: before } = await api.items.get(l.id);
+      const { data: before, error: lookup } = await api.items.get(l.id);
+      if (lookup || !before) {
+        throw new Error("lookup");
+      }
       const file = new Blob([D.drawingSvg(d)], { type: "image/svg+xml" });
       const { data: added, error: addError } = await api.items.attachments.add(
         l.id,
@@ -228,10 +252,11 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
       if (setError) {
         throw new Error("drawing");
       }
-      for (const a of before?.attachments ?? []) {
-        if (a.title === D.PLAN_TITLE || a.title === D.SOURCE_TITLE || a.id === l.drawingId) {
-          await api.items.attachments.delete(l.id, a.id);
-        }
+      // Only the drawing it replaces: a file someone attached that shares a title stays.
+      cleanup.value = false;
+      if (l.drawingId && l.drawingId !== made.id) {
+        const gone = await api.items.attachments.delete(l.id, l.drawingId);
+        cleanup.value = !!gone.error;
       }
       cancel();
       await reload();
@@ -253,6 +278,7 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
     saving,
     starting,
     error,
+    cleanup,
     active,
     begin,
     pick,

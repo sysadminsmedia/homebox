@@ -14,18 +14,18 @@
     if ((all ?? []).some(l => l.id === props.entityId)) {
       return { layoutId: props.entityId, rackId: null };
     }
-    const path = await api.items.fullpath(props.entityId);
+    // An item can sit somewhere other than in its parent: follow where it is stored.
+    const { data: self } = await api.items.get(props.entityId);
+    const path = await api.items.fullpath(self?.locationId ?? props.entityId);
     const ids = path.data?.map(p => p.id) ?? [];
     if (ids.length === 0) {
       return null;
     }
-    const layouts = [];
-    for (const l of all ?? []) {
-      const { data } = await api.layouts.get(l.id);
-      if (data) {
-        layouts.push({ id: l.id, rackIds: data.placements.map(p => p.entityId) });
-      }
-    }
+    // All the layouts at once, in their listed order.
+    const loaded = await Promise.all((all ?? []).map(async l => ({ id: l.id, res: await api.layouts.get(l.id) })));
+    const layouts = loaded.flatMap(({ id, res }) =>
+      res.data ? [{ id, rackIds: res.data.placements.map(p => p.entityId) }] : []
+    );
     return layoutFor(ids, layouts);
   }, null);
 </script>

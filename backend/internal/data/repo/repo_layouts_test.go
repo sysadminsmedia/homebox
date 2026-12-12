@@ -199,3 +199,22 @@ func TestLayouts_NormalizeTurn(t *testing.T) {
 		assert.InDelta(t, want, normalizeTurn(in), 1e-9, "turn %v", in)
 	}
 }
+
+func TestLayouts_ARackMovedOutIsNoLongerOnTheLayout(t *testing.T) {
+	ctx := context.Background()
+	fx := newLayoutFixture(t, "layouts-moved-out")
+
+	out, err := tRepos.Layouts.SaveLayout(ctx, fx.gid, fx.attic.ID, LayoutSave{Placements: []PlacementIn{box(fx.rack.ID)}})
+	require.NoError(t, err)
+	require.Len(t, out.Placements, 1)
+
+	require.NoError(t, tClient.Entity.UpdateOneID(fx.rack.ID).SetParentID(fx.basement.ID).Exec(ctx))
+
+	got, err := tRepos.Layouts.Get(ctx, fx.gid, fx.attic.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Placements, "the moved rack is not returned, so a save of the rest is not rejected")
+
+	w := 900.0
+	_, err = tRepos.Layouts.SaveLayout(ctx, fx.gid, fx.attic.ID, LayoutSave{Width: &w})
+	require.NoError(t, err)
+}

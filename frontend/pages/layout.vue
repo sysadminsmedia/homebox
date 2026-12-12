@@ -38,9 +38,13 @@
   const route = useRoute();
   const router = useRouter();
 
-  const { data: layouts } = useAsyncData("layouts", async () => {
-    const { data } = await api.layouts.getAll();
-    return data ?? [];
+  // A failed request is an error to show with a retry, not data to use.
+  const { data: layouts, error: listError } = useAsyncData("layouts", async () => {
+    const { data, error } = await api.layouts.getAll();
+    if (error || !Array.isArray(data)) {
+      throw new Error("layouts");
+    }
+    return data;
   });
 
   const chosen = computed(() => {
@@ -48,17 +52,26 @@
     return (layouts.value ?? []).find(m => m.id === wanted)?.id ?? layouts.value?.[0]?.id ?? null;
   });
 
-  const { data: layout } = useAsyncData(
+  const { data: layout, error: layoutError } = useAsyncData(
     "layout",
     async (): Promise<LayoutOut | null> => {
       if (!chosen.value) {
         return null;
       }
-      const { data } = await api.layouts.get(chosen.value);
-      return data ?? null;
+      const { data, error } = await api.layouts.get(chosen.value);
+      if (error || !data || !Array.isArray(data.placements)) {
+        throw new Error("layout");
+      }
+      return data;
     },
     { watch: [chosen] }
   );
+  // The loaded layout is the one selected; right after a switch it is still the previous one.
+  const ready = computed(() => !!layout.value && layout.value.id === chosen.value);
+  const loadFailed = computed(() => !!listError.value || !!layoutError.value);
+  function retryLoad() {
+    return Promise.all([refreshNuxtData("layouts"), refreshNuxtData("layout")]);
+  }
 
   // Drawing the floor plan: shapes added, moved, resized and turned in their own editor, saved as an SVG file.
   const fp = useFloorplan(layout, async () => {
@@ -113,6 +126,8 @@
   const editing = ref(false);
   const draft = ref<LayoutPlacement[]>([]);
   const saving = ref(false);
+  // The layout the draft was made from; Save only writes to that one.
+  let draftFor = "";
   const svg = ref<SVGSVGElement | null>(null);
   const selected = ref<string | null>(null);
   const sizeDraft = ref({ width: 0, height: 0 });
@@ -148,9 +163,10 @@
 
   async function startEditing() {
     const l = layout.value;
-    if (!l) {
+    if (!l || !ready.value) {
       return;
     }
+    draftFor = l.id;
     draft.value = l.placements.map(p => ({ ...p }));
     sizeDraft.value = { width: l.width, height: l.height };
     editing.value = true;
@@ -169,7 +185,11 @@
     );
   }
 
+  // While Save is writing, the draft is left alone: an edit now would be cleared when editing ends.
   function addPlacement(id: string) {
+    if (saving.value) {
+      return;
+    }
     const c = addable.value.find(a => a.id === id);
     if (!c) {
       return;
@@ -180,13 +200,16 @@
   }
 
   function removePicked() {
+    if (saving.value) {
+      return;
+    }
     draft.value = draft.value.filter(p => p.entityId !== selected.value);
     selected.value = null;
     refreshAddable();
   }
 
   function setSize(key: "width" | "height", value: number) {
-    if (Number.isFinite(value)) {
+    if (!saving.value && Number.isFinite(value)) {
       sizeDraft.value[key] = clampLayoutSize(value);
     }
   }
@@ -225,7 +248,7 @@
 
   function dragStart(e: PointerEvent, id: string, mode: "move" | "resize" | "turn" = "move") {
     const at = unitsAt(e);
-    if (!editing.value || !at) {
+    if (!editing.value || saving.value || !at) {
       return;
     }
     e.stopPropagation();
@@ -243,7 +266,7 @@
     if (!drag || !at) {
       return;
     }
-    const { id, last } = drag;
+    const { id } = drag;
     const i = draft.value.findIndex(p => p.entityId === id);
     if (i < 0) {
       return;
@@ -252,9 +275,9 @@
       draft.value[i] = turnByPointer(drag.from, drag.pressed, at, e.shiftKey);
     } else {
       const change = drag.mode === "resize" ? resizeBox : moveBox;
-      draft.value[i] = change(draft.value[i]!, at.x - last.x, at.y - last.y, sizeDraft.value);
+      // From where the drag began, so slow movement is not lost to rounding at each step.
+      draft.value[i] = change(drag.from, at.x - drag.pressed.x, at.y - drag.pressed.y, sizeDraft.value);
     }
-    drag.last = at;
   }
 
   function dragEnd() {
@@ -264,7 +287,7 @@
   // Turn the picked placement: an angle typed in, or a step of 90 degrees.
   function turnPicked(deg: number, by = false) {
     const i = draft.value.findIndex(p => p.entityId === selected.value);
-    if (i >= 0 && Number.isFinite(deg)) {
+    if (!saving.value && i >= 0 && Number.isFinite(deg)) {
       draft.value[i] = turnBox(draft.value[i]!, deg, by);
     }
   }
@@ -279,24 +302,36 @@
   async function saveDrawing() {
     if (await fp.save()) {
       toast.success(t("layout.toast.saved"));
+      if (fp.cleanup.value) {
+        toast.error(t("layout.toast.cleanup_failed"));
+      }
     } else {
       toast.error(t("layout.toast.save_failed"));
     }
   }
 
   async function save() {
-    if (!layout.value) {
+    const l = layout.value;
+    if (!l || l.id !== draftFor) {
       return;
     }
     saving.value = true;
-    const { error } = await api.layouts.saveLayout(layout.value.id, {
-      placements: changedPlacements(layout.value.placements, draft.value),
-      remove: removedIds(layout.value.placements, draft.value),
-      width: sizeDraft.value.width !== layout.value.width ? sizeDraft.value.width : null,
-      height: sizeDraft.value.height !== layout.value.height ? sizeDraft.value.height : null,
-    });
-    saving.value = false;
-    if (error) {
+    let failed = false;
+    try {
+      const { error } = await api.layouts.saveLayout(l.id, {
+        placements: changedPlacements(l.placements, draft.value),
+        remove: removedIds(l.placements, draft.value),
+        width: sizeDraft.value.width !== l.width ? sizeDraft.value.width : null,
+        height: sizeDraft.value.height !== l.height ? sizeDraft.value.height : null,
+      });
+      failed = !!error;
+    } catch {
+      // A lost connection: keep the draft so the edits are not lost.
+      failed = true;
+    } finally {
+      saving.value = false;
+    }
+    if (failed) {
       toast.error(t("layout.toast.save_failed"));
       return;
     }
@@ -326,12 +361,17 @@
       </select>
     </label>
 
+    <div v-if="loadFailed" class="flex items-center gap-2 text-sm" data-layout-load-failed>
+      <span class="text-destructive">{{ $t("layout.load_failed") }}</span>
+      <Button variant="outline" size="sm" @click="retryLoad">{{ $t("layout.retry") }}</Button>
+    </div>
+
     <div v-if="layout" class="flex items-center gap-2">
       <template v-if="!editing && !drawing">
-        <Button variant="outline" size="sm" data-layout-edit @click="startEditing">
+        <Button variant="outline" size="sm" :disabled="!ready" data-layout-edit @click="startEditing">
           {{ $t("global.edit") }}
         </Button>
-        <Button variant="outline" size="sm" data-layout-draw @click="startDrawing">
+        <Button variant="outline" size="sm" :disabled="!ready" data-layout-draw @click="startDrawing">
           {{ $t("layout.draw") }}
         </Button>
         <Button variant="outline" size="sm" as-child data-layout-open-location>

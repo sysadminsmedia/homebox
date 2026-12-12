@@ -144,6 +144,16 @@ func (r *LayoutRepository) toOut(ctx context.Context, c *ent.Client, m *ent.Enti
 		return LayoutOut{}, err
 	}
 	for _, p := range rows {
+		// A rack moved to another location keeps its placement row; it is no longer on this layout.
+		if p.Edges.Entity != nil {
+			inside, err := inTree(ctx, c, p.Edges.Entity.ID, loc.ID)
+			if err != nil {
+				return LayoutOut{}, err
+			}
+			if !inside {
+				continue
+			}
+		}
 		mp := LayoutPlacement{X: p.X, Y: p.Y, W: p.W, H: p.H, Rotate: p.Rotate}
 		if p.Edges.Entity != nil {
 			mp.EntityID = p.Edges.Entity.ID
