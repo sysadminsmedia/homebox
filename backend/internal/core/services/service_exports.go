@@ -187,6 +187,28 @@ var exportTables = []tableSpec{
 		deferCols: map[string]string{"attachment_thumbnail": "attachments"},
 	},
 	{
+		// A layout makes a location a drawing area, and a placement puts one
+		// entity on it. Both sit after attachments because the drawing and the
+		// placement picture point at attachment rows, and the placement points
+		// at its layout. The scope goes through the entity, like entity_fields:
+		// a placement's layout is in the same group, and the id map makes
+		// the import refuse one whose layout is not in the archive.
+		name:   "entity_layouts",
+		scope:  "entity_layout_entity IN (SELECT id FROM entities WHERE group_entities = ?)",
+		pkCol:  "id",
+		fkCols: map[string]string{"entity_layout_entity": entitiesTable, "entity_layout_drawing": "attachments"},
+	},
+	{
+		name:  "entity_placements",
+		scope: "entity_placement_entity IN (SELECT id FROM entities WHERE group_entities = ?)",
+		pkCol: "id",
+		fkCols: map[string]string{
+			"entity_placement_entity":  entitiesTable,
+			"entity_placement_layout":  "entity_layouts",
+			"entity_placement_picture": "attachments",
+		},
+	},
+	{
 		name:   "tag_entities",
 		scope:  "tag_id IN (SELECT id FROM tags WHERE group_tags = ?)",
 		fkCols: map[string]string{"tag_id": "tags", "entity_id": entitiesTable},
