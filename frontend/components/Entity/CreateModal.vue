@@ -614,7 +614,7 @@
           form.modelNumber = params.product.modelNumber ?? "";
           form.fields = params.product.fields ?? [];
 
-          if (params.product.imageURL) {
+          if (params.product.imageBase64) {
             appendPhotos([
               {
                 photoName: "product_view.jpg",
