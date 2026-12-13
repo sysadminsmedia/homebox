@@ -435,24 +435,18 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	zw := zip.NewWriter(tmp)
 
 	// Every table is read inside one transaction, so the dump is one snapshot: a save that adds an attachment and
-	// points a layout at it cannot land between two reads and leave a row whose target is not in the archive. On
-	// postgres that needs repeatable read; sqlite (write-ahead log) gives a transaction the state at its first read.
-	snapshot, err := s.beginSnapshot(ctx)
+	// points a layout at it cannot land between two reads and leave a row whose target is not in the archive. The rows
+	// are held in memory and the snapshot is released before the zip, the progress writes and the blob copies, so no
+	// read lock outlives the reads (sqlite in rollback-journal mode would block other writers for the whole export).
+	dumped, err := s.snapshotTables(ctx, gid)
 	if err != nil {
-		return "", 0, fmt.Errorf("begin snapshot: %w", err)
+		_ = zw.Close()
+		return "", 0, err
 	}
-	defer func() { _ = snapshot.Rollback() }()
 
 	counts := make(map[string]int)
 	for i, spec := range exportTables {
-		rows := []map[string]any{}
-		if !spec.omitFromExport {
-			rows, err = dumpTable(ctx, snapshot, s.dialect, spec, gid)
-			if err != nil {
-				_ = zw.Close()
-				return "", 0, fmt.Errorf("dump %s: %w", spec.name, err)
-			}
-		}
+		rows := dumped[i]
 		counts[spec.name] = len(rows)
 
 		w, err := zw.Create(spec.name + ".json")
@@ -472,8 +466,8 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 		_ = s.repos.Exports.SetProgress(ctx, gid, exportID, pct)
 	}
 
-	// Copy attachment blobs into the zip, from the attachment rows of the same snapshot.
-	if err := s.copyAttachmentBlobs(ctx, snapshot, zw, gid); err != nil {
+	// Copy attachment blobs into the zip, for the attachment rows of the same snapshot.
+	if err := s.copyAttachmentBlobs(ctx, zw, attachmentRefs(dumped)); err != nil {
 		_ = zw.Close()
 		return "", 0, fmt.Errorf("copy attachments: %w", err)
 	}
@@ -534,47 +528,62 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	return artifactPath, size, nil
 }
 
-// copyAttachmentBlobs streams every attachment blob in the group — including
-// thumbnail rows — into the zip under attachments/{attachment_id}. Lookup on
-// the import side uses the file's stem (the attachment UUID) via the id map.
-//
-// Reuses the attachments tableSpec scope so the row dump and the blob copy
-// can never disagree about which attachments belong to the group.
-func (s *ExportService) copyAttachmentBlobs(ctx context.Context, db sqlQuerier, zw *zip.Writer, gid uuid.UUID) error {
-	var spec tableSpec
-	for _, t := range exportTables {
-		if t.name == attachmentsTable {
-			spec = t
-			break
-		}
-	}
+// attachmentRef is one attachment row's id and blob path.
+type attachmentRef struct{ id, path string }
 
-	q := "SELECT id, path FROM attachments WHERE " + rebindPlaceholders(spec.scope, s.dialect)
-	args := make([]any, 0, strings.Count(spec.scope, "?"))
-	for i := 0; i < cap(args); i++ {
-		args = append(args, gid.String())
-	}
-	rows, err := db.QueryContext(ctx, q, args...)
+// snapshotTables reads every exported table from one snapshot, in the order of exportTables (a table that is
+// omitted from the export gets no rows), and releases the snapshot before returning.
+func (s *ExportService) snapshotTables(ctx context.Context, gid uuid.UUID) ([][]map[string]any, error) {
+	snapshot, err := s.repos.Exports.BeginSnapshot(ctx, s.dialect == config.DriverPostgres)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("begin snapshot: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	type attRef struct{ id, path string }
-	var refs []attRef
-	for rows.Next() {
-		var id, path string
-		if err := rows.Scan(&id, &path); err != nil {
-			return err
-		}
-		if path == "" {
+	defer func() { _ = snapshot.Rollback() }()
+
+	out := make([][]map[string]any, len(exportTables))
+	for i, spec := range exportTables {
+		out[i] = []map[string]any{}
+		if spec.omitFromExport {
 			continue
 		}
-		refs = append(refs, attRef{id: id, path: path})
+		rows, err := dumpTable(ctx, snapshot, s.dialect, spec, gid)
+		if err != nil {
+			return nil, fmt.Errorf("dump %s: %w", spec.name, err)
+		}
+		out[i] = rows
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
+	return out, nil
+}
 
+// attachmentRefs lists the blobs to copy from the dumped attachments rows — thumbnail rows included, and rows with
+// no path left out — so the row dump and the blob copy can never disagree about which attachments belong to the group.
+func attachmentRefs(dumped [][]map[string]any) []attachmentRef {
+	var refs []attachmentRef
+	for i, spec := range exportTables {
+		if spec.name != attachmentsTable {
+			continue
+		}
+		for _, row := range dumped[i] {
+			id, path := cellString(row["id"]), cellString(row["path"])
+			if id != "" && path != "" {
+				refs = append(refs, attachmentRef{id: id, path: path})
+			}
+		}
+	}
+	return refs
+}
+
+// cellString is a dumped cell as text: a NULL is empty, and a uuid is its string whichever form the driver returned.
+func cellString(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+// copyAttachmentBlobs streams the blob of every attachment ref — thumbnails included — into the zip under
+// attachments/{attachment_id}. Lookup on the import side uses the file's stem (the attachment UUID) via the id map.
+func (s *ExportService) copyAttachmentBlobs(ctx context.Context, zw *zip.Writer, refs []attachmentRef) error {
 	bucket, err := blob.OpenBucket(ctx, s.repos.Attachments.GetConnString())
 	if err != nil {
 		return err
@@ -683,15 +692,6 @@ func (s *ExportService) publishMutation(gid uuid.UUID) {
 	if s.bus != nil {
 		s.bus.Publish(eventbus.EventExportMutation, eventbus.GroupMutationEvent{GID: gid})
 	}
-}
-
-// beginSnapshot opens the read transaction an export reads every table through.
-func (s *ExportService) beginSnapshot(ctx context.Context) (*sql.Tx, error) {
-	var opts *sql.TxOptions
-	if s.dialect == config.DriverPostgres {
-		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
-	}
-	return s.db.Sql().BeginTx(ctx, opts)
 }
 
 // dumpTable runs SELECT * for spec.scope and returns each row as a JSON-

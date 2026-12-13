@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"time"
 	"unicode/utf8"
 
@@ -46,6 +47,17 @@ func mapExport(e *ent.Export) ExportOut {
 		SizeBytes:    e.SizeBytes,
 		Error:        e.Error,
 	}
+}
+
+// BeginSnapshot opens the read-only transaction an export reads its tables through, so they all come from one
+// snapshot. Postgres needs repeatable read for that; sqlite in write-ahead log mode gives a transaction the state at its
+// first read. The caller ends it with Rollback as soon as the reads are done.
+func (r *ExportRepository) BeginSnapshot(ctx context.Context, repeatableRead bool) (*sql.Tx, error) {
+	var opts *sql.TxOptions
+	if repeatableRead {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	}
+	return r.db.Sql().BeginTx(ctx, opts)
 }
 
 func (r *ExportRepository) Create(ctx context.Context, gid uuid.UUID) (ExportOut, error) {
