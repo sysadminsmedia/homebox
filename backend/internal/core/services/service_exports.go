@@ -44,6 +44,9 @@ const ExportSchemaVersion = 1
 // FK/scope reference that points back at it.
 const entitiesTable = "entities"
 
+// attachmentsTable is the on-disk name of the attachments table, hoisted for the same reason.
+const attachmentsTable = "attachments"
+
 // Pubsub topic names used by the export and import workers.
 const (
 	TopicCollectionExport = "collection_export"
@@ -177,14 +180,14 @@ var exportTables = []tableSpec{
 		// have entity_attachments=NULL and are linked only via
 		// attachment_thumbnail on the parent). Each ? is the same gid;
 		// dumpTable/wipeGroup expand based on placeholder count.
-		name: "attachments",
+		name: attachmentsTable,
 		scope: "entity_attachments IN (SELECT id FROM entities WHERE group_entities = ?)" +
 			" OR id IN (SELECT attachment_thumbnail FROM attachments" +
 			" WHERE attachment_thumbnail IS NOT NULL" +
 			" AND entity_attachments IN (SELECT id FROM entities WHERE group_entities = ?))",
 		pkCol:     "id",
 		fkCols:    map[string]string{"entity_attachments": entitiesTable},
-		deferCols: map[string]string{"attachment_thumbnail": "attachments"},
+		deferCols: map[string]string{"attachment_thumbnail": attachmentsTable},
 	},
 	{
 		// A layout makes a location a drawing area, and a placement puts one
@@ -196,7 +199,7 @@ var exportTables = []tableSpec{
 		name:   "entity_layouts",
 		scope:  "entity_layout_entity IN (SELECT id FROM entities WHERE group_entities = ?)",
 		pkCol:  "id",
-		fkCols: map[string]string{"entity_layout_entity": entitiesTable, "entity_layout_drawing": "attachments"},
+		fkCols: map[string]string{"entity_layout_entity": entitiesTable, "entity_layout_drawing": attachmentsTable},
 	},
 	{
 		name:  "entity_placements",
@@ -205,7 +208,7 @@ var exportTables = []tableSpec{
 		fkCols: map[string]string{
 			"entity_placement_entity":  entitiesTable,
 			"entity_placement_layout":  "entity_layouts",
-			"entity_placement_picture": "attachments",
+			"entity_placement_picture": attachmentsTable,
 		},
 	},
 	{
@@ -532,7 +535,7 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 func (s *ExportService) copyAttachmentBlobs(ctx context.Context, zw *zip.Writer, gid uuid.UUID) error {
 	var spec tableSpec
 	for _, t := range exportTables {
-		if t.name == "attachments" {
+		if t.name == attachmentsTable {
 			spec = t
 			break
 		}
@@ -926,7 +929,7 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		}
 		setProgress(80 + int(float64(done)/float64(total)*15))
 	}
-	if err := s.restoreAttachmentBlobs(ctx, zr, idMap["attachments"], blobProgress); err != nil {
+	if err := s.restoreAttachmentBlobs(ctx, zr, idMap[attachmentsTable], blobProgress); err != nil {
 		// Compensating cleanup. The tx is already committed, so a partial blob
 		// restore leaves rows pointing at blobs that don't exist on disk and —
 		// because IsGroupReadyForImport rejects non-empty groups — blocks any
@@ -1544,7 +1547,7 @@ func remapImportRow(
 	// (it only swaps the gid prefix) and reach the blob writer; the
 	// fileblob backend doesn't resolve ".." segments. Validate the
 	// source shape strictly, then re-validate the result.
-	if spec.name == "attachments" {
+	if spec.name == attachmentsTable {
 		if err := rewriteAttachmentPath(row, srcGroupID, gid); err != nil {
 			return "", err
 		}
