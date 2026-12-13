@@ -233,7 +233,8 @@ export function useFloorplan(
       return;
     }
     const { width: reachW, height: reachH } = rackReach(l.racks);
-    const reach = { w: reachW, h: reachH };
+    // Sizes are whole numbers when saved, so a turned rack's edge is rounded up, not left to be rounded down.
+    const reach = { w: Math.ceil(reachW), h: Math.ceil(reachH) };
     last = null;
     apply(D.resizeDrawing(d, width, height, reach));
   }
