@@ -32,6 +32,26 @@ HomeBox supports OpenID Connect (OIDC) authentication, allowing users to log in 
 - **Auto Redirect to OIDC**: Set `HBOX_OIDC_AUTO_REDIRECT=true` to automatically redirect users to the OIDC provider for authentication.
 - **Local Login**: Set `HBOX_OPTIONS_ALLOW_LOCAL_LOGIN=false` to disable the usage of local credentials.
 - **Email Verification**: Set `HBOX_OIDC_VERIFY_EMAIL=true` to require email verification from the OIDC provider before login.
+- **Discovery URL**: Set `HBOX_OIDC_DISCOVERY_URL` when Homebox should fetch the provider's configuration from somewhere other than the issuer URL. Homebox fetches `/.well-known/openid-configuration` from it, and uses the endpoints it lists, but still requires ID tokens issued by `HBOX_OIDC_ISSUER_URL`.
+    - Some providers, such as Azure AD B2C, serve their configuration from a different URL than the issuer in their tokens, and need this set.
+
+## Linking Existing Accounts
+Homebox matches an SSO login to an account by the provider's issuer and subject (the `sub` claim), never by email alone.
+The first time someone signs in with SSO:
+
+- If no Homebox account uses their email, a new account is created and linked to their SSO identity.
+- If a Homebox account already uses their email, the login is refused. Matching on email would let anyone who can set that email at the provider take over the account.
+
+To link an existing account, the user signs in with their password, opens **Profile**, and chooses **Link SSO account**. Homebox asks for their current password, sends them to the provider, and links the identity they sign in with. An SSO identity can be linked to only one account, and a linked account must be unlinked before it can be linked to a different identity. Unlinking also requires the account's password.
+
+### Automatic linking by verified email
+If local login is disabled (`HBOX_OPTIONS_ALLOW_LOCAL_LOGIN=false`), users with existing accounts can't sign in with a password to link them. For that case, set `HBOX_OIDC_AUTO_LINK_VERIFIED_EMAIL=true`: the first SSO login then links to the existing account with the same email, but only when:
+
+- the provider marks the email as verified (the `email_verified` claim, or the claim named by `HBOX_OIDC_EMAIL_VERIFIED_CLAIM`), and
+- the account has no SSO identity linked yet. An existing link is never replaced.
+
+> [!WARNING]
+> Only enable automatic linking if you trust your provider to verify email addresses and you control who can create accounts there. Anyone who can get a verified email claim for an address gets the Homebox account using it.
 
 ## Security Considerations
 - Store `HBOX_OIDC_CLIENT_SECRET` in a securely, (e.g., environment variable manager or secret management tool).

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/apikey"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
@@ -269,6 +270,21 @@ func (_u *UserUpdate) AddAPIKeys(v ...*APIKey) *UserUpdate {
 	return _u.AddAPIKeyIDs(ids...)
 }
 
+// AddFederatedCredentialIDs adds the "federated_credentials" edge to the FederatedCredential entity by IDs.
+func (_u *UserUpdate) AddFederatedCredentialIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.AddFederatedCredentialIDs(ids...)
+	return _u
+}
+
+// AddFederatedCredentials adds the "federated_credentials" edges to the FederatedCredential entity.
+func (_u *UserUpdate) AddFederatedCredentials(v ...*FederatedCredential) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddFederatedCredentialIDs(ids...)
+}
+
 // AddNotifierIDs adds the "notifiers" edge to the Notifier entity by IDs.
 func (_u *UserUpdate) AddNotifierIDs(ids ...uuid.UUID) *UserUpdate {
 	_u.mutation.AddNotifierIDs(ids...)
@@ -386,6 +402,27 @@ func (_u *UserUpdate) RemoveAPIKeys(v ...*APIKey) *UserUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAPIKeyIDs(ids...)
+}
+
+// ClearFederatedCredentials clears all "federated_credentials" edges to the FederatedCredential entity.
+func (_u *UserUpdate) ClearFederatedCredentials() *UserUpdate {
+	_u.mutation.ClearFederatedCredentials()
+	return _u
+}
+
+// RemoveFederatedCredentialIDs removes the "federated_credentials" edge to FederatedCredential entities by IDs.
+func (_u *UserUpdate) RemoveFederatedCredentialIDs(ids ...uuid.UUID) *UserUpdate {
+	_u.mutation.RemoveFederatedCredentialIDs(ids...)
+	return _u
+}
+
+// RemoveFederatedCredentials removes "federated_credentials" edges to FederatedCredential entities.
+func (_u *UserUpdate) RemoveFederatedCredentials(v ...*FederatedCredential) *UserUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveFederatedCredentialIDs(ids...)
 }
 
 // ClearNotifiers clears all "notifiers" edges to the Notifier entity.
@@ -741,6 +778,51 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.FederatedCredentialsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedFederatedCredentialsIDs(); len(nodes) > 0 && !_u.mutation.FederatedCredentialsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.FederatedCredentialsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _u.mutation.NotifiersCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -1085,6 +1167,21 @@ func (_u *UserUpdateOne) AddAPIKeys(v ...*APIKey) *UserUpdateOne {
 	return _u.AddAPIKeyIDs(ids...)
 }
 
+// AddFederatedCredentialIDs adds the "federated_credentials" edge to the FederatedCredential entity by IDs.
+func (_u *UserUpdateOne) AddFederatedCredentialIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.AddFederatedCredentialIDs(ids...)
+	return _u
+}
+
+// AddFederatedCredentials adds the "federated_credentials" edges to the FederatedCredential entity.
+func (_u *UserUpdateOne) AddFederatedCredentials(v ...*FederatedCredential) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddFederatedCredentialIDs(ids...)
+}
+
 // AddNotifierIDs adds the "notifiers" edge to the Notifier entity by IDs.
 func (_u *UserUpdateOne) AddNotifierIDs(ids ...uuid.UUID) *UserUpdateOne {
 	_u.mutation.AddNotifierIDs(ids...)
@@ -1202,6 +1299,27 @@ func (_u *UserUpdateOne) RemoveAPIKeys(v ...*APIKey) *UserUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAPIKeyIDs(ids...)
+}
+
+// ClearFederatedCredentials clears all "federated_credentials" edges to the FederatedCredential entity.
+func (_u *UserUpdateOne) ClearFederatedCredentials() *UserUpdateOne {
+	_u.mutation.ClearFederatedCredentials()
+	return _u
+}
+
+// RemoveFederatedCredentialIDs removes the "federated_credentials" edge to FederatedCredential entities by IDs.
+func (_u *UserUpdateOne) RemoveFederatedCredentialIDs(ids ...uuid.UUID) *UserUpdateOne {
+	_u.mutation.RemoveFederatedCredentialIDs(ids...)
+	return _u
+}
+
+// RemoveFederatedCredentials removes "federated_credentials" edges to FederatedCredential entities.
+func (_u *UserUpdateOne) RemoveFederatedCredentials(v ...*FederatedCredential) *UserUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveFederatedCredentialIDs(ids...)
 }
 
 // ClearNotifiers clears all "notifiers" edges to the Notifier entity.
@@ -1580,6 +1698,51 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikey.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.FederatedCredentialsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedFederatedCredentialsIDs(); len(nodes) > 0 && !_u.mutation.FederatedCredentialsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.FederatedCredentialsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.FederatedCredentialsTable,
+			Columns: []string{user.FederatedCredentialsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(federatedcredential.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

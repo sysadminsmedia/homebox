@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -150,6 +152,10 @@ type Thumbnail struct {
 	Enabled bool `yaml:"enabled" conf:"default:true"`
 	Width   int  `yaml:"width"   conf:"default:500"`
 	Height  int  `yaml:"height"  conf:"default:500"`
+	// MaxPixels caps the decoded size (width * height) of a source image the
+	// thumbnail worker will decode. Decoded memory scales with pixel count, not
+	// file size, so a tiny compressed image can otherwise demand gigabytes.
+	MaxPixels int `yaml:"max_pixels" conf:"default:120000000"`
 }
 
 type DebugConf struct {
@@ -158,8 +164,9 @@ type DebugConf struct {
 }
 
 type WebConfig struct {
-	Port string `yaml:"port" conf:"default:7745"`
-	Host string `yaml:"host"`
+	Port    string `yaml:"port"     conf:"default:7745"`
+	Host    string `yaml:"host"`
+	AppBase string `yaml:"app_base" conf:"default:/"`
 	// MaxUploadSize is the body cap (in MB) applied to ordinary upload
 	// endpoints (attachments, item imports, etc.). Defaults to 10 MB.
 	MaxUploadSize int64 `yaml:"max_file_upload" conf:"default:10"`
@@ -194,6 +201,7 @@ type LabelMakerConf struct {
 
 type OIDCConf struct {
 	IssuerURL          string        `yaml:"issuer_url"`
+	DiscoveryURL       string        `yaml:"discovery_url"`
 	ClientID           string        `yaml:"client_id"`
 	ClientSecret       string        `yaml:"client_secret"`
 	Scope              string        `yaml:"scope"                conf:"default:openid profile email"`
@@ -208,6 +216,13 @@ type OIDCConf struct {
 	Enabled            bool          `yaml:"enabled"              conf:"default:false"`
 	AutoRedirect       bool          `yaml:"auto_redirect"        conf:"default:false"`
 	VerifyEmail        bool          `yaml:"verify_email"         conf:"default:false"`
+	// AutoLinkVerifiedEmail lets a first-time OIDC login attach to an existing
+	// account with the same email, instead of refusing the login. It only applies
+	// when the provider marks the email as verified and the account has no OIDC
+	// identity linked yet. Off by default: whoever controls an email claim at the
+	// provider would otherwise get that Homebox account. Users can always link
+	// explicitly from their profile instead.
+	AutoLinkVerifiedEmail bool `yaml:"auto_link_verified_email" conf:"default:false"`
 }
 
 func (c OIDCConf) MarshalJSON() ([]byte, error) {
@@ -244,6 +259,70 @@ type AuthConfig struct {
 	// Must stay stable across restarts — rotating it invalidates every issued key.
 	// Generate with `openssl rand -base64 48`.
 	APIKeyPepper string `yaml:"api_key_pepper" conf:"mask"`
+	// WorkloadIdentity configures workload identity federation: exchanging a
+	// token from an external OIDC issuer (CI jobs, Kubernetes service
+	// accounts, other identity providers) for a short-lived Homebox token.
+	WorkloadIdentity WorkloadIdentityConf `yaml:"workload_identity"`
+}
+
+// WorkloadIdentityConf controls workload identity federation. The feature is
+// off until at least one issuer is allowed. Only issuers listed here can be
+// used in a federated credential, so users cannot make the server fetch
+// discovery documents or keys from arbitrary URLs.
+type WorkloadIdentityConf struct {
+	// AllowedIssuers are the OIDC issuer URLs (exactly as they appear in the
+	// tokens' "iss" claim) that federated credentials may trust, separated by
+	// semicolons, e.g. https://token.actions.githubusercontent.com.
+	AllowedIssuers []string `yaml:"allowed_issuers"`
+	// TokenTTL is the longest lifetime of an exchanged token. The token never
+	// outlives the external token it was exchanged for.
+	TokenTTL time.Duration `yaml:"token_ttl" conf:"default:1h"`
+}
+
+// Enabled reports whether any issuer is allowed.
+func (c WorkloadIdentityConf) Enabled() bool {
+	return len(c.AllowedIssuers) > 0
+}
+
+// IsAllowedIssuer reports whether issuer is in the allow list. Issuers are
+// compared exactly, as the "iss" claim must be.
+func (c WorkloadIdentityConf) IsAllowedIssuer(issuer string) bool {
+	return slices.Contains(c.AllowedIssuers, issuer)
+}
+
+// Validate checks each allowed issuer is an absolute URL. https is required,
+// except for loopback and private addresses (see IsLocalNetworkIP), since the
+// signing keys are fetched from the issuer and must not be open to tampering.
+func (c *WorkloadIdentityConf) Validate() error {
+	cleaned := make([]string, 0, len(c.AllowedIssuers))
+	for _, raw := range c.AllowedIssuers {
+		issuer := strings.TrimSpace(raw)
+		if issuer == "" {
+			continue
+		}
+		u, err := url.Parse(issuer)
+		if err != nil || u.Hostname() == "" {
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q is not an absolute URL", issuer)
+		}
+		switch u.Scheme {
+		case "https":
+		case "http":
+			if ip := net.ParseIP(u.Hostname()); ip == nil || !IsLocalNetworkIP(ip) {
+				return fmt.Errorf("auth.workload_identity.allowed_issuers: %q uses insecure http for a non-local host: use https", issuer)
+			}
+		default:
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q has unsupported scheme %q", issuer, u.Scheme)
+		}
+		if u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q must not have a query or fragment", issuer)
+		}
+		cleaned = append(cleaned, issuer)
+	}
+	if c.TokenTTL <= 0 {
+		return errors.New("auth.workload_identity.token_ttl must be positive")
+	}
+	c.AllowedIssuers = cleaned
+	return nil
 }
 
 func (c AuthConfig) MarshalJSON() ([]byte, error) {
@@ -319,7 +398,37 @@ func New(buildstr string, description string) (*Config, error) {
 		}
 	}
 
+	if err := cfg.Auth.WorkloadIdentity.Validate(); err != nil {
+		return &cfg, fmt.Errorf("invalid workload identity config: %w", err)
+	}
+
+	cfg.Web.AppBase, err = normalizePath(cfg.Web.AppBase)
+	if err != nil {
+		return &cfg, err
+	}
+
 	return &cfg, nil
+}
+
+var validPathRe = regexp.MustCompile(`^[a-zA-Z0-9/\-_.]+$`)
+
+// normalizePath ensures the path always has a leading and trailing slash,
+// so it can safely be used as a URL path prefix.
+// Only allows alphanumeric characters, hyphens, underscores, dots, and slashes.
+func normalizePath(p string) (string, error) {
+	if p == "" {
+		return "/", nil
+	}
+	if !validPathRe.MatchString(p) {
+		return "", fmt.Errorf("HBOX_WEB_APP_BASE contains invalid characters (%q); only a-z, 0-9, /, -, _, . are allowed", p)
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	if !strings.HasSuffix(p, "/") {
+		p += "/"
+	}
+	return p, nil
 }
 
 // Print prints the configuration to stdout as an indented JSON document.

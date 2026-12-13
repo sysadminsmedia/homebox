@@ -313,6 +313,53 @@ func TestEntityLocation_QueryByLocationFindsOverriddenChild(t *testing.T) {
 	assert.NotContains(t, atticIDs, child.ID, "Attic must not list an item stored in the Basement")
 }
 
+// The item page lists an item's children by parent, not by location, so a
+// spare part stored elsewhere still shows up under the product it belongs to,
+// and its card can say where it is stored.
+func TestEntityLocation_QueryByParentItemFindsOverriddenChild(t *testing.T) {
+	ctx := context.Background()
+	f := newLocationFixture(t, "loc-query-parent-item")
+
+	parent, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name: testParentName, EntityTypeID: f.itemType, ParentID: f.attic.ID,
+	})
+	require.NoError(t, err)
+
+	storedElsewhere, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name: "Spare Part", EntityTypeID: f.itemType,
+		ParentID:   parent.ID,
+		LocationID: f.basement.ID,
+	})
+	require.NoError(t, err)
+
+	inherited, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name: testChildName, EntityTypeID: f.itemType, ParentID: parent.ID,
+	})
+	require.NoError(t, err)
+
+	children, err := tRepos.Entities.QueryByGroup(ctx, f.gid, EntityQuery{
+		ParentItemIDs: []uuid.UUID{parent.ID},
+		Page:          -1,
+	})
+	require.NoError(t, err)
+	ids := make([]uuid.UUID, 0, len(children.Items))
+	for _, e := range children.Items {
+		ids = append(ids, e.ID)
+
+		switch e.ID {
+		case storedElsewhere.ID:
+			require.NotNil(t, e.Location, "own location should be listed")
+			assert.Equal(t, f.basement.ID, e.Location.ID)
+		case inherited.ID:
+			assert.Nil(t, e.Location, "an inherited location is not the item's own")
+		}
+		require.NotNil(t, e.Parent)
+		require.NotNil(t, e.Parent.EntityType, "the UI needs the parent's type to link it")
+		assert.False(t, e.Parent.EntityType.IsLocation)
+	}
+	assert.ElementsMatch(t, []uuid.UUID{storedElsewhere.ID, inherited.ID}, ids)
+}
+
 // The recursive tree SQL has to honor the override in both arms. The spare part
 // belongs under the Basement, exactly once — handling only one arm lists it
 // twice, which is worse than the bug we're fixing.
@@ -519,4 +566,48 @@ func TestEntityLocation_DeletingLocationFallsBackToInheritance(t *testing.T) {
 	assert.Equal(t, f.attic.ID, survived.Location.ID, "it falls back to the parent's location")
 	require.NotNil(t, survived.Parent)
 	assert.Equal(t, parent.ID, survived.Parent.ID)
+}
+
+// #1871: child locations returned with a location must carry their item count,
+// like the location list does.
+func TestEntityLocation_GetOneByGroupChildItemCount(t *testing.T) {
+	ctx := context.Background()
+	f := newLocationFixture(t, "loc-child-item-count")
+
+	locType, err := tRepos.EntityTypes.GetDefault(ctx, f.gid, true)
+	require.NoError(t, err)
+
+	withItems, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name:         "Shelf",
+		EntityTypeID: locType.ID,
+		ParentID:     f.attic.ID,
+	})
+	require.NoError(t, err)
+	empty, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+		Name:         "Box",
+		EntityTypeID: locType.ID,
+		ParentID:     f.attic.ID,
+	})
+	require.NoError(t, err)
+
+	for _, qty := range []float64{2, 5} {
+		_, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{
+			Name:         "Item",
+			EntityTypeID: f.itemType,
+			ParentID:     withItems.ID,
+			Quantity:     qty,
+		})
+		require.NoError(t, err)
+	}
+
+	attic, err := tRepos.Entities.GetOneByGroup(ctx, f.gid, f.attic.ID)
+	require.NoError(t, err)
+	require.Len(t, attic.Children, 2)
+
+	counts := map[uuid.UUID]float64{}
+	for _, c := range attic.Children {
+		counts[c.ID] = c.ItemCount
+	}
+	assert.InDelta(t, 7, counts[withItems.ID], 0)
+	assert.InDelta(t, 0, counts[empty.ID], 0)
 }

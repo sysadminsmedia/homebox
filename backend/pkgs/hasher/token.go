@@ -16,6 +16,11 @@ import (
 // at a glance (e.g. in logs or secret scanners).
 const APIKeyPrefix = "hb_"
 
+// FederatedTokenPrefix marks short-lived tokens issued by exchanging an
+// external workload token (workload identity federation). The prefix lets the
+// auth middleware route the token to the right table without a second lookup.
+const FederatedTokenPrefix = "hbwi_"
+
 type Token struct {
 	Raw  string
 	Hash []byte
@@ -93,13 +98,24 @@ func GenerateAPIKey() Token {
 }
 
 func GenerateAPIKeyCtx(ctx context.Context) Token {
-	_, span := hasherTracer().Start(ctx, "hasher.GenerateAPIKey")
+	return generatePepperedToken(ctx, "hasher.GenerateAPIKey", APIKeyPrefix)
+}
+
+// GenerateFederatedTokenCtx produces a token for workload identity
+// federation, in the same format and with the same peppered hash as an API
+// key but with FederatedTokenPrefix.
+func GenerateFederatedTokenCtx(ctx context.Context) Token {
+	return generatePepperedToken(ctx, "hasher.GenerateFederatedToken", FederatedTokenPrefix)
+}
+
+func generatePepperedToken(ctx context.Context, spanName, prefix string) Token {
+	_, span := hasherTracer().Start(ctx, spanName)
 	defer span.End()
 
 	randomBytes := make([]byte, 32)
 	_, _ = rand.Read(randomBytes)
 
-	plainText := APIKeyPrefix + base64.RawURLEncoding.EncodeToString(randomBytes)
+	plainText := prefix + base64.RawURLEncoding.EncodeToString(randomBytes)
 	hash := HashAPIKey(plainText)
 
 	span.SetAttributes(

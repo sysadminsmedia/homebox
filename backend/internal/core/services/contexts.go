@@ -104,3 +104,23 @@ func IsAPIKeyAuth(ctx context.Context) bool {
 	v, _ := ctx.Value(ContextAPIKey).(bool)
 	return v
 }
+
+// ContextWorkloadIdentity marks a request authenticated with a token issued
+// by workload identity federation. Such requests also carry the API-key
+// marker, so they get the same access as an API key, and are further refused
+// on routes that manage credentials, sessions, the account, or collection
+// membership.
+var ContextWorkloadIdentity = &contextKeys{name: "WorkloadIdentity"}
+
+// SetWorkloadIdentityAuth marks the request as authenticated through a
+// federated credential. The ID of the credential is recorded for auditing.
+func SetWorkloadIdentityAuth(ctx context.Context, credentialID uuid.UUID) context.Context {
+	return context.WithValue(ctx, ContextWorkloadIdentity, credentialID)
+}
+
+// IsWorkloadIdentityAuth reports whether the request was authenticated with a
+// token issued by workload identity federation.
+func IsWorkloadIdentityAuth(ctx context.Context) bool {
+	_, ok := ctx.Value(ContextWorkloadIdentity).(uuid.UUID)
+	return ok
+}

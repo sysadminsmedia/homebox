@@ -1,0 +1,132 @@
+---
+title: Authentik
+description: Let an authentik service account or OAuth2 client call the HomeBox API.
+sidebar:
+  order: 2
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+An authentik OAuth2 provider issues signed JWTs through the client-credentials grant, which a workload exchanges
+for a HomeBox token. Tested with authentik 2025.10.
+
+In this guide the application slug is `homebox-ci`, and HomeBox runs at `https://homebox.example.com`.
+
+## 1. Create the application and provider
+
+<Steps>
+
+1. In the admin interface, open **Applications → Applications → Create with provider**. Name the application
+   (slug `homebox-ci`), and pick **OAuth2/OpenID Provider**.
+
+2. Set **Client type** to *Confidential* and copy the **Client ID** and **Client Secret**.
+
+3. Under **Advanced protocol settings**, choose a **Signing Key** (for example *authentik Self-signed
+   Certificate*). This is required: without one, authentik signs tokens with the client secret (HS256) and
+   publishes no keys, so HomeBox can't verify them.
+
+4. Leave **Issuer mode** as *Each provider has a different issuer*. Pick a **Subject mode**; it decides what goes
+   in `sub` for service-account tokens (see option B below).
+
+5. Finish the wizard.
+
+</Steps>
+
+The issuer is `https://authentik.example.com/application/o/homebox-ci/`, **with** the trailing slash.
+
+## 2. Get a token
+
+authentik offers two ways for a machine to get a token. Pick one.
+
+### Option A: client ID and secret
+
+The simplest option: the client authenticates with its own secret, and authentik acts as a built-in service
+account for the provider.
+
+```bash
+TOKEN=$(curl -s -X POST https://authentik.example.com/application/o/token/ \
+  -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET" \
+  -d scope=openid | jq -r .access_token)
+```
+
+`sub` looks like `ak-homebox-ci-client_credentials`.
+
+### Option B: a service account
+
+Use this to give each job its own identity, and revoke them one at a time.
+
+<Steps>
+
+1. Open **Directory → Users → New Service Account**, name it (e.g. `homebox-backup-job`), and copy the token it
+   shows. That token is the account's app password.
+
+2. Request a token with the account's username and app password:
+
+   ```bash
+   TOKEN=$(curl -s -X POST https://authentik.example.com/application/o/token/ \
+     -d grant_type=client_credentials -d client_id="$CLIENT_ID" \
+     -d username=homebox-backup-job -d password="$APP_PASSWORD" \
+     -d scope=openid | jq -r .access_token)
+   ```
+
+</Steps>
+
+`sub` depends on the provider's **Subject mode**: the username with *Based on the User's username*, or a hashed ID
+with the default *Based on the User's hashed ID*.
+
+The same flow works for a person: an app password they create for themselves lets automation act as them.
+
+Check what you got:
+
+```bash
+echo "$TOKEN" | jq -R 'split(".")[1] | @base64d | fromjson | {iss, sub, aud}'
+```
+
+```json
+{
+  "iss": "https://authentik.example.com/application/o/homebox-ci/",
+  "sub": "homebox-backup-job",
+  "aud": "homebox-ci"
+}
+```
+
+`aud` is always the provider's client ID.
+
+## 3. Allow the issuer in HomeBox
+
+```yaml
+HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://authentik.example.com/application/o/homebox-ci/"
+```
+
+## 4. Add a federated credential
+
+On **Profile → Workload identity federation → Add federated credential** in HomeBox:
+
+| Field    | Value                                                                                    |
+|----------|------------------------------------------------------------------------------------------|
+| Issuer   | `https://authentik.example.com/application/o/homebox-ci/`                                |
+| Subject  | the token's `sub`, e.g. `ak-homebox-ci-client_credentials` (option A) or `homebox-backup-job` (option B) |
+| Audience | the provider's client ID                                                                 |
+
+Copy the **Credential ID** after saving.
+
+## 5. Exchange and call the API
+
+```bash
+HB_TOKEN=$(curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d client_id="$CREDENTIAL_ID" \
+  --data-urlencode "subject_token=$TOKEN" | jq -r .access_token)
+
+curl -sH "Authorization: Bearer $HB_TOKEN" https://homebox.example.com/api/v1/entities
+```
+
+The HomeBox token lives as long as the authentik token (the provider's *Access token validity*, 1 hour by
+default, capped by `HBOX_AUTH_WORKLOAD_IDENTITY_TOKEN_TTL`).
+
+## Troubleshooting
+
+- **The issuer can't be selected, or `invalid_grant` mentioning the issuer**: the trailing `/` is part of
+  authentik's issuer. Copy `issuer` from `…/application/o/homebox-ci/.well-known/openid-configuration`.
+- **`invalid_grant`, log mentions the signature or algorithm**: the provider has no signing key, so tokens are
+  HS256. Set one under **Advanced protocol settings**.

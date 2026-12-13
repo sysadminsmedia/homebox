@@ -1,0 +1,50 @@
+---
+title: GitLab CI
+description: Call the HomeBox API from a GitLab CI/CD job without storing a secret.
+sidebar:
+  order: 4
+---
+
+GitLab CI/CD jobs can be given OIDC ID tokens with `id_tokens`. The job exchanges one for a HomeBox token.
+
+## 1. Allow GitLab's issuer
+
+The issuer is your GitLab URL: `https://gitlab.com` for GitLab.com, or your instance's URL.
+
+```yaml
+HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://gitlab.com"
+```
+
+## 2. Add a federated credential
+
+On **Profile → Workload identity federation → Add federated credential**:
+
+| Field    | Value                                                                                  |
+|----------|----------------------------------------------------------------------------------------|
+| Issuer   | `https://gitlab.com`                                                                   |
+| Subject  | `project_path:my-group/my-project:ref_type:branch:ref:main`                            |
+| Audience | `https://homebox.example.com`                                                          |
+
+GitLab's `sub` is `project_path:<group>/<project>:ref_type:<branch or tag>:ref:<name>`. Use `*` for the parts
+that change, e.g. `project_path:my-group/my-project:ref_type:tag:ref:*`. On GitLab.com, pin the project with the
+claim condition `project_id` = your project's numeric ID, and consider `ref_protected` = `true`.
+
+Save the credential and add its ID as a CI/CD variable, e.g. `HOMEBOX_CREDENTIAL_ID`.
+
+## 3. Use it in a job
+
+```yaml
+sync-inventory:
+  image: alpine:3
+  id_tokens:
+    HOMEBOX_ID_TOKEN:
+      aud: https://homebox.example.com
+  script:
+    - apk add --no-cache curl jq
+    - |
+      TOKEN=$(curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+        -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+        -d client_id="$HOMEBOX_CREDENTIAL_ID" \
+        --data-urlencode "subject_token=$HOMEBOX_ID_TOKEN" | jq -r .access_token)
+    - curl -sH "Authorization: Bearer $TOKEN" https://homebox.example.com/api/v1/entities
+```

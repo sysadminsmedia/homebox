@@ -1,0 +1,78 @@
+---
+title: GitHub Actions
+description: Call the HomeBox API from a GitHub Actions workflow without storing a secret.
+sidebar:
+  order: 3
+---
+
+Every GitHub Actions job can request an OIDC token from GitHub. The job exchanges it for a HomeBox token, so there's
+no HomeBox secret in the repository.
+
+## 1. Allow GitHub's issuer
+
+```yaml
+HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://token.actions.githubusercontent.com"
+```
+
+## 2. Add a federated credential
+
+On **Profile → Workload identity federation → Add federated credential**:
+
+| Field    | Value                                                                    |
+|----------|--------------------------------------------------------------------------|
+| Issuer   | `https://token.actions.githubusercontent.com`                            |
+| Subject  | which jobs may sign in; see below                                         |
+| Audience | `https://homebox.example.com` (the workflow requests a token for this)   |
+
+GitHub's `sub` depends on what triggered the job:
+
+| Job                                   | `sub`                                                  |
+|---------------------------------------|--------------------------------------------------------|
+| Push to a branch                      | `repo:my-org/my-repo:ref:refs/heads/main`              |
+| Tag                                   | `repo:my-org/my-repo:ref:refs/tags/v1.2.3`             |
+| Job using an environment              | `repo:my-org/my-repo:environment:production`           |
+| Pull request                          | `repo:my-org/my-repo:pull_request`                     |
+
+Use `*` for the parts that change, such as `repo:my-org/my-repo:ref:refs/tags/*`, or for custom subject formats
+that include run details. GitHub is shared by everyone, so keep the subject narrow and pin it with claim
+conditions. `repository_id` and `repository_owner_id` are numeric and survive renames, and they stop a deleted
+repository's name being reused against you:
+
+| Claim                 | Value        |
+|-----------------------|--------------|
+| `repository_owner_id` | `1234567`    |
+| `repository_id`       | `89012345`   |
+
+Find them with `gh api repos/my-org/my-repo --jq '{id, owner: .owner.id}'`.
+
+Save the credential and put its ID in a repository variable, e.g. `HOMEBOX_CREDENTIAL_ID`.
+
+## 3. Use it in a workflow
+
+```yaml
+permissions:
+  id-token: write   # lets the job request an OIDC token
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get a HomeBox token
+        run: |
+          JWT=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://homebox.example.com" | jq -r .value)
+          TOKEN=$(curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d client_id=${{ vars.HOMEBOX_CREDENTIAL_ID }} \
+            --data-urlencode "subject_token=$JWT" | jq -r .access_token)
+          echo "::add-mask::$TOKEN"
+          echo "HOMEBOX_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - run: curl -sH "Authorization: Bearer $HOMEBOX_TOKEN" https://homebox.example.com/api/v1/entities
+```
+
+GitHub's token is valid for a few minutes, and the HomeBox token expires with it. Exchange again in a later step if
+the job runs long.
+
+HomeBox has to be reachable from the runner. For a HomeBox that isn't on the internet, use a self-hosted runner.

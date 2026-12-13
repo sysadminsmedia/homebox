@@ -149,7 +149,8 @@ type (
 		Archived                 bool      `json:"archived"`
 		SyncChildEntityLocations bool      `json:"syncChildEntityLocations"`
 		// Warranty
-		LifetimeWarranty bool `json:"lifetimeWarranty"`
+		LifetimeWarranty         bool `json:"lifetimeWarranty"`
+		NotifyWarrantyExpiration bool `json:"notifyWarrantyExpiration"`
 	}
 
 	EntityPatch struct {
@@ -177,7 +178,11 @@ type (
 		PurchasePrice float64 `json:"purchasePrice"`
 
 		// Edges
-		Parent     *EntitySummary     `json:"parent,omitempty"     extensions:"x-nullable,x-omitempty"`
+		Parent *EntitySummary `json:"parent,omitempty" extensions:"x-nullable,x-omitempty"`
+		// Location is set only when this entity has its own location, i.e. it is
+		// stored somewhere other than its parent item. Unlike EntityOut.Location
+		// it is not resolved, which would cost an ancestor walk per row.
+		Location   *EntitySummary     `json:"location,omitempty"   extensions:"x-nullable,x-omitempty"`
 		EntityType *EntityTypeSummary `json:"entityType,omitempty" extensions:"x-nullable,x-omitempty"`
 		Tags       []TagSummary       `json:"tags"`
 
@@ -192,6 +197,9 @@ type (
 	}
 
 	EntityOut struct {
+		// Embedded first: swag merges fields in order, so the Parent and Location
+		// below must come after it to keep their own docs in the generated spec.
+		EntitySummary
 		Parent *EntitySummary `json:"parent,omitempty" extensions:"x-nullable,x-omitempty"`
 		// Location is resolved: this entity's own location, else the nearest
 		// location ancestor. Read-only — write via LocationID.
@@ -200,8 +208,7 @@ type (
 		// inherited. Same name as the EntityUpdate field so a GET/PUT round trip
 		// doesn't pin an inherited location or drop an explicit one.
 		LocationID *uuid.UUID `json:"locationId,omitempty" extensions:"x-nullable,x-omitempty"`
-		EntitySummary
-		AssetID AssetID `json:"assetId,string"`
+		AssetID    AssetID    `json:"assetId,string"`
 
 		SyncChildEntityLocations bool `json:"syncChildEntityLocations"`
 
@@ -210,9 +217,10 @@ type (
 		Manufacturer string `json:"manufacturer"`
 
 		// Warranty
-		LifetimeWarranty bool       `json:"lifetimeWarranty"`
-		WarrantyExpires  types.Date `json:"warrantyExpires"`
-		WarrantyDetails  string     `json:"warrantyDetails"`
+		LifetimeWarranty         bool       `json:"lifetimeWarranty"`
+		WarrantyExpires          types.Date `json:"warrantyExpires"`
+		WarrantyDetails          string     `json:"warrantyDetails"`
+		NotifyWarrantyExpiration bool       `json:"notifyWarrantyExpiration"`
 
 		// Purchase
 		PurchaseDate types.Date `json:"purchaseDate"`
@@ -251,6 +259,12 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 		parent = &p
 	}
 
+	var location *EntitySummary
+	if e.Edges.Location != nil {
+		l := mapEntitySummary(e.Edges.Location)
+		location = &l
+	}
+
 	var et *EntityTypeSummary
 	if e.Edges.EntityType != nil {
 		s := mapEntityTypeSummary(e.Edges.EntityType)
@@ -286,6 +300,7 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 
 		// Edges
 		Parent:     parent,
+		Location:   location,
 		EntityType: et,
 		Tags:       tags,
 
@@ -352,6 +367,7 @@ func mapEntityOut(e *ent.Entity) EntityOut {
 		LifetimeWarranty:         e.LifetimeWarranty,
 		WarrantyExpires:          types.DateFromDBTime(e.WarrantyExpires),
 		WarrantyDetails:          e.WarrantyDetails,
+		NotifyWarrantyExpiration: e.NotifyWarrantyExpiration,
 		SyncChildEntityLocations: e.SyncChildEntityLocations,
 
 		// Identification
@@ -377,7 +393,29 @@ func mapEntityOut(e *ent.Entity) EntityOut {
 	}
 }
 
-// resolveDefaultEntityType finds or creates the default entity type for a group.
+// GetWarrantyExpiringOn returns the entities in a group whose warranty expires
+// on the given date and that have opted in to warranty-expiration notifications.
+func (r *EntityRepository) GetWarrantyExpiringOn(ctx context.Context, gid uuid.UUID, dt types.Date) ([]EntityOut, error) {
+	start := dt.Time()
+	end := start.AddDate(0, 0, 1)
+
+	entities, err := r.db.Entity.Query().
+		Where(
+			entity.HasGroupWith(group.ID(gid)),
+			entity.NotifyWarrantyExpiration(true),
+			entity.LifetimeWarranty(false),
+			entity.WarrantyExpiresGTE(start),
+			entity.WarrantyExpiresLT(end),
+		).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return mapEach(entities, mapEntityOut), nil
+}
+
+// resolveDefaultEntityType finds or creates the default location entity type for a group.
 func (r *EntityRepository) resolveDefaultEntityType(ctx context.Context, gid uuid.UUID, isLocation bool) (uuid.UUID, error) {
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.resolveDefaultEntityType",
 		trace.WithAttributes(
@@ -459,6 +497,10 @@ func (r *EntityRepository) getOneTx(ctx context.Context, tx *ent.Tx, where ...pr
 		WithGroup().
 		WithChildren(func(eq *ent.EntityQuery) {
 			eq.WithEntityType()
+			// Match the case-insensitive name order of the locations tree.
+			eq.Order(func(s *sql.Selector) {
+				s.OrderBy(sql.Lower(s.C(entity.FieldName)), s.C(entity.FieldID))
+			})
 		}).
 		WithAttachments().
 		Only(ctx)
@@ -584,8 +626,25 @@ func (r *EntityRepository) GetOneByGroup(ctx context.Context, gid, id uuid.UUID)
 	defer span.End()
 
 	out, err := r.getOne(ctx, entity.ID(id), entity.HasGroupWith(group.ID(gid)))
-	recordSpanError(span, err)
-	return out, err
+	if err != nil {
+		recordSpanError(span, err)
+		return out, err
+	}
+
+	// Child locations need the same item count the location list returns,
+	// so their cards on the location page can show it.
+	if len(out.Children) > 0 {
+		ids := lo.Map(out.Children, func(c EntitySummary, _ int) uuid.UUID { return c.ID })
+		counts, cErr := r.getChildItemCounts(ctx, gid, ids)
+		if cErr != nil {
+			recordSpanError(span, cErr)
+		} else {
+			for i := range out.Children {
+				out.Children[i].ItemCount = counts[out.Children[i].ID]
+			}
+		}
+	}
+	return out, nil
 }
 
 func entityQuerySpanAttrs(gid uuid.UUID, q EntityQuery) []attribute.KeyValue {
@@ -943,7 +1002,12 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 
 	qb = qb.
 		WithTag().
-		WithParent().
+		// The parent's type tells the UI whether to link it as an item or a
+		// location; the location edge is the item's own location (#1688).
+		WithParent(func(eq *ent.EntityQuery) {
+			eq.WithEntityType()
+		}).
+		WithLocation().
 		WithEntityType().
 		WithAttachments(func(aq *ent.AttachmentQuery) {
 			aq.Where(
@@ -1087,7 +1151,12 @@ func (r *EntityRepository) QueryByAssetID(ctx context.Context, gid uuid.UUID, as
 	entities, err := mapEntitiesSummaryErr(
 		qb.Order(ent.Asc(entity.FieldName)).
 			WithTag().
-			WithParent().
+			// Same edges as QueryByGroup, so cards on the asset page show the
+			// own-location badge and link item parents correctly.
+			WithParent(func(eq *ent.EntityQuery) {
+				eq.WithEntityType()
+			}).
+			WithLocation().
 			WithEntityType().
 			All(ctx),
 	)
@@ -1878,6 +1947,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		SetSoldNotes(data.SoldNotes).
 		SetNotes(data.Notes).
 		SetLifetimeWarranty(data.LifetimeWarranty).
+		SetNotifyWarrantyExpiration(data.NotifyWarrantyExpiration).
 		SetInsured(data.Insured).
 		SetWarrantyDetails(data.WarrantyDetails).
 		SetQuantity(data.Quantity).
@@ -2359,6 +2429,7 @@ func (r *EntityRepository) GetAllCustomFieldNames(ctx context.Context, gid uuid.
 		).
 		QueryFields().
 		Unique(true).
+		Order(ent.Asc(entityfield.FieldName)).
 		Select(entityfield.FieldName).
 		Scan(ctx, &fields)
 	if err != nil {
@@ -3203,7 +3274,8 @@ func (r *EntityRepository) Tree(ctx context.Context, gid uuid.UUID, tq TreeQuery
 				) tree
 		ORDER BY node_type DESC, -- sort locations before items
 				 level,
-				 lower(NAME)`
+				 lower(NAME),
+				 id`
 
 	if tq.WithItems {
 		// Items hang off their effective location. The base arm uses the

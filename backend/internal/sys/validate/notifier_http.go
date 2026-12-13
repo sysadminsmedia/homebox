@@ -43,10 +43,20 @@ func SendNotifierMessage(rawURL, message string, cfg *config.NotifierConf) error
 		return err
 	}
 
-	sender, err := router.NewWithOptions(nil, types.SenderOptions{
+	opts := types.SenderOptions{
 		HTTPClient: NotifierHTTPClient(cfg),
 		Timeout:    notifierHTTPTimeout,
-	})
+	}
+	// Non-HTTP transports (smtp, mqtt, mqtts, xmpp, ...) dial through shoutrrr's own
+	// net.Dialer unless given one, and that dialer re-resolves the hostname at
+	// connect time. Validation above checked a different DNS answer, so a rebinding
+	// host could pass it and then connect to a blocked address. Hand those services
+	// the same pinned, policy-checked dialer the HTTP client uses.
+	if cfg != nil {
+		opts.DialContext = PolicyDialContext(cfg)
+	}
+
+	sender, err := router.NewWithOptions(nil, opts)
 	if err != nil {
 		return fmt.Errorf("creating notifier sender: %w", err)
 	}
@@ -81,17 +91,30 @@ func NotifierHTTPClient(cfg *config.NotifierConf) *http.Client {
 	}
 
 	guarded := transport.Clone()
+	guarded.DialContext = PolicyDialContext(cfg)
+
+	client.Transport = guarded
+
+	return client
+}
+
+// PolicyDialContext returns a dial function that resolves the target hostname
+// itself, checks every resolved address against cfg, and then dials one of those
+// exact addresses. Dialing the validated address rather than letting the caller
+// resolve the name again closes the DNS-rebinding window between validation and
+// connection. cfg must be non-nil.
+func PolicyDialContext(cfg *config.NotifierConf) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 
-	guarded.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
-			return nil, fmt.Errorf("invalid notifier address %q: %w", addr, err)
+			return nil, fmt.Errorf("invalid destination address %q: %w", addr, err)
 		}
 
 		ips, err := resolveHostForPolicy(ctx, host, cfg)
 		if err != nil {
-			return nil, fmt.Errorf("notifier destination %q blocked by SSRF policy: %w", host, err)
+			return nil, fmt.Errorf("destination %q blocked by SSRF policy: %w", host, err)
 		}
 
 		var lastErr error
@@ -109,10 +132,6 @@ func NotifierHTTPClient(cfg *config.NotifierConf) *http.Client {
 
 		return nil, lastErr
 	}
-
-	client.Transport = guarded
-
-	return client
 }
 
 // NotifierRedirectGuard returns an http.Client CheckRedirect hook that refuses any

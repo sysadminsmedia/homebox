@@ -229,6 +229,10 @@ definitions:
       notes:
         description: Notes holds the value of the "notes" field.
         type: string
+      notify_warranty_expiration:
+        description: NotifyWarrantyExpiration holds the value of the "notify_warranty_expiration"
+          field.
+        type: boolean
       purchase_date:
         description: PurchaseDate holds the value of the "purchase_date" field.
         type: string
@@ -1461,10 +1465,11 @@ definitions:
       notes:
         description: Extras
         type: string
+      notifyWarrantyExpiration:
+        type: boolean
       parent:
         allOf:
         - $ref: '#/definitions/repo.EntitySummary'
-        description: Edges
         x-nullable: true
         x-omitempty: true
       purchaseDate:
@@ -1577,6 +1582,15 @@ definitions:
       itemCount:
         description: Container-specific (populated when querying locations)
         type: number
+      location:
+        allOf:
+        - $ref: '#/definitions/repo.EntitySummary'
+        description: |-
+          Location is set only when this entity has its own location, i.e. it is
+          stored somewhere other than its parent item. Unlike EntityOut.Location
+          it is not resolved, which would cost an ancestor walk per row.
+        x-nullable: true
+        x-omitempty: true
       name:
         type: string
       parent:
@@ -1885,6 +1899,8 @@ definitions:
       notes:
         description: Extras
         type: string
+      notifyWarrantyExpiration:
+        type: boolean
       parentId:
         type: string
         x-nullable: true
@@ -3117,6 +3133,13 @@ paths:
         items:
           type: string
         name: parentIds
+        type: array
+      - collectionFormat: multi
+        description: parent item IDs; matches direct children wherever they are stored
+        in: query
+        items:
+          type: string
+        name: parentItemIds
         type: array
       - collectionFormat: multi
         description: entity type IDs; when provided this filter takes precedence over

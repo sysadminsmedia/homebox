@@ -57,6 +57,7 @@ type (
 		DefaultGroupID uuid.UUID   `json:"defaultGroupId"`
 		GroupIDs       []uuid.UUID `json:"groupIds"`
 		PasswordHash   string      `json:"-"`
+		HasPassword    bool        `json:"hasPassword"`
 		OidcIssuer     *string     `json:"oidcIssuer"`
 		OidcSubject    *string     `json:"oidcSubject"`
 	}
@@ -85,6 +86,7 @@ func mapUserOut(user *ent.User) UserOut {
 			return g.ID
 		}),
 		PasswordHash: lo.FromPtrOr(user.Password, ""),
+		HasPassword:  lo.FromPtrOr(user.Password, "") != "",
 		OidcIssuer:   user.OidcIssuer,
 		OidcSubject:  user.OidcSubject,
 	}
@@ -399,8 +401,12 @@ func (r *UserRepository) GetSettings(ctx context.Context, uid uuid.UUID) (map[st
 	return usr.Settings, nil
 }
 
-func (r *UserRepository) SetOIDCIdentity(ctx context.Context, uid uuid.UUID, issuer, subject string) error {
-	ctx, span := entityTracer().Start(ctx, "repo.UserRepository.SetOIDCIdentity",
+// SetOIDCIdentityIfUnset links issuer+subject to the user only when the user has
+// no OIDC identity yet, in a single conditional update. It reports whether the
+// identity was set; false means the user already had an identity, which is left
+// untouched. A unique-constraint error means another user already holds it.
+func (r *UserRepository) SetOIDCIdentityIfUnset(ctx context.Context, uid uuid.UUID, issuer, subject string) (bool, error) {
+	ctx, span := entityTracer().Start(ctx, "repo.UserRepository.SetOIDCIdentityIfUnset",
 		trace.WithAttributes(
 			attribute.String("user.id", uid.String()),
 			attribute.String("oidc.issuer", issuer),
@@ -408,7 +414,30 @@ func (r *UserRepository) SetOIDCIdentity(ctx context.Context, uid uuid.UUID, iss
 		))
 	defer span.End()
 
-	err := r.db.User.UpdateOneID(uid).SetOidcIssuer(issuer).SetOidcSubject(subject).Exec(ctx)
+	n, err := r.db.User.Update().
+		Where(
+			user.ID(uid),
+			user.OidcIssuerIsNil(),
+			user.OidcSubjectIsNil(),
+		).
+		SetOidcIssuer(issuer).
+		SetOidcSubject(subject).
+		Save(ctx)
+	if err != nil {
+		recordSpanError(span, err)
+		return false, err
+	}
+	span.SetAttributes(attribute.Bool("oidc.identity.set", n == 1))
+	return n == 1, nil
+}
+
+// ClearOIDCIdentity removes the user's linked OIDC identity.
+func (r *UserRepository) ClearOIDCIdentity(ctx context.Context, uid uuid.UUID) error {
+	ctx, span := entityTracer().Start(ctx, "repo.UserRepository.ClearOIDCIdentity",
+		trace.WithAttributes(attribute.String("user.id", uid.String())))
+	defer span.End()
+
+	err := r.db.User.UpdateOneID(uid).ClearOidcIssuer().ClearOidcSubject().Exec(ctx)
 	recordSpanError(span, err)
 	return err
 }

@@ -3,11 +3,13 @@ package v1
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
@@ -41,6 +43,27 @@ type CookieContents struct {
 	Token     string
 	ExpiresAt time.Time
 	Remember  bool
+}
+
+// clientIP returns the address to log for a request. Forwarding headers are
+// only honoured when TrustProxy is set, matching the rate limiter, so a client
+// cannot forge the logged IP by sending its own X-Forwarded-For.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if ip := r.Header.Get("X-Real-IP"); ip != "" {
+			return ip
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			first, _, _ := strings.Cut(xff, ",")
+			return strings.TrimSpace(first)
+		}
+	}
+
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
 }
 
 func GetCookies(r *http.Request) (*CookieContents, error) {
@@ -126,7 +149,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("auth.outcome", "authenticate_failed"))
-			log.Warn().Err(err).Msg("authentication failed")
+			log.Warn().Err(err).Str("ip", clientIP(r, ctrl.config.Options.TrustProxy)).Msg("authentication failed")
 			return validate.NewUnauthorizedError()
 		}
 		span.SetAttributes(
@@ -134,7 +157,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 			attribute.String("auth.session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
 		return server.JSON(w, http.StatusOK, TokenResponse{
 			Token:           "Bearer " + newToken.Raw,
 			ExpiresAt:       newToken.ExpiresAt,
@@ -348,7 +371,7 @@ func (ctrl *V1Controller) HandleAuthLogout() errchain.HandlerFunc {
 		}
 
 		span.SetAttributes(attribute.String("logout.outcome", "success"))
-		ctrl.unsetCookies(w, noPort(r.Host))
+		ctrl.unsetCookies(w, r, noPort(r.Host))
 		return server.JSON(w, http.StatusNoContent, nil)
 	}
 }
@@ -383,7 +406,7 @@ func (ctrl *V1Controller) HandleAuthLogoutAll() errchain.HandlerFunc {
 			attribute.Int("logout_all.sessions_revoked", revoked),
 			attribute.String("logout_all.outcome", "success"),
 		)
-		ctrl.unsetCookies(w, noPort(r.Host))
+		ctrl.unsetCookies(w, r, noPort(r.Host))
 		return server.JSON(w, http.StatusNoContent, nil)
 	}
 }
@@ -430,24 +453,41 @@ func (ctrl *V1Controller) HandleAuthRefresh() errchain.HandlerFunc {
 			attribute.String("refresh.outcome", "success"),
 			attribute.String("refresh.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, false, newToken.AttachmentToken)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, false, newToken.AttachmentToken)
 		return server.JSON(w, http.StatusOK, newToken)
 	}
+}
+
+// secureCookies reports whether auth cookies set on this response should carry the
+// Secure attribute. It is on whenever the request reached Homebox over HTTPS
+// (directly, or via a trusted proxy's X-Forwarded-Proto) or the configured public
+// hostname is https, so a session established over HTTPS is never replayed over
+// plain HTTP. Plain-HTTP deployments keep working because neither condition holds.
+func (ctrl *V1Controller) secureCookies(r *http.Request) bool {
+	if ctrl.cookieSecure {
+		return true
+	}
+	if getScheme(r, ctrl.config.Options.TrustProxy) == schemeHTTPS {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(ctrl.config.Options.Hostname), schemeHTTPS+"://")
 }
 
 func noPort(host string) string {
 	return strings.Split(host, ":")[0]
 }
 
-func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string, expires time.Time, remember bool, attachmentToken string) {
+func (ctrl *V1Controller) setCookies(w http.ResponseWriter, r *http.Request, domain, token string, expires time.Time, remember bool, attachmentToken string) {
+	secure := ctrl.secureCookies(r)
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieNameRemember,
 		Value:    strconv.FormatBool(remember),
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -457,9 +497,9 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 		Value:    token,
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -469,9 +509,9 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 		Value:    "true",
 		Expires:  expires,
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -482,23 +522,25 @@ func (ctrl *V1Controller) setCookies(w http.ResponseWriter, domain, token string
 			Value:    attachmentToken,
 			Expires:  expires,
 			Domain:   domain,
-			Secure:   ctrl.cookieSecure,
+			Secure:   secure,
 			HttpOnly: false,
-			Path:     "/",
+			Path:     ctrl.config.Web.AppBase,
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
 }
 
-func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
+func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, r *http.Request, domain string) {
+	secure := ctrl.secureCookies(r)
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieNameToken,
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -507,9 +549,9 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "false",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: true,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -519,9 +561,9 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "false",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 
@@ -531,9 +573,9 @@ func (ctrl *V1Controller) unsetCookies(w http.ResponseWriter, domain string) {
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		Domain:   domain,
-		Secure:   ctrl.cookieSecure,
+		Secure:   secure,
 		HttpOnly: false,
-		Path:     "/",
+		Path:     ctrl.config.Web.AppBase,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -599,12 +641,20 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			return validate.NewRequestError(errors.New("OIDC provider not available"), http.StatusInternalServerError)
 		}
 
+		if linkUID, ok := ctrl.oidcProvider.LinkIntent(r); ok {
+			return ctrl.completeOIDCLink(w, r.WithContext(spanCtx), linkUID)
+		}
+
 		newToken, err := ctrl.oidcProvider.HandleCallback(w, r.WithContext(spanCtx))
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("oidc.outcome", "callback_failed"))
 			log.Err(err).Msg("OIDC callback failed")
-			http.Redirect(w, r, "/?oidc_error=oidc_auth_failed", http.StatusFound)
+			code := "oidc_auth_failed"
+			if errors.Is(err, services.ErrOIDCAccountExists) {
+				code = "oidc_account_exists"
+			}
+			http.Redirect(w, r, ctrl.config.Web.AppBase+"?oidc_error="+code, http.StatusFound)
 			return nil
 		}
 
@@ -612,8 +662,162 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("oidc.outcome", "success"),
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
-		ctrl.setCookies(w, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
-		http.Redirect(w, r, "/home", http.StatusFound)
+		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
+		http.Redirect(w, r, ctrl.config.Web.AppBase+"home", http.StatusFound)
+		return nil
+	}
+}
+
+// completeOIDCLink finishes a link flow started from the profile page. The
+// provider identity is attached to the account only when the browser completing
+// the flow is signed in as the same user that started it: the link-intent cookie
+// alone is not trusted. Outcomes are reported back to the profile page.
+func (ctrl *V1Controller) completeOIDCLink(w http.ResponseWriter, r *http.Request, linkUID uuid.UUID) error {
+	ctx, span := startEntityCtrlSpan(r.Context(), "controller.V1.completeOIDCLink",
+		attribute.String("user.id", linkUID.String()))
+	defer span.End()
+
+	redirect := func(param string) error {
+		span.SetAttributes(attribute.String("oidc.link.outcome", param))
+		http.Redirect(w, r, ctrl.config.Web.AppBase+"profile?"+param, http.StatusFound)
+		return nil
+	}
+
+	identity, err := ctrl.oidcProvider.HandleLinkCallback(w, r)
+	if err != nil {
+		recordCtrlSpanError(span, err)
+		log.Err(err).Msg("OIDC link callback failed")
+		return redirect("oidc_error=oidc_link_failed")
+	}
+
+	cookies, err := GetCookies(r)
+	if err != nil || cookies.Token == "" {
+		log.Warn().Str("user_id", linkUID.String()).Msg("OIDC link callback without a session; refusing to link")
+		return redirect("oidc_error=oidc_link_failed")
+	}
+	usr, err := ctrl.svc.User.GetSelf(ctx, cookies.Token)
+	if err != nil || usr.ID != linkUID {
+		log.Warn().Str("user_id", linkUID.String()).Msg("OIDC link callback session does not match the user who started the link; refusing to link")
+		return redirect("oidc_error=oidc_link_failed")
+	}
+
+	switch err := ctrl.svc.User.LinkOIDC(ctx, usr.ID, identity); {
+	case err == nil:
+		return redirect("oidc_linked=1")
+	case errors.Is(err, services.ErrOIDCIdentityInUse):
+		return redirect("oidc_error=oidc_link_identity_in_use")
+	case errors.Is(err, services.ErrOIDCAlreadyLinked):
+		return redirect("oidc_error=oidc_link_already_linked")
+	default:
+		recordCtrlSpanError(span, err)
+		log.Err(err).Str("user_id", usr.ID.String()).Msg("failed to link OIDC identity")
+		return redirect("oidc_error=oidc_link_failed")
+	}
+}
+
+type (
+	// OIDCPasswordConfirm carries the password that confirms an OIDC link or unlink.
+	OIDCPasswordConfirm struct {
+		Password string `json:"password"`
+	}
+
+	// OIDCLinkStartOut is the provider URL the browser must navigate to.
+	OIDCLinkStartOut struct {
+		AuthURL string `json:"authUrl"`
+	}
+)
+
+// oidcLinkErrorStatus maps link/unlink service errors to HTTP statuses.
+func oidcLinkErrorStatus(err error) int {
+	switch {
+	case errors.Is(err, services.ErrorInvalidLogin):
+		return http.StatusUnauthorized
+	case errors.Is(err, services.ErrOIDCPasswordRequired),
+		errors.Is(err, services.ErrOIDCAlreadyLinked),
+		errors.Is(err, services.ErrOIDCNotLinked):
+		return http.StatusConflict
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// HandleOIDCLinkStart godoc
+//
+//	@Summary		Start linking an SSO identity
+//	@Description	Confirms the current password and starts an OIDC flow whose callback links the returned identity to the signed-in account.
+//	@Tags			User
+//	@Accept			json
+//	@Produce		json
+//	@Param			payload	body		OIDCPasswordConfirm	true	"Current password"
+//	@Success		200		{object}	OIDCLinkStartOut
+//	@Router			/v1/users/self/oidc/link [POST]
+//	@Security		Bearer
+func (ctrl *V1Controller) HandleOIDCLinkStart() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleOIDCLinkStart")
+		defer span.End()
+
+		if !ctrl.config.OIDC.Enabled || ctrl.oidcProvider == nil {
+			return validate.NewRequestError(errors.New("OIDC is not enabled"), http.StatusForbidden)
+		}
+		if ctrl.isDemo {
+			return validate.NewRequestError(nil, http.StatusForbidden)
+		}
+
+		var body OIDCPasswordConfirm
+		if err := server.Decode(r, &body); err != nil {
+			return validate.NewRequestError(err, http.StatusBadRequest)
+		}
+
+		ctx := services.NewContext(spanCtx)
+		if err := ctrl.svc.User.CheckOIDCLinkAllowed(ctx, body.Password); err != nil {
+			span.SetAttributes(attribute.String("oidc.link.outcome", "rejected"))
+			return validate.NewRequestError(err, oidcLinkErrorStatus(err))
+		}
+
+		authURL, err := ctrl.oidcProvider.InitiateLinkFlow(w, r.WithContext(spanCtx), ctx.UID)
+		if err != nil {
+			recordCtrlSpanError(span, err)
+			return validate.NewRequestError(err, http.StatusInternalServerError)
+		}
+
+		span.SetAttributes(attribute.String("oidc.link.outcome", "started"))
+		return server.JSON(w, http.StatusOK, OIDCLinkStartOut{AuthURL: authURL})
+	}
+}
+
+// HandleOIDCUnlink godoc
+//
+//	@Summary		Unlink the SSO identity
+//	@Description	Confirms the current password and removes the OIDC identity linked to the signed-in account.
+//	@Tags			User
+//	@Accept			json
+//	@Param			payload	body	OIDCPasswordConfirm	true	"Current password"
+//	@Success		204
+//	@Router			/v1/users/self/oidc/unlink [POST]
+//	@Security		Bearer
+func (ctrl *V1Controller) HandleOIDCUnlink() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleOIDCUnlink")
+		defer span.End()
+
+		if ctrl.isDemo {
+			return validate.NewRequestError(nil, http.StatusForbidden)
+		}
+
+		var body OIDCPasswordConfirm
+		if err := server.Decode(r, &body); err != nil {
+			return validate.NewRequestError(err, http.StatusBadRequest)
+		}
+
+		ctx := services.NewContext(spanCtx)
+		if err := ctrl.svc.User.UnlinkOIDC(ctx, body.Password); err != nil {
+			span.SetAttributes(attribute.String("oidc.unlink.outcome", "rejected"))
+			return validate.NewRequestError(err, oidcLinkErrorStatus(err))
+		}
+
+		span.SetAttributes(attribute.String("oidc.unlink.outcome", "unlinked"))
+		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import { useTreeState } from "~~/components/Location/Tree/tree-state";
+  import { useShowItems, useTreeState } from "~~/components/Location/Tree/tree-state";
   import MdiCollapseAllOutline from "~icons/mdi/collapse-all-outline";
   import MdiExpandAllOutline from "~icons/mdi/expand-all-outline";
   import MdiPackageVariant from "~icons/mdi/package-variant";
@@ -12,6 +12,8 @@
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import LocationTreeRoot from "~/components/Location/Tree/Root.vue";
   import BaseCard from "@/components/Base/Card.vue";
+  import { createLiveTree } from "~/components/Location/Tree/live-tree";
+  import { ServerEvent, onServerEvent } from "@/composables/use-server-events";
 
   const { t } = useI18n();
 
@@ -27,23 +29,22 @@
 
   const api = useUserApi();
 
-  const { data: tree } = useAsyncData(async () => {
-    const { data, error } = await api.items.getTree({
-      withItems: true,
-    });
-
-    if (error) {
-      return [];
-    }
-
-    return data;
-  });
+  const { tree, refresh } = createLiveTree(
+    async () => {
+      const { data, error } = await api.items.getTree({
+        withItems: true,
+      });
+      return error ? null : data;
+    },
+    onChange => onServerEvent(ServerEvent.EntityMutation, onChange)
+  );
+  refresh();
 
   const locationTreeId = "locationTree";
   const showItemsKey = "showItems";
 
   const treeState = useTreeState(locationTreeId);
-  const showItems = ref(true);
+  const showItems = useShowItems(locationTreeId);
 
   const route = useRouter();
 

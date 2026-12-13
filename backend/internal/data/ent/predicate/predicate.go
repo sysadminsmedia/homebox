@@ -33,6 +33,12 @@ type EntityType func(*sql.Selector)
 // Export is the predicate function for export builders.
 type Export func(*sql.Selector)
 
+// FederatedCredential is the predicate function for federatedcredential builders.
+type FederatedCredential func(*sql.Selector)
+
+// FederatedToken is the predicate function for federatedtoken builders.
+type FederatedToken func(*sql.Selector)
+
 // Group is the predicate function for group builders.
 type Group func(*sql.Selector)
 

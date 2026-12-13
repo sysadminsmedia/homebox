@@ -20,6 +20,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/adapters"
 )
 
@@ -40,6 +41,50 @@ var barcodeHTTPClient = &http.Client{Timeout: barcodeHTTPTimeoutSec * time.Secon
 // one search. Keep it replaceable so tests can exercise deadline behavior
 // without waiting for the production timeout.
 var discogsDetailLookupTimeout = barcodeHTTPTimeoutSec * time.Second
+
+// barcodeImageMaxRedirects caps redirect hops when fetching a product image.
+const barcodeImageMaxRedirects = 5
+
+// barcodeImagePolicy is the destination policy for product image fetches. Image
+// URLs come from third-party product databases (UPCItemDB lists arbitrary
+// retailer URLs), so they are untrusted: block every non-public range.
+var barcodeImagePolicy = &config.NotifierConf{
+	BlockLocalhost:     true,
+	BlockLocalNets:     true,
+	BlockBogonNets:     true,
+	BlockCloudMetadata: true,
+	Dns64Nets:          []string{"64:ff9b::/96", "64:ff9b:1::/48"},
+}
+
+// barcodeImageHTTPClient fetches product images. Its dialer resolves each host,
+// rejects non-public addresses, and dials the address it validated, so neither
+// the initial URL, a redirect hop, nor a DNS-rebinding host can reach internal
+// services. Redirects must also stay on HTTPS.
+var barcodeImageHTTPClient = newBarcodeImageHTTPClient()
+
+func newBarcodeImageHTTPClient() *http.Client {
+	client := &http.Client{
+		Timeout: barcodeHTTPTimeoutSec * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= barcodeImageMaxRedirects {
+				return fmt.Errorf("stopped after %d redirects", barcodeImageMaxRedirects)
+			}
+			if req.URL.Scheme != schemeHTTPS {
+				return fmt.Errorf("refusing non-HTTPS image redirect to %s", req.URL.Redacted())
+			}
+			return nil
+		},
+	}
+
+	if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+		guarded := transport.Clone()
+		guarded.Proxy = nil
+		guarded.DialContext = validate.PolicyDialContext(barcodeImagePolicy)
+		client.Transport = guarded
+	}
+
+	return client
+}
 
 // decodeBarcodeResponse streams the response body into v. Decoding directly off the
 // body avoids materializing the whole payload before parsing it.
@@ -701,7 +746,7 @@ func lookupOpenFacts(contact string, source openFactsSource, iEan string) ([]rep
 
 // fetchImageBase64 fetches an image from the given HTTPS URL and returns it as a base64-encoded data URI.
 func fetchImageBase64(imageURL string) (string, error) {
-	res, err := barcodeHTTPClient.Get(imageURL)
+	res, err := barcodeImageHTTPClient.Get(imageURL)
 	if err != nil {
 		return "", err
 	}

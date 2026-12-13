@@ -230,6 +230,8 @@ export interface EntEntity {
   name: string;
   /** Notes holds the value of the "notes" field. */
   notes: string;
+  /** NotifyWarrantyExpiration holds the value of the "notify_warranty_expiration" field. */
+  notify_warranty_expiration: boolean;
   /** PurchaseDate holds the value of the "purchase_date" field. */
   purchase_date: Date | string;
   /** PurchaseFrom holds the value of the "purchase_from" field. */
@@ -973,6 +975,7 @@ export interface EntityOut {
   name: string;
   /** Extras */
   notes: string;
+  notifyWarrantyExpiration: boolean;
   /** Edges */
   parent?: EntitySummary | null;
   /** Purchase */
@@ -1022,6 +1025,12 @@ export interface EntitySummary {
   insured: boolean;
   /** Container-specific (populated when querying locations) */
   itemCount: number;
+  /**
+   * Location is set only when this entity has its own location, i.e. it is
+   * stored somewhere other than its parent item. Unlike EntityOut.Location
+   * it is not resolved, which would cost an ancestor walk per row.
+   */
+  location?: EntitySummary | null;
   name: string;
   /** Edges */
   parent?: EntitySummary | null;
@@ -1192,6 +1201,7 @@ export interface EntityUpdate {
   name: string;
   /** Extras */
   notes: string;
+  notifyWarrantyExpiration: boolean;
   parentId?: string | null;
   /** Purchase */
   purchaseDate: Date | string;
@@ -1230,6 +1240,43 @@ export interface ExportOut {
   sizeBytes: number;
   status: string;
   updatedAt: Date | string;
+}
+
+export interface FederatedCredentialCreate {
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  audience: string;
+  /** Extra claims the token must carry, each compared exactly against its string value. */
+  claimConditions?: Record<string, string>;
+  /**
+   * @minLength 1
+   * @maxLength 2048
+   */
+  issuer: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  subject: string;
+}
+
+export interface FederatedCredentialOut {
+  audience: string;
+  claimConditions: Record<string, string>;
+  createdAt: Date | string;
+  id: string;
+  issuer: string;
+  lastUsedAt?: string | null;
+  name: string;
+  subject: string;
+  userId: string;
 }
 
 export interface Group {
@@ -1590,6 +1637,13 @@ export interface Latest {
   version: string;
 }
 
+export interface WorkloadIdentityConfigOut {
+  allowedIssuers: string[];
+  enabled: boolean;
+  /** The longest an exchanged token can live. */
+  maxTokenLifetimeSeconds: number;
+}
+
 export interface UserRegistration {
   email: string;
   name: string;
@@ -1776,6 +1830,7 @@ export interface OIDCStatus {
   autoRedirect: boolean;
   buttonText: string;
   enabled: boolean;
+  initialized: boolean;
 }
 
 export interface ResetPasswordRequest {
@@ -1797,6 +1852,13 @@ export interface TokenResponse {
   attachmentToken: string;
   expiresAt: Date | string;
   token: string;
+}
+
+export interface TokenExchangeResponse {
+  access_token: string;
+  expires_in: number;
+  issued_token_type: string;
+  token_type: string;
 }
 
 export interface WipeInventoryOptions {
