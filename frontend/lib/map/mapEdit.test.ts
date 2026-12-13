@@ -194,6 +194,13 @@ describe("clampMapSize", () => {
   test("does not go under the floor it is given", () => {
     expect([clampMapSize(500, 880), clampMapSize(500, 120.2), clampMapSize(1200, 880)]).toEqual([880, 500, 1200]);
   });
+
+  test("the floor wins over the upper limit, so a layout already bigger than it is not cut under its racks", () => {
+    expect([clampMapSize(13000, 12000), clampMapSize(99999, 12000), clampMapSize(500, 12000)]).toEqual([
+      12000, 12000, 12000,
+    ]);
+    expect(clampMapSize(99999, 500)).toBe(10000);
+  });
 });
 
 describe("rackReach", () => {
@@ -203,6 +210,15 @@ describe("rackReach", () => {
       height: 250,
     });
     expect(rackReach([])).toEqual({ width: 0, height: 0 });
+  });
+
+  test("counts a turned rack by the edges it is drawn with", () => {
+    const turned = (rotate: number) => ({ ...rack, box: { x: 100, y: 100, w: 80, h: 200, rotate } });
+    // Turned a quarter, 80 by 200 about its middle (140, 200) becomes 200 wide and 80 tall.
+    expect(rackReach([turned(90)])).toEqual({ width: 240, height: 240 });
+    expect(rackReach([turned(0)])).toEqual({ width: 180, height: 300 });
+    expect(rackReach([turned(180)])).toEqual({ width: 180, height: 300 });
+    expect(rackReach([turned(45)]).width).toBeGreaterThan(180);
   });
 });
 

@@ -7,6 +7,7 @@ import { EditHistory } from "~~/lib/map/history";
 import * as D from "~~/lib/map/floorplan";
 import type { Furniture } from "~~/lib/map/furniture";
 import { aspectOf, dataUrl, pictureType } from "~~/lib/map/pictures";
+import { rackReach } from "~~/lib/map/mapEdit";
 import { replacedBy, sourceSvgOf } from "~~/lib/map/mapDrawing";
 import type { MapPlan } from "~~/lib/map/mapPlan";
 import { AttachmentTypes } from "~~/lib/api/types/non-generated";
@@ -231,10 +232,8 @@ export function useFloorplan(
     if (!d || !l) {
       return;
     }
-    const reach = {
-      w: Math.max(0, ...l.racks.map(r => r.box.x + r.box.w)),
-      h: Math.max(0, ...l.racks.map(r => r.box.y + r.box.h)),
-    };
+    const { width: reachW, height: reachH } = rackReach(l.racks);
+    const reach = { w: reachW, h: reachH };
     last = null;
     apply(D.resizeDrawing(d, width, height, reach));
   }
@@ -255,6 +254,15 @@ export function useFloorplan(
     drawing.value = null;
     picked.value = null;
     error.value = "";
+  }
+
+  // Whether the layout has the photo a save named layout-<stamp>.png as its primary photo; null when that cannot be read.
+  async function photoKept(id: string, stamp: number): Promise<boolean | null> {
+    const { data, error: lookup } = await api.items.getLocation(id).catch(() => ({ data: null, error: true }));
+    if (lookup || !data) {
+      return null;
+    }
+    return (data.attachments ?? []).some(a => a.primary && a.title === `layout-${stamp}.png`);
   }
 
   // Writes the drawing as an SVG to edit again and a PNG primary photo, then removes the floor plan files this editor
@@ -302,13 +310,21 @@ export function useFloorplan(
       if (source.error) {
         throw new Error("upload");
       }
-      const photo = await api.items.attachments.add(l.id, png, `layout-${stamp}.png`, AttachmentTypes.Photo, true);
-      if (photo.error) {
-        // Take the new svg back, so the old photo is not shown with a source it does not match.
+      const photo = await api.items.attachments
+        .add(l.id, png, `layout-${stamp}.png`, AttachmentTypes.Photo, true)
+        .catch(() => null);
+      if (!photo || photo.error) {
+        // The server may have kept the photo and still answered with an error, so look before taking the svg back: an
+        // svg whose photo is the primary one is that photo's source. If the look fails, keep the svg and retry later.
         const written = source.data.attachments?.find(a => a.title === `layout-${stamp}.svg`);
         if (written) {
-          const undone = await api.items.attachments.delete(l.id, written.id).catch(() => null);
-          if (!undone || undone.error) {
+          const kept = await photoKept(l.id, stamp);
+          if (kept === false) {
+            const undone = await api.items.attachments.delete(l.id, written.id).catch(() => null);
+            if (!undone || undone.error) {
+              old.add(written.id);
+            }
+          } else if (kept === null) {
             old.add(written.id);
           }
         }

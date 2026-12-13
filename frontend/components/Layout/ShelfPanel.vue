@@ -75,13 +75,24 @@
   async function save(rows: Row[]) {
     writing.value = true;
     try {
-      await write(rows);
+      let ok = false;
+      try {
+        ok = await write(rows);
+      } catch {
+        // A request that was rejected, not answered: what the server stored is unknown.
+      }
+      if (!ok) {
+        // The ranks the rows hold are no longer known to match the server, so read them again before another move.
+        toast.error(t("layout.toast.order_failed"));
+        await load().catch(() => undefined);
+      }
     } finally {
       writing.value = false;
     }
   }
 
-  async function write(rows: Row[]) {
+  // Writes the rows' order; false when a write failed.
+  async function write(rows: Row[]): Promise<boolean> {
     const stored = Object.fromEntries(rows.map(r => [r.id, r.order]));
     let failed = false;
     for (const { id, order } of orderChanges(
@@ -109,14 +120,13 @@
       }
     }
     if (failed) {
-      toast.error(t("layout.toast.order_failed"));
-      await load();
-      return;
+      return false;
     }
     // What was written is now each row's order, so the next move compares against it.
     rows.forEach((r, i) => {
       r.order = i;
     });
+    return true;
   }
 
   async function moveShelf(id: string, delta: -1 | 1) {

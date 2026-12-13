@@ -59,6 +59,22 @@ describe("editing a field's text", () => {
     expect([f.numberValue, fieldText(f, labels)]).toEqual([0, "abc"]);
   });
 
+  test("clearing the box leaves it empty, not 0, while the list still shows 0", () => {
+    const f = { ...base, type: "number", textValue: "7", numberValue: 7 };
+    setFieldText(f, "");
+    expect([fieldEditText(f), fieldText(f, labels)]).toEqual(["", "0"]);
+  });
+
+  test("a number too big for the backend's integer stays only as text", () => {
+    const f = { ...base, type: "number", textValue: "7", numberValue: 7 };
+    setFieldText(f, "1e100");
+    expect([f.numberValue, f.textValue]).toEqual([0, "1e100"]);
+    setFieldText(f, "9007199254740993");
+    expect(f.numberValue).toBe(0);
+    setFieldText(f, "1000000");
+    expect(f.numberValue).toBe(1000000);
+  });
+
   test("other types change only their text", () => {
     const f = { ...base, type: "text", numberValue: 5 };
     setFieldText(f, "hi");

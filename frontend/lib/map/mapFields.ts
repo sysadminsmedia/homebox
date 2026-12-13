@@ -26,10 +26,12 @@ export function fieldNumber(entity: HasFields, name: string): number | null {
   if (!field) {
     return null;
   }
-  if (field.type === "number" && field.numberValue !== 0) {
-    return field.numberValue;
-  }
   const text = field.textValue?.trim();
+  if (field.type === "number" && field.numberValue !== 0) {
+    // The editors keep a fraction as text beside its whole number ("13.5" beside 13): the text is the value.
+    const typed = Number(text);
+    return text && Number.isFinite(typed) && Math.trunc(typed) === field.numberValue ? typed : field.numberValue;
+  }
   if (text) {
     const n = Number(text);
     return Number.isFinite(n) ? n : null;

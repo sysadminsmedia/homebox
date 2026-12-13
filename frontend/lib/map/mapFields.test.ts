@@ -13,6 +13,13 @@ describe("fieldNumber", () => {
     expect(fieldNumber({ fields: [num("a", 0, "12.5")] }, "a")).toBe(12.5);
   });
 
+  test("reads a fraction kept as text beside its whole number, as the editors write it", () => {
+    expect(fieldNumber({ fields: [num("a", 13, "13.5")] }, "a")).toBe(13.5);
+    // Text that is a different number than the stored one does not override it.
+    expect(fieldNumber({ fields: [num("a", 13, "20")] }, "a")).toBe(13);
+    expect(fieldNumber({ fields: [num("a", 13, "big")] }, "a")).toBe(13);
+  });
+
   test("reads a text field that holds a number", () => {
     expect(fieldNumber({ fields: [txt("a", " 7 ")] }, "a")).toBe(7);
   });

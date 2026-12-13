@@ -119,16 +119,35 @@ export function withoutSizeFields(fields: EntityFieldData[]): EntityFieldData[] 
 export const MIN_MAP = 100;
 export const MAX_MAP = 10000;
 
-/** A size within the limits, and no smaller than `floor` (how far the racks already reach). */
+/**
+ * A size within the limits, and no smaller than `floor` (how far the racks already reach). The floor wins over the upper
+ * limit: a layout that is already bigger than the limit is not cut under its racks.
+ */
 export function clampMapSize(n: number, floor = 0): number {
-  return Math.min(Math.max(Math.round(n), MIN_MAP, Math.ceil(floor)), MAX_MAP);
+  const lowest = Math.max(MIN_MAP, Math.ceil(floor));
+  return Math.min(Math.max(Math.round(n), lowest), Math.max(MAX_MAP, lowest));
 }
 
-/** How far right and down the racks reach, which the layout cannot shrink under. */
+/** The right and bottom edges of a rack as drawn: its box turned about its middle. */
+function rackEdges(box: MapRack["box"]): { right: number; bottom: number } {
+  if (!box.rotate) {
+    return { right: box.x + box.w, bottom: box.y + box.h };
+  }
+  const turn = (box.rotate * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(turn));
+  const sin = Math.abs(Math.sin(turn));
+  const right = box.x + box.w / 2 + (box.w * cos + box.h * sin) / 2;
+  const bottom = box.y + box.h / 2 + (box.w * sin + box.h * cos) / 2;
+  // cos of 90 degrees is not quite zero; keep the float noise from adding a unit when the size is rounded up.
+  return { right: Math.round(right * 1e6) / 1e6, bottom: Math.round(bottom * 1e6) / 1e6 };
+}
+
+/** How far right and down the racks reach as drawn, which the layout cannot shrink under. */
 export function rackReach(racks: MapRack[]): { width: number; height: number } {
+  const edges = racks.map(r => rackEdges(r.box));
   return {
-    width: Math.max(0, ...racks.map(r => r.box.x + r.box.w)),
-    height: Math.max(0, ...racks.map(r => r.box.y + r.box.h)),
+    width: Math.max(0, ...edges.map(e => e.right)),
+    height: Math.max(0, ...edges.map(e => e.bottom)),
   };
 }
 

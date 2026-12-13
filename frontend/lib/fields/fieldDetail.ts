@@ -34,17 +34,23 @@ function numberText(field: FieldLike): string {
   return String(field.numberValue);
 }
 
-/** What an editor's text box shows for a field: the same value the details list shows, except yes/no, which is a checkbox. */
+/**
+ * What an editor's text box shows for a field: the value the details list shows, except yes/no, which is a checkbox,
+ * and a number field with no number keeps its text as typed, so clearing the box leaves it empty instead of "0".
+ */
 export function fieldEditText(field: FieldLike): string {
-  return field.type === "number" ? numberText(field) : field.textValue;
+  return field.type === "number" && field.numberValue !== 0 ? numberText(field) : field.textValue;
 }
 
-/** Applies text typed in an editor: a number field also gets its whole number, so the pages that read the number agree. */
+/**
+ * Applies text typed in an editor: a number field also gets its whole number, so the pages that read the number agree.
+ * A number the backend's integer could not hold stays only as text.
+ */
 export function setFieldText(field: FieldLike, text: string): void {
   field.textValue = text;
   if (field.type === "number") {
-    const n = Number(text);
-    field.numberValue = text.trim() !== "" && Number.isFinite(n) ? Math.trunc(n) : 0;
+    const n = Math.trunc(Number(text));
+    field.numberValue = text.trim() !== "" && Number.isSafeInteger(n) ? n : 0;
   }
 }
 
