@@ -13,7 +13,7 @@ type BarcodeProduct struct {
 
 	ImageURL    string            `json:"imageURL"`
 	ImageBase64 string            `json:"imageBase64"`
-	Fields      []EntityFieldData `json:"fields,omitempty"`
+	Fields      []EntityFieldData `json:"fields,omitempty" extensions:"x-nullable,x-omitempty"`
 
 	Item EntityCreate `json:"item"`
 }

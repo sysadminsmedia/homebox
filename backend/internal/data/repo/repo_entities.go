@@ -86,7 +86,7 @@ type (
 
 	EntityFieldData struct {
 		ID           uuid.UUID `json:"id,omitempty"`
-		Type         string    `json:"type"`
+		Type         string    `json:"type"         validate:"entity_field_type"`
 		Name         string    `json:"name"`
 		TextValue    string    `json:"textValue"`
 		NumberValue  int       `json:"numberValue"`
@@ -111,7 +111,7 @@ type (
 
 		// Edges
 		TagIDs []uuid.UUID       `json:"tagIds"`
-		Fields []EntityFieldData `json:"fields,omitempty" extensions:"x-nullable,x-omitempty"`
+		Fields []EntityFieldData `json:"fields,omitempty" validate:"dive" extensions:"x-nullable,x-omitempty"`
 	}
 
 	EntityUpdate struct {
@@ -134,7 +134,7 @@ type (
 		Notes string `json:"notes"`
 		// Edges
 		TagIDs        []uuid.UUID       `json:"tagIds"`
-		Fields        []EntityFieldData `json:"fields"`
+		Fields        []EntityFieldData `json:"fields"        validate:"dive"`
 		AssetID       AssetID           `json:"assetId"       swaggertype:"string"`
 		Quantity      float64           `json:"quantity"`
 		PurchasePrice float64           `json:"purchasePrice" extensions:"x-nullable,x-omitempty"`

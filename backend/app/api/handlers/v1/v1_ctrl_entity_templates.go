@@ -108,7 +108,7 @@ type EntityTemplateCreateItemRequest struct {
 	Description  string                 `json:"description"      validate:"max=1000"`
 	Manufacturer string                 `json:"manufacturer"     validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
 	ModelNumber  string                 `json:"modelNumber"      validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
-	Fields       []repo.EntityFieldData `json:"fields,omitempty" extensions:"x-nullable,x-omitempty"`
+	Fields       []repo.EntityFieldData `json:"fields,omitempty" validate:"dive"                     extensions:"x-nullable,x-omitempty"`
 	ParentID     uuid.UUID              `json:"parentId"         validate:"required"`
 	LocationID   uuid.UUID              `json:"locationId"       extensions:"x-nullable,x-omitempty"`
 	// EntityTypeID is the entity type selected by the user. When set it takes
@@ -118,9 +118,8 @@ type EntityTemplateCreateItemRequest struct {
 	Quantity     *float64    `json:"quantity"`
 }
 
-// mergeTemplateAndImportedFields keeps every distinct template and imported
-// field. When both sources define the same name and type, the imported value
-// wins because it describes the specific item being created.
+// mergeTemplateAndImportedFields replaces matching template defaults and keeps
+// every imported entry, including identifiers that share a name and type.
 func mergeTemplateAndImportedFields(templateFields, importedFields []repo.EntityFieldData) []repo.EntityFieldData {
 	fields := append([]repo.EntityFieldData(nil), templateFields...)
 	fieldIndexes := make(map[string]int, len(fields))
@@ -132,9 +131,9 @@ func mergeTemplateAndImportedFields(templateFields, importedFields []repo.Entity
 		key := field.Type + "\x00" + field.Name
 		if i, exists := fieldIndexes[key]; exists {
 			fields[i] = field
+			delete(fieldIndexes, key)
 			continue
 		}
-		fieldIndexes[key] = len(fields)
 		fields = append(fields, field)
 	}
 

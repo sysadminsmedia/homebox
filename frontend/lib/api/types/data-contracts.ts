@@ -879,7 +879,7 @@ export interface APIKeyOut {
 
 export interface BarcodeProduct {
   barcode: string;
-  fields: EntityFieldData[];
+  fields?: EntityFieldData[] | null;
   imageBase64: string;
   imageURL: string;
   item: EntityCreate;

@@ -477,11 +477,57 @@ func TestFetchImageBase64_BlocksInternalDestinations(t *testing.T) {
 	}))
 	defer internal.Close()
 
-	_, err := fetchImageBase64(internal.URL + "/internal.png")
+	_, err := fetchImageBase64(context.Background(), internal.URL+"/internal.png")
 	if err == nil || !strings.Contains(err.Error(), "blocked by SSRF policy") {
 		t.Fatalf("expected SSRF policy error, got %v", err)
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("loopback server was contacted %d times", n)
+	}
+}
+
+func TestEnrichBarcodeImagesSharesDeadlineAndKeepsProductMetadata(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	originalClient := barcodeImageHTTPClient
+	t.Cleanup(func() { barcodeImageHTTPClient = originalClient })
+	var firstDeadline time.Time
+	var calls []string
+	barcodeImageHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		deadline, ok := r.Context().Deadline()
+		if !ok {
+			t.Fatal("expected a deadline for cover requests")
+		}
+		calls = append(calls, r.URL.Path)
+		if r.URL.Path == "/first.png" {
+			firstDeadline = deadline
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": {"image/png"}},
+				Body:       io.NopCloser(strings.NewReader("\x89PNG\r\n\x1a\n")),
+			}, nil
+		}
+		if !deadline.Equal(firstDeadline) {
+			t.Fatal("cover requests must share one deadline")
+		}
+		cancel()
+		return nil, r.Context().Err()
+	})}
+
+	products := []repo.BarcodeProduct{
+		{Barcode: "first", ImageURL: "https://example.com/first.png"},
+		{Barcode: "slow", ImageURL: "https://example.com/slow.png"},
+		{Barcode: "remaining", ImageURL: "https://example.com/remaining.png"},
+	}
+	enrichBarcodeImages(ctx, products)
+
+	if len(calls) != 2 || calls[1] != "/slow.png" {
+		t.Fatalf("expected to stop fetching after cancellation, got %v", calls)
+	}
+	if products[0].ImageBase64 == "" || products[1].ImageBase64 != "" || products[2].ImageBase64 != "" {
+		t.Fatal("expected only the cover fetched before cancellation")
+	}
+	if products[2].Barcode != "remaining" || products[2].ImageURL == "" {
+		t.Fatal("expected product metadata to survive cancellation")
 	}
 }

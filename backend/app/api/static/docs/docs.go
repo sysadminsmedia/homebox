@@ -5592,7 +5592,9 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/repo.EntityFieldData"
-                    }
+                    },
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "imageBase64": {
                     "type": "string"

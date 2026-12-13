@@ -745,8 +745,12 @@ func lookupOpenFacts(contact string, source openFactsSource, iEan string) ([]rep
 }
 
 // fetchImageBase64 fetches an image from the given HTTPS URL and returns it as a base64-encoded data URI.
-func fetchImageBase64(imageURL string) (string, error) {
-	res, err := barcodeImageHTTPClient.Get(imageURL)
+func fetchImageBase64(ctx context.Context, imageURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := barcodeImageHTTPClient.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -787,6 +791,39 @@ func fetchImageBase64(imageURL string) (string, error) {
 	base64.StdEncoding.Encode(out[len(prefix):], raw)
 
 	return string(out), nil
+}
+
+// enrichBarcodeImages uses one budget for all covers so slow image hosts do
+// not delay the available product metadata by a separate timeout per image.
+func enrichBarcodeImages(ctx context.Context, products []repo.BarcodeProduct) {
+	ctx, cancel := context.WithTimeout(ctx, barcodeHTTPTimeoutSec*time.Second)
+	defer cancel()
+
+	for i := range products {
+		if ctx.Err() != nil {
+			return
+		}
+
+		p := &products[i]
+
+		if len(p.ImageURL) == 0 {
+			continue
+		}
+
+		// Validate URL is HTTPS
+		u, err := url.Parse(p.ImageURL)
+		if err != nil || u.Scheme != schemeHTTPS {
+			log.Warn().Msg("Skipping non-HTTPS image URL: " + p.ImageURL)
+			continue
+		}
+
+		base64Img, err := fetchImageBase64(ctx, p.ImageURL)
+		if err != nil {
+			log.Warn().Msg("Cannot fetch image for URL: " + p.ImageURL + ": " + err.Error())
+			continue
+		}
+		p.ImageBase64 = base64Img
+	}
 }
 
 // HandleProductSearchFromBarcode godoc
@@ -874,28 +911,7 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 			products = append(products, result...)
 		}
 
-		// Retrieve images if possible
-		for i := range products {
-			p := &products[i]
-
-			if len(p.ImageURL) == 0 {
-				continue
-			}
-
-			// Validate URL is HTTPS
-			u, err := url.Parse(p.ImageURL)
-			if err != nil || u.Scheme != schemeHTTPS {
-				log.Warn().Msg("Skipping non-HTTPS image URL: " + p.ImageURL)
-				continue
-			}
-
-			base64Img, err := fetchImageBase64(p.ImageURL)
-			if err != nil {
-				log.Warn().Msg("Cannot fetch image for URL: " + p.ImageURL + ": " + err.Error())
-				continue
-			}
-			p.ImageBase64 = base64Img
-		}
+		enrichBarcodeImages(r.Context(), products)
 
 		if len(products) != 0 {
 			return server.JSON(w, http.StatusOK, products)

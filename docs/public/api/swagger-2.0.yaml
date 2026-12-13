@@ -1287,6 +1287,8 @@ definitions:
         items:
           $ref: '#/definitions/repo.EntityFieldData'
         type: array
+        x-nullable: true
+        x-omitempty: true
       imageBase64:
         type: string
       imageURL:

@@ -3724,6 +3724,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/repo.EntityFieldData"
+          x-omitempty: true
+          nullable: true
         imageBase64:
           type: string
         imageURL:

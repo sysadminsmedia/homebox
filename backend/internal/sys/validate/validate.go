@@ -11,6 +11,7 @@ var validate *validator.Validate
 
 func init() { // nolint
 	validate = validator.New()
+	validate.RegisterAlias("entity_field_type", "oneof=text number boolean time")
 
 	// Notifier schemes users are allowed to configure. Matching is done on the
 	// normalized (lower-cased) scheme rather than a raw prefix: schemes are
