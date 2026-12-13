@@ -6,6 +6,7 @@ import {
   moveRack,
   newRack,
   normalizeTurn,
+  rackReach,
   removedRacks,
   resizeRack,
   toBoxFrame,
@@ -188,6 +189,20 @@ describe("withSizeFields", () => {
 describe("clampMapSize", () => {
   test("rounds and keeps the range", () => {
     expect([clampMapSize(12.6), clampMapSize(5), clampMapSize(99999)]).toEqual([100, 100, 10000]);
+  });
+
+  test("does not go under the floor it is given", () => {
+    expect([clampMapSize(500, 880), clampMapSize(500, 120.2), clampMapSize(1200, 880)]).toEqual([880, 500, 1200]);
+  });
+});
+
+describe("rackReach", () => {
+  test("is how far right and down the racks go, and zero with none", () => {
+    expect(rackReach([rack, { ...rack, id: "b", box: { ...rack.box, x: 800, w: 80 } }])).toEqual({
+      width: 880,
+      height: 250,
+    });
+    expect(rackReach([])).toEqual({ width: 0, height: 0 });
   });
 });
 

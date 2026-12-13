@@ -257,8 +257,8 @@ export function useFloorplan(
     error.value = "";
   }
 
-  // Writes the drawing as a PNG primary photo and an SVG to edit again, then removes the floor plan files they
-  // replace. Pictures someone attached themselves stay.
+  // Writes the drawing as an SVG to edit again and a PNG primary photo, then removes the floor plan files this editor
+  // wrote earlier. Pictures someone attached themselves, and the companion app's files, stay.
   async function save(): Promise<boolean> {
     const l = layout.value;
     const d = drawing.value;
@@ -288,11 +288,9 @@ export function useFloorplan(
       if (!png) {
         throw new Error("png");
       }
+      // The source svg goes first and the png, the photo the layout shows, last: the photo that ends up primary then
+      // always has its own svg, even when two windows save at once, and a failed save leaves the old pair as it was.
       const stamp = Date.now();
-      const photo = await api.items.attachments.add(l.id, png, `layout-${stamp}.png`, AttachmentTypes.Photo, true);
-      if (photo.error) {
-        throw new Error("upload");
-      }
       const file = new Blob([svg], { type: "image/svg+xml" });
       const source = await api.items.attachments.add(
         l.id,
@@ -302,6 +300,18 @@ export function useFloorplan(
         false
       );
       if (source.error) {
+        throw new Error("upload");
+      }
+      const photo = await api.items.attachments.add(l.id, png, `layout-${stamp}.png`, AttachmentTypes.Photo, true);
+      if (photo.error) {
+        // Take the new svg back, so the old photo is not shown with a source it does not match.
+        const written = source.data.attachments?.find(a => a.title === `layout-${stamp}.svg`);
+        if (written) {
+          const undone = await api.items.attachments.delete(l.id, written.id).catch(() => null);
+          if (!undone || undone.error) {
+            old.add(written.id);
+          }
+        }
         throw new Error("upload");
       }
       cleanup.value = false;

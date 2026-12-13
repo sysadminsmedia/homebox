@@ -1,5 +1,6 @@
 <!-- eslint-disable @typescript-eslint/no-explicit-any -->
 <script setup lang="ts">
+  import { fieldEditText, setFieldText } from "~~/lib/fields/fieldDetail";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import type { ItemAttachment, EntityFieldData, EntityOut, EntityUpdate } from "~~/lib/api/types/data-contracts";
@@ -834,7 +835,18 @@
               <!-- <FormSelect v-model:value="field.type" label="Field Type" :items="fieldTypes" value-key="value" /> -->
               <FormTextField v-model="field.name" :label="$t('global.name')" />
               <div class="col-span-3 flex items-end">
-                <FormTextField v-model="field.textValue" :label="$t('global.value')" :max-length="500" />
+                <FormCheckbox
+                  v-if="field.type === 'boolean'"
+                  v-model="field.booleanValue"
+                  :label="$t('global.value')"
+                />
+                <FormTextField
+                  v-else
+                  :model-value="fieldEditText(field)"
+                  :label="$t('global.value')"
+                  :max-length="500"
+                  @update:model-value="setFieldText(field, $event)"
+                />
                 <Tooltip>
                   <TooltipTrigger as-child>
                     <Button size="icon" variant="destructive" class="ml-2" @click="item.fields.splice(idx, 1)">

@@ -31,31 +31,57 @@
     return { id, name, order: data ? orderOf(data) : 0 };
   }
 
-  async function rowsIn(id: string): Promise<Row[]> {
-    const { data } = await api.items.getAll({ parentIds: [id] });
+  // What is stored in a location, or, for a bin, what is inside that item: an item can be in a bin and have a location
+  // of its own, which the location filter would miss.
+  async function rowsIn(id: string, by: "location" | "item" = "location"): Promise<Row[]> {
+    const { data } = await api.items.getAll(by === "item" ? { parentItemIds: [id] } : { parentIds: [id] });
     return sortByOrder(await Promise.all((data?.items ?? []).map(i => rowOf(i.id, i.name))));
   }
 
+  // Counts loads, so one that finishes after another rack was picked is dropped instead of replacing its shelves.
+  let loads = 0;
+
   // The rack's own items, then each shelf inside it with what is on that shelf.
   async function load() {
+    const mine = ++loads;
+    const id = props.rackId;
     loading.value = true;
-    const { data: rack } = await api.items.getLocation(props.rackId);
-    own.value = await rowsIn(props.rackId);
+    const { data: rack } = await api.items.getLocation(id);
+    const direct = await rowsIn(id);
     const found = await Promise.all(
       (rack?.children ?? []).map(async c => ({
         ...(await rowOf(c.id, c.name)),
-        items: await Promise.all((await rowsIn(c.id)).map(async bin => ({ ...bin, contents: await rowsIn(bin.id) }))),
+        items: await Promise.all(
+          (await rowsIn(c.id)).map(async bin => ({ ...bin, contents: await rowsIn(bin.id, "item") }))
+        ),
       }))
     );
+    if (mine !== loads) {
+      return;
+    }
+    own.value = direct;
     shelves.value = sortByOrder(found);
     loading.value = false;
   }
 
   watch(() => props.rackId, load, { immediate: true });
 
+  // True while an order is being written. A second move would be compared with ranks the first has not stored yet, so
+  // the buttons and drops wait until the write settles.
+  const writing = ref(false);
+
   // Order is saved as it is changed: each sibling not already in its place gets its place written to its order field.
   // The list stays as the person left it; only a failure reloads what the server has.
   async function save(rows: Row[]) {
+    writing.value = true;
+    try {
+      await write(rows);
+    } finally {
+      writing.value = false;
+    }
+  }
+
+  async function write(rows: Row[]) {
     const stored = Object.fromEntries(rows.map(r => [r.id, r.order]));
     let failed = false;
     for (const { id, order } of orderChanges(
@@ -94,6 +120,9 @@
   }
 
   async function moveShelf(id: string, delta: -1 | 1) {
+    if (writing.value) {
+      return;
+    }
     const ids = moveBy(
       shelves.value.map(s => s.id),
       id,
@@ -117,7 +146,7 @@
   function dropped<T extends { id: string }>(list: T[], parent: string, targetId: string): T[] | null {
     const d = dragging.value;
     dragging.value = null;
-    if (!d || d.parent !== parent || d.id === targetId) {
+    if (writing.value || !d || d.parent !== parent || d.id === targetId) {
       return null;
     }
     const moved = moveTo(
@@ -144,6 +173,9 @@
 
   // The same for a bin by buttons, one place left or right.
   async function moveBin(shelf: Shelf, id: string, delta: -1 | 1) {
+    if (writing.value) {
+      return;
+    }
     const ids = moveBy(
       shelf.items.map(i => i.id),
       id,
@@ -192,7 +224,7 @@
             variant="ghost"
             size="icon"
             class="size-6"
-            :disabled="n === 0"
+            :disabled="writing || n === 0"
             :title="t('layout.panel.shelf_up')"
             data-layout-shelf-up
             @click="moveShelf(s.id, -1)"
@@ -203,7 +235,7 @@
             variant="ghost"
             size="icon"
             class="size-6"
-            :disabled="n === shelves.length - 1"
+            :disabled="writing || n === shelves.length - 1"
             :title="t('layout.panel.shelf_down')"
             data-layout-shelf-down
             @click="moveShelf(s.id, 1)"
@@ -233,7 +265,7 @@
                 variant="ghost"
                 size="icon"
                 class="size-6"
-                :disabled="bi === 0"
+                :disabled="writing || bi === 0"
                 :title="t('layout.panel.bin_left')"
                 data-layout-bin-left
                 @click="moveBin(s, bin.id, -1)"
@@ -244,7 +276,7 @@
                 variant="ghost"
                 size="icon"
                 class="size-6"
-                :disabled="bi === s.items.length - 1"
+                :disabled="writing || bi === s.items.length - 1"
                 :title="t('layout.panel.bin_right')"
                 data-layout-bin-right
                 @click="moveBin(s, bin.id, 1)"

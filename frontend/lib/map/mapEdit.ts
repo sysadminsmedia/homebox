@@ -119,8 +119,17 @@ export function withoutSizeFields(fields: EntityFieldData[]): EntityFieldData[] 
 export const MIN_MAP = 100;
 export const MAX_MAP = 10000;
 
-export function clampMapSize(n: number): number {
-  return Math.min(Math.max(Math.round(n), MIN_MAP), MAX_MAP);
+/** A size within the limits, and no smaller than `floor` (how far the racks already reach). */
+export function clampMapSize(n: number, floor = 0): number {
+  return Math.min(Math.max(Math.round(n), MIN_MAP, Math.ceil(floor)), MAX_MAP);
+}
+
+/** How far right and down the racks reach, which the layout cannot shrink under. */
+export function rackReach(racks: MapRack[]): { width: number; height: number } {
+  return {
+    width: Math.max(0, ...racks.map(r => r.box.x + r.box.w)),
+    height: Math.max(0, ...racks.map(r => r.box.y + r.box.h)),
+  };
 }
 
 /** Ids of racks that were saved and are no longer in the draft. */

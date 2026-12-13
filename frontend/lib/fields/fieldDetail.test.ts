@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fieldDetail, fieldText } from "./fieldDetail";
+import { fieldDetail, fieldEditText, fieldText, setFieldText } from "./fieldDetail";
 
 const labels = { yes: "Yes", no: "No" };
 const base = { name: "f", type: "text", textValue: "", numberValue: 0, booleanValue: false };
@@ -28,6 +28,41 @@ describe("fieldText", () => {
 
   test("a time field shows its text", () => {
     expect(fieldText({ ...base, type: "time", textValue: "2026-12-12" }, labels)).toBe("2026-12-12");
+  });
+});
+
+describe("editing a field's text", () => {
+  test("a number field edits its number, and the list then shows what was typed", () => {
+    const f = { ...base, type: "number", textValue: "", numberValue: 42 };
+    expect(fieldEditText(f)).toBe("42");
+    setFieldText(f, "43");
+    expect([f.numberValue, f.textValue, fieldText(f, labels)]).toEqual([43, "43", "43"]);
+  });
+
+  test("keeps a fraction as text beside its whole number", () => {
+    const f = { ...base, type: "number" };
+    setFieldText(f, "12.5");
+    expect([f.numberValue, fieldText(f, labels), fieldEditText(f)]).toEqual([12, "12.5", "12.5"]);
+  });
+
+  test("a typed zero is a zero, and cleared text gives zero", () => {
+    const f = { ...base, type: "number", textValue: "7", numberValue: 7 };
+    setFieldText(f, "0");
+    expect([f.numberValue, fieldText(f, labels)]).toEqual([0, "0"]);
+    setFieldText(f, "");
+    expect([f.numberValue, fieldText(f, labels)]).toEqual([0, "0"]);
+  });
+
+  test("text typed that is not a number keeps the text copy", () => {
+    const f = { ...base, type: "number", numberValue: 9 };
+    setFieldText(f, "abc");
+    expect([f.numberValue, fieldText(f, labels)]).toEqual([0, "abc"]);
+  });
+
+  test("other types change only their text", () => {
+    const f = { ...base, type: "text", numberValue: 5 };
+    setFieldText(f, "hi");
+    expect([f.textValue, f.numberValue, fieldEditText(f)]).toEqual(["hi", 5, "hi"]);
   });
 });
 

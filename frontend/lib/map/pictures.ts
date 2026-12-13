@@ -17,8 +17,34 @@ export async function pictureType(b: Blob): Promise<string | null> {
   if (head[0] === 0xff && head[1] === 0xd8) return "image/jpeg";
   if (head[0] === 0x47 && head[1] === 0x49) return "image/gif";
   if (String.fromCharCode(...head.subarray(8, 12)) === "WEBP") return "image/webp";
-  const text = (await b.slice(0, 65536).text()).trimStart();
-  return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text) ? "image/svg+xml" : null;
+  return startsWithSvgRoot(await b.slice(0, 65536).text()) ? "image/svg+xml" : null;
+}
+
+/**
+ * Whether text opens with an <svg> element, after an optional XML declaration, comments and a doctype. One pass over the
+ * text with indexOf, so a file full of comments cannot make it slow (a regex with a repeated comment group can).
+ */
+export function startsWithSvgRoot(text: string): boolean {
+  const lower = text.toLowerCase();
+  let i = 0;
+  const skipSpace = () => {
+    while (i < lower.length && /\s/.test(lower[i]!)) i++;
+  };
+  // Skips a markup block that starts with `open` and ends at the next `close`; false when it never ends.
+  const skip = (open: string, close: string): boolean => {
+    const end = lower.indexOf(close, i + open.length);
+    if (end < 0) return false;
+    i = end + close.length;
+    skipSpace();
+    return true;
+  };
+  skipSpace();
+  if (lower.startsWith("<?xml", i) && !skip("<?xml", ">")) return false;
+  while (lower.startsWith("<!--", i)) {
+    if (!skip("<!--", "-->")) return false;
+  }
+  if (lower.startsWith("<!doctype", i) && !skip("<!doctype", ">")) return false;
+  return lower.startsWith("<svg", i) && /[\s>]/.test(lower[i + 4] ?? "");
 }
 
 /** A picture's pixel size from its file's header (PNG, GIF, JPEG, WebP), or null when it can't be read there. */

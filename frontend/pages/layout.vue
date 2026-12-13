@@ -15,6 +15,7 @@
     clampMapSize,
     moveRack,
     newRack,
+    rackReach,
     removedRacks,
     resizeRack,
     turnRack,
@@ -211,7 +212,8 @@
 
   function setSize(key: "width" | "height", value: number) {
     if (!saving.value && Number.isFinite(value)) {
-      sizeDraft.value[key] = clampMapSize(value);
+      // Not under a rack in the draft: a rack outside the layout could not be dragged back.
+      sizeDraft.value[key] = clampMapSize(value, rackReach(draft.value)[key]);
     }
   }
 

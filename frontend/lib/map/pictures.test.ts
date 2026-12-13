@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blobOf, headerSize, pictureType } from "./pictures";
+import { blobOf, headerSize, pictureType, startsWithSvgRoot } from "./pictures";
 
 // A PNG header for a 300 by 200 picture: signature, IHDR length and name, then width and height.
 const png = new Uint8Array(24);
@@ -33,6 +33,23 @@ describe("pictureType", () => {
 
   test("is null for anything else", async () => {
     expect(await pictureType(new Blob(["hello"]))).toBeNull();
+  });
+
+  test("reads the root after a declaration, comments and a doctype", async () => {
+    const doc = '<?xml version="1.0"?>\n<!-- a -->\n<!-- b -->\n<!DOCTYPE svg>\n<SVG xmlns="x"></SVG>';
+    expect(await pictureType(new Blob([doc]))).toBe("image/svg+xml");
+  });
+
+  test("is null for an unfinished comment, or a root that only starts with svg", async () => {
+    expect(await pictureType(new Blob(["<!-- never closed <svg></svg>"]))).toBeNull();
+    expect(await pictureType(new Blob(["<svgfoo></svgfoo>"]))).toBeNull();
+    expect(await pictureType(new Blob(["<p></p>"]))).toBeNull();
+  });
+
+  test("answers at once for many comments that are not followed by an svg", () => {
+    const started = Date.now();
+    expect(startsWithSvgRoot("<!---->".repeat(5000) + "<p></p>")).toBe(false);
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });
 

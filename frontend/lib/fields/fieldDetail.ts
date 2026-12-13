@@ -16,12 +16,35 @@ type FieldLike = {
 export function fieldText(field: FieldLike, labels: { yes: string; no: string }): string {
   switch (field.type) {
     case "number":
-      // A text copy, written by tools that cannot set the number, wins when the number is zero.
-      return field.numberValue === 0 && field.textValue ? field.textValue : String(field.numberValue);
+      return numberText(field);
     case "boolean":
       return field.booleanValue ? labels.yes : labels.no;
     default:
       return field.textValue;
+  }
+}
+
+// A number field shows its number. A text copy wins when the number is zero (written by tools that cannot set the
+// number), or when it is the same number with a fraction the whole-number field cannot hold ("12.5" beside 12).
+function numberText(field: FieldLike): string {
+  const text = field.textValue.trim();
+  if (text !== "" && (field.numberValue === 0 || Math.trunc(Number(text)) === field.numberValue)) {
+    return field.textValue;
+  }
+  return String(field.numberValue);
+}
+
+/** What an editor's text box shows for a field: the same value the details list shows, except yes/no, which is a checkbox. */
+export function fieldEditText(field: FieldLike): string {
+  return field.type === "number" ? numberText(field) : field.textValue;
+}
+
+/** Applies text typed in an editor: a number field also gets its whole number, so the pages that read the number agree. */
+export function setFieldText(field: FieldLike, text: string): void {
+  field.textValue = text;
+  if (field.type === "number") {
+    const n = Number(text);
+    field.numberValue = text.trim() !== "" && Number.isFinite(n) ? Math.trunc(n) : 0;
   }
 }
 
