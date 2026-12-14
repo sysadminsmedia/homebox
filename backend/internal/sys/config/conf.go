@@ -427,6 +427,15 @@ func normalizePath(p string) (string, error) {
 	return p, nil
 }
 
+// JoinAppBase appends the app base path to an origin (scheme://host) so links
+// point into the app when it runs under a sub-path. An empty origin stays empty.
+func JoinAppBase(origin, base string) string {
+	if origin == "" {
+		return ""
+	}
+	return strings.TrimSuffix(origin, "/") + strings.TrimSuffix(base, "/")
+}
+
 // Print prints the configuration to stdout as an indented JSON document.
 // Sensitive fields (secrets, tokens, passwords, embedded URL credentials) are
 // redacted via each sub-struct's MarshalJSON. Useful for debugging operator

@@ -88,3 +88,27 @@ func TestSwaggerDocHostNotAttackerControlled(t *testing.T) {
 		}
 	})
 }
+
+// TestSwaggerDocBasePath checks that "Try it out" requests go to the API under
+// the app base path.
+func TestSwaggerDocBasePath(t *testing.T) {
+	for base, want := range map[string]string{
+		"/":               "/api",
+		testBase:          "/homebox/api",
+		"/app/inventory/": "/app/inventory/api",
+	} {
+		a := &app{conf: &config.Config{Web: config.WebConfig{AppBase: base}}}
+		w := httptest.NewRecorder()
+		a.swaggerDocHandler(w, httptest.NewRequest(http.MethodGet, base+"swagger/doc.json", nil))
+
+		var spec struct {
+			BasePath string `json:"basePath"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &spec); err != nil {
+			t.Fatalf("decode spec: %v", err)
+		}
+		if spec.BasePath != want {
+			t.Errorf("base %q: basePath = %q, want %q", base, spec.BasePath, want)
+		}
+	}
+}
