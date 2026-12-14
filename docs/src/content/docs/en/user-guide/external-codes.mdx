@@ -32,14 +32,23 @@ hides the feature: codes you have assigned are kept and come back when you turn 
 Each code identifies exactly one item or location in a collection. If a code is already in use, Homebox tells you which
 item or location has it instead of saving it twice. Duplicating an item does not copy its external code.
 
+Homebox's own labels can't be used as external codes, because scanning them always opens their page. That is any link
+whose path ends in `/item/<id>`, `/location/<id>`, `/tag/<id>`, `/label/<id>` or `/template/<id>` (optionally followed by
+a sub-page such as `/edit`), or in `/a/<asset id>` or `/assets/<asset id>`, whatever the address in front of it.
+
 ## Scanning
 
 Open the scanner as usual. With external codes turned on:
 
-- A code that belongs to an item or location opens it.
-- Homebox's own labels work exactly as before.
-- For a code Homebox doesn't know yet you can create a **new item**, create a **new location**, or **assign it to an
-  existing** item or location. Product barcodes (EAN/UPC) still offer the product lookup.
+1. **Homebox's own labels** (the links described above) open their page, exactly as before.
+2. **Product barcodes** (EAN/UPC) open the item if the barcode is stored as its external code. Otherwise you get the
+   usual product lookup. When you create the item from the looked-up product, the **External code** field offers a
+   **Use barcode** button. It is not filled in automatically: a product barcode is the same on every copy of a
+   product, and each external code can only belong to one item.
+3. **Any other code** that belongs to an item or location opens it. For a code Homebox doesn't know yet you can create
+   a **new item**, create a **new location**, or **assign it to an existing** item or location.
+
+Links to other pages, for example a shop's `/items` page, are treated like any other code.
 
 The scanner also has an **Enter code manually** field. Handheld (keyboard) scanners can type into it directly.
 

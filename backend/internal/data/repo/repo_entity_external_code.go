@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -56,6 +58,48 @@ func NormalizeExternalCode(code string) string {
 	return strings.TrimSpace(code)
 }
 
+// ErrExternalCodeHomeboxLink is returned for a code that is one of Homebox's
+// own links. The scanner always opens those directly, so such a code could
+// never be found by scanning.
+var ErrExternalCodeHomeboxLink = errors.New("this is a Homebox link (item, location, tag or asset label) and cannot be used as an external code")
+
+var (
+	schemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
+	pathRe   = regexp.MustCompile(`[^a-zA-Z0-9\-_/]`)
+	// Pages with an ID that Homebox prints or shows QR codes for, at the end of
+	// the path (anything may come before them, e.g. a sub-path install).
+	homeboxEntityLinkRe = regexp.MustCompile(
+		`/(?:item|location|tag|label|template)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:/[A-Za-z-]+)?/?$`)
+	homeboxAssetLinkRe = regexp.MustCompile(`/(?:a|assets)/\d+(?:-\d+)?/?$`)
+)
+
+// LooksLikeHomeboxLink reports whether code is a link to one of Homebox's own
+// pages with an ID (/item/<id>, /location/<id>, /tag/<id>, /a/<asset id>, …),
+// judged by the shape of the path only. It mirrors the frontend scanner: full
+// http(s) URLs and protocol-less "host/path" payloads count; plain text and
+// other schemes do not.
+func LooksLikeHomeboxLink(code string) bool {
+	code = NormalizeExternalCode(code)
+	raw := code
+	if schemeRe.MatchString(code) {
+		lower := strings.ToLower(code)
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+			return false
+		}
+	} else {
+		if strings.HasPrefix(code, "/") || !strings.Contains(code, "/") {
+			return false
+		}
+		raw = "https://" + code
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	path := pathRe.ReplaceAllString(u.Path, "")
+	return homeboxEntityLinkRe.MatchString(path) || homeboxAssetLinkRe.MatchString(path)
+}
+
 // validateExternalCode normalizes code and checks its length. The returned
 // pointer is nil for an empty code, so the column is stored as NULL.
 func validateExternalCode(code string) (*string, error) {
@@ -69,6 +113,11 @@ func validateExternalCode(code string) (*string, error) {
 	if len(code) > ExternalCodeMaxLen {
 		return nil, validate.NewFieldErrors(
 			validate.NewFieldError("externalCode", "external code must be at most 255 characters"),
+		)
+	}
+	if LooksLikeHomeboxLink(code) {
+		return nil, validate.NewFieldErrors(
+			validate.NewFieldError("externalCode", ErrExternalCodeHomeboxLink.Error()),
 		)
 	}
 	return &code, nil

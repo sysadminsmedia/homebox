@@ -181,6 +181,9 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 		if code == "" {
 			continue
 		}
+		if repo.LooksLikeHomeboxLink(code) {
+			return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is a Homebox link and cannot be used as an external code", code, i+1))
+		}
 		if first, dup := seen[code]; dup {
 			return externalCodeRowError(fmt.Sprintf("external code %q is used by data rows %d and %d", code, first+1, i+1))
 		}

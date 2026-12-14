@@ -336,3 +336,57 @@ func TestGroup_ExternalCodesEnabled(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, g.ExternalCodesEnabled)
 }
+
+func TestLooksLikeHomeboxLink(t *testing.T) {
+	id := "0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01"
+	for _, code := range []string{
+		"https://hb.example/item/" + id,
+		"http://192.168.1.5:3100/location/" + id + "/edit",
+		"https://hb.example/homebox/tag/" + id,
+		"https://hb.example/label/" + strings.ToUpper(id),
+		"hb.example/template/" + id,
+		"https://hb.example/a/000-123",
+		"https://hb.example/assets/000123?x=1#y",
+		"HTTPS://HB.EXAMPLE/item/" + id + "\r\n",
+	} {
+		assert.True(t, LooksLikeHomeboxLink(code), code)
+	}
+	for _, code := range []string{
+		"000001",
+		"000-001",
+		"4006381333931",
+		"ABC-123",
+		"https://shop.example/items",
+		"https://example.com/home",
+		"https://shop.example/a/sale",
+		"https://shop.example/item/blue",
+		"https://acme.example/tag/7781",
+		"acme://item/" + id,
+		"/item/" + id,
+	} {
+		assert.False(t, LooksLikeHomeboxLink(code), code)
+	}
+}
+
+func TestExternalCode_RejectsHomeboxLinks(t *testing.T) {
+	ctx := context.Background()
+	gid := tGroup.ID
+	et, err := tRepos.EntityTypes.GetDefault(ctx, gid, false)
+	require.NoError(t, err)
+
+	_, err = tRepos.Entities.Create(ctx, gid, EntityCreate{
+		Name:         "with own label",
+		EntityTypeID: et.ID,
+		ExternalCode: "https://hb.example/a/000-001",
+	})
+	require.Error(t, err)
+	assert.True(t, validate.IsFieldError(err))
+	assert.Contains(t, err.Error(), "Homebox link")
+
+	e, err := tRepos.Entities.Create(ctx, gid, EntityCreate{Name: "plain", EntityTypeID: et.ID})
+	require.NoError(t, err)
+	code := "https://hb.example/item/" + e.ID.String()
+	err = tRepos.Entities.Patch(ctx, gid, e.ID, EntityPatch{ID: e.ID, ExternalCode: &code})
+	require.Error(t, err)
+	assert.True(t, validate.IsFieldError(err))
+}

@@ -59,10 +59,6 @@
               <MdiLinkVariant class="mr-1 size-4" aria-hidden="true" />
               {{ t("external_code.scanner.assign_existing") }}
             </Button>
-            <Button v-if="unknownIsProductBarcode" size="sm" variant="outline" @click="fetchProduct(unknownCode)">
-              <MdiBarcode class="mr-1 size-4" aria-hidden="true" />
-              {{ t("scanner.barcode_fetch_data") }}
-            </Button>
             <Button size="sm" variant="ghost" @click="scanAgain">
               {{ t("external_code.scanner.scan_again") }}
             </Button>
@@ -176,6 +172,7 @@
   import {
     EXTERNAL_CODE_MAX_LENGTH,
     entityPath,
+    matchHomeboxLink,
     normalizeExternalCode,
     useExternalCodes,
   } from "~/composables/use-external-codes";
@@ -196,7 +193,6 @@
   // External code state (only used when the collection has the feature on)
   const assignTarget = ref<{ id: string; name: string } | null>(null);
   const unknownCode = ref("");
-  const unknownIsProductBarcode = ref(false);
   const conflict = ref<EntityOut | null>(null);
   const assigning = ref(false);
   const assignSelection = ref<EntitySummary | null>(null);
@@ -229,7 +225,6 @@
     detectedBarcode.value = "";
     detectedBarcodeType.value = "";
     unknownCode.value = "";
-    unknownIsProductBarcode.value = false;
     conflict.value = null;
     assigning.value = false;
     assignSelection.value = null;
@@ -273,21 +268,40 @@
     }
   }
 
-  /** Path of a Homebox label (item/location/asset URL), or null for anything else. */
-  function homeboxPath(text: string): string | null {
-    try {
-      // Accepts protocol-less payloads ("example.com/item/…") like the default scanner.
-      const url = parseScanResult(text);
-      if (!url || !url.pathname.startsWith("/")) return null;
-      const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
-      const ownOrigin = typeof window !== "undefined" && url.origin === window.location.origin;
-      if (ownOrigin || /^\/(item|location|assets|a)\//.test(sanitizedPath)) {
-        return sanitizedPath;
-      }
-      return null;
-    } catch {
-      return null;
+  /**
+   * A product barcode: a 1D EAN/UPC symbol from the camera, or 8, 12 or 13
+   * digits typed by a handheld scanner (which reports no symbology).
+   */
+  function looksLikeProductBarcode(code: string, format: BarcodeFormat | undefined) {
+    if (format !== undefined) return isProductBarcode(format);
+    return /^(\d{8}|\d{12,13})$/.test(code);
+  }
+
+  function showProductBarcode(code: string, format: BarcodeFormat | undefined) {
+    detectedBarcode.value = code;
+    if (format !== undefined && isProductBarcode(format)) {
+      detectedBarcodeType.value = BarcodeFormat[format].replaceAll("_", "-");
+    } else {
+      // Typed by a handheld scanner: name the symbology by its length.
+      detectedBarcodeType.value =
+        ({ 8: "EAN-8", 12: "UPC-A", 13: "EAN-13" } as Record<number, string>)[code.length] ?? "";
     }
+  }
+
+  async function openIfKnown(code: string): Promise<"opened" | "unknown" | "error"> {
+    const found = await lookup(code);
+    if (found.status === "found") {
+      announcement.value = t("external_code.scanner.found", { name: found.entity.name });
+      closeDialog(DialogID.Scanner);
+      navigateTo(entityPath(found.entity));
+      return "opened";
+    }
+    if (found.status === "error") {
+      handleError(new Error("external code lookup failed"));
+      resume();
+      return "error";
+    }
+    return "unknown";
   }
 
   async function handleResult(result: Result) {
@@ -337,33 +351,41 @@
     conflict.value = null;
     detectedBarcode.value = "";
 
+    const homeboxLink = matchHomeboxLink(code);
+
     if (assignTarget.value) {
+      if (homeboxLink) {
+        // Homebox's own labels always open their page; they can't be codes.
+        errorMessage.value = t("external_code.homebox_link_not_allowed");
+        resume();
+        return;
+      }
       await assignCode(assignTarget.value.id, code);
       return;
     }
 
-    const found = await lookup(code);
-    if (found.status === "found") {
-      announcement.value = t("external_code.scanner.found", { name: found.entity.name });
+    // 1. Homebox labels and links: open them like the default scanner does,
+    //    without asking the server first.
+    if (homeboxLink) {
       closeDialog(DialogID.Scanner);
-      navigateTo(entityPath(found.entity));
+      navigateTo(homeboxLink.path);
       return;
     }
-    if (found.status === "error") {
-      handleError(new Error("external code lookup failed"));
+
+    // 2. Product barcodes: open the item if the code is stored as its
+    //    external code, otherwise the default "barcode detected" box.
+    if (looksLikeProductBarcode(code, format)) {
+      if ((await openIfKnown(code)) !== "unknown") return;
+      showProductBarcode(code, format);
       resume();
       return;
     }
 
-    const path = homeboxPath(code);
-    if (path) {
-      closeDialog(DialogID.Scanner);
-      navigateTo(path);
-      return;
-    }
+    // 3. Anything else: a known external code opens, otherwise offer to
+    //    create or link.
+    if ((await openIfKnown(code)) !== "unknown") return;
 
     unknownCode.value = code;
-    unknownIsProductBarcode.value = isProductBarcode(format);
     announcement.value = t("external_code.scanner.unknown_announcement", { code });
     // Keep the camera paused on this code until the user decides.
     await nextTick();

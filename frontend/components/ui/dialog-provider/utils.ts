@@ -68,7 +68,14 @@ export type DialogParamsMap = {
     attachmentId: string;
   };
   [DialogID.CreateEntity]:
-    | { baseType: "item"; product?: BarcodeProduct; subItem?: true; externalCode?: string }
+    | {
+        baseType: "item";
+        product?: BarcodeProduct;
+        /** Barcode the product was looked up with; offered as external code. */
+        barcode?: string;
+        subItem?: true;
+        externalCode?: string;
+      }
     | { baseType: "location"; externalCode?: string };
   [DialogID.ProductImport]?: { barcode?: string };
   /** assignTo: scan a code onto this entity instead of looking it up. */

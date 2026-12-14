@@ -809,13 +809,16 @@
             "replace": "Replace the external code by scanning"
         },
         "field": {
+            "barcode_used": "Barcode {code} entered as external code",
             "camera_preview": "Camera preview",
             "conflict": "This code is already assigned to",
             "help": "Optional. An existing QR code, barcode or asset tag on this object. Type it, use a handheld scanner, or scan it with the camera.",
             "scan": "Scan code with the camera",
             "scanned": "Code scanned: {code}",
-            "stop_scan": "Stop scanning"
+            "stop_scan": "Stop scanning",
+            "use_barcode": "Use barcode {code}"
         },
+        "homebox_link_not_allowed": "This is a Homebox link (item, location, tag or asset label). Scanning it always opens that page, so it can't be used as an external code.",
         "label": "External code",
         "scanner": {
             "assign": "Assign code",

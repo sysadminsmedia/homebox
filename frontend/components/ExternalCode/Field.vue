@@ -17,7 +17,7 @@
           spellcheck="false"
           class="w-full font-mono"
           :maxlength="EXTERNAL_CODE_MAX_LENGTH"
-          :aria-invalid="conflict ? 'true' : undefined"
+          :aria-invalid="conflict || homeboxLink ? 'true' : undefined"
           :aria-describedby="`${helpId} ${statusId}`"
           @keydown.enter.prevent="checkNow"
           @blur="checkNow"
@@ -63,6 +63,15 @@
         </Select>
       </div>
 
+      <!-- e.g. the barcode the product data was looked up with: filled only on request,
+           because a product barcode is shared by every copy of that product. -->
+      <div v-if="suggestion && normalizeExternalCode(suggestion) !== value">
+        <Button type="button" variant="outline" size="sm" @click="useSuggestion">
+          <MdiBarcode class="mr-1 size-4" aria-hidden="true" />
+          {{ $t("external_code.field.use_barcode", { code: suggestion }) }}
+        </Button>
+      </div>
+
       <p :id="helpId" class="px-1 text-xs text-muted-foreground">
         {{ $t("external_code.field.help") }}
       </p>
@@ -73,11 +82,12 @@
       <p
         :id="statusId"
         class="text-sm"
-        :class="conflict ? 'rounded-md border border-destructive bg-destructive/10 px-2 py-1' : 'px-1'"
+        :class="conflict || homeboxLink ? 'rounded-md border border-destructive bg-destructive/10 px-2 py-1' : 'px-1'"
         role="status"
         aria-live="polite"
       >
-        <template v-if="conflict">
+        <template v-if="homeboxLink">{{ $t("external_code.homebox_link_not_allowed") }}</template>
+        <template v-else-if="conflict">
           {{ $t("external_code.field.conflict") }}
           <NuxtLink :to="entityPath(conflict)" class="font-medium underline">{{ conflict.name }}</NuxtLink>
         </template>
@@ -97,10 +107,12 @@
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
   import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
   import MdiClose from "~icons/mdi/close";
+  import MdiBarcode from "~icons/mdi/barcode";
   import { useCodeScanner } from "~/composables/use-code-scanner";
   import {
     EXTERNAL_CODE_MAX_LENGTH,
     entityPath,
+    matchHomeboxLink,
     normalizeExternalCode,
     useExternalCodes,
   } from "~/composables/use-external-codes";
@@ -111,6 +123,8 @@
     entityId?: string;
     label?: string;
     inline?: boolean;
+    /** Offered with a button, e.g. the barcode a product was imported from. */
+    suggestion?: string;
   }>();
 
   const emit = defineEmits<{
@@ -136,6 +150,18 @@
     get: () => props.modelValue ?? "",
     set: v => emit("update:modelValue", v),
   });
+
+  /** Homebox's own labels open their page when scanned; they can't be codes. */
+  const homeboxLink = computed(() => matchHomeboxLink(value.value) !== null);
+
+  function useSuggestion() {
+    if (!props.suggestion) return;
+    const code = normalizeExternalCode(props.suggestion);
+    value.value = code;
+    announcement.value = t("external_code.field.barcode_used", { code });
+    void check(code);
+    nextTick(focusInput);
+  }
 
   // Only the latest lookup may update the UI.
   let lookupSeq = 0;

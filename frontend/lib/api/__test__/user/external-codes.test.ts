@@ -65,6 +65,36 @@ describe("external codes", () => {
     expect(missing.response.status).toBe(404);
   });
 
+  test("Homebox's own label links are rejected as external codes", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: types } = await client.entityTypes.getAll();
+    const locationType = types.find(t => t.isLocation)!;
+
+    const create = (externalCode: string) =>
+      client.items.createLocation({
+        name: faker.word.noun(),
+        description: "",
+        parentId: null,
+        entityTypeId: locationType.id,
+        quantity: 1,
+        tagIds: [],
+        externalCode,
+      });
+
+    for (const code of [
+      `https://hb.example/homebox/item/${faker.string.uuid()}`,
+      `hb.example/location/${faker.string.uuid()}/edit`,
+      "https://hb.example/a/000001",
+    ]) {
+      const { response } = await create(code);
+      expect(response.status, code).toBe(422);
+    }
+
+    // Links that only look similar stay usable.
+    const { response } = await create("https://shop.example/items");
+    expect(response.status).toBe(201);
+  });
+
   test("a code is unique within a collection", async () => {
     const { client } = await factories.client.singleUse();
     const { data: types } = await client.entityTypes.getAll();
