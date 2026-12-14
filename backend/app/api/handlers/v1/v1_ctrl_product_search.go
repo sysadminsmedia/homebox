@@ -245,17 +245,16 @@ type BARCODESPIDER_COMResponse struct {
 
 type DiscogsSearchResponse struct {
 	Results []struct {
-		ID         int      `json:"id"`
-		Title      string   `json:"title"`
-		Country    string   `json:"country"`
-		Year       string   `json:"year"`
-		Format     []string `json:"format"`
-		Label      []string `json:"label"`
-		CatalogNo  string   `json:"catno"`
-		Genre      []string `json:"genre"`
-		Style      []string `json:"style"`
-		CoverImage string   `json:"cover_image"`
-		URI        string   `json:"uri"`
+		ID         int            `json:"id"`
+		Title      string         `json:"title"`
+		Country    string         `json:"country"`
+		Year       flexibleString `json:"year"`
+		Format     []string       `json:"format"`
+		Label      []string       `json:"label"`
+		CatalogNo  string         `json:"catno"`
+		Genre      []string       `json:"genre"`
+		Style      []string       `json:"style"`
+		CoverImage string         `json:"cover_image"`
 	} `json:"results"`
 }
 
@@ -417,7 +416,7 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 
 	products := make([]repo.BarcodeProduct, 0, len(result.Results))
 	for _, release := range result.Results {
-		if strings.TrimSpace(release.Title) == "" {
+		if release.ID <= 0 || strings.TrimSpace(release.Title) == "" {
 			continue
 		}
 
@@ -428,9 +427,7 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 		p.ImageURL = release.CoverImage
 
 		discogsURL := "https://www.discogs.com/release/" + fmt.Sprint(release.ID)
-		if strings.HasPrefix(release.URI, "/release/") {
-			discogsURL = "https://www.discogs.com" + release.URI
-		}
+		p.Item.Description = "[Data provided by Discogs.](" + discogsURL + ")"
 
 		var details DiscogsReleaseResponse
 		var detailErr error
@@ -443,11 +440,9 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 			log.Warn().Err(detailErr).Int("release_id", release.ID).Msg("Discogs release details unavailable; using search result")
 			p.Manufacturer = strings.Join(release.Label, ", ")
 			p.ModelNumber = release.CatalogNo
-			p.Item.Description = "Data provided by Discogs: " + discogsURL
-			p.Fields = discogsFallbackFields(release.ID, iEan, release.Year, release.Country, release.Format, release.Genre, release.Style, discogsURL)
+			p.Fields = discogsFallbackFields(release.ID, iEan, string(release.Year), release.Country, release.Format, release.Genre, release.Style, discogsURL)
 		} else {
 			p.Manufacturer, p.ModelNumber = discogsLabelAndCatalog(details)
-			p.Item.Description = discogsTracklistDescription(details.ID, discogsURL)
 			p.Fields = discogsReleaseFields(details, iEan, discogsURL)
 		}
 		p.Manufacturer = truncateUTF8(p.Manufacturer, discogsEntityStringMaxBytes)
@@ -479,6 +474,9 @@ func lookupDiscogsRelease(ctx context.Context, tokenAPI string, releaseID int) (
 	var result DiscogsReleaseResponse
 	if err := decodeBarcodeResponse(resp.Body, &result); err != nil {
 		return DiscogsReleaseResponse{}, err
+	}
+	if result.ID != releaseID {
+		return DiscogsReleaseResponse{}, fmt.Errorf("discogs release response %d does not match requested ID %d", result.ID, releaseID)
 	}
 	return result, nil
 }
@@ -583,12 +581,12 @@ func discogsReleaseFields(release DiscogsReleaseResponse, barcode, discogsURL st
 		}
 	}
 	for _, identifier := range release.Identifiers {
-		name := identifier.Type
-		if identifier.Type == "Barcode" {
+		name := strings.TrimSpace(identifier.Type)
+		if name == "" || strings.EqualFold(name, "Barcode") {
 			continue
 		}
-		if strings.TrimSpace(identifier.Description) != "" {
-			name += " (" + identifier.Description + ")"
+		if description := strings.TrimSpace(identifier.Description); description != "" {
+			name += " (" + description + ")"
 		}
 		fields = appendDiscogsField(fields, name, identifier.Value)
 	}
@@ -611,10 +609,6 @@ func appendDiscogsTracks(entries []string, tracks []discogsTrack) []string {
 		entries = appendDiscogsTracks(entries, track.SubTracks)
 	}
 	return entries
-}
-
-func discogsTracklistDescription(releaseID int, discogsURL string) string {
-	return fmt.Sprintf("[Discogs release %d](%s)", releaseID, discogsURL)
 }
 
 // sanitizeHeader removes control characters that could cause HTTP header injection.

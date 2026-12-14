@@ -286,6 +286,202 @@ test.describe("barcode product images", () => {
   // The lookup fixture must reach Playwright rather than the app service worker.
   test.use({ serviceWorkers: "block" });
 
+  const barcode = "602508888073";
+  const recordName = "Imported Discogs record";
+  const releaseID = "28577464";
+
+  function product(name: string) {
+    return {
+      barcode,
+      imageBase64: "",
+      imageURL: "",
+      item: { name, description: "Imported from Discogs" },
+      manufacturer: "Example Label",
+      modelNumber: "EX-123",
+      fields: [{ type: "text", name: "Discogs Release ID", textValue: releaseID }],
+      search_engine_name: "discogs.com",
+    };
+  }
+
+  async function searchBarcode(page: Page, value = barcode) {
+    const dialog = page.getByRole("dialog", { name: "Import product" });
+    await dialog.getByLabel("Product's barcode").fill(value);
+    await dialog.getByRole("button", { name: "Search product" }).click();
+    return dialog;
+  }
+
+  test("an earlier subitem dialog cannot overwrite an imported record", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const template = await api(request, fixture.token, "post", "/templates", {
+      name: "Saved template",
+      defaultName: "Wrong name from earlier dialog",
+      description: "",
+      fields: [],
+    });
+
+    await page.route("**/api/v1/products/search-from-barcode?*", route =>
+      route.fulfill({ json: [product(recordName)] })
+    );
+    await login(page, fixture);
+    await page.goto(`/item/${fixture.itemId}`);
+    const openSubitem = page.getByRole("button", { name: "Create Subitem" });
+    await expect(openSubitem).toBeVisible();
+
+    const delayedPath = `/api/v1/entities/${fixture.itemId}`;
+    const parentStarted = page.waitForRequest(req => new URL(req.url()).pathname === delayedPath);
+    const releaseParent = Promise.withResolvers<void>();
+    await page.route(
+      `**${delayedPath}`,
+      async route => {
+        await releaseParent.promise;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await page.evaluate(id => localStorage.setItem("homebox:lastUsedTemplate", id), template.id);
+    await openSubitem.click();
+    await parentStarted;
+    const subitemDialog = page.getByRole("dialog");
+    await subitemDialog.locator('button[data-pos="end"]').click();
+
+    try {
+      const lookup = await searchBarcode(page);
+      await lookup.getByRole("row", { name: new RegExp(recordName) }).click();
+      await lookup.getByRole("button", { name: "Import selected" }).click();
+      const createDialog = page.getByRole("dialog");
+      const name = createDialog.getByLabel(/ Name/);
+      await expect(name).toHaveValue(recordName);
+
+      const parentResponse = page.waitForResponse(response => new URL(response.url()).pathname === delayedPath);
+      releaseParent.resolve();
+      await parentResponse;
+      await page.waitForLoadState("networkidle");
+      await expect(name).toHaveValue(recordName);
+
+      // The cancelled subitem flow must not supply a location to this new item.
+      const location = createDialog.getByRole("combobox", { name: /Parent Location/ });
+      await location.click();
+      await page.getByPlaceholder("Search Locations").fill("Paste Test Location");
+      await expect(page.getByRole("option", { name: "Paste Test Location" }).first()).toBeVisible();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(location).toContainText("Paste Test Location");
+
+      const created = page.waitForResponse(
+        response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/entities"
+      );
+      await createDialog.getByRole("button", { name: "Create", exact: true }).click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      const item = await response.json();
+      expect(item.name).toBe(recordName);
+      expect(item.manufacturer).toBe("Example Label");
+      expect(item.modelNumber).toBe("EX-123");
+      expect(item.fields).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "Discogs Release ID", textValue: releaseID })])
+      );
+    } finally {
+      releaseParent.resolve();
+    }
+  });
+
+  test("a cancelled barcode lookup cannot replace the next result", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const secondBarcode = "602508888074";
+    const oldLookupStarted = Promise.withResolvers<void>();
+    const releaseOldLookup = Promise.withResolvers<void>();
+    await page.route("**/api/v1/products/search-from-barcode?*", async route => {
+      if (new URL(route.request().url()).searchParams.get("productEAN") === barcode) {
+        oldLookupStarted.resolve();
+        await releaseOldLookup.promise;
+        // The browser may already have aborted the cancelled request.
+        await route.fulfill({ json: [product("Outdated record")] }).catch(() => {});
+        return;
+      }
+      await route.fulfill({ json: [product(recordName)] });
+    });
+
+    await login(page, fixture);
+    await page.goto(`/item/${fixture.itemId}`);
+    await page.getByRole("button", { name: "Create Subitem" }).click();
+    await page.getByRole("dialog").locator('button[data-pos="end"]').click();
+
+    try {
+      const lookup = await searchBarcode(page);
+      await oldLookupStarted.promise;
+      await lookup.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(lookup.getByLabel("Product's barcode")).toBeEnabled({ timeout: 5000 });
+
+      await searchBarcode(page, secondBarcode);
+      await expect(lookup.getByRole("row", { name: new RegExp(recordName) })).toBeVisible();
+      releaseOldLookup.resolve();
+      await page.waitForLoadState("networkidle");
+      await expect(lookup.getByRole("row", { name: new RegExp(recordName) })).toBeVisible();
+    } finally {
+      releaseOldLookup.resolve();
+    }
+  });
+
+  test("a template chosen after import keeps the record's data and adds its own fields", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const templateName = "Record shelf template";
+    const template = await api(request, fixture.token, "post", "/templates", {
+      name: templateName,
+      defaultName: "This default must not replace the record",
+      defaultDescription: "This default must not replace the attribution",
+      defaultQuantity: 2,
+      fields: [
+        { type: "text", name: "Storage note", textValue: "Keep upright" },
+        { type: "text", name: "Discogs Release ID", textValue: "Other release" },
+      ],
+    });
+    await page.route("**/api/v1/products/search-from-barcode?*", route =>
+      route.fulfill({ json: [product(recordName)] })
+    );
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("dialog").locator('button[data-pos="end"]').click();
+
+    const lookup = await searchBarcode(page);
+    const row = lookup.getByRole("row", { name: new RegExp(recordName) });
+    await expect(row.getByRole("link", { name: "Data provided by Discogs." })).toHaveAttribute(
+      "href",
+      `https://www.discogs.com/release/${releaseID}`
+    );
+    await row.click();
+    await lookup.getByRole("button", { name: "Import selected" }).click();
+
+    const createDialog = page.getByRole("dialog");
+    await createDialog.getByRole("combobox", { name: "Apply a template" }).click();
+    await page.getByRole("option", { name: templateName }).click();
+    await expect(createDialog.getByText(`Using template: ${templateName}`)).toBeVisible();
+    await expect(createDialog.getByLabel(/ Name/)).toHaveValue(recordName);
+
+    const created = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "POST" && url.pathname === `/api/v1/templates/${template.id}/create-item`;
+    });
+    await createDialog.getByRole("button", { name: "Create", exact: true }).click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    const item = await response.json();
+    expect(item.name).toBe(recordName);
+    expect(item.description).toBe("Imported from Discogs");
+    expect(item.quantity).toBe(2);
+    expect(item.manufacturer).toBe("Example Label");
+    expect(item.modelNumber).toBe("EX-123");
+    expect(item.fields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Storage note", textValue: "Keep upright" }),
+        expect.objectContaining({ name: "Discogs Release ID", textValue: releaseID }),
+      ])
+    );
+    expect(item.fields.filter((field: { name: string }) => field.name === "Discogs Release ID")).toHaveLength(1);
+  });
+
   test("barcode import keeps the current location when the cover could not be downloaded", async ({
     page,
     request,

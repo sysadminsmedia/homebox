@@ -1367,6 +1367,16 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		return EntityOut{}, err
 	}
 
+	entityTypeID := data.EntityTypeID
+	if entityTypeID == uuid.Nil {
+		// Resolve through the pool before holding a transaction connection.
+		entityTypeID, err = r.resolveDefaultEntityType(ctx, gid, false)
+		if err != nil {
+			recordSpanError(span, err)
+			return EntityOut{}, err
+		}
+	}
+
 	tx, err := r.db.Tx(ctx)
 	if err != nil {
 		recordSpanError(span, err)
@@ -1399,17 +1409,7 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		q.SetLocationID(locationOverride)
 	}
 
-	if data.EntityTypeID != uuid.Nil {
-		q.SetEntityTypeID(data.EntityTypeID)
-	} else {
-		// Auto-resolve default "Item" entity type for the group
-		etID, err := r.resolveDefaultEntityType(ctx, gid, false)
-		if err != nil {
-			recordSpanError(span, err)
-			return EntityOut{}, err
-		}
-		q.SetEntityTypeID(etID)
-	}
+	q.SetEntityTypeID(entityTypeID)
 
 	if len(data.TagIDs) > 0 {
 		q.AddTagIDs(data.TagIDs...)

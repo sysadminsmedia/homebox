@@ -25,6 +25,8 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 	templateFields := []repo.EntityFieldData{
 		{Type: "text", Name: "Template Field", TextValue: "Template Value"},
 		{Type: "text", Name: countryField, TextValue: "Template Country"},
+		{Type: "text", Name: countryField, TextValue: "Another Template Country"},
+		{Type: "boolean", Name: countryField, BooleanValue: true},
 	}
 	importedFields := []repo.EntityFieldData{
 		{Type: "text", Name: "Discogs Release ID", TextValue: "28577464"},
@@ -38,8 +40,9 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 
 	assert.Equal(t, []repo.EntityFieldData{
 		{Type: "text", Name: "Template Field", TextValue: "Template Value"},
-		{Type: "text", Name: countryField, TextValue: "Europe"},
+		{Type: "boolean", Name: countryField, BooleanValue: true},
 		{Type: "text", Name: "Discogs Release ID", TextValue: "28577464"},
+		{Type: "text", Name: countryField, TextValue: "Europe"},
 		{Type: "text", Name: countryField, TextValue: "France"},
 		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side A"},
 		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side B"},

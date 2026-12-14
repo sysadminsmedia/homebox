@@ -7,6 +7,7 @@
         variant="outline"
         size="icon"
         role="combobox"
+        :aria-label="$t('components.template.apply_template')"
         :aria-expanded="open"
         :class="value ? 'border-primary text-primary' : ''"
       >

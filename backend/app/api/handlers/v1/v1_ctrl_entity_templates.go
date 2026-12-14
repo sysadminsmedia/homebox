@@ -121,23 +121,19 @@ type EntityTemplateCreateItemRequest struct {
 // mergeTemplateAndImportedFields replaces matching template defaults and keeps
 // every imported entry, including identifiers that share a name and type.
 func mergeTemplateAndImportedFields(templateFields, importedFields []repo.EntityFieldData) []repo.EntityFieldData {
-	fields := append([]repo.EntityFieldData(nil), templateFields...)
-	fieldIndexes := make(map[string]int, len(fields))
-	for i, field := range fields {
-		fieldIndexes[field.Type+"\x00"+field.Name] = i
-	}
-
+	type fieldKey struct{ kind, name string }
+	imported := make(map[fieldKey]struct{}, len(importedFields))
 	for _, field := range importedFields {
-		key := field.Type + "\x00" + field.Name
-		if i, exists := fieldIndexes[key]; exists {
-			fields[i] = field
-			delete(fieldIndexes, key)
-			continue
-		}
-		fields = append(fields, field)
+		imported[fieldKey{field.Type, field.Name}] = struct{}{}
 	}
 
-	return fields
+	fields := make([]repo.EntityFieldData, 0, len(templateFields)+len(importedFields))
+	for _, field := range templateFields {
+		if _, exists := imported[fieldKey{field.Type, field.Name}]; !exists {
+			fields = append(fields, field)
+		}
+	}
+	return append(fields, importedFields...)
 }
 
 // HandleEntityTemplatesCreateItem godoc

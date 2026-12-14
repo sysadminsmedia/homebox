@@ -333,7 +333,7 @@ func TestLookupDiscogsMapsVinylRelease(t *testing.T) {
 			}
 			body = `{"results":[{"id":15703104,"title":"Agnes Chan - あなたにありがとう","country":"Japan","year":"1977","format":["Vinyl","LP"],"label":["Warner Bros. Records"],"catno":"L-10091W","genre":["Pop"],"style":["Kayōkyoku"],"cover_image":"https://i.discogs.com/example.jpg","uri":"/release/15703104-Agnes-Chan"}]}`
 		case "/releases/15703104":
-			body = `{"id":15703104,"master_id":12345,"country":"Japan","released":"1977-08-25","genres":["Pop"],"styles":["Kayōkyoku"],"notes":"Gatefold sleeve.","labels":[{"name":"Warner Bros. Records","catno":"L-10091W"}],"formats":[{"name":"Vinyl","qty":"1","descriptions":["LP","Album"]}],"companies":[{"name":"Example Pressing","entity_type_name":"Pressed By"}],"identifiers":[{"type":"Barcode","value":"602508888073"},{"type":"Matrix / Runout","value":"L-10091W-A","description":"Side A"}],"tracklist":[
+			body = `{"id":15703104,"master_id":12345,"country":"Japan","released":"1977-08-25","genres":["Pop"],"styles":["Kayōkyoku"],"notes":"Gatefold sleeve.","labels":[{"name":"Warner Bros. Records","catno":"L-10091W"}],"formats":[{"name":"Vinyl","qty":"1","descriptions":["LP","Album"]}],"companies":[{"name":"Example Pressing","entity_type_name":"Pressed By"}],"identifiers":[{"type":"Barcode","value":"602508888073"},{"type":" ","value":"Unnamed identifier"},{"type":" Matrix / Runout ","value":"L-10091W-A","description":" Side A "}],"tracklist":[
 				{"position":"A1","title":"ありがとう","duration":"3:10","type_":"track"},
 				{"title":"Suite","type_":"index","sub_tracks":[
 					{"position":"A2.1","title":"Intro","type_":"track"},
@@ -375,11 +375,14 @@ func TestLookupDiscogsMapsVinylRelease(t *testing.T) {
 	if p.Manufacturer != "Warner Bros. Records" || p.ModelNumber != "L-10091W" {
 		t.Fatalf("unexpected label/catalogue mapping: %+v", p)
 	}
-	if p.Item.Description != "[Discogs release 15703104](https://www.discogs.com/release/15703104-Agnes-Chan)" {
+	if p.Item.Description != "[Data provided by Discogs.](https://www.discogs.com/release/15703104)" {
 		t.Fatalf("unexpected compact Discogs description: %s", p.Item.Description)
 	}
 	fieldValues := make(map[string]string, len(p.Fields))
 	for _, field := range p.Fields {
+		if strings.TrimSpace(field.Name) == "" {
+			t.Fatalf("unnamed identifier must not be imported: %+v", field)
+		}
 		fieldValues[field.Name] = field.TextValue
 	}
 	for name, expected := range map[string]string{
@@ -421,7 +424,7 @@ func TestLookupDiscogsBoundsDetailEnrichmentTime(t *testing.T) {
 	detailCalls := 0
 	barcodeHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/database/search" {
-			body := `{"results":[{"id":1,"title":"First","label":["Label 1"]},{"id":2,"title":"Second","label":["Label 2"]}]}`
+			body := `{"results":[{"id":1,"title":"First","label":["Label 1"]},{"id":2,"title":"Second","label":["Label 2"],"year":1977}]}`
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
@@ -455,6 +458,31 @@ func TestLookupDiscogsBoundsDetailEnrichmentTime(t *testing.T) {
 	}
 	if products[0].Manufacturer != "Label 1" || products[1].Manufacturer != "Label 2" {
 		t.Fatalf("expected search-result fallbacks, got %+v", products)
+	}
+	for _, field := range products[1].Fields {
+		if field.Name == "Release Year" && field.TextValue == "1977" {
+			return
+		}
+	}
+	t.Fatal("expected the fallback to keep a numeric year")
+}
+
+func TestLookupDiscogsFallsBackWhenDetailsReferToAnotherRelease(t *testing.T) {
+	originalClient := barcodeHTTPClient
+	barcodeHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `{"results":[{"id":42,"title":"Selected pressing","label":["Correct Label"]}]}`
+		if r.URL.Path == "/releases/42" {
+			body = `{"id":43,"labels":[{"name":"Other Label"}]}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})}
+	t.Cleanup(func() { barcodeHTTPClient = originalClient })
+	products, err := lookupDiscogs(context.Background(), "test-token", "1234567890123")
+	if err != nil || len(products) != 1 {
+		t.Fatalf("expected one search result, got %v, %v", products, err)
+	}
+	if products[0].Manufacturer != "Correct Label" || !strings.Contains(products[0].Item.Description, "/release/42)") {
+		t.Fatalf("expected metadata from the selected release: %+v", products[0])
 	}
 }
 
