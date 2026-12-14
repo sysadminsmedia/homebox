@@ -323,7 +323,6 @@
   let templateRequestGeneration = 0;
   const templateLoading = ref(false);
   const initializingParent = ref(false);
-  const preparingForm = computed(() => templateLoading.value || initializingParent.value);
 
   function invalidateTemplateRequest() {
     templateRequestGeneration++;
@@ -529,8 +528,15 @@
     localStorage.removeItem(LAST_TEMPLATE_KEY);
   }
 
-  // Used at submit to tell "left at the default" from "stored elsewhere".
-  const inheritedLocationId = ref<string | null>(null);
+  // The location belongs to a particular parent. Until the current parent's
+  // lookup settles, comparing against the previous parent can drop an override.
+  const inheritedLocation = ref<{ parentId: string; locationId: string | null } | null>(null);
+  const preparingForm = computed(
+    () =>
+      templateLoading.value ||
+      initializingParent.value ||
+      (!!form.parentId && !selectedEntityType.value?.isLocation && inheritedLocation.value?.parentId !== form.parentId)
+  );
 
   function resolveInheritedLocation(entity: EntityOut | EntitySummary | null | undefined): string | null {
     if (!entity) return null;
@@ -539,44 +545,54 @@
     return entity.parent?.entityType?.isLocation ? entity.parent.id : null;
   }
 
+  function resolveChildInheritedLocation(parent: EntitySummary, details?: EntityOut | null): string | null {
+    const entity = details ?? parent;
+    if (entity.entityType?.isLocation) return entity.id;
+    if (entity.parent?.entityType?.isLocation) return entity.parent.id;
+    // Children inherit from a location ancestor, not the parent's own override.
+    return details?.locationId ? null : (details?.location?.id ?? null);
+  }
+
   const resolvedParent = ref<EntityOut | null>(null);
   let parentLookup = 0;
 
   watch(
     parent,
     async newParent => {
-      if (newParent && newParent.id && subItemCreate.value) {
-        form.parentId = newParent.id;
-      } else {
-        form.parentId = null;
-      }
+      const parentId = subItemCreate.value ? newParent?.id : null;
+      form.parentId = parentId || null;
 
       const lookup = ++parentLookup;
       const dialog = dialogGeneration;
 
-      if (!newParent?.id) {
-        inheritedLocationId.value = null;
+      if (!parentId) {
+        inheritedLocation.value = null;
         return;
       }
 
-      if (resolvedParent.value?.id === newParent.id) {
-        inheritedLocationId.value = resolveInheritedLocation(resolvedParent.value);
+      if (resolvedParent.value?.id === parentId) {
+        inheritedLocation.value = {
+          parentId,
+          locationId: resolveChildInheritedLocation(newParent, resolvedParent.value),
+        };
         return;
       }
 
-      const { data, error } = await api.items.get(newParent.id);
+      inheritedLocation.value = null;
+      const result = await api.items.get(parentId).catch(error => ({ data: null, error }));
       if (lookup !== parentLookup || dialog !== dialogGeneration) return;
 
-      if (error || !data) {
-        console.error("Parent item fetch error:", error);
-        inheritedLocationId.value = resolveInheritedLocation(newParent);
-        return;
+      const data = result.error ? null : result.data;
+      if (data) {
+        resolvedParent.value = data;
+      } else {
+        console.error("Parent item fetch error:", result.error);
       }
-
-      resolvedParent.value = data;
-      inheritedLocationId.value = resolveInheritedLocation(data);
+      // On a failed lookup, use only facts about this parent. With no known
+      // inherited location, submission keeps the explicitly selected location.
+      inheritedLocation.value = { parentId, locationId: resolveChildInheritedLocation(newParent, data) };
     },
-    { immediate: true }
+    { immediate: true, flush: "sync" }
   );
 
   const { shift } = useMagicKeys();
@@ -743,7 +759,8 @@
     const parentId = form.parentId || chosenLocationId;
     // Keep an explicit override only when it differs from the parent's
     // inherited location, both with and without a template (#1688).
-    const locationOverride = form.parentId && chosenLocationId !== inheritedLocationId.value ? chosenLocationId : null;
+    const locationOverride =
+      form.parentId && chosenLocationId !== inheritedLocation.value?.locationId ? chosenLocationId : null;
 
     let error, data;
 

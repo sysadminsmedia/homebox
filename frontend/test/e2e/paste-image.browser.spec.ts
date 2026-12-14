@@ -525,3 +525,112 @@ test.describe("barcode product images", () => {
     await expect(createDialog.getByRole("combobox").filter({ hasText: "Paste Test Location" })).toBeVisible();
   });
 });
+
+test.describe("subitem locations", () => {
+  // Playwright must see the selected parent's detail request to hold it open.
+  test.use({ serviceWorkers: "block" });
+
+  const cases = [
+    { name: "without a template", withTemplate: false, lookupFails: false },
+    { name: "with a template", withTemplate: true, lookupFails: false },
+    { name: "when its lookup fails", withTemplate: true, lookupFails: true },
+    { name: "when the parent has its own override", withTemplate: true, parentHasOverride: true },
+  ];
+  for (const { name, withTemplate, lookupFails, parentHasOverride } of cases) {
+    test(`preserves the chosen location after switching parents ${name}`, async ({ page, request }) => {
+      const fixture = await seed(request);
+      const token = fixture.token;
+      const originalParent = await api(request, token, "get", `/entities/${fixture.itemId}`);
+      const originalLocation = await api(request, token, "get", `/entities/${fixture.locationId}`);
+      const destination = await api(request, token, "post", "/entities", {
+        name: "Other Parent Location",
+        entityTypeId: originalLocation.entityType.id,
+        quantity: 1,
+      });
+      // A separate physical location can only be set on an item whose
+      // immediate parent is another item, not when it is itself a location.
+      const container = parentHasOverride
+        ? await api(request, token, "post", "/entities", {
+            name: "Outer Container",
+            entityTypeId: originalParent.entityType.id,
+            parentId: destination.id,
+            quantity: 1,
+          })
+        : destination;
+      const newParent = await api(request, token, "post", "/entities", {
+        name: `Other Container Item ${name}`,
+        entityTypeId: originalParent.entityType.id,
+        parentId: container.id,
+        locationId: parentHasOverride ? fixture.locationId : null,
+        quantity: 1,
+      });
+      const template = withTemplate
+        ? await api(request, token, "post", "/templates", { name: `Location Regression Template ${name}`, fields: [] })
+        : null;
+
+      await login(page, fixture);
+      await page.goto(`/item/${fixture.itemId}`);
+      await page.getByRole("button", { name: "Create Subitem" }).click();
+      const dialog = page.getByRole("dialog");
+      const create = dialog.getByRole("button", { name: "Create", exact: true });
+      const createAnother = dialog.getByRole("button", { name: "Create and Add Another" });
+      const location = dialog.getByRole("combobox", { name: "Parent Location" });
+      const parent = dialog.getByRole("combobox", { name: "Parent Item" });
+      await expect(location).toContainText("Paste Test Location");
+      await expect(parent).toContainText("Paste Test Item");
+      if (template) {
+        await dialog.getByRole("combobox", { name: "Apply a template" }).click();
+        await page.getByRole("option", { name: template.name }).click();
+        await expect(dialog.getByText(`Using template: ${template.name}`)).toBeVisible();
+      }
+      await dialog.getByLabel(/ Name/).fill("Subitem with its own location");
+      await expect(create).toBeEnabled();
+
+      const detailPath = `/api/v1/entities/${newParent.id}`;
+      const started = page.waitForRequest(req => new URL(req.url()).pathname === detailPath);
+      const release = Promise.withResolvers<void>();
+      await page.route(
+        `**${detailPath}`,
+        async route => {
+          await release.promise;
+          if (lookupFails) {
+            await route.abort("failed");
+          } else {
+            await route.continue();
+          }
+        },
+        { times: 1 }
+      );
+
+      try {
+        await parent.click();
+        await page.getByPlaceholder("Type to search…").fill(newParent.name);
+        await page.getByRole("option", { name: newParent.name, exact: true }).click();
+        await started;
+        await expect(parent).toContainText(newParent.name);
+        await expect(location).toContainText("Paste Test Location");
+        await expect(create).toBeDisabled({ timeout: 3000 });
+        await expect(createAnother).toBeDisabled();
+      } finally {
+        release.resolve();
+      }
+
+      const createPath = template ? `/api/v1/templates/${template.id}/create-item` : "/api/v1/entities";
+      const submitted = page.waitForResponse(
+        response => response.request().method() === "POST" && new URL(response.url()).pathname === createPath
+      );
+      await expect(create).toBeEnabled();
+      await create.click();
+      const response = await submitted;
+      expect(response.status()).toBe(201);
+      expect(response.request().postDataJSON()).toMatchObject({
+        parentId: newParent.id,
+        locationId: fixture.locationId,
+      });
+      const item = await response.json();
+      const saved = await api(request, token, "get", `/entities/${item.id}`);
+      expect(saved.parent.id).toBe(newParent.id);
+      expect(saved.location.id).toBe(fixture.locationId);
+    });
+  }
+});
