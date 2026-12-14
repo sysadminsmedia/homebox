@@ -13,6 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	v1 "github.com/sysadminsmedia/homebox/backend/app/api/handlers/v1"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
@@ -309,6 +310,10 @@ func (a *app) mwAuthToken(next errchain.Handler) errchain.Handler {
 					attribute.String("federated_credential.id", credID.String()),
 					attribute.String("user.id", fedUsr.ID.String()),
 				)
+				if fedUsr.Disabled {
+					span.SetAttributes(attribute.String("auth.outcome", "user_disabled"))
+					return validate.NewRequestError(errors.New("valid authorization token is required"), http.StatusUnauthorized)
+				}
 				ctxOut := services.SetUserCtx(r.Context(), &fedUsr, requestToken)
 				ctxOut = services.SetAPIKeyAuth(ctxOut)
 				ctxOut = services.SetWorkloadIdentityAuth(ctxOut, credID)
@@ -334,6 +339,13 @@ func (a *app) mwAuthToken(next errchain.Handler) errchain.Handler {
 			if touchErr := a.repos.APIKeys.TouchLastUsed(r.Context(), keyID, time.Now()); touchErr != nil {
 				log.Warn().Err(touchErr).Str("api_key.id", keyID.String()).Msg("failed to update api key last_used_at")
 			}
+		}
+
+		// Disabled accounts are refused for every credential type: sessions
+		// are revoked on disable, but API keys and attachment tokens outlive it.
+		if usr.Disabled {
+			span.SetAttributes(attribute.String("auth.outcome", "user_disabled"))
+			return validate.NewRequestError(errors.New("valid authorization token is required"), http.StatusUnauthorized)
 		}
 
 		span.SetAttributes(
@@ -414,13 +426,16 @@ func (a *app) mwTenant(next errchain.Handler) errchain.Handler {
 			tenantID = parsedTenantID
 		}
 
-		hasAccess := false
-		for _, gid := range user.GroupIDs {
-			if gid == tenantID {
-				hasAccess = true
-				break
-			}
+		// Access is decided by permissions, not membership alone: members,
+		// holders of a role granted to the collection and holders of
+		// collections.manage_all may enter, but only with collection.view.
+		perms, err := a.services.Authz.CollectionPermissions(spanCtx, user.ID, tenantID)
+		if err != nil {
+			recordMwSpanError(span, err)
+			span.SetAttributes(attribute.String("tenant.outcome", "lookup_error"))
+			return err
 		}
+		hasAccess := tenantID != uuid.Nil && perms.Has(permissions.CollectionView)
 
 		span.SetAttributes(
 			attribute.String("user.id", user.ID.String()),
@@ -435,54 +450,59 @@ func (a *app) mwTenant(next errchain.Handler) errchain.Handler {
 			return validate.NewRequestError(errors.New("user does not have access to the requested tenant"), http.StatusForbidden)
 		}
 
+		spanCtx = services.SetCollectionPermsCtx(spanCtx, perms)
 		span.SetAttributes(attribute.String("tenant.outcome", "ok"))
 		r = r.WithContext(services.SetTenantCtx(spanCtx, tenantID))
 		return next.ServeHTTP(w, r)
 	})
 }
 
-// mwGroupOwner rejects requests from users who are not the owner of the tenant
-// group they are acting on. Membership in a group is enough to read and mutate
-// its inventory, but collection administration — renaming it, minting or
-// revoking invitations, removing members, deleting the whole collection — is
-// reserved for the owner. Without this, any invited member could take over or
-// destroy a shared collection.
+// mwPerm rejects requests from users who lack any of ps in the tenant
+// collection. The permissions were resolved by mwTenant.
 //
 // WARNING: This middleware _MUST_ be called after mwAuthToken and mwTenant.
-func (a *app) mwGroupOwner(next errchain.Handler) errchain.Handler {
-	return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
-		spanCtx, span := mwTracer().Start(r.Context(), "middleware.mwGroupOwner")
-		defer span.End()
+func (a *app) mwPerm(ps ...permissions.Permission) errchain.Middleware {
+	return func(next errchain.Handler) errchain.Handler {
+		return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+			held, ok := services.UseCollectionPermsCtx(r.Context())
+			if !ok {
+				return validate.NewRequestError(errors.New("collection permissions not resolved"), http.StatusInternalServerError)
+			}
+			if !held.Has(ps...) {
+				var missing []permissions.Permission
+				for _, p := range ps {
+					if !held.Has(p) {
+						missing = append(missing, p)
+					}
+				}
+				return services.Forbidden(missing...)
+			}
+			return next.ServeHTTP(w, r)
+		})
+	}
+}
 
-		auth := services.NewContext(spanCtx)
-		if auth.User == nil {
-			err := errors.New("user context not found")
-			recordMwSpanError(span, err)
-			span.SetAttributes(attribute.String("owner.outcome", "no_user_ctx"))
-			return validate.NewRequestError(err, http.StatusInternalServerError)
-		}
-
-		isOwner, err := a.repos.Groups.IsOwnerOf(spanCtx, auth.UID, auth.GID)
-		if err != nil {
-			recordMwSpanError(span, err)
-			span.SetAttributes(attribute.String("owner.outcome", "lookup_error"))
-			return err
-		}
-
-		span.SetAttributes(
-			attribute.String("user.id", auth.UID.String()),
-			attribute.String("tenant.id", auth.GID.String()),
-			attribute.Bool("group.is_owner", isOwner),
-		)
-
-		if !isOwner {
-			span.SetAttributes(attribute.String("owner.outcome", "forbidden"))
-			return validate.NewRequestError(services.ErrNotGroupOwner, http.StatusForbidden)
-		}
-
-		span.SetAttributes(attribute.String("owner.outcome", "ok"))
-		return next.ServeHTTP(w, r.WithContext(spanCtx))
-	})
+// mwGlobalPerm rejects requests from users who lack any of ps globally, and
+// caches the user's global permissions for the handler.
+//
+// WARNING: This middleware _MUST_ be called after mwAuthToken.
+func (a *app) mwGlobalPerm(ps ...permissions.Permission) errchain.Middleware {
+	return func(next errchain.Handler) errchain.Handler {
+		return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+			user := services.UseUserCtx(r.Context())
+			if user == nil {
+				return validate.NewRequestError(errors.New("user context not found"), http.StatusInternalServerError)
+			}
+			held, err := a.services.Authz.GlobalPermissions(r.Context(), user.ID)
+			if err != nil {
+				return err
+			}
+			if !held.Has(ps...) {
+				return services.Forbidden(ps...)
+			}
+			return next.ServeHTTP(w, r.WithContext(services.SetGlobalPermsCtx(r.Context(), held)))
+		})
+	}
 }
 
 // authRateLimiter tracks authentication attempts per client and applies a backoff when limits are exceeded.

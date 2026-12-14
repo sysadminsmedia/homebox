@@ -103,6 +103,193 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/v1.ActionAmountResult"
+  /v1/admin/permissions:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: List all permissions
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/permissions.Definition"
+  /v1/admin/roles:
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: Create a role
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.RoleCreate"
+        description: Role
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.RoleOut"
+  "/v1/admin/roles/{id}":
+    put:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: Update a role
+      parameters:
+        - description: Role ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.RoleUpdate"
+        description: Role
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.RoleOut"
+    delete:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: Delete a role
+      parameters:
+        - description: Role ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  /v1/admin/users:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: List users
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.AdminUserOut"
+    post:
+      security:
+        - Bearer: []
+      description: |-
+        Creates an account with global roles and collection memberships. Without
+        a password the response carries a one-time link (7 days) to set one.
+      tags:
+        - Admin
+      summary: Invite (create) a user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/services.AdminUserInvite"
+        description: User
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/services.AdminUserInviteOut"
+  "/v1/admin/users/{id}":
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: Get a user
+      parameters:
+        - description: User ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.AdminUserOut"
+    put:
+      security:
+        - Bearer: []
+      description: |-
+        Changes name, email, global roles, collection memberships or the
+        disabled flag. Omitted fields stay unchanged.
+      tags:
+        - Admin
+      summary: Update a user
+      parameters:
+        - description: User ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/services.AdminUserUpdate"
+        description: Changes
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.AdminUserOut"
+    delete:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: Delete a user
+      parameters:
+        - description: User ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
   "/v1/assets/{id}":
     get:
       security:
@@ -977,6 +1164,9 @@ paths:
     get:
       security:
         - Bearer: []
+      description: |-
+        Lists every collection the user may open (membership, role grant or
+        collections.manage_all) with the permissions held there.
       tags:
         - Group
       summary: Get All Groups
@@ -1079,8 +1269,47 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/repo.UserSummary"
+                  $ref: "#/components/schemas/repo.CollectionMember"
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - Group
+      summary: Add an existing user to the collection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.GroupMemberAdd"
+        description: Member
+        required: true
+      responses:
+        "204":
+          description: No Content
   "/v1/groups/members/{user_id}":
+    put:
+      security:
+        - Bearer: []
+      tags:
+        - Group
+      summary: Change a member's role in the collection
+      parameters:
+        - description: User ID
+          name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.GroupMemberUpdate"
+        description: Role
+        required: true
+      responses:
+        "204":
+          description: No Content
     delete:
       security:
         - Bearer: []
@@ -1090,6 +1319,61 @@ paths:
       parameters:
         - description: User ID
           name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  /v1/groups/role-grants:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Group
+      summary: List roles granted access to the collection
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.CollectionRoleGrant"
+    post:
+      security:
+        - Bearer: []
+      description: Every user holding the role globally gets the role's collection
+        permissions here.
+      tags:
+        - Group
+      summary: Grant a role access to the collection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.GroupRoleGrantCreate"
+        description: Role
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.CollectionRoleGrant"
+  "/v1/groups/role-grants/{id}":
+    delete:
+      security:
+        - Bearer: []
+      tags:
+        - Group
+      summary: Revoke a role grant
+      parameters:
+        - description: Grant ID
+          name: id
           in: path
           required: true
           schema:
@@ -1579,6 +1863,60 @@ paths:
             application/json:
               schema:
                 type: string
+  /v1/labels/quick:
+    post:
+      security:
+        - Bearer: []
+      description: |-
+        Renders one QR label per entity (items or locations of the current
+        collection). format=json returns SVG markup for preview and browser
+        printing; svg and png return a file for one label and a ZIP for several;
+        pdf returns one page per label, sized to the label.
+      tags:
+        - Labels
+      summary: Render quick QR labels
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.QuickLabelRequest"
+        description: Label options
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1.QuickLabelPreviewOut"
+            image/svg+xml:
+              schema:
+                $ref: "#/components/schemas/v1.QuickLabelPreviewOut"
+            image/png:
+              schema:
+                $ref: "#/components/schemas/v1.QuickLabelPreviewOut"
+            application/pdf:
+              schema:
+                $ref: "#/components/schemas/v1.QuickLabelPreviewOut"
+            application/zip:
+              schema:
+                $ref: "#/components/schemas/v1.QuickLabelPreviewOut"
+  /v1/labels/quick/presets:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Labels
+      summary: Quick label tape presets
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/labelmaker.QuickLabelPreset"
   /v1/maintenance:
     get:
       security:
@@ -1805,6 +2143,22 @@ paths:
             application/json:
               schema:
                 type: string
+  /v1/roles:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Admin
+      summary: List roles
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.RoleOut"
   /v1/status:
     get:
       tags:
@@ -2361,6 +2715,105 @@ paths:
       responses:
         "204":
           description: No Content
+  /v1/users/self/federated-credentials:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: List Federated Credentials
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.FederatedCredentialOut"
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Create Federated Credential
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.FederatedCredentialCreate"
+        description: Federated Credential Data
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.FederatedCredentialOut"
+  /v1/users/self/federated-credentials/config:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Get Workload Identity Settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/services.WorkloadIdentityConfigOut"
+  "/v1/users/self/federated-credentials/{id}":
+    delete:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Delete Federated Credential
+      parameters:
+        - description: Federated Credential ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  /v1/users/self/oidc/link:
+    post:
+      security:
+        - Bearer: []
+      description: Confirms the current password and starts an OIDC flow whose
+        callback links the returned identity to the signed-in account.
+      tags:
+        - User
+      summary: Start linking an SSO identity
+      requestBody:
+        $ref: "#/components/requestBodies/v1.OIDCPasswordConfirm"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1.OIDCLinkStartOut"
+  /v1/users/self/oidc/unlink:
+    post:
+      security:
+        - Bearer: []
+      description: Confirms the current password and removes the OIDC identity linked
+        to the signed-in account.
+      tags:
+        - User
+      summary: Unlink the SSO identity
+      requestBody:
+        $ref: "#/components/requestBodies/v1.OIDCPasswordConfirm"
+      responses:
+        "204":
+          description: No Content
   /v1/users/self/settings:
     get:
       security:
@@ -2408,9 +2861,64 @@ paths:
                       item:
                         type: object
                         additionalProperties: true
+  /v1/users/token-exchange:
+    post:
+      description: >-
+        Workload identity federation (RFC 8693 token exchange). Send a JWT from
+        an
+
+        issuer the server trusts, plus the ID of a federated credential, as
+
+        application/x-www-form-urlencoded or JSON. If the token matches the
+
+        credential, a short-lived bearer token acting as the credential's owner is
+
+        returned. Errors use the OAuth error shape, e.g. {"error": "invalid_grant"}.
+      tags:
+        - Authentication
+      summary: Exchange A Workload Token
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                grant_type:
+                  description: urn:ietf:params:oauth:grant-type:token-exchange
+                  type: string
+                subject_token:
+                  description: The workload's JWT
+                  type: string
+                subject_token_type:
+                  description: urn:ietf:params:oauth:token-type:jwt (default) or
+                    urn:ietf:params:oauth:token-type:id_token
+                  type: string
+                client_id:
+                  description: Federated credential ID
+                  type: string
+              required:
+                - grant_type
+                - subject_token
+                - client_id
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1.TokenExchangeResponse"
 servers:
   - url: /api
 components:
+  requestBodies:
+    v1.OIDCPasswordConfirm:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/v1.OIDCPasswordConfirm"
+      description: Current password
+      required: true
   securitySchemes:
     Bearer:
       description: "\"Type 'Bearer TOKEN' to correctly set the API Key\""
@@ -2977,6 +3485,92 @@ components:
           description: Group holds the value of the group edge.
           allOf:
             - $ref: "#/components/schemas/ent.Group"
+    ent.FederatedCredential:
+      type: object
+      properties:
+        audience:
+          description: Audience holds the value of the "audience" field.
+          type: string
+        claim_conditions:
+          description: ClaimConditions holds the value of the "claim_conditions" field.
+          type: object
+          additionalProperties:
+            type: string
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the FederatedCredentialQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedCredentialEdges"
+        id:
+          description: ID of the ent.
+          type: string
+        issuer:
+          description: Issuer holds the value of the "issuer" field.
+          type: string
+        last_used_at:
+          description: LastUsedAt holds the value of the "last_used_at" field.
+          type: string
+        name:
+          description: Name holds the value of the "name" field.
+          type: string
+        subject:
+          description: Subject holds the value of the "subject" field.
+          type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+        user_id:
+          description: UserID holds the value of the "user_id" field.
+          type: string
+    ent.FederatedCredentialEdges:
+      type: object
+      properties:
+        tokens:
+          description: Tokens holds the value of the tokens edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.FederatedToken"
+        user:
+          description: User holds the value of the user edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.User"
+    ent.FederatedToken:
+      type: object
+      properties:
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        credential_id:
+          description: CredentialID holds the value of the "credential_id" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the FederatedTokenQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedTokenEdges"
+        expires_at:
+          description: ExpiresAt holds the value of the "expires_at" field.
+          type: string
+        id:
+          description: ID of the ent.
+          type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+    ent.FederatedTokenEdges:
+      type: object
+      properties:
+        credential:
+          description: Credential holds the value of the credential edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedCredential"
     ent.Group:
       type: object
       properties:
@@ -2995,6 +3589,9 @@ components:
             - $ref: "#/components/schemas/ent.GroupEdges"
         id:
           description: ID of the ent.
+          type: string
+        label_base_url:
+          description: LabelBaseURL holds the value of the "label_base_url" field.
           type: string
         name:
           description: Name holds the value of the "name" field.
@@ -3040,6 +3637,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ent.Notifier"
+        role_grants:
+          description: RoleGrants holds the value of the role_grants edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.GroupRoleGrant"
         tags:
           description: Tags holds the value of the tags edge.
           type: array
@@ -3074,6 +3676,9 @@ components:
         id:
           description: ID of the ent.
           type: string
+        role_id:
+          description: RoleID holds the value of the "role_id" field.
+          type: string
         token:
           description: Token holds the value of the "token" field.
           type: array
@@ -3092,6 +3697,46 @@ components:
           description: Group holds the value of the group edge.
           allOf:
             - $ref: "#/components/schemas/ent.Group"
+        role:
+          description: Role holds the value of the role edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.Role"
+    ent.GroupRoleGrant:
+      type: object
+      properties:
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the GroupRoleGrantQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.GroupRoleGrantEdges"
+        group_id:
+          description: GroupID holds the value of the "group_id" field.
+          type: string
+        id:
+          description: ID of the ent.
+          type: string
+        role_id:
+          description: RoleID holds the value of the "role_id" field.
+          type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+    ent.GroupRoleGrantEdges:
+      type: object
+      properties:
+        group:
+          description: Group holds the value of the group edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.Group"
+        role:
+          description: Role holds the value of the role edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.Role"
     ent.LabelTemplate:
       type: object
       properties:
@@ -3290,6 +3935,60 @@ components:
           description: User holds the value of the user edge.
           allOf:
             - $ref: "#/components/schemas/ent.User"
+    ent.Role:
+      type: object
+      properties:
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        description:
+          description: Description holds the value of the "description" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the RoleQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.RoleEdges"
+        id:
+          description: ID of the ent.
+          type: string
+        is_system:
+          description: IsSystem holds the value of the "is_system" field.
+          type: boolean
+        key:
+          description: Key holds the value of the "key" field.
+          type: string
+        name:
+          description: Name holds the value of the "name" field.
+          type: string
+        permissions:
+          description: Permissions holds the value of the "permissions" field.
+          type: array
+          items:
+            type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+    ent.RoleEdges:
+      type: object
+      properties:
+        group_grants:
+          description: GroupGrants holds the value of the group_grants edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.GroupRoleGrant"
+        invitations:
+          description: Invitations holds the value of the invitations edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.GroupInvitationToken"
+        users:
+          description: Users holds the value of the users edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.User"
     ent.Tag:
       type: object
       properties:
@@ -3402,6 +4101,9 @@ components:
         default_group_id:
           description: DefaultGroupID holds the value of the "default_group_id" field.
           type: string
+        disabled:
+          description: Disabled holds the value of the "disabled" field.
+          type: boolean
         edges:
           description: >-
             Edges holds the relations/edges for other nodes in the graph.
@@ -3450,6 +4152,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ent.AuthTokens"
+        federated_credentials:
+          description: FederatedCredentials holds the value of the federated_credentials
+            edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.FederatedCredential"
         groups:
           description: Groups holds the value of the groups edge.
           type: array
@@ -3471,6 +4179,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ent.PasswordResetTokens"
+        roles:
+          description: Roles holds the value of the roles edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.Role"
         user_groups:
           description: UserGroups holds the value of the user_groups edge.
           type: array
@@ -3493,6 +4206,9 @@ components:
           description: Role holds the value of the "role" field.
           allOf:
             - $ref: "#/components/schemas/usergroup.Role"
+        role_id:
+          description: RoleID holds the value of the "role_id" field.
+          type: string
         user_id:
           description: UserID holds the value of the "user_id" field.
           type: string
@@ -3626,6 +4342,30 @@ components:
         width:
           description: Width in mm
           type: number
+    labelmaker.QuickLabelPreset:
+      type: object
+      properties:
+        brand:
+          type: string
+        continuous:
+          description: tape is cut to length
+          type: boolean
+        description:
+          description: human-readable description
+          type: string
+        key:
+          type: string
+        length:
+          description: default label length in mm, 0 = automatic
+          type: number
+        margin:
+          description: recommended margin in mm (non-printable edge of the printer)
+          type: number
+        name:
+          type: string
+        tapeWidth:
+          description: label height in mm (tape width)
+          type: number
     labelmaker.SheetLayout:
       type: object
       properties:
@@ -3667,6 +4407,63 @@ components:
           type: integer
           maximum: 100
           minimum: 1
+    permissions.Definition:
+      type: object
+      properties:
+        group:
+          type: string
+        key:
+          $ref: "#/components/schemas/permissions.Permission"
+        scope:
+          $ref: "#/components/schemas/permissions.Scope"
+    permissions.Permission:
+      type: string
+      enum:
+        - users.view
+        - users.manage
+        - roles.manage
+        - collections.create
+        - collections.manage_all
+        - collection.view
+        - collection.edit
+        - collection.delete
+        - collection.members
+        - items.view
+        - items.create
+        - items.edit
+        - items.move
+        - items.delete
+        - labels.create
+        - labels.print
+        - data.import
+        - data.export
+      x-enum-varnames:
+        - UsersView
+        - UsersManage
+        - RolesManage
+        - CollectionsCreate
+        - CollectionsManageAll
+        - CollectionView
+        - CollectionEdit
+        - CollectionDelete
+        - CollectionMembers
+        - ItemsView
+        - ItemsCreate
+        - ItemsEdit
+        - ItemsMove
+        - ItemsDelete
+        - LabelsCreate
+        - LabelsPrint
+        - DataImport
+        - DataExport
+    permissions.Scope:
+      type: string
+      enum:
+        - global
+        - collection
+      x-enum-varnames:
+        - ScopeGlobal
+        - ScopeCollection
     repo.APIKeyCreate:
       type: object
       required:
@@ -3715,6 +4512,40 @@ components:
           type: string
         userId:
           type: string
+    repo.AdminUserCollection:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/repo.RoleSummary"
+    repo.AdminUserOut:
+      type: object
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.AdminUserCollection"
+        createdAt:
+          type: string
+        disabled:
+          type: boolean
+        email:
+          type: string
+        hasPassword:
+          type: boolean
+        id:
+          type: string
+        isOidc:
+          type: boolean
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.RoleSummary"
     repo.BarcodeProduct:
       type: object
       properties:
@@ -3736,6 +4567,30 @@ components:
           type: string
         search_engine_name:
           type: string
+    repo.CollectionMember:
+      type: object
+      properties:
+        disabled:
+          type: boolean
+        email:
+          type: string
+        id:
+          type: string
+        isOwner:
+          type: boolean
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/repo.RoleSummary"
+    repo.CollectionRoleGrant:
+      type: object
+      properties:
+        createdAt:
+          type: string
+        id:
+          type: string
+        role:
+          $ref: "#/components/schemas/repo.RoleSummary"
     repo.DuplicateOptions:
       type: object
       properties:
@@ -4407,6 +5262,62 @@ components:
           type: string
         updatedAt:
           type: string
+    repo.FederatedCredentialCreate:
+      type: object
+      required:
+        - audience
+        - issuer
+        - name
+        - subject
+      properties:
+        audience:
+          type: string
+          maxLength: 1024
+          minLength: 1
+        claimConditions:
+          description: >-
+            ClaimConditions are extra claims the token must carry, each compared
+
+            exactly against its string value, e.g. {"environment": "production"}.
+          type: object
+          additionalProperties:
+            type: string
+        issuer:
+          type: string
+          maxLength: 2048
+          minLength: 1
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+        subject:
+          type: string
+          maxLength: 1024
+          minLength: 1
+    repo.FederatedCredentialOut:
+      type: object
+      properties:
+        audience:
+          type: string
+        claimConditions:
+          type: object
+          additionalProperties:
+            type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        issuer:
+          type: string
+        lastUsedAt:
+          type: string
+          nullable: true
+        name:
+          type: string
+        subject:
+          type: string
+        userId:
+          type: string
     repo.Group:
       type: object
       properties:
@@ -4416,8 +5327,19 @@ components:
           type: string
         id:
           type: string
+        labelBaseUrl:
+          description: LabelBaseURL is the base of links encoded in QR labels ("" = server
+            default).
+          type: string
         name:
           type: string
+        permissions:
+          description: |-
+            Permissions are the acting user's collection permissions; only set
+            by endpoints that resolve them.
+          type: array
+          items:
+            type: string
         updatedAt:
           type: string
     repo.GroupInvitation:
@@ -4429,6 +5351,8 @@ components:
           $ref: "#/components/schemas/repo.Group"
         id:
           type: string
+        role:
+          $ref: "#/components/schemas/repo.RoleSummary"
         uses:
           type: integer
     repo.GroupStatistics:
@@ -4451,6 +5375,11 @@ components:
       properties:
         currency:
           type: string
+        labelBaseUrl:
+          description: LabelBaseURL, when present, replaces the collection's QR label base
+            URL.
+          type: string
+          nullable: true
         name:
           type: string
     repo.ItemAttachment:
@@ -4792,6 +5721,70 @@ components:
           type: integer
         total:
           type: integer
+    repo.RoleCreate:
+      type: object
+      required:
+        - name
+      properties:
+        description:
+          type: string
+          maxLength: 1000
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
+    repo.RoleOut:
+      type: object
+      properties:
+        createdAt:
+          type: string
+        description:
+          type: string
+        id:
+          type: string
+        isSystem:
+          type: boolean
+        key:
+          type: string
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        updatedAt:
+          type: string
+        userCount:
+          type: integer
+    repo.RoleSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+    repo.RoleUpdate:
+      type: object
+      required:
+        - name
+      properties:
+        description:
+          type: string
+          maxLength: 1000
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
     repo.TagCreate:
       type: object
       required:
@@ -4946,12 +5939,16 @@ components:
       properties:
         defaultGroupId:
           type: string
+        disabled:
+          type: boolean
         email:
           type: string
         groupIds:
           type: array
           items:
             type: string
+        hasPassword:
+          type: boolean
         id:
           type: string
         isSuperuser:
@@ -4962,15 +5959,11 @@ components:
           type: string
         oidcSubject:
           type: string
-    repo.UserSummary:
-      type: object
-      properties:
-        email:
-          type: string
-        id:
-          type: string
-        name:
-          type: string
+        permissions:
+          description: Permissions are the user's global permissions; set by /users/self.
+          type: array
+          items:
+            type: string
     repo.UserUpdate:
       type: object
       properties:
@@ -5002,6 +5995,74 @@ components:
           type: string
         value:
           type: number
+    services.AdminMembership:
+      type: object
+      required:
+        - collectionId
+        - roleId
+      properties:
+        collectionId:
+          type: string
+        roleId:
+          type: string
+    services.AdminUserInvite:
+      type: object
+      required:
+        - email
+        - name
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/services.AdminMembership"
+        email:
+          type: string
+          maxLength: 255
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+        password:
+          type: string
+          maxLength: 255
+          minLength: 6
+        roleIds:
+          type: array
+          items:
+            type: string
+        sendEmail:
+          type: boolean
+    services.AdminUserInviteOut:
+      type: object
+      properties:
+        emailSent:
+          type: boolean
+        expiresAt:
+          type: string
+        inviteUrl:
+          type: string
+        user:
+          $ref: "#/components/schemas/repo.AdminUserOut"
+    services.AdminUserUpdate:
+      type: object
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/services.AdminMembership"
+        disabled:
+          type: boolean
+        email:
+          type: string
+          maxLength: 255
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+        roleIds:
+          type: array
+          items:
+            type: string
     services.Latest:
       type: object
       properties:
@@ -5020,6 +6081,18 @@ components:
           type: string
         token:
           type: string
+    services.WorkloadIdentityConfigOut:
+      type: object
+      properties:
+        allowedIssuers:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        maxTokenLifetimeSeconds:
+          description: MaxTokenLifetimeSeconds is the longest an exchanged token can live.
+          type: integer
     templatefield.Type:
       type: string
       enum:
@@ -5162,10 +6235,37 @@ components:
       properties:
         expiresAt:
           type: string
+        roleId:
+          description: "RoleID is the membership role new members get (default: User)."
+          type: string
         uses:
           type: integer
           maximum: 100
           minimum: 1
+    v1.GroupMemberAdd:
+      type: object
+      required:
+        - roleId
+        - userId
+      properties:
+        roleId:
+          type: string
+        userId:
+          type: string
+    v1.GroupMemberUpdate:
+      type: object
+      required:
+        - roleId
+      properties:
+        roleId:
+          type: string
+    v1.GroupRoleGrantCreate:
+      type: object
+      required:
+        - roleId
+      properties:
+        roleId:
+          type: string
     v1.LabelPrintItem:
       type: object
       required:
@@ -5308,6 +6408,16 @@ components:
         username:
           type: string
           example: admin@admin.com
+    v1.OIDCLinkStartOut:
+      type: object
+      properties:
+        authUrl:
+          type: string
+    v1.OIDCPasswordConfirm:
+      type: object
+      properties:
+        password:
+          type: string
     v1.OIDCStatus:
       type: object
       properties:
@@ -5319,6 +6429,119 @@ components:
           type: string
         enabled:
           type: boolean
+        initialized:
+          type: boolean
+    v1.QuickLabelOut:
+      type: object
+      properties:
+        assetId:
+          type: string
+        entityId:
+          type: string
+        height:
+          type: number
+        name:
+          type: string
+        svg:
+          type: string
+        url:
+          type: string
+        width:
+          type: number
+    v1.QuickLabelPreviewOut:
+      type: object
+      properties:
+        baseUrl:
+          type: string
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/v1.QuickLabelOut"
+    v1.QuickLabelRequest:
+      type: object
+      required:
+        - entityIds
+        - format
+      properties:
+        baseUrl:
+          description: BaseURL overrides the collection's QR base URL for this request.
+          type: string
+          maxLength: 255
+        compact:
+          description: Compact upper-cases the link so the QR code can use alphanumeric
+            mode.
+          type: boolean
+        copies:
+          type: integer
+          maximum: 50
+          minimum: 1
+        dpi:
+          type: integer
+          maximum: 1200
+          minimum: 72
+        entityIds:
+          type: array
+          maxItems: 500
+          minItems: 1
+          items:
+            type: string
+        errorCorrection:
+          description: ErrorCorrection is L, M, Q or H.
+          type: string
+          enum:
+            - L
+            - M
+            - Q
+            - H
+        fontSize:
+          type: number
+          maximum: 72
+          minimum: 0
+        format:
+          description: Format is json (SVG markup for preview and printing), svg, png or
+            pdf.
+          type: string
+          enum:
+            - json
+            - svg
+            - png
+            - pdf
+        height:
+          description: Height is the tape width / label height in mm.
+          type: number
+          maximum: 200
+          minimum: 0
+        margin:
+          description: Margin in mm; negative uses the preset's margin.
+          type: number
+          nullable: true
+        maxLength:
+          type: number
+          maximum: 500
+          minimum: 0
+        preset:
+          description: |-
+            Preset is a tape key from /labels/quick/presets; it supplies height
+            and margin unless they are given explicitly.
+          type: string
+        qrSize:
+          description: QRSize is the QR edge length in mm; 0 fills the printable height.
+          type: number
+          maximum: 200
+          minimum: 0
+        quietZone:
+          type: integer
+          maximum: 4
+          minimum: 0
+        showAssetId:
+          type: boolean
+        showName:
+          type: boolean
+        width:
+          description: Width is the label length in mm; 0 sizes each label to its content.
+          type: number
+          maximum: 500
+          minimum: 0
     v1.ResetPasswordRequest:
       type: object
       required:
@@ -5343,6 +6566,17 @@ components:
       properties:
         enabled:
           type: boolean
+    v1.TokenExchangeResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        expires_in:
+          type: integer
+        issued_token_type:
+          type: string
+        token_type:
+          type: string
     v1.TokenResponse:
       type: object
       properties:

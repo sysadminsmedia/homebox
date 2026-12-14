@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
 )
 
@@ -91,4 +92,22 @@ func TestGroupService_DeleteGroup_OrphanedMembersKeepATenant(t *testing.T) {
 	// rather than being left with a NULL default by the FK.
 	gid := assertHasUsableTenant(t, f.ownerCtx, multi.memberCtx.UID)
 	assert.Equal(t, multi.group.ID, gid)
+}
+
+// Under RBAC a removed member who may not create collections is not given a
+// new one: the account stays usable without a collection.
+func TestGroupService_RemoveMember_WithoutCreatePermissionHasNoCollection(t *testing.T) {
+	f := newOwnershipFixture(t)
+	require.NoError(t, tRepos.Roles.SetUserRoles(f.ownerCtx, f.memberCtx.UID, []uuid.UUID{permissions.RoleIDUser}))
+
+	require.NoError(t, tSvc.Group.RemoveMember(f.ownerCtx, f.memberCtx.UID))
+
+	u, err := tRepos.Users.GetOneID(f.ownerCtx, f.memberCtx.UID)
+	require.NoError(t, err)
+	assert.Equal(t, uuid.Nil, u.DefaultGroupID)
+	assert.Empty(t, u.GroupIDs)
+
+	access, err := tSvc.Authz.AccessibleCollections(f.ownerCtx, f.memberCtx.UID)
+	require.NoError(t, err)
+	assert.Empty(t, access)
 }

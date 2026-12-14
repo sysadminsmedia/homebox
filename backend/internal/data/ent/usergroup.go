@@ -23,6 +23,8 @@ type UserGroup struct {
 	GroupID uuid.UUID `json:"group_id,omitempty"`
 	// Role holds the value of the "role" field.
 	Role usergroup.Role `json:"role,omitempty"`
+	// RoleID holds the value of the "role_id" field.
+	RoleID *uuid.UUID `json:"role_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UserGroupQuery when eager-loading is set.
 	Edges        UserGroupEdges `json:"edges"`
@@ -67,6 +69,8 @@ func (*UserGroup) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case usergroup.FieldRoleID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case usergroup.FieldRole:
 			values[i] = new(sql.NullString)
 		case usergroup.FieldUserID, usergroup.FieldGroupID:
@@ -103,6 +107,13 @@ func (_m *UserGroup) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field role", values[i])
 			} else if value.Valid {
 				_m.Role = usergroup.Role(value.String)
+			}
+		case usergroup.FieldRoleID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field role_id", values[i])
+			} else if value.Valid {
+				_m.RoleID = new(uuid.UUID)
+				*_m.RoleID = *value.S.(*uuid.UUID)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -157,6 +168,11 @@ func (_m *UserGroup) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("role=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Role))
+	builder.WriteString(", ")
+	if v := _m.RoleID; v != nil {
+		builder.WriteString("role_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

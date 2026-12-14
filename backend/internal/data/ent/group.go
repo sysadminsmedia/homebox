@@ -26,6 +26,8 @@ type Group struct {
 	Name string `json:"name,omitempty"`
 	// Currency holds the value of the "currency" field.
 	Currency string `json:"currency,omitempty"`
+	// LabelBaseURL holds the value of the "label_base_url" field.
+	LabelBaseURL *string `json:"label_base_url,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the GroupQuery when eager-loading is set.
 	Edges        GroupEdges `json:"edges"`
@@ -52,11 +54,13 @@ type GroupEdges struct {
 	Exports []*Export `json:"exports,omitempty"`
 	// LabelTemplates holds the value of the label_templates edge.
 	LabelTemplates []*LabelTemplate `json:"label_templates,omitempty"`
+	// RoleGrants holds the value of the role_grants edge.
+	RoleGrants []*GroupRoleGrant `json:"role_grants,omitempty"`
 	// UserGroups holds the value of the user_groups edge.
 	UserGroups []*UserGroup `json:"user_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [10]bool
+	loadedTypes [11]bool
 }
 
 // UsersOrErr returns the Users value or an error if the edge
@@ -140,10 +144,19 @@ func (e GroupEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
 	return nil, &NotLoadedError{edge: "label_templates"}
 }
 
+// RoleGrantsOrErr returns the RoleGrants value or an error if the edge
+// was not loaded in eager-loading.
+func (e GroupEdges) RoleGrantsOrErr() ([]*GroupRoleGrant, error) {
+	if e.loadedTypes[9] {
+		return e.RoleGrants, nil
+	}
+	return nil, &NotLoadedError{edge: "role_grants"}
+}
+
 // UserGroupsOrErr returns the UserGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e GroupEdges) UserGroupsOrErr() ([]*UserGroup, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[10] {
 		return e.UserGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_groups"}
@@ -154,7 +167,7 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case group.FieldName, group.FieldCurrency:
+		case group.FieldName, group.FieldCurrency, group.FieldLabelBaseURL:
 			values[i] = new(sql.NullString)
 		case group.FieldCreatedAt, group.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -204,6 +217,13 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field currency", values[i])
 			} else if value.Valid {
 				_m.Currency = value.String
+			}
+		case group.FieldLabelBaseURL:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field label_base_url", values[i])
+			} else if value.Valid {
+				_m.LabelBaseURL = new(string)
+				*_m.LabelBaseURL = value.String
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -263,6 +283,11 @@ func (_m *Group) QueryLabelTemplates() *LabelTemplateQuery {
 	return NewGroupClient(_m.config).QueryLabelTemplates(_m)
 }
 
+// QueryRoleGrants queries the "role_grants" edge of the Group entity.
+func (_m *Group) QueryRoleGrants() *GroupRoleGrantQuery {
+	return NewGroupClient(_m.config).QueryRoleGrants(_m)
+}
+
 // QueryUserGroups queries the "user_groups" edge of the Group entity.
 func (_m *Group) QueryUserGroups() *UserGroupQuery {
 	return NewGroupClient(_m.config).QueryUserGroups(_m)
@@ -302,6 +327,11 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("currency=")
 	builder.WriteString(_m.Currency)
+	builder.WriteString(", ")
+	if v := _m.LabelBaseURL; v != nil {
+		builder.WriteString("label_base_url=")
+		builder.WriteString(*v)
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

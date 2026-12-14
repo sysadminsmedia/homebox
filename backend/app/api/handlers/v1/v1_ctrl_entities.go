@@ -17,6 +17,7 @@ import (
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
@@ -326,6 +327,11 @@ func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 		auth := services.NewContext(spanCtx)
 		span.SetAttributes(attribute.String("group.id", auth.GID.String()))
 
+		if err := ctrl.authorizeEntityChange(auth, ID, true, body.ParentID, body.LocationID, true); err != nil {
+			recordCtrlSpanError(span, err)
+			return repo.EntityOut{}, err
+		}
+
 		body.ID = ID
 		out, err := ctrl.repo.Entities.UpdateByGroup(auth, auth.GID, body)
 		if err != nil {
@@ -361,6 +367,13 @@ func (ctrl *V1Controller) HandleEntityPatch() errchain.HandlerFunc {
 
 		auth := services.NewContext(spanCtx)
 		span.SetAttributes(attribute.String("group.id", auth.GID.String()))
+
+		contentChanged := body.Quantity != nil || body.TagIDs != nil || body.EntityTypeID != uuid.Nil ||
+			(body.ParentID == uuid.Nil && body.LocationID == uuid.Nil)
+		if err := ctrl.authorizeEntityChange(auth, ID, contentChanged, body.ParentID, body.LocationID, false); err != nil {
+			recordCtrlSpanError(span, err)
+			return repo.EntityOut{}, err
+		}
 
 		body.ID = ID
 		err := ctrl.repo.Entities.Patch(auth, auth.GID, ID, body)
@@ -593,4 +606,40 @@ func (ctrl *V1Controller) HandleEntitiesExport() errchain.HandlerFunc {
 		}
 		return nil
 	}
+}
+
+// authorizeEntityChange enforces items.edit for content changes and
+// items.move for changing where an entity lives. fullUpdate means a zero
+// parentID clears the parent (PUT semantics) instead of leaving it unchanged.
+func (ctrl *V1Controller) authorizeEntityChange(auth services.Context, id uuid.UUID, contentChanged bool, parentID, locationID uuid.UUID, fullUpdate bool) error {
+	var need []permissions.Permission
+	if contentChanged {
+		need = append(need, permissions.ItemsEdit)
+	}
+
+	current, err := ctrl.repo.Entities.GetOneByGroup(auth, auth.GID, id)
+	if err != nil {
+		return err
+	}
+	curParent := uuid.Nil
+	if current.Parent != nil {
+		curParent = current.Parent.ID
+	}
+	curLocation := uuid.Nil
+	if current.LocationID != nil {
+		curLocation = *current.LocationID
+	} else if current.Location != nil {
+		curLocation = current.Location.ID
+	}
+	moved := (parentID != uuid.Nil || fullUpdate) && parentID != curParent
+	if locationID != uuid.Nil && locationID != curLocation {
+		moved = true
+	}
+	if moved {
+		need = append(need, permissions.ItemsMove)
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	return ctrl.svc.Authz.RequireCollection(auth, need...)
 }

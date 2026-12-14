@@ -65,6 +65,10 @@ func MainNoExit(m *testing.M) int {
 		Width:   0,
 		Height:  0,
 	}, nil)
+	if err := tRepos.Roles.EnsureSystemRoles(context.Background()); err != nil {
+		log.Fatalf("failed seeding roles: %v", err)
+	}
+
 	err = os.MkdirAll(os.TempDir()+"/homebox", 0o755)
 	if err != nil {
 		return 0

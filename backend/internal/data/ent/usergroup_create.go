@@ -48,6 +48,20 @@ func (_c *UserGroupCreate) SetNillableRole(v *usergroup.Role) *UserGroupCreate {
 	return _c
 }
 
+// SetRoleID sets the "role_id" field.
+func (_c *UserGroupCreate) SetRoleID(v uuid.UUID) *UserGroupCreate {
+	_c.mutation.SetRoleID(v)
+	return _c
+}
+
+// SetNillableRoleID sets the "role_id" field if the given value is not nil.
+func (_c *UserGroupCreate) SetNillableRoleID(v *uuid.UUID) *UserGroupCreate {
+	if v != nil {
+		_c.SetRoleID(*v)
+	}
+	return _c
+}
+
 // SetUser sets the "user" edge to the User entity.
 func (_c *UserGroupCreate) SetUser(v *User) *UserGroupCreate {
 	return _c.SetUserID(v.ID)
@@ -146,6 +160,10 @@ func (_c *UserGroupCreate) createSpec() (*UserGroup, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Role(); ok {
 		_spec.SetField(usergroup.FieldRole, field.TypeEnum, value)
 		_node.Role = value
+	}
+	if value, ok := _c.mutation.RoleID(); ok {
+		_spec.SetField(usergroup.FieldRoleID, field.TypeUUID, value)
+		_node.RoleID = &value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

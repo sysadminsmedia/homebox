@@ -43,6 +43,8 @@ type User struct {
 	DefaultGroupID *uuid.UUID `json:"default_group_id,omitempty"`
 	// Settings holds the value of the "settings" field.
 	Settings map[string]interface{} `json:"settings,omitempty"`
+	// Disabled holds the value of the "disabled" field.
+	Disabled bool `json:"disabled,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the UserQuery when eager-loading is set.
 	Edges        UserEdges `json:"edges"`
@@ -53,6 +55,8 @@ type User struct {
 type UserEdges struct {
 	// Groups holds the value of the groups edge.
 	Groups []*Group `json:"groups,omitempty"`
+	// Roles holds the value of the roles edge.
+	Roles []*Role `json:"roles,omitempty"`
 	// AuthTokens holds the value of the auth_tokens edge.
 	AuthTokens []*AuthTokens `json:"auth_tokens,omitempty"`
 	// PasswordResetTokens holds the value of the password_reset_tokens edge.
@@ -69,7 +73,7 @@ type UserEdges struct {
 	UserGroups []*UserGroup `json:"user_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [8]bool
+	loadedTypes [9]bool
 }
 
 // GroupsOrErr returns the Groups value or an error if the edge
@@ -81,10 +85,19 @@ func (e UserEdges) GroupsOrErr() ([]*Group, error) {
 	return nil, &NotLoadedError{edge: "groups"}
 }
 
+// RolesOrErr returns the Roles value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) RolesOrErr() ([]*Role, error) {
+	if e.loadedTypes[1] {
+		return e.Roles, nil
+	}
+	return nil, &NotLoadedError{edge: "roles"}
+}
+
 // AuthTokensOrErr returns the AuthTokens value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) AuthTokensOrErr() ([]*AuthTokens, error) {
-	if e.loadedTypes[1] {
+	if e.loadedTypes[2] {
 		return e.AuthTokens, nil
 	}
 	return nil, &NotLoadedError{edge: "auth_tokens"}
@@ -93,7 +106,7 @@ func (e UserEdges) AuthTokensOrErr() ([]*AuthTokens, error) {
 // PasswordResetTokensOrErr returns the PasswordResetTokens value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) PasswordResetTokensOrErr() ([]*PasswordResetTokens, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[3] {
 		return e.PasswordResetTokens, nil
 	}
 	return nil, &NotLoadedError{edge: "password_reset_tokens"}
@@ -102,7 +115,7 @@ func (e UserEdges) PasswordResetTokensOrErr() ([]*PasswordResetTokens, error) {
 // APIKeysOrErr returns the APIKeys value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) APIKeysOrErr() ([]*APIKey, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[4] {
 		return e.APIKeys, nil
 	}
 	return nil, &NotLoadedError{edge: "api_keys"}
@@ -111,7 +124,7 @@ func (e UserEdges) APIKeysOrErr() ([]*APIKey, error) {
 // FederatedCredentialsOrErr returns the FederatedCredentials value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) FederatedCredentialsOrErr() ([]*FederatedCredential, error) {
-	if e.loadedTypes[4] {
+	if e.loadedTypes[5] {
 		return e.FederatedCredentials, nil
 	}
 	return nil, &NotLoadedError{edge: "federated_credentials"}
@@ -120,7 +133,7 @@ func (e UserEdges) FederatedCredentialsOrErr() ([]*FederatedCredential, error) {
 // NotifiersOrErr returns the Notifiers value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) NotifiersOrErr() ([]*Notifier, error) {
-	if e.loadedTypes[5] {
+	if e.loadedTypes[6] {
 		return e.Notifiers, nil
 	}
 	return nil, &NotLoadedError{edge: "notifiers"}
@@ -129,7 +142,7 @@ func (e UserEdges) NotifiersOrErr() ([]*Notifier, error) {
 // LabelTemplatesOrErr returns the LabelTemplates value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
-	if e.loadedTypes[6] {
+	if e.loadedTypes[7] {
 		return e.LabelTemplates, nil
 	}
 	return nil, &NotLoadedError{edge: "label_templates"}
@@ -138,7 +151,7 @@ func (e UserEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
 // UserGroupsOrErr returns the UserGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) UserGroupsOrErr() ([]*UserGroup, error) {
-	if e.loadedTypes[7] {
+	if e.loadedTypes[8] {
 		return e.UserGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_groups"}
@@ -153,7 +166,7 @@ func (*User) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case user.FieldSettings:
 			values[i] = new([]byte)
-		case user.FieldIsSuperuser, user.FieldSuperuser:
+		case user.FieldIsSuperuser, user.FieldSuperuser, user.FieldDisabled:
 			values[i] = new(sql.NullBool)
 		case user.FieldName, user.FieldEmail, user.FieldPassword, user.FieldOidcIssuer, user.FieldOidcSubject:
 			values[i] = new(sql.NullString)
@@ -260,6 +273,12 @@ func (_m *User) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field settings: %w", err)
 				}
 			}
+		case user.FieldDisabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field disabled", values[i])
+			} else if value.Valid {
+				_m.Disabled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -276,6 +295,11 @@ func (_m *User) Value(name string) (ent.Value, error) {
 // QueryGroups queries the "groups" edge of the User entity.
 func (_m *User) QueryGroups() *GroupQuery {
 	return NewUserClient(_m.config).QueryGroups(_m)
+}
+
+// QueryRoles queries the "roles" edge of the User entity.
+func (_m *User) QueryRoles() *RoleQuery {
+	return NewUserClient(_m.config).QueryRoles(_m)
 }
 
 // QueryAuthTokens queries the "auth_tokens" edge of the User entity.
@@ -376,6 +400,9 @@ func (_m *User) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("settings=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Settings))
+	builder.WriteString(", ")
+	builder.WriteString("disabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Disabled))
 	builder.WriteByte(')')
 	return builder.String()
 }

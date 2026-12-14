@@ -35,6 +35,7 @@ func newAuthTestApp(t *testing.T) (*app, services.UserAuthTokenDetail) {
 		PrefixPath: "/",
 		ConnString: "file://" + os.TempDir(),
 	}, "mem://{{ .Topic }}", config.Thumbnail{}, nil)
+	require.NoError(t, repos.Roles.EnsureSystemRoles(ctx))
 
 	group, err := repos.Groups.GroupCreate(ctx, "auth-test", uuid.Nil)
 	require.NoError(t, err)

@@ -29,10 +29,12 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/grouprolegrant"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/role"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
@@ -70,6 +72,8 @@ type Client struct {
 	Group *GroupClient
 	// GroupInvitationToken is the client for interacting with the GroupInvitationToken builders.
 	GroupInvitationToken *GroupInvitationTokenClient
+	// GroupRoleGrant is the client for interacting with the GroupRoleGrant builders.
+	GroupRoleGrant *GroupRoleGrantClient
 	// LabelTemplate is the client for interacting with the LabelTemplate builders.
 	LabelTemplate *LabelTemplateClient
 	// MaintenanceEntry is the client for interacting with the MaintenanceEntry builders.
@@ -78,6 +82,8 @@ type Client struct {
 	Notifier *NotifierClient
 	// PasswordResetTokens is the client for interacting with the PasswordResetTokens builders.
 	PasswordResetTokens *PasswordResetTokensClient
+	// Role is the client for interacting with the Role builders.
+	Role *RoleClient
 	// Tag is the client for interacting with the Tag builders.
 	Tag *TagClient
 	// TemplateField is the client for interacting with the TemplateField builders.
@@ -110,10 +116,12 @@ func (c *Client) init() {
 	c.FederatedToken = NewFederatedTokenClient(c.config)
 	c.Group = NewGroupClient(c.config)
 	c.GroupInvitationToken = NewGroupInvitationTokenClient(c.config)
+	c.GroupRoleGrant = NewGroupRoleGrantClient(c.config)
 	c.LabelTemplate = NewLabelTemplateClient(c.config)
 	c.MaintenanceEntry = NewMaintenanceEntryClient(c.config)
 	c.Notifier = NewNotifierClient(c.config)
 	c.PasswordResetTokens = NewPasswordResetTokensClient(c.config)
+	c.Role = NewRoleClient(c.config)
 	c.Tag = NewTagClient(c.config)
 	c.TemplateField = NewTemplateFieldClient(c.config)
 	c.User = NewUserClient(c.config)
@@ -223,10 +231,12 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		FederatedToken:       NewFederatedTokenClient(cfg),
 		Group:                NewGroupClient(cfg),
 		GroupInvitationToken: NewGroupInvitationTokenClient(cfg),
+		GroupRoleGrant:       NewGroupRoleGrantClient(cfg),
 		LabelTemplate:        NewLabelTemplateClient(cfg),
 		MaintenanceEntry:     NewMaintenanceEntryClient(cfg),
 		Notifier:             NewNotifierClient(cfg),
 		PasswordResetTokens:  NewPasswordResetTokensClient(cfg),
+		Role:                 NewRoleClient(cfg),
 		Tag:                  NewTagClient(cfg),
 		TemplateField:        NewTemplateFieldClient(cfg),
 		User:                 NewUserClient(cfg),
@@ -263,10 +273,12 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		FederatedToken:       NewFederatedTokenClient(cfg),
 		Group:                NewGroupClient(cfg),
 		GroupInvitationToken: NewGroupInvitationTokenClient(cfg),
+		GroupRoleGrant:       NewGroupRoleGrantClient(cfg),
 		LabelTemplate:        NewLabelTemplateClient(cfg),
 		MaintenanceEntry:     NewMaintenanceEntryClient(cfg),
 		Notifier:             NewNotifierClient(cfg),
 		PasswordResetTokens:  NewPasswordResetTokensClient(cfg),
+		Role:                 NewRoleClient(cfg),
 		Tag:                  NewTagClient(cfg),
 		TemplateField:        NewTemplateFieldClient(cfg),
 		User:                 NewUserClient(cfg),
@@ -302,9 +314,9 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.FederatedToken, c.Group, c.GroupInvitationToken, c.GroupRoleGrant,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Role,
+		c.Tag, c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Use(hooks...)
 	}
@@ -316,9 +328,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.FederatedToken, c.Group, c.GroupInvitationToken, c.GroupRoleGrant,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Role,
+		c.Tag, c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -353,6 +365,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Group.mutate(ctx, m)
 	case *GroupInvitationTokenMutation:
 		return c.GroupInvitationToken.mutate(ctx, m)
+	case *GroupRoleGrantMutation:
+		return c.GroupRoleGrant.mutate(ctx, m)
 	case *LabelTemplateMutation:
 		return c.LabelTemplate.mutate(ctx, m)
 	case *MaintenanceEntryMutation:
@@ -361,6 +375,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Notifier.mutate(ctx, m)
 	case *PasswordResetTokensMutation:
 		return c.PasswordResetTokens.mutate(ctx, m)
+	case *RoleMutation:
+		return c.Role.mutate(ctx, m)
 	case *TagMutation:
 		return c.Tag.mutate(ctx, m)
 	case *TemplateFieldMutation:
@@ -2521,6 +2537,22 @@ func (c *GroupClient) QueryLabelTemplates(_m *Group) *LabelTemplateQuery {
 	return query
 }
 
+// QueryRoleGrants queries the role_grants edge of a Group.
+func (c *GroupClient) QueryRoleGrants(_m *Group) *GroupRoleGrantQuery {
+	query := (&GroupRoleGrantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(group.Table, group.FieldID, id),
+			sqlgraph.To(grouprolegrant.Table, grouprolegrant.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, group.RoleGrantsTable, group.RoleGrantsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryUserGroups queries the user_groups edge of a Group.
 func (c *GroupClient) QueryUserGroups(_m *Group) *UserGroupQuery {
 	query := (&UserGroupClient{config: c.config}).Query()
@@ -2686,6 +2718,22 @@ func (c *GroupInvitationTokenClient) QueryGroup(_m *GroupInvitationToken) *Group
 	return query
 }
 
+// QueryRole queries the role edge of a GroupInvitationToken.
+func (c *GroupInvitationTokenClient) QueryRole(_m *GroupInvitationToken) *RoleQuery {
+	query := (&RoleClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(groupinvitationtoken.Table, groupinvitationtoken.FieldID, id),
+			sqlgraph.To(role.Table, role.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, groupinvitationtoken.RoleTable, groupinvitationtoken.RoleColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *GroupInvitationTokenClient) Hooks() []Hook {
 	return c.hooks.GroupInvitationToken
@@ -2708,6 +2756,171 @@ func (c *GroupInvitationTokenClient) mutate(ctx context.Context, m *GroupInvitat
 		return (&GroupInvitationTokenDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown GroupInvitationToken mutation op: %q", m.Op())
+	}
+}
+
+// GroupRoleGrantClient is a client for the GroupRoleGrant schema.
+type GroupRoleGrantClient struct {
+	config
+}
+
+// NewGroupRoleGrantClient returns a client for the GroupRoleGrant from the given config.
+func NewGroupRoleGrantClient(c config) *GroupRoleGrantClient {
+	return &GroupRoleGrantClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `grouprolegrant.Hooks(f(g(h())))`.
+func (c *GroupRoleGrantClient) Use(hooks ...Hook) {
+	c.hooks.GroupRoleGrant = append(c.hooks.GroupRoleGrant, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `grouprolegrant.Intercept(f(g(h())))`.
+func (c *GroupRoleGrantClient) Intercept(interceptors ...Interceptor) {
+	c.inters.GroupRoleGrant = append(c.inters.GroupRoleGrant, interceptors...)
+}
+
+// Create returns a builder for creating a GroupRoleGrant entity.
+func (c *GroupRoleGrantClient) Create() *GroupRoleGrantCreate {
+	mutation := newGroupRoleGrantMutation(c.config, OpCreate)
+	return &GroupRoleGrantCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of GroupRoleGrant entities.
+func (c *GroupRoleGrantClient) CreateBulk(builders ...*GroupRoleGrantCreate) *GroupRoleGrantCreateBulk {
+	return &GroupRoleGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *GroupRoleGrantClient) MapCreateBulk(slice any, setFunc func(*GroupRoleGrantCreate, int)) *GroupRoleGrantCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &GroupRoleGrantCreateBulk{err: fmt.Errorf("calling to GroupRoleGrantClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*GroupRoleGrantCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &GroupRoleGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for GroupRoleGrant.
+func (c *GroupRoleGrantClient) Update() *GroupRoleGrantUpdate {
+	mutation := newGroupRoleGrantMutation(c.config, OpUpdate)
+	return &GroupRoleGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *GroupRoleGrantClient) UpdateOne(_m *GroupRoleGrant) *GroupRoleGrantUpdateOne {
+	mutation := newGroupRoleGrantMutation(c.config, OpUpdateOne, withGroupRoleGrant(_m))
+	return &GroupRoleGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *GroupRoleGrantClient) UpdateOneID(id uuid.UUID) *GroupRoleGrantUpdateOne {
+	mutation := newGroupRoleGrantMutation(c.config, OpUpdateOne, withGroupRoleGrantID(id))
+	return &GroupRoleGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for GroupRoleGrant.
+func (c *GroupRoleGrantClient) Delete() *GroupRoleGrantDelete {
+	mutation := newGroupRoleGrantMutation(c.config, OpDelete)
+	return &GroupRoleGrantDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *GroupRoleGrantClient) DeleteOne(_m *GroupRoleGrant) *GroupRoleGrantDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *GroupRoleGrantClient) DeleteOneID(id uuid.UUID) *GroupRoleGrantDeleteOne {
+	builder := c.Delete().Where(grouprolegrant.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &GroupRoleGrantDeleteOne{builder}
+}
+
+// Query returns a query builder for GroupRoleGrant.
+func (c *GroupRoleGrantClient) Query() *GroupRoleGrantQuery {
+	return &GroupRoleGrantQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeGroupRoleGrant},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a GroupRoleGrant entity by its id.
+func (c *GroupRoleGrantClient) Get(ctx context.Context, id uuid.UUID) (*GroupRoleGrant, error) {
+	return c.Query().Where(grouprolegrant.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *GroupRoleGrantClient) GetX(ctx context.Context, id uuid.UUID) *GroupRoleGrant {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryGroup queries the group edge of a GroupRoleGrant.
+func (c *GroupRoleGrantClient) QueryGroup(_m *GroupRoleGrant) *GroupQuery {
+	query := (&GroupClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(grouprolegrant.Table, grouprolegrant.FieldID, id),
+			sqlgraph.To(group.Table, group.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, grouprolegrant.GroupTable, grouprolegrant.GroupColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRole queries the role edge of a GroupRoleGrant.
+func (c *GroupRoleGrantClient) QueryRole(_m *GroupRoleGrant) *RoleQuery {
+	query := (&RoleClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(grouprolegrant.Table, grouprolegrant.FieldID, id),
+			sqlgraph.To(role.Table, role.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, grouprolegrant.RoleTable, grouprolegrant.RoleColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *GroupRoleGrantClient) Hooks() []Hook {
+	return c.hooks.GroupRoleGrant
+}
+
+// Interceptors returns the client interceptors.
+func (c *GroupRoleGrantClient) Interceptors() []Interceptor {
+	return c.inters.GroupRoleGrant
+}
+
+func (c *GroupRoleGrantClient) mutate(ctx context.Context, m *GroupRoleGrantMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&GroupRoleGrantCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&GroupRoleGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&GroupRoleGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&GroupRoleGrantDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown GroupRoleGrant mutation op: %q", m.Op())
 	}
 }
 
@@ -3339,6 +3552,187 @@ func (c *PasswordResetTokensClient) mutate(ctx context.Context, m *PasswordReset
 	}
 }
 
+// RoleClient is a client for the Role schema.
+type RoleClient struct {
+	config
+}
+
+// NewRoleClient returns a client for the Role from the given config.
+func NewRoleClient(c config) *RoleClient {
+	return &RoleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `role.Hooks(f(g(h())))`.
+func (c *RoleClient) Use(hooks ...Hook) {
+	c.hooks.Role = append(c.hooks.Role, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `role.Intercept(f(g(h())))`.
+func (c *RoleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Role = append(c.inters.Role, interceptors...)
+}
+
+// Create returns a builder for creating a Role entity.
+func (c *RoleClient) Create() *RoleCreate {
+	mutation := newRoleMutation(c.config, OpCreate)
+	return &RoleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Role entities.
+func (c *RoleClient) CreateBulk(builders ...*RoleCreate) *RoleCreateBulk {
+	return &RoleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *RoleClient) MapCreateBulk(slice any, setFunc func(*RoleCreate, int)) *RoleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &RoleCreateBulk{err: fmt.Errorf("calling to RoleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*RoleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &RoleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Role.
+func (c *RoleClient) Update() *RoleUpdate {
+	mutation := newRoleMutation(c.config, OpUpdate)
+	return &RoleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *RoleClient) UpdateOne(_m *Role) *RoleUpdateOne {
+	mutation := newRoleMutation(c.config, OpUpdateOne, withRole(_m))
+	return &RoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *RoleClient) UpdateOneID(id uuid.UUID) *RoleUpdateOne {
+	mutation := newRoleMutation(c.config, OpUpdateOne, withRoleID(id))
+	return &RoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Role.
+func (c *RoleClient) Delete() *RoleDelete {
+	mutation := newRoleMutation(c.config, OpDelete)
+	return &RoleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *RoleClient) DeleteOne(_m *Role) *RoleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *RoleClient) DeleteOneID(id uuid.UUID) *RoleDeleteOne {
+	builder := c.Delete().Where(role.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &RoleDeleteOne{builder}
+}
+
+// Query returns a query builder for Role.
+func (c *RoleClient) Query() *RoleQuery {
+	return &RoleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeRole},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Role entity by its id.
+func (c *RoleClient) Get(ctx context.Context, id uuid.UUID) (*Role, error) {
+	return c.Query().Where(role.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *RoleClient) GetX(ctx context.Context, id uuid.UUID) *Role {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryUsers queries the users edge of a Role.
+func (c *RoleClient) QueryUsers(_m *Role) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(role.Table, role.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, true, role.UsersTable, role.UsersPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryGroupGrants queries the group_grants edge of a Role.
+func (c *RoleClient) QueryGroupGrants(_m *Role) *GroupRoleGrantQuery {
+	query := (&GroupRoleGrantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(role.Table, role.FieldID, id),
+			sqlgraph.To(grouprolegrant.Table, grouprolegrant.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, role.GroupGrantsTable, role.GroupGrantsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryInvitations queries the invitations edge of a Role.
+func (c *RoleClient) QueryInvitations(_m *Role) *GroupInvitationTokenQuery {
+	query := (&GroupInvitationTokenClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(role.Table, role.FieldID, id),
+			sqlgraph.To(groupinvitationtoken.Table, groupinvitationtoken.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, role.InvitationsTable, role.InvitationsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *RoleClient) Hooks() []Hook {
+	return c.hooks.Role
+}
+
+// Interceptors returns the client interceptors.
+func (c *RoleClient) Interceptors() []Interceptor {
+	return c.inters.Role
+}
+
+func (c *RoleClient) mutate(ctx context.Context, m *RoleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&RoleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&RoleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&RoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&RoleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Role mutation op: %q", m.Op())
+	}
+}
+
 // TagClient is a client for the Tag schema.
 type TagClient struct {
 	config
@@ -3809,6 +4203,22 @@ func (c *UserClient) QueryGroups(_m *User) *GroupQuery {
 	return query
 }
 
+// QueryRoles queries the roles edge of a User.
+func (c *UserClient) QueryRoles(_m *User) *RoleQuery {
+	query := (&RoleClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(role.Table, role.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, false, user.RolesTable, user.RolesPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryAuthTokens queries the auth_tokens edge of a User.
 func (c *UserClient) QueryAuthTokens(_m *User) *AuthTokensQuery {
 	query := (&AuthTokensClient{config: c.config}).Query()
@@ -4067,13 +4477,15 @@ type (
 	hooks struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
+		GroupInvitationToken, GroupRoleGrant, LabelTemplate, MaintenanceEntry,
+		Notifier, PasswordResetTokens, Role, Tag, TemplateField, User,
+		UserGroup []ent.Hook
 	}
 	inters struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
+		GroupInvitationToken, GroupRoleGrant, LabelTemplate, MaintenanceEntry,
+		Notifier, PasswordResetTokens, Role, Tag, TemplateField, User,
+		UserGroup []ent.Interceptor
 	}
 )

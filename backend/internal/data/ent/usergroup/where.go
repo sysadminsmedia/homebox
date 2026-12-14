@@ -19,6 +19,11 @@ func GroupID(v uuid.UUID) predicate.UserGroup {
 	return predicate.UserGroup(sql.FieldEQ(FieldGroupID, v))
 }
 
+// RoleID applies equality check predicate on the "role_id" field. It's identical to RoleIDEQ.
+func RoleID(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldEQ(FieldRoleID, v))
+}
+
 // UserIDEQ applies the EQ predicate on the "user_id" field.
 func UserIDEQ(v uuid.UUID) predicate.UserGroup {
 	return predicate.UserGroup(sql.FieldEQ(FieldUserID, v))
@@ -77,6 +82,56 @@ func RoleIn(vs ...Role) predicate.UserGroup {
 // RoleNotIn applies the NotIn predicate on the "role" field.
 func RoleNotIn(vs ...Role) predicate.UserGroup {
 	return predicate.UserGroup(sql.FieldNotIn(FieldRole, vs...))
+}
+
+// RoleIDEQ applies the EQ predicate on the "role_id" field.
+func RoleIDEQ(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldEQ(FieldRoleID, v))
+}
+
+// RoleIDNEQ applies the NEQ predicate on the "role_id" field.
+func RoleIDNEQ(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldNEQ(FieldRoleID, v))
+}
+
+// RoleIDIn applies the In predicate on the "role_id" field.
+func RoleIDIn(vs ...uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldIn(FieldRoleID, vs...))
+}
+
+// RoleIDNotIn applies the NotIn predicate on the "role_id" field.
+func RoleIDNotIn(vs ...uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldNotIn(FieldRoleID, vs...))
+}
+
+// RoleIDGT applies the GT predicate on the "role_id" field.
+func RoleIDGT(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldGT(FieldRoleID, v))
+}
+
+// RoleIDGTE applies the GTE predicate on the "role_id" field.
+func RoleIDGTE(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldGTE(FieldRoleID, v))
+}
+
+// RoleIDLT applies the LT predicate on the "role_id" field.
+func RoleIDLT(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldLT(FieldRoleID, v))
+}
+
+// RoleIDLTE applies the LTE predicate on the "role_id" field.
+func RoleIDLTE(v uuid.UUID) predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldLTE(FieldRoleID, v))
+}
+
+// RoleIDIsNil applies the IsNil predicate on the "role_id" field.
+func RoleIDIsNil() predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldIsNull(FieldRoleID))
+}
+
+// RoleIDNotNil applies the NotNil predicate on the "role_id" field.
+func RoleIDNotNil() predicate.UserGroup {
+	return predicate.UserGroup(sql.FieldNotNull(FieldRoleID))
 }
 
 // HasUser applies the HasEdge predicate on the "user" edge.

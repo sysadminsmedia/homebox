@@ -56,6 +56,9 @@ func (User) Fields() []ent.Field {
 			Nillable(),
 		field.JSON("settings", map[string]interface{}{}).
 			Optional(),
+		// disabled accounts cannot sign in and every credential they own is refused.
+		field.Bool("disabled").
+			Default(false),
 	}
 }
 
@@ -70,6 +73,8 @@ func (User) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("groups", Group.Type).
 			Through("user_groups", UserGroup.Type),
+		// Global role assignments (join table user_roles).
+		edge.To("roles", Role.Type),
 		edge.To("auth_tokens", AuthTokens.Type).
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,

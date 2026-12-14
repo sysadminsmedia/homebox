@@ -15,6 +15,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/role"
 )
 
 // GroupInvitationTokenUpdate is the builder for updating GroupInvitationToken entities.
@@ -77,6 +78,26 @@ func (_u *GroupInvitationTokenUpdate) AddUses(v int) *GroupInvitationTokenUpdate
 	return _u
 }
 
+// SetRoleID sets the "role_id" field.
+func (_u *GroupInvitationTokenUpdate) SetRoleID(v uuid.UUID) *GroupInvitationTokenUpdate {
+	_u.mutation.SetRoleID(v)
+	return _u
+}
+
+// SetNillableRoleID sets the "role_id" field if the given value is not nil.
+func (_u *GroupInvitationTokenUpdate) SetNillableRoleID(v *uuid.UUID) *GroupInvitationTokenUpdate {
+	if v != nil {
+		_u.SetRoleID(*v)
+	}
+	return _u
+}
+
+// ClearRoleID clears the value of the "role_id" field.
+func (_u *GroupInvitationTokenUpdate) ClearRoleID() *GroupInvitationTokenUpdate {
+	_u.mutation.ClearRoleID()
+	return _u
+}
+
 // SetGroupID sets the "group" edge to the Group entity by ID.
 func (_u *GroupInvitationTokenUpdate) SetGroupID(id uuid.UUID) *GroupInvitationTokenUpdate {
 	_u.mutation.SetGroupID(id)
@@ -96,6 +117,11 @@ func (_u *GroupInvitationTokenUpdate) SetGroup(v *Group) *GroupInvitationTokenUp
 	return _u.SetGroupID(v.ID)
 }
 
+// SetRole sets the "role" edge to the Role entity.
+func (_u *GroupInvitationTokenUpdate) SetRole(v *Role) *GroupInvitationTokenUpdate {
+	return _u.SetRoleID(v.ID)
+}
+
 // Mutation returns the GroupInvitationTokenMutation object of the builder.
 func (_u *GroupInvitationTokenUpdate) Mutation() *GroupInvitationTokenMutation {
 	return _u.mutation
@@ -104,6 +130,12 @@ func (_u *GroupInvitationTokenUpdate) Mutation() *GroupInvitationTokenMutation {
 // ClearGroup clears the "group" edge to the Group entity.
 func (_u *GroupInvitationTokenUpdate) ClearGroup() *GroupInvitationTokenUpdate {
 	_u.mutation.ClearGroup()
+	return _u
+}
+
+// ClearRole clears the "role" edge to the Role entity.
+func (_u *GroupInvitationTokenUpdate) ClearRole() *GroupInvitationTokenUpdate {
+	_u.mutation.ClearRole()
 	return _u
 }
 
@@ -196,6 +228,35 @@ func (_u *GroupInvitationTokenUpdate) sqlSave(ctx context.Context) (_node int, e
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.RoleCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   groupinvitationtoken.RoleTable,
+			Columns: []string{groupinvitationtoken.RoleColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(role.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RoleIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   groupinvitationtoken.RoleTable,
+			Columns: []string{groupinvitationtoken.RoleColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(role.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{groupinvitationtoken.Label}
@@ -263,6 +324,26 @@ func (_u *GroupInvitationTokenUpdateOne) AddUses(v int) *GroupInvitationTokenUpd
 	return _u
 }
 
+// SetRoleID sets the "role_id" field.
+func (_u *GroupInvitationTokenUpdateOne) SetRoleID(v uuid.UUID) *GroupInvitationTokenUpdateOne {
+	_u.mutation.SetRoleID(v)
+	return _u
+}
+
+// SetNillableRoleID sets the "role_id" field if the given value is not nil.
+func (_u *GroupInvitationTokenUpdateOne) SetNillableRoleID(v *uuid.UUID) *GroupInvitationTokenUpdateOne {
+	if v != nil {
+		_u.SetRoleID(*v)
+	}
+	return _u
+}
+
+// ClearRoleID clears the value of the "role_id" field.
+func (_u *GroupInvitationTokenUpdateOne) ClearRoleID() *GroupInvitationTokenUpdateOne {
+	_u.mutation.ClearRoleID()
+	return _u
+}
+
 // SetGroupID sets the "group" edge to the Group entity by ID.
 func (_u *GroupInvitationTokenUpdateOne) SetGroupID(id uuid.UUID) *GroupInvitationTokenUpdateOne {
 	_u.mutation.SetGroupID(id)
@@ -282,6 +363,11 @@ func (_u *GroupInvitationTokenUpdateOne) SetGroup(v *Group) *GroupInvitationToke
 	return _u.SetGroupID(v.ID)
 }
 
+// SetRole sets the "role" edge to the Role entity.
+func (_u *GroupInvitationTokenUpdateOne) SetRole(v *Role) *GroupInvitationTokenUpdateOne {
+	return _u.SetRoleID(v.ID)
+}
+
 // Mutation returns the GroupInvitationTokenMutation object of the builder.
 func (_u *GroupInvitationTokenUpdateOne) Mutation() *GroupInvitationTokenMutation {
 	return _u.mutation
@@ -290,6 +376,12 @@ func (_u *GroupInvitationTokenUpdateOne) Mutation() *GroupInvitationTokenMutatio
 // ClearGroup clears the "group" edge to the Group entity.
 func (_u *GroupInvitationTokenUpdateOne) ClearGroup() *GroupInvitationTokenUpdateOne {
 	_u.mutation.ClearGroup()
+	return _u
+}
+
+// ClearRole clears the "role" edge to the Role entity.
+func (_u *GroupInvitationTokenUpdateOne) ClearRole() *GroupInvitationTokenUpdateOne {
+	_u.mutation.ClearRole()
 	return _u
 }
 
@@ -405,6 +497,35 @@ func (_u *GroupInvitationTokenUpdateOne) sqlSave(ctx context.Context) (_node *Gr
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(group.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.RoleCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   groupinvitationtoken.RoleTable,
+			Columns: []string{groupinvitationtoken.RoleColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(role.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RoleIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   groupinvitationtoken.RoleTable,
+			Columns: []string{groupinvitationtoken.RoleColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(role.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

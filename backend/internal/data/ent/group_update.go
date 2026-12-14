@@ -18,6 +18,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/grouprolegrant"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
@@ -69,6 +70,26 @@ func (_u *GroupUpdate) SetNillableCurrency(v *string) *GroupUpdate {
 	if v != nil {
 		_u.SetCurrency(*v)
 	}
+	return _u
+}
+
+// SetLabelBaseURL sets the "label_base_url" field.
+func (_u *GroupUpdate) SetLabelBaseURL(v string) *GroupUpdate {
+	_u.mutation.SetLabelBaseURL(v)
+	return _u
+}
+
+// SetNillableLabelBaseURL sets the "label_base_url" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableLabelBaseURL(v *string) *GroupUpdate {
+	if v != nil {
+		_u.SetLabelBaseURL(*v)
+	}
+	return _u
+}
+
+// ClearLabelBaseURL clears the value of the "label_base_url" field.
+func (_u *GroupUpdate) ClearLabelBaseURL() *GroupUpdate {
+	_u.mutation.ClearLabelBaseURL()
 	return _u
 }
 
@@ -205,6 +226,21 @@ func (_u *GroupUpdate) AddLabelTemplates(v ...*LabelTemplate) *GroupUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.AddLabelTemplateIDs(ids...)
+}
+
+// AddRoleGrantIDs adds the "role_grants" edge to the GroupRoleGrant entity by IDs.
+func (_u *GroupUpdate) AddRoleGrantIDs(ids ...uuid.UUID) *GroupUpdate {
+	_u.mutation.AddRoleGrantIDs(ids...)
+	return _u
+}
+
+// AddRoleGrants adds the "role_grants" edges to the GroupRoleGrant entity.
+func (_u *GroupUpdate) AddRoleGrants(v ...*GroupRoleGrant) *GroupUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRoleGrantIDs(ids...)
 }
 
 // Mutation returns the GroupMutation object of the builder.
@@ -401,6 +437,27 @@ func (_u *GroupUpdate) RemoveLabelTemplates(v ...*LabelTemplate) *GroupUpdate {
 	return _u.RemoveLabelTemplateIDs(ids...)
 }
 
+// ClearRoleGrants clears all "role_grants" edges to the GroupRoleGrant entity.
+func (_u *GroupUpdate) ClearRoleGrants() *GroupUpdate {
+	_u.mutation.ClearRoleGrants()
+	return _u
+}
+
+// RemoveRoleGrantIDs removes the "role_grants" edge to GroupRoleGrant entities by IDs.
+func (_u *GroupUpdate) RemoveRoleGrantIDs(ids ...uuid.UUID) *GroupUpdate {
+	_u.mutation.RemoveRoleGrantIDs(ids...)
+	return _u
+}
+
+// RemoveRoleGrants removes "role_grants" edges to GroupRoleGrant entities.
+func (_u *GroupUpdate) RemoveRoleGrants(v ...*GroupRoleGrant) *GroupUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRoleGrantIDs(ids...)
+}
+
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *GroupUpdate) Save(ctx context.Context) (int, error) {
 	_u.defaults()
@@ -444,6 +501,11 @@ func (_u *GroupUpdate) check() error {
 			return &ValidationError{Name: "name", err: fmt.Errorf(`ent: validator failed for field "Group.name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.LabelBaseURL(); ok {
+		if err := group.LabelBaseURLValidator(v); err != nil {
+			return &ValidationError{Name: "label_base_url", err: fmt.Errorf(`ent: validator failed for field "Group.label_base_url": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -467,6 +529,12 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.LabelBaseURL(); ok {
+		_spec.SetField(group.FieldLabelBaseURL, field.TypeString, value)
+	}
+	if _u.mutation.LabelBaseURLCleared() {
+		_spec.ClearField(group.FieldLabelBaseURL, field.TypeString)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -885,6 +953,51 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.RoleGrantsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRoleGrantsIDs(); len(nodes) > 0 && !_u.mutation.RoleGrantsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RoleGrantsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{group.Label}
@@ -936,6 +1049,26 @@ func (_u *GroupUpdateOne) SetNillableCurrency(v *string) *GroupUpdateOne {
 	if v != nil {
 		_u.SetCurrency(*v)
 	}
+	return _u
+}
+
+// SetLabelBaseURL sets the "label_base_url" field.
+func (_u *GroupUpdateOne) SetLabelBaseURL(v string) *GroupUpdateOne {
+	_u.mutation.SetLabelBaseURL(v)
+	return _u
+}
+
+// SetNillableLabelBaseURL sets the "label_base_url" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableLabelBaseURL(v *string) *GroupUpdateOne {
+	if v != nil {
+		_u.SetLabelBaseURL(*v)
+	}
+	return _u
+}
+
+// ClearLabelBaseURL clears the value of the "label_base_url" field.
+func (_u *GroupUpdateOne) ClearLabelBaseURL() *GroupUpdateOne {
+	_u.mutation.ClearLabelBaseURL()
 	return _u
 }
 
@@ -1072,6 +1205,21 @@ func (_u *GroupUpdateOne) AddLabelTemplates(v ...*LabelTemplate) *GroupUpdateOne
 		ids[i] = v[i].ID
 	}
 	return _u.AddLabelTemplateIDs(ids...)
+}
+
+// AddRoleGrantIDs adds the "role_grants" edge to the GroupRoleGrant entity by IDs.
+func (_u *GroupUpdateOne) AddRoleGrantIDs(ids ...uuid.UUID) *GroupUpdateOne {
+	_u.mutation.AddRoleGrantIDs(ids...)
+	return _u
+}
+
+// AddRoleGrants adds the "role_grants" edges to the GroupRoleGrant entity.
+func (_u *GroupUpdateOne) AddRoleGrants(v ...*GroupRoleGrant) *GroupUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddRoleGrantIDs(ids...)
 }
 
 // Mutation returns the GroupMutation object of the builder.
@@ -1268,6 +1416,27 @@ func (_u *GroupUpdateOne) RemoveLabelTemplates(v ...*LabelTemplate) *GroupUpdate
 	return _u.RemoveLabelTemplateIDs(ids...)
 }
 
+// ClearRoleGrants clears all "role_grants" edges to the GroupRoleGrant entity.
+func (_u *GroupUpdateOne) ClearRoleGrants() *GroupUpdateOne {
+	_u.mutation.ClearRoleGrants()
+	return _u
+}
+
+// RemoveRoleGrantIDs removes the "role_grants" edge to GroupRoleGrant entities by IDs.
+func (_u *GroupUpdateOne) RemoveRoleGrantIDs(ids ...uuid.UUID) *GroupUpdateOne {
+	_u.mutation.RemoveRoleGrantIDs(ids...)
+	return _u
+}
+
+// RemoveRoleGrants removes "role_grants" edges to GroupRoleGrant entities.
+func (_u *GroupUpdateOne) RemoveRoleGrants(v ...*GroupRoleGrant) *GroupUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveRoleGrantIDs(ids...)
+}
+
 // Where appends a list predicates to the GroupUpdate builder.
 func (_u *GroupUpdateOne) Where(ps ...predicate.Group) *GroupUpdateOne {
 	_u.mutation.Where(ps...)
@@ -1324,6 +1493,11 @@ func (_u *GroupUpdateOne) check() error {
 			return &ValidationError{Name: "name", err: fmt.Errorf(`ent: validator failed for field "Group.name": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.LabelBaseURL(); ok {
+		if err := group.LabelBaseURLValidator(v); err != nil {
+			return &ValidationError{Name: "label_base_url", err: fmt.Errorf(`ent: validator failed for field "Group.label_base_url": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -1364,6 +1538,12 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.LabelBaseURL(); ok {
+		_spec.SetField(group.FieldLabelBaseURL, field.TypeString, value)
+	}
+	if _u.mutation.LabelBaseURLCleared() {
+		_spec.ClearField(group.FieldLabelBaseURL, field.TypeString)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1775,6 +1955,51 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(labeltemplate.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.RoleGrantsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedRoleGrantsIDs(); len(nodes) > 0 && !_u.mutation.RoleGrantsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RoleGrantsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

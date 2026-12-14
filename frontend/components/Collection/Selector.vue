@@ -34,6 +34,7 @@
       <Command :ignore-filter="true">
         <CommandGroup>
           <CommandItem
+            v-if="hasGlobal(Permission.CollectionsCreate)"
             value="create-collection"
             @select="
               () => {
@@ -104,8 +105,10 @@
   import { useI18n } from "vue-i18n";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
   import { useDialog } from "~/components/ui/dialog-provider";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   const { openDialog } = useDialog();
+  const { hasGlobal } = usePermissions();
 
   const { t } = useI18n();
 

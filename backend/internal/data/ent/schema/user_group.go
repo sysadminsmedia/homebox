@@ -27,9 +27,17 @@ func (UserGroup) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("user_id", uuid.UUID{}),
 		field.UUID("group_id", uuid.UUID{}),
+		// role is the legacy owner flag, kept in sync with role_id for
+		// upstream compatibility. Authorization uses role_id.
 		field.Enum("role").
 			Values("user", "owner").
 			Default("user"),
+		// role_id is the membership role whose collection permissions apply.
+		// The FK (ON DELETE SET NULL) lives in the migration: ent cannot model
+		// an edge onto this composite-key edge schema.
+		field.UUID("role_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 	}
 }
 

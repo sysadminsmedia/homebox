@@ -19,6 +19,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/grouprolegrant"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
@@ -43,6 +44,7 @@ type GroupQuery struct {
 	withEntityTemplates  *EntityTemplateQuery
 	withExports          *ExportQuery
 	withLabelTemplates   *LabelTemplateQuery
+	withRoleGrants       *GroupRoleGrantQuery
 	withUserGroups       *UserGroupQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -278,6 +280,28 @@ func (_q *GroupQuery) QueryLabelTemplates() *LabelTemplateQuery {
 	return query
 }
 
+// QueryRoleGrants chains the current query on the "role_grants" edge.
+func (_q *GroupQuery) QueryRoleGrants() *GroupRoleGrantQuery {
+	query := (&GroupRoleGrantClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(group.Table, group.FieldID, selector),
+			sqlgraph.To(grouprolegrant.Table, grouprolegrant.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, group.RoleGrantsTable, group.RoleGrantsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // QueryUserGroups chains the current query on the "user_groups" edge.
 func (_q *GroupQuery) QueryUserGroups() *UserGroupQuery {
 	query := (&UserGroupClient{config: _q.config}).Query()
@@ -501,6 +525,7 @@ func (_q *GroupQuery) Clone() *GroupQuery {
 		withEntityTemplates:  _q.withEntityTemplates.Clone(),
 		withExports:          _q.withExports.Clone(),
 		withLabelTemplates:   _q.withLabelTemplates.Clone(),
+		withRoleGrants:       _q.withRoleGrants.Clone(),
 		withUserGroups:       _q.withUserGroups.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -607,6 +632,17 @@ func (_q *GroupQuery) WithLabelTemplates(opts ...func(*LabelTemplateQuery)) *Gro
 	return _q
 }
 
+// WithRoleGrants tells the query-builder to eager-load the nodes that are connected to
+// the "role_grants" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *GroupQuery) WithRoleGrants(opts ...func(*GroupRoleGrantQuery)) *GroupQuery {
+	query := (&GroupRoleGrantClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withRoleGrants = query
+	return _q
+}
+
 // WithUserGroups tells the query-builder to eager-load the nodes that are connected to
 // the "user_groups" edge. The optional arguments are used to configure the query builder of the edge.
 func (_q *GroupQuery) WithUserGroups(opts ...func(*UserGroupQuery)) *GroupQuery {
@@ -696,7 +732,7 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 	var (
 		nodes       = []*Group{}
 		_spec       = _q.querySpec()
-		loadedTypes = [10]bool{
+		loadedTypes = [11]bool{
 			_q.withUsers != nil,
 			_q.withEntityTypes != nil,
 			_q.withEntities != nil,
@@ -706,6 +742,7 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 			_q.withEntityTemplates != nil,
 			_q.withExports != nil,
 			_q.withLabelTemplates != nil,
+			_q.withRoleGrants != nil,
 			_q.withUserGroups != nil,
 		}
 	)
@@ -789,6 +826,13 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 		if err := _q.loadLabelTemplates(ctx, query, nodes,
 			func(n *Group) { n.Edges.LabelTemplates = []*LabelTemplate{} },
 			func(n *Group, e *LabelTemplate) { n.Edges.LabelTemplates = append(n.Edges.LabelTemplates, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withRoleGrants; query != nil {
+		if err := _q.loadRoleGrants(ctx, query, nodes,
+			func(n *Group) { n.Edges.RoleGrants = []*GroupRoleGrant{} },
+			func(n *Group, e *GroupRoleGrant) { n.Edges.RoleGrants = append(n.Edges.RoleGrants, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1104,6 +1148,36 @@ func (_q *GroupQuery) loadLabelTemplates(ctx context.Context, query *LabelTempla
 		node, ok := nodeids[*fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "group_label_templates" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *GroupQuery) loadRoleGrants(ctx context.Context, query *GroupRoleGrantQuery, nodes []*Group, init func(*Group), assign func(*Group, *GroupRoleGrant)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Group)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(grouprolegrant.FieldGroupID)
+	}
+	query.Where(predicate.GroupRoleGrant(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(group.RoleGrantsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.GroupID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "group_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}

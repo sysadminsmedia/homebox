@@ -1,0 +1,73 @@
+---
+title: QR Labels
+description: Compact QR code labels for tape printers such as Brother P-touch.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+**QR Labels** prints small labels with a QR code that opens the item in Homebox. It suits tape printers such as the
+Brother P-touch series, where a label is only 9–36 mm high. For free-form designs use
+[Label Templates](/en/user-guide/label-templates) instead.
+
+You need the `labels.print` permission in the collection (see [Users and roles](/en/user-guide/users-and-roles)).
+
+## Print labels
+
+<Steps>
+
+1. Select items in the item list and choose **QR labels for selected** from the actions menu, or open
+   **Print label → Compact QR label** on an item. You can also open **QR Labels** in the sidebar and add items there.
+
+2. Choose the **tape or label**, for example *P-touch TZe 12 mm*. The height and printer margin come from the preset;
+   choose **Custom size** to enter your own height.
+
+3. Adjust the layout: label length (0 sizes each label to its content), QR size, error correction, whether to show
+   the name and the asset ID, font size and the maximum number of characters.
+
+4. Check the preview, then **Print** or download **PDF**, **PNG** or **SVG**.
+
+</Steps>
+
+Settings are remembered in your browser.
+
+## Small QR codes
+
+The QR code links to the item. To keep the code small:
+
+- **Compact QR code** (on by default) encodes items with an asset ID as an upper-case short link such as
+  `HTTPS://HOMEBOX.EXAMPLE.COM/A/42`. Upper-case text uses the QR code's alphanumeric mode, which needs fewer
+  modules. Items without an asset ID link to `/item/<id>`.
+- Lower **error correction** (L or M) gives a smaller code; Q or H survives scratches and dirt better.
+- A short **base URL** gives a shorter link.
+
+Homebox never uses external link shorteners.
+
+## Base URL
+
+The link in the QR code starts with, in this order:
+
+1. the **Base URL** entered for this print,
+2. the collection's **QR label base URL** (Collection → Settings),
+3. `HBOX_LABEL_MAKER_QR_BASE_URL`,
+4. the address Homebox is served at.
+
+Set it when Homebox is reached under a different address than the one you are using, for example a public domain.
+
+## Printing from the browser
+
+**Print** opens the browser's print dialog with one page per label in the exact label size. Select your label
+printer, set the scale to **Actual size / 100 %** and turn off headers and footers. For P-touch printers, select the
+tape width in the printer driver that matches the preset.
+
+<Aside type="tip">
+If your browser does not pass the page size to the driver, download the **PDF** instead: every page has the exact
+label size and prints the same way in any PDF viewer.
+</Aside>
+
+## File formats
+
+| Format | Use                                                                                   |
+| ------ | ------------------------------------------------------------------------------------- |
+| PDF    | One page per label in the exact size; best for printing.                              |
+| PNG    | Raster image at the chosen resolution (default 360 dpi, the P-touch resolution). Several labels download as a ZIP. |
+| SVG    | Vector image for label software such as P-touch Editor. Several labels download as a ZIP. |

@@ -1,0 +1,185 @@
+---
+title: RBAC & Quick Labels (Fork Design)
+description: Architecture, database changes, permission matrix and phases for role-based access control, collection permissions and the quick QR label generator.
+---
+
+This page documents the design of three features: a quick QR label generator, global role-based access
+control (RBAC) with an administration area, and per-collection permissions. The user-facing guides are
+[Users & Roles](/en/user-guide/users-and-roles) and [Quick Labels](/en/user-guide/quick-labels).
+
+## 1. Analysis of the existing architecture
+
+| Area | Existing state | Consequence |
+|------|----------------|-------------|
+| Stack | Go (chi, ent, goose), Nuxt 3 / Vue 3, shadcn-vue (reka-ui), Tailwind, vue-i18n | Everything below reuses this stack. |
+| Tenancy | A **collection** is the `groups` table. Users join collections via `user_groups` (M:N) carrying a `role` enum `user`/`owner`. Every inventory query is filtered by the tenant group ID (`ctx.GID`); `repo_authz.go` asserts referenced IDs live in the same group. | Collections are already hard tenant boundaries. Collection permissions are enforced at the tenant boundary, item visibility follows from it. |
+| Tenant selection | `mwTenant` reads `X-Tenant` (or the user's default group) and checks membership. | Becomes the single point that resolves *effective collection permissions*. |
+| Collection admin | `mwGroupOwner` + `GroupService.requireOwner` — only `owner` may rename/delete/invite/remove. | Replaced by permission checks (`collection.edit`, `collection.delete`, `collection.members`). |
+| Global admin | `users.is_superuser` exists but is unused; no admin UI. | Replaced by global roles. |
+| Tokens | Session tokens, attachment tokens (`auth_roles`), API keys and workload-identity tokens all resolve to a user. | All are subject to the same RBAC; disabled users are rejected for every token type. |
+| Labels | Template-based label system (Fabric.js editor, server-side PNG/PDF renderer, presets, sheet layouts, server print command). Stable short link `/a/<asset id>`. | The quick generator reuses the `labelmaker` package, its presets and fonts and the `/a/` link instead of building a parallel renderer. |
+
+## 2. Architecture decisions
+
+1. **Roles are instance-wide objects with a permission set.** A role contains *global* permissions (e.g.
+   `users.manage`) and *collection* permissions (e.g. `items.edit`). The same role type is used for
+   global assignment and for collection membership, so administrators only learn one concept.
+2. **Global permissions** come from the roles assigned to a user (`user_roles`).
+3. **Collection permissions** of a user in collection *C* are the union of
+   - the collection permissions of the user's **membership role** in *C* (`user_groups.role_id`),
+   - the collection permissions of every global role of the user that has been **granted access to C**
+     (`group_role_grants`),
+   - all collection permissions if the user holds `collections.manage_all`.
+   A user can enter a collection only with `collection.view`. Without it the collection does not exist for
+   them (403 on `X-Tenant`, hidden from `/groups/all`).
+4. **Enforcement is server-side and layered**: `mwTenant` resolves effective permissions once per request and
+   stores them in the context; `mwPerm(...)` guards every route; services re-check sensitive operations
+   (owner-style actions, role assignment) as a backstop. The frontend only hides what the server refuses.
+5. **Item visibility** is collection-scoped: every inventory query is already restricted to the tenant
+   collection, so search, exports, statistics, attachments, labels and direct item/asset links are covered by
+   `items.view` / `data.export` on that collection. Per-item ACLs were deliberately not introduced: they would
+   touch every query and break upstream compatibility; sub-collections are the recommended way to separate
+   items.
+6. **No privilege escalation**: a user can only grant (assign roles, grant roles to collections, create
+   invitations with a role, edit role permissions) permissions they hold themselves in that scope. Nobody can
+   change their own roles, disable or delete themselves; the last active administrator cannot be demoted,
+   disabled or deleted; the last member able to manage a collection cannot be removed or demoted.
+7. **Collection creation is an explicit global permission** (`collections.create`). Registration and
+   orphan handling create a personal collection only for users holding it.
+8. **Upstream compatibility**: the legacy `user_groups.role` column is kept and kept in sync (`owner` for
+   members whose role can manage members), existing endpoints keep their shape and only gain fields, all new
+   code lives in new files (`permissions` package, `repo_roles.go`, `service_admin.go`, `v1_ctrl_admin.go`,
+   `quicklabel.go`, …).
+9. **Quick labels are rendered server-side** with the existing `labelmaker` package (fonts, QR encoder,
+   fpdf): SVG (vector), PNG and PDF from one layout function, so the preview, the exports and the print
+   output are identical and the permission check happens where the data is read. Printing happens in the
+   browser (a print document with `@page` sized to the label), no printer or USB access on the server.
+10. **Compact QR codes**: the payload is `<base>/a/<asset id>` with the asset ID without zero padding
+    (`/a/42` instead of `/a/000-042`). In *compact* mode the URL is upper-cased so the QR encoder can use the
+    alphanumeric mode (≈ 45 % fewer bits); the SPA router matches routes case-insensitively and the asset
+    lookup accepts any padding. The base URL is configurable per collection (`groups.label_base_url`), with a
+    server default (`HBOX_LABEL_MAKER_QR_BASE_URL`) and a per-request override.
+
+## 3. Database changes
+
+All changes are additive and ship as goose migrations for SQLite and PostgreSQL
+(`20261214000000_rbac.sql`, `20261214000100_label_base_url.sql`).
+
+| Table | Change |
+|-------|--------|
+| `roles` (new) | `id`, `created_at`, `updated_at`, `key` (unique, nullable; set for system roles), `name` (unique), `description`, `permissions` (JSON array), `is_system` |
+| `user_roles` (new) | `user_id` → users, `role_id` → roles (PK both, cascade) |
+| `group_role_grants` (new) | `id`, `group_id` → groups, `role_id` → roles, unique (`group_id`,`role_id`), cascade |
+| `users` | `+ disabled BOOLEAN NOT NULL DEFAULT false` |
+| `user_groups` | `+ role_id` → roles (nullable, `ON DELETE SET NULL`) |
+| `group_invitation_tokens` | `+ role_id` → roles (nullable, `ON DELETE SET NULL`) |
+| `groups` | `+ label_base_url` (nullable) |
+
+**Backfill** (idempotent, runs in the migration):
+- the four system roles are inserted with fixed UUIDs;
+- users with `is_superuser`/`superuser`, or — if none — the oldest user, get *Administrator*;
+- every other user who owns a collection gets *Manager* (keeps the right to create collections);
+  all remaining users get *User*;
+- memberships with `role = owner` get the *Manager* role, all others the *User* role.
+
+Resulting behaviour for existing installations: nobody loses access to data they could see before.
+
+## 4. Permission catalogue
+
+| Key | Scope | Meaning |
+|-----|-------|---------|
+| `users.view` | global | See the user list in the administration area |
+| `users.manage` | global | Invite, edit, disable and delete users, assign roles |
+| `roles.manage` | global | Create, edit and delete roles |
+| `collections.create` | global | Create new collections |
+| `collections.manage_all` | global | Full access to every collection |
+| `collection.view` | collection | Open the collection, see its settings, members and statistics |
+| `collection.edit` | collection | Rename, currency, label base URL, entity types, entity templates |
+| `collection.delete` | collection | Delete the collection, wipe its inventory |
+| `collection.members` | collection | Invitations, members, member roles, role grants |
+| `items.view` | collection | See items/locations/tags, search, attachments, maintenance |
+| `items.create` | collection | Create and duplicate items and locations |
+| `items.edit` | collection | Edit items, tags, attachments, maintenance |
+| `items.move` | collection | Change an item's location/parent |
+| `items.delete` | collection | Delete items |
+| `labels.create` | collection | Create, edit and delete label templates |
+| `labels.print` | collection | Render, export and print labels |
+| `data.import` | collection | CSV import and collection import |
+| `data.export` | collection | CSV export, collection export, reports |
+
+### Default roles
+
+| Permission | Administrator | Manager | User | Viewer |
+|------------|:---:|:---:|:---:|:---:|
+| users.view | ✓ | ✓ | | |
+| users.manage | ✓ | | | |
+| roles.manage | ✓ | | | |
+| collections.create | ✓ | ✓ | | |
+| collections.manage_all | ✓ | | | |
+| collection.view | ✓ | ✓ | ✓ | ✓ |
+| collection.edit | ✓ | ✓ | | |
+| collection.delete | ✓ | ✓ | | |
+| collection.members | ✓ | ✓ | | |
+| items.view | ✓ | ✓ | ✓ | ✓ |
+| items.create / edit / move / delete | ✓ | ✓ | ✓ | |
+| labels.create | ✓ | ✓ | ✓ | |
+| labels.print | ✓ | ✓ | ✓ | ✓ |
+| data.import | ✓ | ✓ | | |
+| data.export | ✓ | ✓ | ✓ | |
+
+System roles cannot be deleted; *Administrator* always holds every permission. All other permissions of the
+system roles and all custom roles are editable.
+
+### Route matrix (excerpt)
+
+| Routes | Required permission |
+|--------|--------------------|
+| `GET /groups`, `/groups/members`, `/groups/statistics*`, `/ws/events`, `/notifiers*` | `collection.view` |
+| `PUT /groups`, `/entity-types` (write), `/templates` (write) | `collection.edit` |
+| `DELETE /groups`, `POST /actions/wipe-inventory` | `collection.delete` |
+| `/groups/invitations*`, `/groups/members/*` (write), `/groups/role-grants*` | `collection.members` (leaving a collection yourself needs only `collection.view`) |
+| `GET /entities*`, `/assets/{id}`, `/tags*`, `/maintenance`, attachments (read) | `items.view` |
+| `POST /entities`, `/entities/{id}/duplicate`, `/templates/{id}/create-item` | `items.create` |
+| `PUT/PATCH /entities/{id}` | `items.edit` (+ `items.move` when the parent/location changes) |
+| `DELETE /entities/{id}` | `items.delete` |
+| `/label-templates` (write) | `labels.create` |
+| `/label-templates/*/render|print|preview`, `/labelmaker/*`, `/labels/quick*` | `labels.print` |
+| `/entities/import`, `/group/import` | `data.import` |
+| `/entities/export`, `/group/exports*`, `/reporting/*` | `data.export` |
+| `POST /groups` | global `collections.create` |
+| `/admin/users*` | global `users.view` (read) / `users.manage` (write) |
+| `/admin/roles*` | global `roles.manage` (`users.view` for read) |
+
+## 5. Phases
+
+1. **Foundation** – ent schemas, migrations with backfill, `permissions` catalogue, migration tests.
+2. **Authorization core** – `RoleRepository`, effective-permission resolution, `mwTenant`/`mwPerm`,
+   per-route permissions, disabled-user enforcement, collection-less accounts, access-control tests.
+3. **Administration API** – users (invite, edit, disable, delete, roles), roles CRUD, permission catalogue,
+   escalation guards, tests.
+4. **Collection permissions API** – member roles, add members, role grants, invitations with role, tests.
+5. **Quick labels** – P-touch presets, `quicklabel` renderer (SVG/PNG/PDF), endpoint, compact URLs,
+   collection base URL, tests.
+6. **Frontend** – permission composable, admin area (users, roles), collection members/grants, quick label
+   generator with preview/export/print, multi-select integration, permission-aware navigation, i18n (en/de).
+7. **Docs & deployment** – user guides, configuration reference, Docker Compose notes, OpenAPI/TS types.
+
+## 6. Status and behaviour changes
+
+All seven phases are implemented. Tests: `backend/internal/data/migrations/migrations_test.go` (backfill and
+rollback, SQLite and, with `HBOX_TEST_POSTGRES_DSN`, Postgres), `internal/core/services/service_rbac_test.go`
+(resolution, escalation, administration), `app/api/rbac_http_test.go` (every rule through the real router,
+including cross-tenant access, search, quick labels and disabled accounts) and `pkgs/labelmaker/quicklabel_test.go`.
+
+Changes that existing installations notice:
+
+- **Self-registration without a collection.** New accounts get `HBOX_OPTIONS_DEFAULT_ROLE` (default `user`). Only
+  roles with `collections.create` get a personal collection on sign-up; others start on the "no collections" page
+  until they are invited. Set `HBOX_OPTIONS_DEFAULT_ROLE=manager` for the previous behaviour. The E2E task
+  (`task test:ci`) sets it because its users need their own collection.
+- **Leaving a collection works.** Previously `DELETE /groups/members/{own id}` always failed with 400. Members may now
+  leave; the last member and the last member who can manage members cannot.
+- **Deleting the last administrator** is refused (409) while other accounts exist. The only account on an instance can
+  still delete itself; the next registration becomes administrator.
+- **Disabled accounts** are rejected for sessions, API keys and workload identity tokens.
+

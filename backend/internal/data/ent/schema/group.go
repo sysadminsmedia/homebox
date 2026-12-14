@@ -29,6 +29,12 @@ func (Group) Fields() []ent.Field {
 			NotEmpty(),
 		field.String("currency").
 			Default("usd"),
+		// label_base_url is the base of the links encoded in QR labels; empty
+		// falls back to the server default.
+		field.String("label_base_url").
+			MaxLen(255).
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -54,6 +60,7 @@ func (Group) Edges() []ent.Edge {
 		owned("entity_templates", EntityTemplate.Type),
 		owned("exports", Export.Type),
 		owned("label_templates", LabelTemplate.Type),
+		owned("role_grants", GroupRoleGrant.Type),
 		// $scaffold_edge
 	}
 }

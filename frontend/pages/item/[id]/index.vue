@@ -47,8 +47,10 @@
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   const { t } = useI18n();
+  const { can } = usePermissions();
 
   const { openDialog, closeDialog } = useDialog();
 
@@ -494,8 +496,9 @@
         id: "edit",
         name: "global.edit",
         to: `/item/${itemId.value}/edit`,
+        hidden: !can(Permission.ItemsEdit),
       },
-    ];
+    ].filter(tab => !tab.hidden);
   });
 
   const fullpath = computedAsync(async () => {
@@ -754,9 +757,14 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelTemplatePrintButton :id="item.id" type="item" />
+              <LabelTemplatePrintButton v-if="can(Permission.LabelsPrint)" :id="item.id" type="item" />
               <PageQRCode />
-              <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
+              <Button
+                v-if="can(Permission.ItemsCreate)"
+                class="w-9 md:w-auto"
+                :aria-label="$t('global.create_subitem')"
+                @click="createSubitem"
+              >
                 <MdiPlus />
                 <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>
               </Button>
@@ -769,16 +777,20 @@
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="w-48">
-                  <DropdownMenuItem @click="handleDuplicateClick">
+                  <DropdownMenuItem v-if="can(Permission.ItemsCreate)" @click="handleDuplicateClick">
                     <MdiPlusBoxMultipleOutline class="mr-2 size-4" />
                     {{ $t("global.duplicate") }}
                   </DropdownMenuItem>
-                  <DropdownMenuItem @click="saveAsTemplate">
+                  <DropdownMenuItem v-if="can(Permission.CollectionEdit)" @click="saveAsTemplate">
                     <MdiContentSaveEdit class="mr-2 size-4" />
                     {{ $t("components.template.save_as_template") }}
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem class="text-destructive focus:text-destructive" @click="deleteItem">
+                  <DropdownMenuSeparator v-if="can(Permission.ItemsDelete)" />
+                  <DropdownMenuItem
+                    v-if="can(Permission.ItemsDelete)"
+                    class="text-destructive focus:text-destructive"
+                    @click="deleteItem"
+                  >
                     <MdiDelete class="mr-2 size-4" />
                     {{ $t("global.delete") }}
                   </DropdownMenuItem>

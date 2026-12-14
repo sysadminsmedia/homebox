@@ -17,6 +17,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/grouprolegrant"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
@@ -74,6 +75,20 @@ func (_c *GroupCreate) SetCurrency(v string) *GroupCreate {
 func (_c *GroupCreate) SetNillableCurrency(v *string) *GroupCreate {
 	if v != nil {
 		_c.SetCurrency(*v)
+	}
+	return _c
+}
+
+// SetLabelBaseURL sets the "label_base_url" field.
+func (_c *GroupCreate) SetLabelBaseURL(v string) *GroupCreate {
+	_c.mutation.SetLabelBaseURL(v)
+	return _c
+}
+
+// SetNillableLabelBaseURL sets the "label_base_url" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableLabelBaseURL(v *string) *GroupCreate {
+	if v != nil {
+		_c.SetLabelBaseURL(*v)
 	}
 	return _c
 }
@@ -227,6 +242,21 @@ func (_c *GroupCreate) AddLabelTemplates(v ...*LabelTemplate) *GroupCreate {
 	return _c.AddLabelTemplateIDs(ids...)
 }
 
+// AddRoleGrantIDs adds the "role_grants" edge to the GroupRoleGrant entity by IDs.
+func (_c *GroupCreate) AddRoleGrantIDs(ids ...uuid.UUID) *GroupCreate {
+	_c.mutation.AddRoleGrantIDs(ids...)
+	return _c
+}
+
+// AddRoleGrants adds the "role_grants" edges to the GroupRoleGrant entity.
+func (_c *GroupCreate) AddRoleGrants(v ...*GroupRoleGrant) *GroupCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddRoleGrantIDs(ids...)
+}
+
 // Mutation returns the GroupMutation object of the builder.
 func (_c *GroupCreate) Mutation() *GroupMutation {
 	return _c.mutation
@@ -299,6 +329,11 @@ func (_c *GroupCreate) check() error {
 	if _, ok := _c.mutation.Currency(); !ok {
 		return &ValidationError{Name: "currency", err: errors.New(`ent: missing required field "Group.currency"`)}
 	}
+	if v, ok := _c.mutation.LabelBaseURL(); ok {
+		if err := group.LabelBaseURLValidator(v); err != nil {
+			return &ValidationError{Name: "label_base_url", err: fmt.Errorf(`ent: validator failed for field "Group.label_base_url": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -349,6 +384,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
 		_node.Currency = value
+	}
+	if value, ok := _c.mutation.LabelBaseURL(); ok {
+		_spec.SetField(group.FieldLabelBaseURL, field.TypeString, value)
+		_node.LabelBaseURL = &value
 	}
 	if nodes := _c.mutation.UsersIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -491,6 +530,22 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(labeltemplate.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.RoleGrantsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.RoleGrantsTable,
+			Columns: []string{group.RoleGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(grouprolegrant.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

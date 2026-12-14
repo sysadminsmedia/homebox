@@ -35,6 +35,32 @@ export enum EntityPathType {
   EntityPathTypeItem = "item",
 }
 
+export enum PermissionsScope {
+  ScopeGlobal = "global",
+  ScopeCollection = "collection",
+}
+
+export enum PermissionsPermission {
+  UsersView = "users.view",
+  UsersManage = "users.manage",
+  RolesManage = "roles.manage",
+  CollectionsCreate = "collections.create",
+  CollectionsManageAll = "collections.manage_all",
+  CollectionView = "collection.view",
+  CollectionEdit = "collection.edit",
+  CollectionDelete = "collection.delete",
+  CollectionMembers = "collection.members",
+  ItemsView = "items.view",
+  ItemsCreate = "items.create",
+  ItemsEdit = "items.edit",
+  ItemsMove = "items.move",
+  ItemsDelete = "items.delete",
+  LabelsCreate = "labels.create",
+  LabelsPrint = "labels.print",
+  DataImport = "data.import",
+  DataExport = "data.export",
+}
+
 export enum LabelmakerContentType {
   /** Can encode any text (URLs, names, etc.) */
   ContentTypeAny = "any",
@@ -433,6 +459,64 @@ export interface EntExportEdges {
   group: EntGroup;
 }
 
+export interface EntFederatedCredential {
+  /** Audience holds the value of the "audience" field. */
+  audience: string;
+  /** ClaimConditions holds the value of the "claim_conditions" field. */
+  claim_conditions: Record<string, string>;
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the FederatedCredentialQuery when eager-loading is set.
+   */
+  edges: EntFederatedCredentialEdges;
+  /** ID of the ent. */
+  id: string;
+  /** Issuer holds the value of the "issuer" field. */
+  issuer: string;
+  /** LastUsedAt holds the value of the "last_used_at" field. */
+  last_used_at: string;
+  /** Name holds the value of the "name" field. */
+  name: string;
+  /** Subject holds the value of the "subject" field. */
+  subject: string;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+  /** UserID holds the value of the "user_id" field. */
+  user_id: string;
+}
+
+export interface EntFederatedCredentialEdges {
+  /** Tokens holds the value of the tokens edge. */
+  tokens: EntFederatedToken[];
+  /** User holds the value of the user edge. */
+  user: EntUser;
+}
+
+export interface EntFederatedToken {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /** CredentialID holds the value of the "credential_id" field. */
+  credential_id: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the FederatedTokenQuery when eager-loading is set.
+   */
+  edges: EntFederatedTokenEdges;
+  /** ExpiresAt holds the value of the "expires_at" field. */
+  expires_at: string;
+  /** ID of the ent. */
+  id: string;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+}
+
+export interface EntFederatedTokenEdges {
+  /** Credential holds the value of the credential edge. */
+  credential: EntFederatedCredential;
+}
+
 export interface EntGroup {
   /** CreatedAt holds the value of the "created_at" field. */
   created_at: string;
@@ -445,6 +529,8 @@ export interface EntGroup {
   edges: EntGroupEdges;
   /** ID of the ent. */
   id: string;
+  /** LabelBaseURL holds the value of the "label_base_url" field. */
+  label_base_url: string;
   /** Name holds the value of the "name" field. */
   name: string;
   /** UpdatedAt holds the value of the "updated_at" field. */
@@ -466,6 +552,8 @@ export interface EntGroupEdges {
   label_templates: EntLabelTemplate[];
   /** Notifiers holds the value of the notifiers edge. */
   notifiers: EntNotifier[];
+  /** RoleGrants holds the value of the role_grants edge. */
+  role_grants: EntGroupRoleGrant[];
   /** Tags holds the value of the tags edge. */
   tags: EntTag[];
   /** UserGroups holds the value of the user_groups edge. */
@@ -486,6 +574,8 @@ export interface EntGroupInvitationToken {
   expires_at: string;
   /** ID of the ent. */
   id: string;
+  /** RoleID holds the value of the "role_id" field. */
+  role_id: string;
   /** Token holds the value of the "token" field. */
   token: number[];
   /** UpdatedAt holds the value of the "updated_at" field. */
@@ -497,6 +587,33 @@ export interface EntGroupInvitationToken {
 export interface EntGroupInvitationTokenEdges {
   /** Group holds the value of the group edge. */
   group: EntGroup;
+  /** Role holds the value of the role edge. */
+  role: EntRole;
+}
+
+export interface EntGroupRoleGrant {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the GroupRoleGrantQuery when eager-loading is set.
+   */
+  edges: EntGroupRoleGrantEdges;
+  /** GroupID holds the value of the "group_id" field. */
+  group_id: string;
+  /** ID of the ent. */
+  id: string;
+  /** RoleID holds the value of the "role_id" field. */
+  role_id: string;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+}
+
+export interface EntGroupRoleGrantEdges {
+  /** Group holds the value of the group edge. */
+  group: EntGroup;
+  /** Role holds the value of the role edge. */
+  role: EntRole;
 }
 
 export interface EntLabelTemplate {
@@ -633,6 +750,39 @@ export interface EntPasswordResetTokensEdges {
   user: EntUser;
 }
 
+export interface EntRole {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /** Description holds the value of the "description" field. */
+  description: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the RoleQuery when eager-loading is set.
+   */
+  edges: EntRoleEdges;
+  /** ID of the ent. */
+  id: string;
+  /** IsSystem holds the value of the "is_system" field. */
+  is_system: boolean;
+  /** Key holds the value of the "key" field. */
+  key: string;
+  /** Name holds the value of the "name" field. */
+  name: string;
+  /** Permissions holds the value of the "permissions" field. */
+  permissions: string[];
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+}
+
+export interface EntRoleEdges {
+  /** GroupGrants holds the value of the group_grants edge. */
+  group_grants: EntGroupRoleGrant[];
+  /** Invitations holds the value of the invitations edge. */
+  invitations: EntGroupInvitationToken[];
+  /** Users holds the value of the users edge. */
+  users: EntUser[];
+}
+
 export interface EntTag {
   /** Color holds the value of the "color" field. */
   color: string;
@@ -706,6 +856,8 @@ export interface EntUser {
   created_at: string;
   /** DefaultGroupID holds the value of the "default_group_id" field. */
   default_group_id: string;
+  /** Disabled holds the value of the "disabled" field. */
+  disabled: boolean;
   /**
    * Edges holds the relations/edges for other nodes in the graph.
    * The values are being populated by the UserQuery when eager-loading is set.
@@ -736,6 +888,8 @@ export interface EntUserEdges {
   api_keys: EntAPIKey[];
   /** AuthTokens holds the value of the auth_tokens edge. */
   auth_tokens: EntAuthTokens[];
+  /** FederatedCredentials holds the value of the federated_credentials edge. */
+  federated_credentials: EntFederatedCredential[];
   /** Groups holds the value of the groups edge. */
   groups: EntGroup[];
   /** LabelTemplates holds the value of the label_templates edge. */
@@ -744,6 +898,8 @@ export interface EntUserEdges {
   notifiers: EntNotifier[];
   /** PasswordResetTokens holds the value of the password_reset_tokens edge. */
   password_reset_tokens: EntPasswordResetTokens[];
+  /** Roles holds the value of the roles edge. */
+  roles: EntRole[];
   /** UserGroups holds the value of the user_groups edge. */
   user_groups: EntUserGroup[];
 }
@@ -758,6 +914,8 @@ export interface EntUserGroup {
   group_id: string;
   /** Role holds the value of the "role" field. */
   role: UsergroupRole;
+  /** RoleID holds the value of the "role_id" field. */
+  role_id: string;
   /** UserID holds the value of the "user_id" field. */
   user_id: string;
 }
@@ -798,6 +956,22 @@ export interface LabelmakerLabelPreset {
   twoColor: boolean;
   /** Width in mm */
   width: number;
+}
+
+export interface LabelmakerQuickLabelPreset {
+  brand: string;
+  /** tape is cut to length */
+  continuous: boolean;
+  /** human-readable description */
+  description: string;
+  key: string;
+  /** default label length in mm, 0 = automatic */
+  length: number;
+  /** recommended margin in mm (non-printable edge of the printer) */
+  margin: number;
+  name: string;
+  /** label height in mm (tape width) */
+  tapeWidth: number;
 }
 
 export interface LabelmakerSheetLayout {
@@ -849,6 +1023,12 @@ export interface LabelmakerSheetLayout {
   rows: number;
 }
 
+export interface PermissionsDefinition {
+  group: string;
+  key: PermissionsPermission;
+  scope: PermissionsScope;
+}
+
 export interface APIKeyCreate {
   expiresAt?: string | null;
   /**
@@ -877,6 +1057,24 @@ export interface APIKeyOut {
   userId: string;
 }
 
+export interface AdminUserCollection {
+  id: string;
+  name: string;
+  role: RoleSummary;
+}
+
+export interface AdminUserOut {
+  collections: AdminUserCollection[];
+  createdAt: Date | string;
+  disabled: boolean;
+  email: string;
+  hasPassword: boolean;
+  id: string;
+  isOidc: boolean;
+  name: string;
+  roles: RoleSummary[];
+}
+
 export interface BarcodeProduct {
   barcode: string;
   imageBase64: string;
@@ -888,6 +1086,21 @@ export interface BarcodeProduct {
   /** Extras */
   notes: string;
   search_engine_name: string;
+}
+
+export interface CollectionMember {
+  disabled: boolean;
+  email: string;
+  id: string;
+  isOwner: boolean;
+  name: string;
+  role: RoleSummary;
+}
+
+export interface CollectionRoleGrant {
+  createdAt: Date | string;
+  id: string;
+  role: RoleSummary;
 }
 
 export interface DuplicateOptions {
@@ -974,7 +1187,6 @@ export interface EntityOut {
   /** Extras */
   notes: string;
   notifyWarrantyExpiration: boolean;
-  /** Edges */
   parent?: EntitySummary | null;
   /** Purchase */
   purchaseDate: Date | string;
@@ -1246,8 +1458,11 @@ export interface FederatedCredentialCreate {
    * @maxLength 1024
    */
   audience: string;
-  /** Extra claims the token must carry, each compared exactly against its string value. */
-  claimConditions?: Record<string, string>;
+  /**
+   * ClaimConditions are extra claims the token must carry, each compared
+   * exactly against its string value, e.g. {"environment": "production"}.
+   */
+  claimConditions: Record<string, string>;
   /**
    * @minLength 1
    * @maxLength 2048
@@ -1281,7 +1496,14 @@ export interface Group {
   createdAt: Date | string;
   currency: string;
   id: string;
+  /** LabelBaseURL is the base of links encoded in QR labels ("" = server default). */
+  labelBaseUrl: string;
   name: string;
+  /**
+   * Permissions are the acting user's collection permissions; only set
+   * by endpoints that resolve them.
+   */
+  permissions: string[];
   updatedAt: Date | string;
 }
 
@@ -1289,6 +1511,7 @@ export interface GroupInvitation {
   expiresAt: Date | string;
   group: Group;
   id: string;
+  role: RoleSummary;
   uses: number;
 }
 
@@ -1303,6 +1526,8 @@ export interface GroupStatistics {
 
 export interface GroupUpdate {
   currency: string;
+  /** LabelBaseURL, when present, replaces the collection's QR label base URL. */
+  labelBaseUrl?: string | null;
   name: string;
 }
 
@@ -1508,6 +1733,46 @@ export interface PaginationResultEntitySummary {
   total: number;
 }
 
+export interface RoleCreate {
+  /** @maxLength 1000 */
+  description: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  permissions: string[];
+}
+
+export interface RoleOut {
+  createdAt: Date | string;
+  description: string;
+  id: string;
+  isSystem: boolean;
+  key: string;
+  name: string;
+  permissions: string[];
+  updatedAt: Date | string;
+  userCount: number;
+}
+
+export interface RoleSummary {
+  id: string;
+  key: string;
+  name: string;
+}
+
+export interface RoleUpdate {
+  /** @maxLength 1000 */
+  description: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+  permissions: string[];
+}
+
 export interface TagCreate {
   color: string;
   /** @maxLength 1000 */
@@ -1596,19 +1861,17 @@ export interface TreeItem {
 
 export interface UserOut {
   defaultGroupId: string;
+  disabled: boolean;
   email: string;
   groupIds: string[];
+  hasPassword: boolean;
   id: string;
   isSuperuser: boolean;
   name: string;
   oidcIssuer: string;
   oidcSubject: string;
-}
-
-export interface UserSummary {
-  email: string;
-  id: string;
-  name: string;
+  /** Permissions are the user's global permissions; set by /users/self. */
+  permissions: string[];
 }
 
 export interface UserUpdate {
@@ -1630,16 +1893,52 @@ export interface ValueOverTimeEntry {
   value: number;
 }
 
+export interface AdminMembership {
+  collectionId: string;
+  roleId: string;
+}
+
+export interface AdminUserInvite {
+  collections: AdminMembership[];
+  /** @maxLength 255 */
+  email: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  /**
+   * @minLength 6
+   * @maxLength 255
+   */
+  password: string;
+  roleIds: string[];
+  sendEmail: boolean;
+}
+
+export interface AdminUserInviteOut {
+  emailSent: boolean;
+  expiresAt: Date | string;
+  inviteUrl: string;
+  user: AdminUserOut;
+}
+
+export interface AdminUserUpdate {
+  collections: AdminMembership[];
+  disabled: boolean;
+  /** @maxLength 255 */
+  email: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  name: string;
+  roleIds: string[];
+}
+
 export interface Latest {
   date: Date | string;
   version: string;
-}
-
-export interface WorkloadIdentityConfigOut {
-  allowedIssuers: string[];
-  enabled: boolean;
-  /** The longest an exchanged token can live. */
-  maxTokenLifetimeSeconds: number;
 }
 
 export interface UserRegistration {
@@ -1647,6 +1946,13 @@ export interface UserRegistration {
   name: string;
   password: string;
   token: string;
+}
+
+export interface WorkloadIdentityConfigOut {
+  allowedIssuers: string[];
+  enabled: boolean;
+  /** MaxTokenLifetimeSeconds is the longest an exchanged token can live. */
+  maxTokenLifetimeSeconds: number;
 }
 
 export interface APISummary {
@@ -1720,11 +2026,26 @@ export interface GroupInvitation {
 
 export interface GroupInvitationCreate {
   expiresAt: Date | string;
+  /** RoleID is the membership role new members get (default: User). */
+  roleId: string;
   /**
    * @min 1
    * @max 100
    */
   uses: number;
+}
+
+export interface GroupMemberAdd {
+  roleId: string;
+  userId: string;
+}
+
+export interface GroupMemberUpdate {
+  roleId: string;
+}
+
+export interface GroupRoleGrantCreate {
+  roleId: string;
 }
 
 export interface LabelPrintItem {
@@ -1818,12 +2139,106 @@ export interface LoginForm {
   username: string;
 }
 
+export interface OIDCLinkStartOut {
+  authUrl: string;
+}
+
+export interface OIDCPasswordConfirm {
+  password: string;
+}
+
 export interface OIDCStatus {
   allowLocal: boolean;
   autoRedirect: boolean;
   buttonText: string;
   enabled: boolean;
   initialized: boolean;
+}
+
+export interface QuickLabelOut {
+  assetId: string;
+  entityId: string;
+  height: number;
+  name: string;
+  svg: string;
+  url: string;
+  width: number;
+}
+
+export interface QuickLabelPreviewOut {
+  baseUrl: string;
+  labels: QuickLabelOut[];
+}
+
+export interface QuickLabelRequest {
+  /**
+   * BaseURL overrides the collection's QR base URL for this request.
+   * @maxLength 255
+   */
+  baseUrl: string;
+  /** Compact upper-cases the link so the QR code can use alphanumeric mode. */
+  compact: boolean;
+  /**
+   * @min 1
+   * @max 50
+   */
+  copies: number;
+  /**
+   * @min 72
+   * @max 1200
+   */
+  dpi: number;
+  /**
+   * @maxItems 500
+   * @minItems 1
+   */
+  entityIds: string[];
+  /** ErrorCorrection is L, M, Q or H. */
+  errorCorrection: "L" | "M" | "Q" | "H";
+  /**
+   * @min 0
+   * @max 72
+   */
+  fontSize: number;
+  /** Format is json (SVG markup for preview and printing), svg, png or pdf. */
+  format: "json" | "svg" | "png" | "pdf";
+  /**
+   * Height is the tape width / label height in mm.
+   * @min 0
+   * @max 200
+   */
+  height: number;
+  /** Margin in mm; negative uses the preset's margin. */
+  margin?: number | null;
+  /**
+   * @min 0
+   * @max 500
+   */
+  maxLength: number;
+  /**
+   * Preset is a tape key from /labels/quick/presets; it supplies height
+   * and margin unless they are given explicitly.
+   */
+  preset: string;
+  /**
+   * QRSize is the QR edge length in mm; 0 fills the printable height.
+   * @min 0
+   * @max 200
+   */
+  qrSize: number;
+  /**
+   * @min 0
+   * @max 4
+   */
+  quietZone: number;
+  showAssetId: boolean;
+  showName: boolean;
+  /**
+   * Width is the label length in mm; 0 sizes each label to its content.
+   * @min 0
+   * @max 500
+   */
+  width: number;
 }
 
 export interface ResetPasswordRequest {
@@ -1841,17 +2256,17 @@ export interface TelemetryStatus {
   enabled: boolean;
 }
 
-export interface TokenResponse {
-  attachmentToken: string;
-  expiresAt: Date | string;
-  token: string;
-}
-
 export interface TokenExchangeResponse {
   access_token: string;
   expires_in: number;
   issued_token_type: string;
   token_type: string;
+}
+
+export interface TokenResponse {
+  attachmentToken: string;
+  expiresAt: Date | string;
+  token: string;
 }
 
 export interface WipeInventoryOptions {

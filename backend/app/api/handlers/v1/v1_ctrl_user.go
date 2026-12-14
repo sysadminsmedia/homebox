@@ -95,7 +95,14 @@ func (ctrl *V1Controller) HandleUserSelf() errchain.HandlerFunc {
 		}
 		span.SetAttributes(attribute.String("user.id", usr.ID.String()))
 
-		return server.JSON(w, http.StatusOK, Wrap(*usr))
+		out := *usr
+		perms, err := ctrl.svc.Authz.GlobalPermissions(spanCtx, usr.ID)
+		if err != nil {
+			return err
+		}
+		out.Permissions = perms.Strings()
+
+		return server.JSON(w, http.StatusOK, Wrap(out))
 	}
 }
 
@@ -158,6 +165,11 @@ func (ctrl *V1Controller) HandleUserSelfDelete() errchain.HandlerFunc {
 		if err := ctrl.svc.User.DeleteSelf(spanCtx, actor.ID); err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("delete.outcome", "delete_failed"))
+			// Keep the status of request errors such as the last-administrator guard.
+			var reqErr *validate.RequestError
+			if errors.As(err, &reqErr) {
+				return err
+			}
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}
 		span.SetAttributes(attribute.String("delete.outcome", "success"))

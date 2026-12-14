@@ -18,10 +18,12 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/grouprolegrant"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/role"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/schema"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
@@ -611,6 +613,10 @@ func init() {
 	groupDescCurrency := groupFields[1].Descriptor()
 	// group.DefaultCurrency holds the default value on creation for the currency field.
 	group.DefaultCurrency = groupDescCurrency.Default.(string)
+	// groupDescLabelBaseURL is the schema descriptor for label_base_url field.
+	groupDescLabelBaseURL := groupFields[2].Descriptor()
+	// group.LabelBaseURLValidator is a validator for the "label_base_url" field. It is called by the builders before save.
+	group.LabelBaseURLValidator = groupDescLabelBaseURL.Validators[0].(func(string) error)
 	// groupDescID is the schema descriptor for id field.
 	groupDescID := groupMixinFields0[0].Descriptor()
 	// group.DefaultID holds the default value on creation for the id field.
@@ -642,6 +648,25 @@ func init() {
 	groupinvitationtokenDescID := groupinvitationtokenMixinFields0[0].Descriptor()
 	// groupinvitationtoken.DefaultID holds the default value on creation for the id field.
 	groupinvitationtoken.DefaultID = groupinvitationtokenDescID.Default.(func() uuid.UUID)
+	grouprolegrantMixin := schema.GroupRoleGrant{}.Mixin()
+	grouprolegrantMixinFields0 := grouprolegrantMixin[0].Fields()
+	_ = grouprolegrantMixinFields0
+	grouprolegrantFields := schema.GroupRoleGrant{}.Fields()
+	_ = grouprolegrantFields
+	// grouprolegrantDescCreatedAt is the schema descriptor for created_at field.
+	grouprolegrantDescCreatedAt := grouprolegrantMixinFields0[1].Descriptor()
+	// grouprolegrant.DefaultCreatedAt holds the default value on creation for the created_at field.
+	grouprolegrant.DefaultCreatedAt = grouprolegrantDescCreatedAt.Default.(func() time.Time)
+	// grouprolegrantDescUpdatedAt is the schema descriptor for updated_at field.
+	grouprolegrantDescUpdatedAt := grouprolegrantMixinFields0[2].Descriptor()
+	// grouprolegrant.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	grouprolegrant.DefaultUpdatedAt = grouprolegrantDescUpdatedAt.Default.(func() time.Time)
+	// grouprolegrant.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	grouprolegrant.UpdateDefaultUpdatedAt = grouprolegrantDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// grouprolegrantDescID is the schema descriptor for id field.
+	grouprolegrantDescID := grouprolegrantMixinFields0[0].Descriptor()
+	// grouprolegrant.DefaultID holds the default value on creation for the id field.
+	grouprolegrant.DefaultID = grouprolegrantDescID.Default.(func() uuid.UUID)
 	labeltemplateMixin := schema.LabelTemplate{}.Mixin()
 	labeltemplateMixinFields0 := labeltemplateMixin[0].Fields()
 	_ = labeltemplateMixinFields0
@@ -844,6 +869,59 @@ func init() {
 	passwordresettokensDescID := passwordresettokensMixinFields0[0].Descriptor()
 	// passwordresettokens.DefaultID holds the default value on creation for the id field.
 	passwordresettokens.DefaultID = passwordresettokensDescID.Default.(func() uuid.UUID)
+	roleMixin := schema.Role{}.Mixin()
+	roleMixinFields0 := roleMixin[0].Fields()
+	_ = roleMixinFields0
+	roleFields := schema.Role{}.Fields()
+	_ = roleFields
+	// roleDescCreatedAt is the schema descriptor for created_at field.
+	roleDescCreatedAt := roleMixinFields0[1].Descriptor()
+	// role.DefaultCreatedAt holds the default value on creation for the created_at field.
+	role.DefaultCreatedAt = roleDescCreatedAt.Default.(func() time.Time)
+	// roleDescUpdatedAt is the schema descriptor for updated_at field.
+	roleDescUpdatedAt := roleMixinFields0[2].Descriptor()
+	// role.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	role.DefaultUpdatedAt = roleDescUpdatedAt.Default.(func() time.Time)
+	// role.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	role.UpdateDefaultUpdatedAt = roleDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// roleDescKey is the schema descriptor for key field.
+	roleDescKey := roleFields[0].Descriptor()
+	// role.KeyValidator is a validator for the "key" field. It is called by the builders before save.
+	role.KeyValidator = roleDescKey.Validators[0].(func(string) error)
+	// roleDescName is the schema descriptor for name field.
+	roleDescName := roleFields[1].Descriptor()
+	// role.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	role.NameValidator = func() func(string) error {
+		validators := roleDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// roleDescDescription is the schema descriptor for description field.
+	roleDescDescription := roleFields[2].Descriptor()
+	// role.DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
+	role.DescriptionValidator = roleDescDescription.Validators[0].(func(string) error)
+	// roleDescPermissions is the schema descriptor for permissions field.
+	roleDescPermissions := roleFields[3].Descriptor()
+	// role.DefaultPermissions holds the default value on creation for the permissions field.
+	role.DefaultPermissions = roleDescPermissions.Default.([]string)
+	// roleDescIsSystem is the schema descriptor for is_system field.
+	roleDescIsSystem := roleFields[4].Descriptor()
+	// role.DefaultIsSystem holds the default value on creation for the is_system field.
+	role.DefaultIsSystem = roleDescIsSystem.Default.(bool)
+	// roleDescID is the schema descriptor for id field.
+	roleDescID := roleMixinFields0[0].Descriptor()
+	// role.DefaultID holds the default value on creation for the id field.
+	role.DefaultID = roleDescID.Default.(func() uuid.UUID)
 	tagMixin := schema.Tag{}.Mixin()
 	tagMixinFields0 := tagMixin[0].Fields()
 	_ = tagMixinFields0
@@ -1013,6 +1091,10 @@ func init() {
 	userDescSuperuser := userFields[4].Descriptor()
 	// user.DefaultSuperuser holds the default value on creation for the superuser field.
 	user.DefaultSuperuser = userDescSuperuser.Default.(bool)
+	// userDescDisabled is the schema descriptor for disabled field.
+	userDescDisabled := userFields[10].Descriptor()
+	// user.DefaultDisabled holds the default value on creation for the disabled field.
+	user.DefaultDisabled = userDescDisabled.Default.(bool)
 	// userDescID is the schema descriptor for id field.
 	userDescID := userMixinFields0[0].Descriptor()
 	// user.DefaultID holds the default value on creation for the id field.

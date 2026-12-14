@@ -46,7 +46,7 @@
             </DropdownMenuTrigger>
             <DropdownMenuContent class="z-40 min-w-[var(--reka-dropdown-menu-trigger-width)]">
               <DropdownMenuItem
-                v-for="btn in dropdown"
+                v-for="btn in visibleDropdown"
                 :key="btn.id"
                 class="group cursor-pointer text-lg"
                 @click="
@@ -78,7 +78,7 @@
         <SidebarContent>
           <SidebarGroup>
             <SidebarMenu>
-              <template v-for="n in nav" :key="n.id">
+              <template v-for="n in visibleNav" :key="n.id">
                 <SidebarMenuItem v-if="!n.collapsible" :key="n.id">
                   <SidebarMenuLink
                     :href="n.to"
@@ -117,7 +117,10 @@
                     </SidebarMenuItem>
                     <CollapsibleContent>
                       <SidebarMenuSub>
-                        <SidebarMenuSubItem v-for="c in n.collapsible" :key="c.id">
+                        <SidebarMenuSubItem
+                          v-for="c in n.collapsible.filter(x => !x.visible || x.visible.value)"
+                          :key="c.id"
+                        >
                           <SidebarMenuLink
                             :href="c.to"
                             :class="{
@@ -254,6 +257,9 @@
   import MdiLogout from "~icons/mdi/logout";
   import MdiFileDocumentMultiple from "~icons/mdi/file-document-multiple";
   import MdiChevronRight from "~icons/mdi/chevron-right";
+  import MdiQrcode from "~icons/mdi/qrcode";
+  import MdiShieldAccount from "~icons/mdi/shield-account";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   import {
     Sidebar,
@@ -371,6 +377,12 @@
 
   const route = useRoute();
   const router = useRouter();
+  const { can, hasGlobal, isAdminAreaVisible } = usePermissions();
+
+  // Creating items and locations needs items.create, tags need items.edit.
+  const visibleDropdown = computed(() =>
+    dropdown.filter(btn => (btn.id === 2 ? can(Permission.ItemsEdit) : can(Permission.ItemsCreate)))
+  );
 
   const nav: {
     icon: Component;
@@ -378,11 +390,13 @@
     id: number;
     name: ComputedRef<string>;
     to: string;
+    visible?: ComputedRef<boolean>;
     collapsible?: {
       active: ComputedRef<boolean>;
       id: number;
       name: ComputedRef<string>;
       to: string;
+      visible?: ComputedRef<boolean>;
     }[];
   }[] = [
     {
@@ -419,6 +433,14 @@
       active: computed(() => route.path === "/templates"),
       name: computed(() => t("menu.templates")),
       to: "/templates",
+    },
+    {
+      icon: MdiQrcode,
+      id: 8,
+      active: computed(() => route.path === "/quick-labels"),
+      name: computed(() => t("menu.quick_labels")),
+      to: "/quick-labels",
+      visible: computed(() => can(Permission.LabelsPrint)),
     },
     {
       icon: MdiWrench,
@@ -467,6 +489,7 @@
           active: computed(() => route.path === "/collection/invites"),
           name: computed(() => t("collection.tabs.invites")),
           to: "/collection/invites",
+          visible: computed(() => can(Permission.CollectionMembers)),
         },
         {
           id: 63,
@@ -485,6 +508,7 @@
           active: computed(() => route.path === "/collection/entity-types"),
           name: computed(() => t("collection.tabs.entity_types")),
           to: "/collection/entity-types",
+          visible: computed(() => can(Permission.CollectionEdit)),
         },
         {
           id: 66,
@@ -494,7 +518,32 @@
         },
       ],
     },
+    {
+      icon: MdiShieldAccount,
+      id: 9,
+      active: computed(() => route.path.startsWith("/admin")),
+      name: computed(() => t("menu.admin")),
+      to: "/admin/users",
+      visible: isAdminAreaVisible,
+      collapsible: [
+        {
+          id: 91,
+          active: computed(() => route.path === "/admin/users"),
+          name: computed(() => t("admin.tabs.users")),
+          to: "/admin/users",
+          visible: computed(() => hasGlobal(Permission.UsersView)),
+        },
+        {
+          id: 92,
+          active: computed(() => route.path === "/admin/roles"),
+          name: computed(() => t("admin.tabs.roles")),
+          to: "/admin/roles",
+        },
+      ],
+    },
   ];
+
+  const visibleNav = computed(() => nav.filter(n => !n.visible || n.visible.value));
 
   const quickMenuActions = reactive([
     ...dropdown.map(v => ({
@@ -504,11 +553,13 @@
       id: v.id,
       type: "create" as const,
     })),
-    ...nav.map(v => ({
-      text: computed(() => v.name.value),
-      href: v.to,
-      type: "navigate" as const,
-    })),
+    ...nav
+      .filter(v => !v.visible)
+      .map(v => ({
+        text: computed(() => v.name.value),
+        href: v.to,
+        type: "navigate" as const,
+      })),
   ]);
 
   const tagStore = useTagStore();

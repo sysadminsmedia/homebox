@@ -181,6 +181,14 @@ func run(cfg *config.Config) error {
 	}
 	app.repos = repo.New(c, app.bus, cfg.Storage, cfg.Database.PubSubConnString, cfg.Thumbnail, searchEngine)
 
+	// Built-in roles (Administrator, Manager, User, Viewer) are created by the
+	// RBAC migration; this keeps them present and the Administrator complete
+	// when new permissions are added.
+	if err := app.repos.Roles.EnsureSystemRoles(context.Background()); err != nil {
+		log.Error().Err(err).Msg("failed to ensure built-in roles")
+		return err
+	}
+
 	// Attachment-key escaping in fileblob only flattens paths on Windows
 	// (where os.PathSeparator is "\"), so the legacy-path rename is a Windows-
 	// only concern; skip the disk scan everywhere else.
@@ -198,6 +206,7 @@ func run(cfg *config.Config) error {
 		services.WithExportPlumbing(app.bus, app.db, cfg.Storage, cfg.Database.PubSubConnString, sqlDialect),
 		services.WithMailer(&app.mailer),
 		services.WithWorkloadIdentity(cfg.Auth.WorkloadIdentity),
+		services.WithDefaultRole(cfg.Options.DefaultRole),
 	)
 
 	if cfg.Auth.WorkloadIdentity.Enabled() {

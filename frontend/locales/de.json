@@ -24,13 +24,15 @@
             "owner": "Besitzer",
             "remove_confirm": "Sind Sie sicher, dass Sie dieses Mitglied entfernen möchten?",
             "removed": "Mitglied entfernt",
-            "role": "Rolle"
+            "role": "Rolle",
+            "role_updated": "Rolle geändert"
         },
         "no_collections": {
             "create": "Eine neue Sammlung erstellen",
             "join": "Einer bestehenden Sammlung beitreten",
             "message": "Sie scheinen kein Mitglied einer Sammlung zu sein. Erstellen Sie eine neue Sammlung für Ihre Dinge, oder treten Sie einer bei, zu der Sie eingeladen wurden.",
-            "title": "Keine Sammlungen gefunden"
+            "title": "Keine Sammlungen gefunden",
+            "message_no_create": "Sie sind noch in keiner Sammlung Mitglied. Bitten Sie eine Administratorin, einen Administrator oder die Verwaltung einer Sammlung, Sie einzuladen."
         },
         "no_invites": "Keine Einladungen",
         "remaining_uses": "Verbleibende Nutzungen",
@@ -42,7 +44,24 @@
             "settings": "Einstellungen",
             "tools": "Werkzeuge"
         },
-        "uses": "Nutzungen"
+        "uses": "Nutzungen",
+        "invite_role_hint": "Wer über diese Einladung beitritt, erhält diese Rolle in der Sammlung.",
+        "settings": {
+            "label_base_url": "Basis-URL für QR-Etiketten",
+            "label_base_url_hint": "Links in QR-Etiketten beginnen mit dieser Adresse, z. B. https://homebox.example.com. Leer lassen für die Server-Voreinstellung."
+        },
+        "grants": {
+            "title": "Zugriff über Rollen",
+            "description": "Alle Benutzer mit einer dieser Rollen können diese Sammlung mit den Sammlungsrechten der Rolle nutzen, ohne Mitglied zu sein.",
+            "empty": "Keine Rolle hat Zugriff auf diese Sammlung.",
+            "role": "Rolle",
+            "select_role": "Rolle auswählen",
+            "add": "Zugriff gewähren",
+            "added": "Zugriff gewährt",
+            "removed": "Zugriff entzogen",
+            "remove_confirm": "Den Zugriff der Rolle {role} auf diese Sammlung entfernen?",
+            "manage_all_hint": "Benutzer mit dem Recht „Zugriff auf alle Sammlungen“ können jede Sammlung öffnen."
+        }
     },
     "components": {
         "app": {
@@ -318,7 +337,9 @@
                         "open_multi_tab_warning": "Aus Sicherheitsgründen erlauben Browser standardmäßig nicht, dass mehrere Registerkarten gleichzeitig geöffnet werden. Um dies zu ändern, folgen Sie bitte der Dokumentation:",
                         "toggle_expand": "Ausklappen",
                         "view_item": "Artikel anzeigen",
-                        "view_items": "Artikel anzeigen"
+                        "view_items": "Artikel anzeigen",
+                        "quick_labels_selected": "QR-Etiketten für Auswahl",
+                        "quick_labels_item": "QR-Etikett"
                     },
                     "headers": "Kopfzeilen",
                     "page": "Seite",
@@ -432,10 +453,17 @@
                 "updated": "Vorlage aktualisiert"
             },
             "using_template": "Verwendet Vorlage: {name}"
+        },
+        "label_template": {
+            "print_button": {
+                "quick_label": "Kompaktes QR-Etikett",
+                "quick_label_hint": "Bandetikett (z. B. P-touch) als PNG, SVG, PDF oder Direktdruck"
+            }
         }
     },
     "errors": {
-        "api_failure": "Backend-API-Aufruf fehlgeschlagen: "
+        "api_failure": "Backend-API-Aufruf fehlgeschlagen: ",
+        "forbidden": "Dafür fehlt Ihnen die Berechtigung"
     },
     "global": {
         "add": "Hinzufügen",
@@ -778,7 +806,9 @@
         "profile": "Profil",
         "scanner": "Der Scanner",
         "search": "Suche",
-        "templates": "Vorlagen"
+        "templates": "Vorlagen",
+        "quick_labels": "QR-Etiketten",
+        "admin": "Administration"
     },
     "pages": {
         "templates": {
@@ -1031,5 +1061,211 @@
             "restore_started": "Wiederherstellung gestartet — Seite aktualisieren, um die importierten Elemente zu sehen.",
             "wipe_inventory_success": "Lagerbestand erfolgreich gelöscht. { results } Artikel gelöscht."
         }
+    },
+    "permissions": {
+        "users": {
+            "view": {
+                "label": "Benutzer ansehen",
+                "description": "Alle Konten und ihre Rollen im Admin-Bereich sehen."
+            },
+            "manage": {
+                "label": "Benutzer verwalten",
+                "description": "Konten einladen, bearbeiten, deaktivieren und löschen."
+            }
+        },
+        "roles": {
+            "manage": {
+                "label": "Rollen verwalten",
+                "description": "Rollen anlegen, bearbeiten und löschen."
+            }
+        },
+        "collections": {
+            "create": {
+                "label": "Sammlungen anlegen",
+                "description": "Neue Sammlungen anlegen (der Ersteller wird deren Manager)."
+            },
+            "manage_all": {
+                "label": "Zugriff auf alle Sammlungen",
+                "description": "Vollzugriff auf jede Sammlung, auch ohne Mitgliedschaft."
+            }
+        },
+        "collection": {
+            "view": {
+                "label": "Sammlung öffnen",
+                "description": "Die Sammlung und ihre Mitglieder sehen."
+            },
+            "edit": {
+                "label": "Sammlungseinstellungen bearbeiten",
+                "description": "Name, Währung, Label-Basis-URL, Entitätstypen und Vorlagen."
+            },
+            "delete": {
+                "label": "Sammlung löschen",
+                "description": "Die Sammlung samt aller Daten löschen oder leeren."
+            },
+            "members": {
+                "label": "Mitglieder verwalten",
+                "description": "Mitglieder einladen und entfernen, Rollen und Rollenfreigaben ändern."
+            }
+        },
+        "items": {
+            "view": {
+                "label": "Gegenstände ansehen",
+                "description": "Gegenstände, Orte, Tags, Anhänge und Suchergebnisse sehen."
+            },
+            "create": {
+                "label": "Gegenstände anlegen",
+                "description": "Gegenstände und Orte anlegen und duplizieren."
+            },
+            "edit": {
+                "label": "Gegenstände bearbeiten",
+                "description": "Gegenstände, Tags, Zusatzfelder, Anhänge und Wartung ändern."
+            },
+            "move": {
+                "label": "Gegenstände verschieben",
+                "description": "Ort oder übergeordneten Gegenstand ändern."
+            },
+            "delete": {
+                "label": "Gegenstände löschen",
+                "description": "Gegenstände und Orte löschen."
+            }
+        },
+        "labels": {
+            "create": {
+                "label": "Etiketten gestalten",
+                "description": "Etikettenvorlagen anlegen und bearbeiten."
+            },
+            "print": {
+                "label": "Etiketten drucken",
+                "description": "Etiketten und QR-Codes erzeugen, herunterladen und drucken."
+            }
+        },
+        "data": {
+            "import": {
+                "label": "Daten importieren",
+                "description": "CSV-Dateien und Sammlungs-Backups importieren."
+            },
+            "export": {
+                "label": "Daten exportieren",
+                "description": "Gegenstände, Berichte und Sammlungs-Backups exportieren."
+            }
+        }
+    },
+    "admin": {
+        "title": "Administration",
+        "subtitle": "Benutzer, Rollen und Berechtigungen dieser Homebox-Instanz.",
+        "tabs": {
+            "users": "Benutzer",
+            "roles": "Rollen"
+        },
+        "scopes": {
+            "global": "Instanz",
+            "collection": "Sammlung"
+        },
+        "permission_groups": {
+            "administration": "Administration",
+            "collections": "Sammlungen",
+            "collection": "Sammlung",
+            "items": "Gegenstände",
+            "labels": "Etiketten",
+            "data": "Import & Export"
+        },
+        "roles": {
+            "system": {
+                "admin": "Administrator",
+                "manager": "Manager",
+                "user": "Benutzer",
+                "viewer": "Betrachter"
+            },
+            "system_description": {
+                "admin": "Vollzugriff auf die Instanz, alle Benutzer und alle Sammlungen.",
+                "manager": "Legt Sammlungen an und verwaltet die Sammlungen, in denen er Mitglied ist, vollständig.",
+                "user": "Arbeitet mit dem Inventar der Sammlungen, in denen er Mitglied ist.",
+                "viewer": "Nur-Lese-Zugriff auf die Sammlungen, in denen er Mitglied ist."
+            },
+            "system_badge": "Vordefiniert",
+            "create": "Neue Rolle",
+            "edit": "Rolle bearbeiten",
+            "description": "Beschreibung",
+            "created": "Rolle angelegt",
+            "updated": "Rolle gespeichert",
+            "deleted": "Rolle gelöscht",
+            "delete_confirm": "Die Rolle {name} löschen? Das geht nur, wenn niemand sie verwendet.",
+            "user_count": "keine Benutzer | 1 Benutzer | {count} Benutzer",
+            "permission_count": "keine Rechte | 1 Recht | {count} Rechte",
+            "admin_locked": "Die Rolle Administrator hat immer alle Rechte. Name und Beschreibung können Sie ändern.",
+            "escalation_hint": "Instanzrechte gelten überall. Sammlungsrechte gelten in Sammlungen, in denen die Rolle die Mitgliedsrolle ist oder Zugriff erhalten hat. Sie können nur Rechte vergeben, die Sie selbst haben.",
+            "select_all": "Alle auswählen",
+            "select_none": "Keine auswählen"
+        },
+        "users": {
+            "roles": "Rollen",
+            "collections": "Sammlungen",
+            "status": "Status",
+            "active": "Aktiv",
+            "disabled": "Deaktiviert",
+            "you": "Sie",
+            "invite": "Benutzer einladen",
+            "edit": "Benutzer bearbeiten",
+            "invite_description": "Legt das Konto an. Die Person setzt ihr Passwort über den Einladungslink, oder Sie vergeben ein Startpasswort.",
+            "invited": "Benutzer angelegt",
+            "updated": "Benutzer gespeichert",
+            "deleted": "Benutzer gelöscht",
+            "disabled_toast": "Konto deaktiviert",
+            "enabled_toast": "Konto aktiviert",
+            "disable_confirm": "Das Konto von {name} deaktivieren? Die Person wird sofort abgemeldet und ihre API-Schlüssel funktionieren nicht mehr.",
+            "delete_confirm": "Das Konto von {name} löschen? Das kann nicht rückgängig gemacht werden.",
+            "invite_sent": "Eine Einladungs-E-Mail wurde an {email} gesendet.",
+            "invite_link_hint": "Schicken Sie diesen Link an die neue Person. Damit wählt sie ihr Passwort.",
+            "invite_expires": "Der Link ist gültig bis {date}.",
+            "initial_password": "Startpasswort (optional)",
+            "initial_password_hint": "Leer lassen, damit die Person ihr Passwort über den Einladungslink wählt.",
+            "send_email": "Einladung per E-Mail senden",
+            "self_hint": "Ihre eigenen Rollen, Sammlungen und Ihren Status können Sie nicht ändern. Bitten Sie eine andere Administratorin oder einen anderen Administrator.",
+            "global_roles": "Rollen",
+            "global_roles_hint": "Rollen vergeben Instanzrechte wie das Anlegen von Sammlungen. Rollen, die Sie selbst nicht vergeben dürfen, sind ausgegraut.",
+            "collections_hint": "Sammlungen, in denen die Person Mitglied ist, mit ihrer Rolle dort.",
+            "add_collection": "Sammlung hinzufügen"
+        }
+    },
+    "quick_labels": {
+        "title": "QR-Etiketten",
+        "subtitle": "Kompakte QR-Code-Etiketten für Band- und Etikettendrucker wie Brother P-touch.",
+        "not_allowed": "Sie dürfen in dieser Sammlung keine Etiketten drucken.",
+        "settings": "Etiketteneinstellungen",
+        "reset": "Zurücksetzen",
+        "preset": "Band / Etikett",
+        "custom_size": "Eigene Größe",
+        "height": "Höhe (mm)",
+        "length": "Länge (mm, 0 = automatisch)",
+        "margin": "Rand (mm)",
+        "qr_size": "QR-Größe (mm, 0 = automatisch)",
+        "error_correction": "Fehlerkorrektur",
+        "ecc": {
+            "L": "L – 7 % (am kleinsten)",
+            "M": "M – 15 %",
+            "Q": "Q – 25 %",
+            "H": "H – 30 % (am robustesten)"
+        },
+        "quiet_zone": "Ruhezone (Module)",
+        "size_hint": "Die Höhe entspricht der Bandbreite. Der Rand hält den Inhalt vom nicht bedruckbaren Bereich des Druckers fern.",
+        "show_name": "Name anzeigen",
+        "show_asset_id": "Asset-ID anzeigen",
+        "font_size": "Schriftgröße (pt, 0 = automatisch)",
+        "max_length": "Max. Zeichen (0 = alle)",
+        "compact": "Kompakter QR-Code",
+        "compact_hint": "Kurzer Link in Großbuchstaben (…/A/123) für einen kleineren, leichter lesbaren Code.",
+        "base_url": "Basis-URL",
+        "base_url_hint": "Überschreibt die QR-Basis-URL der Sammlung für diesen Druck. Leer lassen für die Voreinstellung.",
+        "copies": "Kopien",
+        "dpi": "PNG-Auflösung (dpi)",
+        "selected": "Keine Gegenstände ausgewählt | 1 Gegenstand ausgewählt | {count} Gegenstände ausgewählt",
+        "add_item": "Gegenstand hinzufügen…",
+        "clear": "Leeren",
+        "empty": "Wählen Sie Gegenstände in der Liste aus oder fügen Sie sie hier hinzu.",
+        "zoom": "Zoom",
+        "encoded_url": "Kodierter Link",
+        "print": "Drucken",
+        "print_hint": "Gedruckt wird über den Druckdialog des Browsers, eine Seite pro Etikett in exakter Etikettengröße. Wählen Sie Ihren Etikettendrucker und schalten Sie die Skalierung aus („Tatsächliche Größe“).",
+        "download_failed": "Die Datei konnte nicht erstellt werden"
     }
 }

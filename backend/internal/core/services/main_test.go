@@ -82,6 +82,10 @@ func MainNoExit(m *testing.M) int {
 		Height:  0,
 	}, nil)
 
+	if err := tRepos.Roles.EnsureSystemRoles(context.Background()); err != nil {
+		log.Fatalf("failed seeding roles: %v", err)
+	}
+
 	err = os.MkdirAll(os.TempDir()+"/homebox", 0o755)
 	if err != nil {
 		return 0
@@ -91,7 +95,11 @@ func MainNoExit(m *testing.M) int {
 		currencies.CollectDefaults(),
 	)
 
+	// Self-registered test users get Manager (may create collections), which
+	// matches the pre-RBAC behaviour most of these tests were written for.
+	// RBAC tests assign roles explicitly.
 	tSvc = New(tRepos,
+		WithDefaultRole("manager"),
 		WithCurrencies(defaults),
 		WithExportPlumbing(tbus, tClient, config.Storage{
 			PrefixPath: "/",

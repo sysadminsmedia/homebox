@@ -551,6 +551,90 @@ definitions:
         - $ref: '#/definitions/ent.Group'
         description: Group holds the value of the group edge.
     type: object
+  ent.FederatedCredential:
+    properties:
+      audience:
+        description: Audience holds the value of the "audience" field.
+        type: string
+      claim_conditions:
+        additionalProperties:
+          type: string
+        description: ClaimConditions holds the value of the "claim_conditions" field.
+        type: object
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.FederatedCredentialEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the FederatedCredentialQuery when eager-loading is set.
+      id:
+        description: ID of the ent.
+        type: string
+      issuer:
+        description: Issuer holds the value of the "issuer" field.
+        type: string
+      last_used_at:
+        description: LastUsedAt holds the value of the "last_used_at" field.
+        type: string
+      name:
+        description: Name holds the value of the "name" field.
+        type: string
+      subject:
+        description: Subject holds the value of the "subject" field.
+        type: string
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+      user_id:
+        description: UserID holds the value of the "user_id" field.
+        type: string
+    type: object
+  ent.FederatedCredentialEdges:
+    properties:
+      tokens:
+        description: Tokens holds the value of the tokens edge.
+        items:
+          $ref: '#/definitions/ent.FederatedToken'
+        type: array
+      user:
+        allOf:
+        - $ref: '#/definitions/ent.User'
+        description: User holds the value of the user edge.
+    type: object
+  ent.FederatedToken:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      credential_id:
+        description: CredentialID holds the value of the "credential_id" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.FederatedTokenEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the FederatedTokenQuery when eager-loading is set.
+      expires_at:
+        description: ExpiresAt holds the value of the "expires_at" field.
+        type: string
+      id:
+        description: ID of the ent.
+        type: string
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+    type: object
+  ent.FederatedTokenEdges:
+    properties:
+      credential:
+        allOf:
+        - $ref: '#/definitions/ent.FederatedCredential'
+        description: Credential holds the value of the credential edge.
+    type: object
   ent.Group:
     properties:
       created_at:
@@ -567,6 +651,9 @@ definitions:
           The values are being populated by the GroupQuery when eager-loading is set.
       id:
         description: ID of the ent.
+        type: string
+      label_base_url:
+        description: LabelBaseURL holds the value of the "label_base_url" field.
         type: string
       name:
         description: Name holds the value of the "name" field.
@@ -612,6 +699,11 @@ definitions:
         items:
           $ref: '#/definitions/ent.Notifier'
         type: array
+      role_grants:
+        description: RoleGrants holds the value of the role_grants edge.
+        items:
+          $ref: '#/definitions/ent.GroupRoleGrant'
+        type: array
       tags:
         description: Tags holds the value of the tags edge.
         items:
@@ -645,6 +737,9 @@ definitions:
       id:
         description: ID of the ent.
         type: string
+      role_id:
+        description: RoleID holds the value of the "role_id" field.
+        type: string
       token:
         description: Token holds the value of the "token" field.
         items:
@@ -663,6 +758,45 @@ definitions:
         allOf:
         - $ref: '#/definitions/ent.Group'
         description: Group holds the value of the group edge.
+      role:
+        allOf:
+        - $ref: '#/definitions/ent.Role'
+        description: Role holds the value of the role edge.
+    type: object
+  ent.GroupRoleGrant:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.GroupRoleGrantEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the GroupRoleGrantQuery when eager-loading is set.
+      group_id:
+        description: GroupID holds the value of the "group_id" field.
+        type: string
+      id:
+        description: ID of the ent.
+        type: string
+      role_id:
+        description: RoleID holds the value of the "role_id" field.
+        type: string
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+    type: object
+  ent.GroupRoleGrantEdges:
+    properties:
+      group:
+        allOf:
+        - $ref: '#/definitions/ent.Group'
+        description: Group holds the value of the group edge.
+      role:
+        allOf:
+        - $ref: '#/definitions/ent.Role'
+        description: Role holds the value of the role edge.
     type: object
   ent.LabelTemplate:
     properties:
@@ -858,6 +992,59 @@ definitions:
         - $ref: '#/definitions/ent.User'
         description: User holds the value of the user edge.
     type: object
+  ent.Role:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      description:
+        description: Description holds the value of the "description" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.RoleEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the RoleQuery when eager-loading is set.
+      id:
+        description: ID of the ent.
+        type: string
+      is_system:
+        description: IsSystem holds the value of the "is_system" field.
+        type: boolean
+      key:
+        description: Key holds the value of the "key" field.
+        type: string
+      name:
+        description: Name holds the value of the "name" field.
+        type: string
+      permissions:
+        description: Permissions holds the value of the "permissions" field.
+        items:
+          type: string
+        type: array
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+    type: object
+  ent.RoleEdges:
+    properties:
+      group_grants:
+        description: GroupGrants holds the value of the group_grants edge.
+        items:
+          $ref: '#/definitions/ent.GroupRoleGrant'
+        type: array
+      invitations:
+        description: Invitations holds the value of the invitations edge.
+        items:
+          $ref: '#/definitions/ent.GroupInvitationToken'
+        type: array
+      users:
+        description: Users holds the value of the users edge.
+        items:
+          $ref: '#/definitions/ent.User'
+        type: array
+    type: object
   ent.Tag:
     properties:
       color:
@@ -967,6 +1154,9 @@ definitions:
       default_group_id:
         description: DefaultGroupID holds the value of the "default_group_id" field.
         type: string
+      disabled:
+        description: Disabled holds the value of the "disabled" field.
+        type: boolean
       edges:
         allOf:
         - $ref: '#/definitions/ent.UserEdges'
@@ -1014,6 +1204,12 @@ definitions:
         items:
           $ref: '#/definitions/ent.AuthTokens'
         type: array
+      federated_credentials:
+        description: FederatedCredentials holds the value of the federated_credentials
+          edge.
+        items:
+          $ref: '#/definitions/ent.FederatedCredential'
+        type: array
       groups:
         description: Groups holds the value of the groups edge.
         items:
@@ -1034,6 +1230,11 @@ definitions:
           edge.
         items:
           $ref: '#/definitions/ent.PasswordResetTokens'
+        type: array
+      roles:
+        description: Roles holds the value of the roles edge.
+        items:
+          $ref: '#/definitions/ent.Role'
         type: array
       user_groups:
         description: UserGroups holds the value of the user_groups edge.
@@ -1056,6 +1257,9 @@ definitions:
         allOf:
         - $ref: '#/definitions/usergroup.Role'
         description: Role holds the value of the "role" field.
+      role_id:
+        description: RoleID holds the value of the "role_id" field.
+        type: string
       user_id:
         description: UserID holds the value of the "user_id" field.
         type: string
@@ -1190,6 +1394,30 @@ definitions:
         description: Width in mm
         type: number
     type: object
+  labelmaker.QuickLabelPreset:
+    properties:
+      brand:
+        type: string
+      continuous:
+        description: tape is cut to length
+        type: boolean
+      description:
+        description: human-readable description
+        type: string
+      key:
+        type: string
+      length:
+        description: default label length in mm, 0 = automatic
+        type: number
+      margin:
+        description: recommended margin in mm (non-printable edge of the printer)
+        type: number
+      name:
+        type: string
+      tapeWidth:
+        description: label height in mm (tape width)
+        type: number
+    type: object
   labelmaker.SheetLayout:
     properties:
       columns:
@@ -1231,6 +1459,63 @@ definitions:
         minimum: 1
         type: integer
     type: object
+  permissions.Definition:
+    properties:
+      group:
+        type: string
+      key:
+        $ref: '#/definitions/permissions.Permission'
+      scope:
+        $ref: '#/definitions/permissions.Scope'
+    type: object
+  permissions.Permission:
+    enum:
+    - users.view
+    - users.manage
+    - roles.manage
+    - collections.create
+    - collections.manage_all
+    - collection.view
+    - collection.edit
+    - collection.delete
+    - collection.members
+    - items.view
+    - items.create
+    - items.edit
+    - items.move
+    - items.delete
+    - labels.create
+    - labels.print
+    - data.import
+    - data.export
+    type: string
+    x-enum-varnames:
+    - UsersView
+    - UsersManage
+    - RolesManage
+    - CollectionsCreate
+    - CollectionsManageAll
+    - CollectionView
+    - CollectionEdit
+    - CollectionDelete
+    - CollectionMembers
+    - ItemsView
+    - ItemsCreate
+    - ItemsEdit
+    - ItemsMove
+    - ItemsDelete
+    - LabelsCreate
+    - LabelsPrint
+    - DataImport
+    - DataExport
+  permissions.Scope:
+    enum:
+    - global
+    - collection
+    type: string
+    x-enum-varnames:
+    - ScopeGlobal
+    - ScopeCollection
   repo.APIKeyCreate:
     properties:
       expiresAt:
@@ -1279,6 +1564,40 @@ definitions:
       userId:
         type: string
     type: object
+  repo.AdminUserCollection:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      role:
+        $ref: '#/definitions/repo.RoleSummary'
+    type: object
+  repo.AdminUserOut:
+    properties:
+      collections:
+        items:
+          $ref: '#/definitions/repo.AdminUserCollection'
+        type: array
+      createdAt:
+        type: string
+      disabled:
+        type: boolean
+      email:
+        type: string
+      hasPassword:
+        type: boolean
+      id:
+        type: string
+      isOidc:
+        type: boolean
+      name:
+        type: string
+      roles:
+        items:
+          $ref: '#/definitions/repo.RoleSummary'
+        type: array
+    type: object
   repo.BarcodeProduct:
     properties:
       barcode:
@@ -1299,6 +1618,30 @@ definitions:
         type: string
       search_engine_name:
         type: string
+    type: object
+  repo.CollectionMember:
+    properties:
+      disabled:
+        type: boolean
+      email:
+        type: string
+      id:
+        type: string
+      isOwner:
+        type: boolean
+      name:
+        type: string
+      role:
+        $ref: '#/definitions/repo.RoleSummary'
+    type: object
+  repo.CollectionRoleGrant:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+      role:
+        $ref: '#/definitions/repo.RoleSummary'
     type: object
   repo.DuplicateOptions:
     properties:
@@ -1963,6 +2306,61 @@ definitions:
       updatedAt:
         type: string
     type: object
+  repo.FederatedCredentialCreate:
+    properties:
+      audience:
+        maxLength: 1024
+        minLength: 1
+        type: string
+      claimConditions:
+        additionalProperties:
+          type: string
+        description: |-
+          ClaimConditions are extra claims the token must carry, each compared
+          exactly against its string value, e.g. {"environment": "production"}.
+        type: object
+      issuer:
+        maxLength: 2048
+        minLength: 1
+        type: string
+      name:
+        maxLength: 255
+        minLength: 1
+        type: string
+      subject:
+        maxLength: 1024
+        minLength: 1
+        type: string
+    required:
+    - audience
+    - issuer
+    - name
+    - subject
+    type: object
+  repo.FederatedCredentialOut:
+    properties:
+      audience:
+        type: string
+      claimConditions:
+        additionalProperties:
+          type: string
+        type: object
+      createdAt:
+        type: string
+      id:
+        type: string
+      issuer:
+        type: string
+      lastUsedAt:
+        type: string
+        x-nullable: true
+      name:
+        type: string
+      subject:
+        type: string
+      userId:
+        type: string
+    type: object
   repo.Group:
     properties:
       createdAt:
@@ -1971,8 +2369,19 @@ definitions:
         type: string
       id:
         type: string
+      labelBaseUrl:
+        description: LabelBaseURL is the base of links encoded in QR labels ("" =
+          server default).
+        type: string
       name:
         type: string
+      permissions:
+        description: |-
+          Permissions are the acting user's collection permissions; only set
+          by endpoints that resolve them.
+        items:
+          type: string
+        type: array
       updatedAt:
         type: string
     type: object
@@ -1984,6 +2393,8 @@ definitions:
         $ref: '#/definitions/repo.Group'
       id:
         type: string
+      role:
+        $ref: '#/definitions/repo.RoleSummary'
       uses:
         type: integer
     type: object
@@ -2006,6 +2417,11 @@ definitions:
     properties:
       currency:
         type: string
+      labelBaseUrl:
+        description: LabelBaseURL, when present, replaces the collection's QR label
+          base URL.
+        type: string
+        x-nullable: true
       name:
         type: string
     type: object
@@ -2348,6 +2764,70 @@ definitions:
       total:
         type: integer
     type: object
+  repo.RoleCreate:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
+  repo.RoleOut:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      isSystem:
+        type: boolean
+      key:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      updatedAt:
+        type: string
+      userCount:
+        type: integer
+    type: object
+  repo.RoleSummary:
+    properties:
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+    type: object
+  repo.RoleUpdate:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      name:
+        maxLength: 100
+        minLength: 1
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
   repo.TagCreate:
     properties:
       color:
@@ -2501,12 +2981,16 @@ definitions:
     properties:
       defaultGroupId:
         type: string
+      disabled:
+        type: boolean
       email:
         type: string
       groupIds:
         items:
           type: string
         type: array
+      hasPassword:
+        type: boolean
       id:
         type: string
       isSuperuser:
@@ -2517,15 +3001,11 @@ definitions:
         type: string
       oidcSubject:
         type: string
-    type: object
-  repo.UserSummary:
-    properties:
-      email:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
+      permissions:
+        description: Permissions are the user's global permissions; set by /users/self.
+        items:
+          type: string
+        type: array
     type: object
   repo.UserUpdate:
     properties:
@@ -2558,6 +3038,74 @@ definitions:
       value:
         type: number
     type: object
+  services.AdminMembership:
+    properties:
+      collectionId:
+        type: string
+      roleId:
+        type: string
+    required:
+    - collectionId
+    - roleId
+    type: object
+  services.AdminUserInvite:
+    properties:
+      collections:
+        items:
+          $ref: '#/definitions/services.AdminMembership'
+        type: array
+      email:
+        maxLength: 255
+        type: string
+      name:
+        maxLength: 255
+        minLength: 1
+        type: string
+      password:
+        maxLength: 255
+        minLength: 6
+        type: string
+      roleIds:
+        items:
+          type: string
+        type: array
+      sendEmail:
+        type: boolean
+    required:
+    - email
+    - name
+    type: object
+  services.AdminUserInviteOut:
+    properties:
+      emailSent:
+        type: boolean
+      expiresAt:
+        type: string
+      inviteUrl:
+        type: string
+      user:
+        $ref: '#/definitions/repo.AdminUserOut'
+    type: object
+  services.AdminUserUpdate:
+    properties:
+      collections:
+        items:
+          $ref: '#/definitions/services.AdminMembership'
+        type: array
+      disabled:
+        type: boolean
+      email:
+        maxLength: 255
+        type: string
+      name:
+        maxLength: 255
+        minLength: 1
+        type: string
+      roleIds:
+        items:
+          type: string
+        type: array
+    type: object
   services.Latest:
     properties:
       date:
@@ -2575,6 +3123,19 @@ definitions:
         type: string
       token:
         type: string
+    type: object
+  services.WorkloadIdentityConfigOut:
+    properties:
+      allowedIssuers:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      maxTokenLifetimeSeconds:
+        description: MaxTokenLifetimeSeconds is the longest an exchanged token can
+          live.
+        type: integer
     type: object
   templatefield.Type:
     enum:
@@ -2713,12 +3274,39 @@ definitions:
     properties:
       expiresAt:
         type: string
+      roleId:
+        description: 'RoleID is the membership role new members get (default: User).'
+        type: string
       uses:
         maximum: 100
         minimum: 1
         type: integer
     required:
     - uses
+    type: object
+  v1.GroupMemberAdd:
+    properties:
+      roleId:
+        type: string
+      userId:
+        type: string
+    required:
+    - roleId
+    - userId
+    type: object
+  v1.GroupMemberUpdate:
+    properties:
+      roleId:
+        type: string
+    required:
+    - roleId
+    type: object
+  v1.GroupRoleGrantCreate:
+    properties:
+      roleId:
+        type: string
+    required:
+    - roleId
     type: object
   v1.LabelPrintItem:
     properties:
@@ -2862,6 +3450,16 @@ definitions:
         example: admin@admin.com
         type: string
     type: object
+  v1.OIDCLinkStartOut:
+    properties:
+      authUrl:
+        type: string
+    type: object
+  v1.OIDCPasswordConfirm:
+    properties:
+      password:
+        type: string
+    type: object
   v1.OIDCStatus:
     properties:
       allowLocal:
@@ -2872,6 +3470,119 @@ definitions:
         type: string
       enabled:
         type: boolean
+      initialized:
+        type: boolean
+    type: object
+  v1.QuickLabelOut:
+    properties:
+      assetId:
+        type: string
+      entityId:
+        type: string
+      height:
+        type: number
+      name:
+        type: string
+      svg:
+        type: string
+      url:
+        type: string
+      width:
+        type: number
+    type: object
+  v1.QuickLabelPreviewOut:
+    properties:
+      baseUrl:
+        type: string
+      labels:
+        items:
+          $ref: '#/definitions/v1.QuickLabelOut'
+        type: array
+    type: object
+  v1.QuickLabelRequest:
+    properties:
+      baseUrl:
+        description: BaseURL overrides the collection's QR base URL for this request.
+        maxLength: 255
+        type: string
+      compact:
+        description: Compact upper-cases the link so the QR code can use alphanumeric
+          mode.
+        type: boolean
+      copies:
+        maximum: 50
+        minimum: 1
+        type: integer
+      dpi:
+        maximum: 1200
+        minimum: 72
+        type: integer
+      entityIds:
+        items:
+          type: string
+        maxItems: 500
+        minItems: 1
+        type: array
+      errorCorrection:
+        description: ErrorCorrection is L, M, Q or H.
+        enum:
+        - L
+        - M
+        - Q
+        - H
+        type: string
+      fontSize:
+        maximum: 72
+        minimum: 0
+        type: number
+      format:
+        description: Format is json (SVG markup for preview and printing), svg, png
+          or pdf.
+        enum:
+        - json
+        - svg
+        - png
+        - pdf
+        type: string
+      height:
+        description: Height is the tape width / label height in mm.
+        maximum: 200
+        minimum: 0
+        type: number
+      margin:
+        description: Margin in mm; negative uses the preset's margin.
+        type: number
+        x-nullable: true
+      maxLength:
+        maximum: 500
+        minimum: 0
+        type: number
+      preset:
+        description: |-
+          Preset is a tape key from /labels/quick/presets; it supplies height
+          and margin unless they are given explicitly.
+        type: string
+      qrSize:
+        description: QRSize is the QR edge length in mm; 0 fills the printable height.
+        maximum: 200
+        minimum: 0
+        type: number
+      quietZone:
+        maximum: 4
+        minimum: 0
+        type: integer
+      showAssetId:
+        type: boolean
+      showName:
+        type: boolean
+      width:
+        description: Width is the label length in mm; 0 sizes each label to its content.
+        maximum: 500
+        minimum: 0
+        type: number
+    required:
+    - entityIds
+    - format
     type: object
   v1.ResetPasswordRequest:
     properties:
@@ -2896,6 +3607,17 @@ definitions:
     properties:
       enabled:
         type: boolean
+    type: object
+  v1.TokenExchangeResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
+      issued_token_type:
+        type: string
+      token_type:
+        type: string
     type: object
   v1.TokenResponse:
     properties:
@@ -3041,6 +3763,190 @@ paths:
       summary: Zero Out Time Fields
       tags:
       - Actions
+  /v1/admin/permissions:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/permissions.Definition'
+            type: array
+      security:
+      - Bearer: []
+      summary: List all permissions
+      tags:
+      - Admin
+  /v1/admin/roles:
+    post:
+      parameters:
+      - description: Role
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/repo.RoleCreate'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.RoleOut'
+      security:
+      - Bearer: []
+      summary: Create a role
+      tags:
+      - Admin
+  /v1/admin/roles/{id}:
+    delete:
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete a role
+      tags:
+      - Admin
+    put:
+      parameters:
+      - description: Role ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/repo.RoleUpdate'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.RoleOut'
+      security:
+      - Bearer: []
+      summary: Update a role
+      tags:
+      - Admin
+  /v1/admin/users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.AdminUserOut'
+            type: array
+      security:
+      - Bearer: []
+      summary: List users
+      tags:
+      - Admin
+    post:
+      description: |-
+        Creates an account with global roles and collection memberships. Without
+        a password the response carries a one-time link (7 days) to set one.
+      parameters:
+      - description: User
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/services.AdminUserInvite'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/services.AdminUserInviteOut'
+      security:
+      - Bearer: []
+      summary: Invite (create) a user
+      tags:
+      - Admin
+  /v1/admin/users/{id}:
+    delete:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete a user
+      tags:
+      - Admin
+    get:
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.AdminUserOut'
+      security:
+      - Bearer: []
+      summary: Get a user
+      tags:
+      - Admin
+    put:
+      description: |-
+        Changes name, email, global roles, collection memberships or the
+        disabled flag. Omitted fields stay unchanged.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Changes
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/services.AdminUserUpdate'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.AdminUserOut'
+      security:
+      - Bearer: []
+      summary: Update a user
+      tags:
+      - Admin
   /v1/assets/{id}:
     get:
       parameters:
@@ -3857,6 +4763,9 @@ paths:
       - Group
   /v1/groups/all:
     get:
+      description: |-
+        Lists every collection the user may open (membership, role grant or
+        collections.manage_all) with the permissions held there.
       produces:
       - application/json
       responses:
@@ -3955,11 +4864,29 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/repo.UserSummary'
+              $ref: '#/definitions/repo.CollectionMember'
             type: array
       security:
       - Bearer: []
       summary: Get All Group Members
+      tags:
+      - Group
+    post:
+      parameters:
+      - description: Member
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupMemberAdd'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Add an existing user to the collection
       tags:
       - Group
   /v1/groups/members/{user_id}:
@@ -3978,6 +4905,85 @@ paths:
       security:
       - Bearer: []
       summary: Remove User from Group
+      tags:
+      - Group
+    put:
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: Role
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupMemberUpdate'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Change a member's role in the collection
+      tags:
+      - Group
+  /v1/groups/role-grants:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.CollectionRoleGrant'
+            type: array
+      security:
+      - Bearer: []
+      summary: List roles granted access to the collection
+      tags:
+      - Group
+    post:
+      description: Every user holding the role globally gets the role's collection
+        permissions here.
+      parameters:
+      - description: Role
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.GroupRoleGrantCreate'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.CollectionRoleGrant'
+      security:
+      - Bearer: []
+      summary: Grant a role access to the collection
+      tags:
+      - Group
+  /v1/groups/role-grants/{id}:
+    delete:
+      parameters:
+      - description: Grant ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Revoke a role grant
       tags:
       - Group
   /v1/groups/statistics:
@@ -4437,6 +5443,54 @@ paths:
       summary: Get Location label
       tags:
       - Locations
+  /v1/labels/quick:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Renders one QR label per entity (items or locations of the current
+        collection). format=json returns SVG markup for preview and browser
+        printing; svg and png return a file for one label and a ZIP for several;
+        pdf returns one page per label, sized to the label.
+      parameters:
+      - description: Label options
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.QuickLabelRequest'
+      produces:
+      - application/json
+      - image/svg+xml
+      - image/png
+      - application/pdf
+      - application/zip
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.QuickLabelPreviewOut'
+      security:
+      - Bearer: []
+      summary: Render quick QR labels
+      tags:
+      - Labels
+  /v1/labels/quick/presets:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/labelmaker.QuickLabelPreset'
+            type: array
+      security:
+      - Bearer: []
+      summary: Quick label tape presets
+      tags:
+      - Labels
   /v1/maintenance:
     get:
       parameters:
@@ -4655,6 +5709,22 @@ paths:
       summary: Export Bill of Materials
       tags:
       - Reporting
+  /v1/roles:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.RoleOut'
+            type: array
+      security:
+      - Bearer: []
+      summary: List roles
+      tags:
+      - Admin
   /v1/status:
     get:
       produces:
@@ -5196,6 +6266,118 @@ paths:
       summary: Delete API Key
       tags:
       - User
+  /v1/users/self/federated-credentials:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.FederatedCredentialOut'
+            type: array
+      security:
+      - Bearer: []
+      summary: List Federated Credentials
+      tags:
+      - User
+    post:
+      parameters:
+      - description: Federated Credential Data
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/repo.FederatedCredentialCreate'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.FederatedCredentialOut'
+      security:
+      - Bearer: []
+      summary: Create Federated Credential
+      tags:
+      - User
+  /v1/users/self/federated-credentials/{id}:
+    delete:
+      parameters:
+      - description: Federated Credential ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete Federated Credential
+      tags:
+      - User
+  /v1/users/self/federated-credentials/config:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/services.WorkloadIdentityConfigOut'
+      security:
+      - Bearer: []
+      summary: Get Workload Identity Settings
+      tags:
+      - User
+  /v1/users/self/oidc/link:
+    post:
+      consumes:
+      - application/json
+      description: Confirms the current password and starts an OIDC flow whose callback
+        links the returned identity to the signed-in account.
+      parameters:
+      - description: Current password
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OIDCPasswordConfirm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.OIDCLinkStartOut'
+      security:
+      - Bearer: []
+      summary: Start linking an SSO identity
+      tags:
+      - User
+  /v1/users/self/oidc/unlink:
+    post:
+      consumes:
+      - application/json
+      description: Confirms the current password and removes the OIDC identity linked
+        to the signed-in account.
+      parameters:
+      - description: Current password
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OIDCPasswordConfirm'
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Unlink the SSO identity
+      tags:
+      - User
   /v1/users/self/settings:
     get:
       produces:
@@ -5243,6 +6425,47 @@ paths:
       summary: Update user settings
       tags:
       - User
+  /v1/users/token-exchange:
+    post:
+      consumes:
+      - application/x-www-form-urlencoded
+      - application/json
+      description: |-
+        Workload identity federation (RFC 8693 token exchange). Send a JWT from an
+        issuer the server trusts, plus the ID of a federated credential, as
+        application/x-www-form-urlencoded or JSON. If the token matches the
+        credential, a short-lived bearer token acting as the credential's owner is
+        returned. Errors use the OAuth error shape, e.g. {"error": "invalid_grant"}.
+      parameters:
+      - description: urn:ietf:params:oauth:grant-type:token-exchange
+        in: formData
+        name: grant_type
+        required: true
+        type: string
+      - description: The workload's JWT
+        in: formData
+        name: subject_token
+        required: true
+        type: string
+      - description: urn:ietf:params:oauth:token-type:jwt (default) or urn:ietf:params:oauth:token-type:id_token
+        in: formData
+        name: subject_token_type
+        type: string
+      - description: Federated credential ID
+        in: formData
+        name: client_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.TokenExchangeResponse'
+      summary: Exchange A Workload Token
+      tags:
+      - Authentication
 schemes:
 - https
 - http

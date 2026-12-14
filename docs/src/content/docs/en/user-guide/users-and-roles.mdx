@@ -1,0 +1,110 @@
+---
+title: Users and Roles
+description: Manage accounts, roles and per-collection permissions.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+Homebox controls access with **roles**. A role is a named set of permissions. Every account holds one or more roles,
+and every collection membership has a role of its own. The server checks these permissions on every request,
+including searches, exports and direct links to items, so hiding a button is never the only protection.
+
+## Built-in roles
+
+Four roles exist on every instance. You cannot delete them, but you can rename them and change the permissions of
+all except Administrator.
+
+| Role          | Intended for                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Administrator | Full access to the instance, all accounts and all collections. Always holds every permission.     |
+| Manager       | Creates collections and fully manages the collections they belong to.                             |
+| User          | Works with the inventory of their collections: creates, edits, moves and deletes items, prints labels and exports. |
+| Viewer        | Read-only access to their collections; can print labels.                                           |
+
+The first account on a new instance becomes an Administrator. Later sign-ups get the role set by
+`HBOX_OPTIONS_DEFAULT_ROLE` (default `user`).
+
+## Permissions
+
+Permissions have one of two scopes.
+
+**Instance permissions** apply everywhere:
+
+| Permission               | Allows                                                                  |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `users.view`             | Opening the admin area and seeing all accounts.                         |
+| `users.manage`           | Inviting, editing, disabling and deleting accounts.                     |
+| `roles.manage`           | Creating, editing and deleting roles.                                   |
+| `collections.create`     | Creating new collections. Without it, users can only join collections.  |
+| `collections.manage_all` | Full access to every collection, even without membership.               |
+
+**Collection permissions** apply inside one collection:
+
+| Permission           | Allows                                                                |
+| -------------------- | --------------------------------------------------------------------- |
+| `collection.view`    | Opening the collection. Without it the collection is invisible.       |
+| `collection.edit`    | Settings, entity types, templates and the QR label base URL.          |
+| `collection.delete`  | Deleting or wiping the collection.                                    |
+| `collection.members` | Inviting and removing members, changing their roles, role access.     |
+| `items.view`         | Seeing items, locations, tags, attachments and search results.        |
+| `items.create`       | Creating and duplicating items and locations.                         |
+| `items.edit`         | Changing items, tags, custom fields, attachments and maintenance.     |
+| `items.move`         | Changing an item's location or parent.                                |
+| `items.delete`       | Deleting items and locations.                                         |
+| `labels.create`      | Creating and editing label templates.                                 |
+| `labels.print`       | Generating, downloading and printing labels and QR codes.             |
+| `data.import`        | Importing CSV files and collection backups.                           |
+| `data.export`        | Exporting items, reports and backups.                                 |
+
+## How collection access is decided
+
+A user's permissions in a collection are the union of:
+
+1. the collection permissions of their **membership role** in that collection,
+2. the collection permissions of every **role granted access** to the collection that the user holds
+   (see [Role access](#role-access)),
+3. all permissions, if the user holds `collections.manage_all`.
+
+A user's account roles do not open collections by themselves. A Manager sees only the collections they belong to.
+
+## Managing accounts
+
+Open **Administration → Users**. You need `users.view` to see the list and `users.manage` to change it.
+
+- **Invite user** creates the account and returns a one-time link (valid 7 days) with which the person sets their
+  password. If e-mail is configured, Homebox can send the link. You can also set an initial password.
+- **Edit** changes name, e-mail, roles and collection memberships.
+- **Active** disables or enables an account. A disabled account is signed out immediately and its API keys and
+  workload identity tokens stop working. Its data stays intact.
+- **Delete** removes the account.
+
+## Managing roles
+
+Open **Administration → Roles**. You need `roles.manage` to create, edit or delete roles. A role that is still assigned
+to an account, used as a membership role or granted access to a collection cannot be deleted.
+
+## Collection members
+
+In **Collection → Members**, members with `collection.members` change each member's role and remove members. Every
+member can leave a collection themselves. Invitations created in **Collection → Invites** carry the role new members
+receive.
+
+### Role access
+
+Below the member list, **Role access** grants a whole role access to the collection. Every account holding that role
+can then use the collection with the role's collection permissions, without an individual membership. Use it, for
+example, to give a "Workshop" role read access to the tool collection.
+
+## Safeguards
+
+- **No privilege escalation:** you can only grant roles and permissions you hold yourself, and you cannot edit an
+  account that holds permissions you lack.
+- You cannot change your own roles, memberships or status.
+- The last active Administrator cannot be disabled, deleted or demoted.
+- Every collection keeps at least one member who can manage its members.
+
+<Aside type="note">
+Upgrading from an earlier version assigns roles automatically: superusers (or, if there are none, the oldest account)
+become Administrators, collection owners become Managers, and everyone else becomes a User. Existing memberships keep
+working: owners manage their collections, other members get the User role there.
+</Aside>

@@ -40,6 +40,7 @@ func newOIDCLinkHarness(t *testing.T) *oidcLinkHarness {
 
 	repos := repo.New(client, eventbus.New(), config.Storage{PrefixPath: "/", ConnString: "file://" + os.TempDir()},
 		"mem://{{ .Topic }}", config.Thumbnail{}, nil)
+	require.NoError(t, repos.Roles.EnsureSystemRoles(ctx))
 	svc := services.New(repos)
 
 	idp := oidcfake.New(t)

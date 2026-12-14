@@ -9,6 +9,7 @@ import (
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
@@ -122,12 +123,8 @@ func (ctrl *V1Controller) HandleWipeInventory() errchain.HandlerFunc {
 
 		ctx := services.NewContext(r.Context())
 
-		isOwner, err := ctrl.repo.Groups.IsOwnerOf(ctx, ctx.UID, ctx.GID)
-		if err != nil {
-			return validate.NewRequestError(err, http.StatusInternalServerError)
-		}
-		if !isOwner {
-			return validate.NewRequestError(errors.New("only group owners can wipe inventory"), http.StatusForbidden)
+		if err := ctrl.svc.Authz.RequireCollection(ctx, permissions.CollectionDelete); err != nil {
+			return err
 		}
 
 		// Parse options from request body

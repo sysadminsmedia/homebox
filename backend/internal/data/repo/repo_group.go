@@ -10,12 +10,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/role"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
@@ -30,22 +32,31 @@ type GroupRepository struct {
 
 func NewGroupRepository(db *ent.Client, attachments *AttachmentRepo) *GroupRepository {
 	gmap := func(g *ent.Group) Group {
-		return Group{
+		out := Group{
 			ID:        g.ID,
 			Name:      g.Name,
 			CreatedAt: g.CreatedAt,
 			UpdatedAt: g.UpdatedAt,
 			Currency:  strings.ToUpper(g.Currency),
 		}
+		if g.LabelBaseURL != nil {
+			out.LabelBaseURL = *g.LabelBaseURL
+		}
+		return out
 	}
 
 	imap := func(i *ent.GroupInvitationToken) GroupInvitation {
-		return GroupInvitation{
+		out := GroupInvitation{
 			ID:        i.ID,
 			ExpiresAt: i.ExpiresAt,
 			Uses:      i.Uses,
 			Group:     gmap(i.Edges.Group),
 		}
+		if i.Edges.Role != nil {
+			rs := mapRoleSummary(i.Edges.Role)
+			out.Role = &rs
+		}
+		return out
 	}
 
 	return &GroupRepository{
@@ -63,24 +74,33 @@ type (
 		CreatedAt time.Time `json:"createdAt,omitempty"`
 		UpdatedAt time.Time `json:"updatedAt,omitempty"`
 		Currency  string    `json:"currency,omitempty"`
+		// LabelBaseURL is the base of links encoded in QR labels ("" = server default).
+		LabelBaseURL string `json:"labelBaseUrl"`
+		// Permissions are the acting user's collection permissions; only set
+		// by endpoints that resolve them.
+		Permissions []string `json:"permissions,omitempty"`
 	}
 
 	GroupUpdate struct {
 		Name     string `json:"name"`
 		Currency string `json:"currency"`
+		// LabelBaseURL, when present, replaces the collection's QR label base URL.
+		LabelBaseURL *string `json:"labelBaseUrl,omitempty" extensions:"x-nullable"`
 	}
 
 	GroupInvitationCreate struct {
-		Token     []byte    `json:"-"`
-		ExpiresAt time.Time `json:"expiresAt"`
-		Uses      int       `json:"uses"`
+		Token     []byte     `json:"-"`
+		ExpiresAt time.Time  `json:"expiresAt"`
+		Uses      int        `json:"uses"`
+		RoleID    *uuid.UUID `json:"-"`
 	}
 
 	GroupInvitation struct {
-		ID        uuid.UUID `json:"id"`
-		ExpiresAt time.Time `json:"expiresAt"`
-		Uses      int       `json:"uses"`
-		Group     Group     `json:"group"`
+		ID        uuid.UUID    `json:"id"`
+		ExpiresAt time.Time    `json:"expiresAt"`
+		Uses      int          `json:"uses"`
+		Group     Group        `json:"group"`
+		Role      *RoleSummary `json:"role,omitempty"`
 	}
 
 	GroupStatistics struct {
@@ -119,6 +139,17 @@ func (r *GroupRepository) GetAllGroups(ctx context.Context, userID uuid.UUID) ([
 		q.Where(group.HasUsersWith(user.ID(userID)))
 	}
 	return r.groupMapper.MapEachErr(q.All(ctx))
+}
+
+// GroupsByIDs returns the given groups ordered by name.
+func (r *GroupRepository) GroupsByIDs(ctx context.Context, ids []uuid.UUID) ([]Group, error) {
+	if len(ids) == 0 {
+		return []Group{}, nil
+	}
+	return r.groupMapper.MapEachErr(r.db.Group.Query().
+		Where(group.IDIn(ids...)).
+		Order(ent.Asc(group.FieldName)).
+		All(ctx))
 }
 
 func (r *GroupRepository) StatsLocationsByPurchasePrice(ctx context.Context, gid uuid.UUID) ([]TotalsByOrganizer, error) {
@@ -295,12 +326,14 @@ func (r *GroupRepository) GroupCreate(ctx context.Context, name string, userID u
 		return Group{}, err
 	}
 
-	// The user creating a group is its owner. This is the only place a fresh
-	// owner membership comes from outside registration.
+	// The user creating a group is its owner and manages it with the
+	// built-in Manager role. This is the only place a fresh owner membership
+	// comes from outside registration.
 	if _, err := tx.UserGroup.Create().
 		SetUserID(userID).
 		SetGroupID(g.ID).
 		SetRole(usergroup.RoleOwner).
+		SetRoleID(permissions.RoleIDManager).
 		Save(ctx); err != nil {
 		_ = tx.Rollback()
 		return Group{}, err
@@ -313,10 +346,17 @@ func (r *GroupRepository) GroupCreate(ctx context.Context, name string, userID u
 }
 
 func (r *GroupRepository) GroupUpdate(ctx context.Context, id uuid.UUID, data GroupUpdate) (Group, error) {
-	entity, err := r.db.Group.UpdateOneID(id).
+	q := r.db.Group.UpdateOneID(id).
 		SetName(data.Name).
-		SetCurrency(strings.ToLower(data.Currency)).
-		Save(ctx)
+		SetCurrency(strings.ToLower(data.Currency))
+	if data.LabelBaseURL != nil {
+		if v := strings.TrimSpace(*data.LabelBaseURL); v != "" {
+			q = q.SetLabelBaseURL(strings.TrimRight(v, "/"))
+		} else {
+			q = q.ClearLabelBaseURL()
+		}
+	}
+	entity, err := q.Save(ctx)
 
 	return r.groupMapper.MapErr(entity, err)
 }
@@ -419,6 +459,7 @@ func (r *GroupRepository) InvitationGet(ctx context.Context, token []byte) (Grou
 	return r.invitationMapper.MapErr(r.db.GroupInvitationToken.Query().
 		Where(groupinvitationtoken.Token(token)).
 		WithGroup().
+		WithRole().
 		Only(ctx))
 }
 
@@ -426,6 +467,7 @@ func (r *GroupRepository) InvitationGetAll(ctx context.Context, groupID uuid.UUI
 	invitations, err := r.db.GroupInvitationToken.Query().
 		Where(groupinvitationtoken.HasGroupWith(group.ID(groupID))).
 		WithGroup().
+		WithRole().
 		All(ctx)
 	if err != nil {
 		return nil, err
@@ -440,6 +482,7 @@ func (r *GroupRepository) InvitationCreate(ctx context.Context, groupID uuid.UUI
 		SetToken(invite.Token).
 		SetExpiresAt(invite.ExpiresAt).
 		SetUses(invite.Uses).
+		SetNillableRoleID(invite.RoleID).
 		Save(ctx)
 	if err != nil {
 		return GroupInvitation{}, err
@@ -539,8 +582,10 @@ func (r *GroupRepository) RemoveMember(ctx context.Context, groupID, userID uuid
 // reassignDefaultGroups is run after userIDs have lost (or are about to lose)
 // their membership in leavingGroupID. Each user whose default group is
 // leavingGroupID, or unset, is pointed at another group they still belong to;
-// a user with no other membership is given a new collection they own, so no
-// account is ever left without a tenant. It returns the created group IDs.
+// a user with no other membership is given a new collection they own if they
+// hold the global collections.create permission; otherwise their default
+// collection is cleared and they wait for an invitation. Accounts without a
+// collection can still use every account route. It returns the created group IDs.
 func reassignDefaultGroups(ctx context.Context, tx *ent.Tx, leavingGroupID uuid.UUID, userIDs []uuid.UUID) ([]uuid.UUID, error) {
 	var created []uuid.UUID
 
@@ -558,6 +603,16 @@ func reassignDefaultGroups(ctx context.Context, tx *ent.Tx, leavingGroupID uuid.
 		}
 
 		if len(remaining) == 0 {
+			canCreate, err := userHasGlobalPermission(ctx, tx.Client(), uid, permissions.CollectionsCreate)
+			if err != nil {
+				return nil, err
+			}
+			if !canCreate {
+				if err := tx.User.UpdateOneID(uid).ClearDefaultGroupID().Exec(ctx); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			g, err := tx.Group.Create().SetName(fmt.Sprintf("%s's Home", u.Name)).Save(ctx)
 			if err != nil {
 				return nil, err
@@ -566,6 +621,7 @@ func reassignDefaultGroups(ctx context.Context, tx *ent.Tx, leavingGroupID uuid.
 				SetUserID(uid).
 				SetGroupID(g.ID).
 				SetRole(usergroup.RoleOwner).
+				SetRoleID(permissions.RoleIDManager).
 				Save(ctx); err != nil {
 				return nil, err
 			}
@@ -658,11 +714,20 @@ func (r *GroupRepository) InvitationAccept(ctx context.Context, token []byte, us
 		return Group{}, fmt.Errorf("user already a member of this group")
 	}
 
-	// 4. Add member with role=user; ownership is reserved for whoever created the group.
+	// 4. Add member with the invitation's role (default: the built-in User role).
+	roleID := permissions.RoleIDUser
+	if invitation.RoleID != nil {
+		roleID = *invitation.RoleID
+	}
+	legacy := usergroup.RoleUser
+	if ro, err := tx.Role.Get(ctx, roleID); err == nil && permissions.CanManageCollection(permissions.FromStrings(ro.Permissions)) {
+		legacy = usergroup.RoleOwner
+	}
 	if _, err := tx.UserGroup.Create().
 		SetUserID(userID).
 		SetGroupID(invitation.Edges.Group.ID).
-		SetRole(usergroup.RoleUser).
+		SetRole(legacy).
+		SetRoleID(roleID).
 		Save(ctx); err != nil {
 		if err := tx.Rollback(); err != nil {
 			log.Warn().Err(err).Msg("failed to rollback transaction")
@@ -691,9 +756,37 @@ func (r *GroupRepository) InvitationAccept(ctx context.Context, token []byte, us
 		return Group{}, fmt.Errorf("invitation used up")
 	}
 
+	// 6. A user without a collection lands in the one they just joined.
+	if _, err := tx.User.Update().
+		Where(user.ID(userID), user.DefaultGroupIDIsNil()).
+		SetDefaultGroupID(invitation.Edges.Group.ID).
+		Save(ctx); err != nil {
+		if err := tx.Rollback(); err != nil {
+			log.Warn().Err(err).Msg("failed to rollback transaction")
+		}
+		return Group{}, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return Group{}, err
 	}
 
 	return r.groupMapper.Map(invitation.Edges.Group), nil
+}
+
+// userHasGlobalPermission reports whether an enabled user holds p through one
+// of their global roles.
+func userHasGlobalPermission(ctx context.Context, c *ent.Client, uid uuid.UUID, p permissions.Permission) (bool, error) {
+	roles, err := c.Role.Query().
+		Where(role.HasUsersWith(user.ID(uid), user.Disabled(false))).
+		All(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, ro := range roles {
+		if permissions.FromStrings(ro.Permissions).Has(p) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

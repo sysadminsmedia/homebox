@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
@@ -36,6 +37,8 @@ func newOwnershipFixture(t *testing.T) ownershipFixture {
 		Password:       new(fk.Str(10)),
 		DefaultGroupID: group.ID,
 		IsOwner:        true,
+		// Pre-RBAC every account could create collections; Manager keeps that.
+		RoleIDs: []uuid.UUID{permissions.RoleIDManager},
 	})
 	require.NoError(t, err)
 
@@ -45,6 +48,7 @@ func newOwnershipFixture(t *testing.T) ownershipFixture {
 		Password:       new(fk.Str(10)),
 		DefaultGroupID: group.ID,
 		IsOwner:        false,
+		RoleIDs:        []uuid.UUID{permissions.RoleIDManager},
 	})
 	require.NoError(t, err)
 
@@ -73,7 +77,7 @@ func assertForbidden(t *testing.T, err error) {
 	var reqErr *validate.RequestError
 	require.ErrorAs(t, err, &reqErr, "expected a validate.RequestError, got %T: %v", err, err)
 	assert.Equal(t, http.StatusForbidden, reqErr.Status)
-	assert.Equal(t, ErrNotGroupOwner.Error(), reqErr.Error())
+	assert.ErrorIs(t, reqErr.Err, ErrForbidden)
 }
 
 func TestGroupService_UpdateGroup_MemberForbidden(t *testing.T) {
@@ -107,7 +111,7 @@ func TestGroupService_UpdateGroup_OwnerAllowed(t *testing.T) {
 func TestGroupService_NewInvitation_MemberForbidden(t *testing.T) {
 	f := newOwnershipFixture(t)
 
-	_, token, err := tSvc.Group.NewInvitation(f.memberCtx, 1, time.Now().Add(time.Hour))
+	_, token, err := tSvc.Group.NewInvitation(f.memberCtx, 1, time.Now().Add(time.Hour), uuid.Nil)
 	assertForbidden(t, err)
 	assert.Empty(t, token, "no invitation token may be minted for a non-owner")
 
@@ -119,7 +123,7 @@ func TestGroupService_NewInvitation_MemberForbidden(t *testing.T) {
 func TestGroupService_NewInvitation_OwnerAllowed(t *testing.T) {
 	f := newOwnershipFixture(t)
 
-	invitation, token, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour))
+	invitation, token, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour), uuid.Nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, token)
 	assert.Equal(t, 1, invitation.Uses)
@@ -128,7 +132,7 @@ func TestGroupService_NewInvitation_OwnerAllowed(t *testing.T) {
 func TestGroupService_DeleteInvitation_MemberForbidden(t *testing.T) {
 	f := newOwnershipFixture(t)
 
-	invitation, _, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour))
+	invitation, _, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour), uuid.Nil)
 	require.NoError(t, err)
 
 	err = tSvc.Group.DeleteInvitation(f.memberCtx, invitation.ID)
@@ -144,7 +148,7 @@ func TestGroupService_DeleteInvitation_MemberForbidden(t *testing.T) {
 func TestGroupService_DeleteInvitation_OwnerAllowed(t *testing.T) {
 	f := newOwnershipFixture(t)
 
-	invitation, _, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour))
+	invitation, _, err := tSvc.Group.NewInvitation(f.ownerCtx, 1, time.Now().Add(time.Hour), uuid.Nil)
 	require.NoError(t, err)
 
 	require.NoError(t, tSvc.Group.DeleteInvitation(f.ownerCtx, invitation.ID))

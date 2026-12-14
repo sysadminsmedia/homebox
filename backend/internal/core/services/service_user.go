@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/hasher"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/mailer"
 	"go.opentelemetry.io/otel/attribute"
@@ -64,8 +67,45 @@ type OIDCIdentity struct {
 const PasswordMinLength = 6
 
 type UserService struct {
-	repos  *repo.AllRepos
-	mailer *mailer.Mailer
+	repos          *repo.AllRepos
+	mailer         *mailer.Mailer
+	authz          *AuthzService
+	defaultRoleKey string
+}
+
+// ErrAccountDisabled is returned when a disabled account tries to sign in.
+// Login responds with the generic invalid-login error instead so the state of
+// an account is not disclosed to someone who does not know its password.
+var ErrAccountDisabled = errors.New("this account is disabled")
+
+// registrationRoles returns the global roles for a self-registered account
+// and whether they allow creating a collection. The very first account of an
+// instance becomes Administrator; everyone else gets the configured default
+// role (HBOX_OPTIONS_DEFAULT_ROLE, built-in "user" if unset or unknown).
+func (svc *UserService) registrationRoles(ctx context.Context) ([]uuid.UUID, bool, error) {
+	n, err := svc.repos.Users.Count(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	if n == 0 {
+		return []uuid.UUID{permissions.RoleIDAdmin}, true, nil
+	}
+	key := svc.defaultRoleKey
+	if key == "" {
+		key = permissions.RoleKeyUser
+	}
+	ro, err := svc.repos.Roles.GetByKey(ctx, key)
+	if err != nil {
+		if !ent.IsNotFound(err) {
+			return nil, false, err
+		}
+		log.Warn().Str("role", key).Msg("default role not found, falling back to the built-in user role")
+		ro, err = svc.repos.Roles.Get(ctx, permissions.RoleIDUser)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	return []uuid.UUID{ro.ID}, permissions.FromStrings(ro.Permissions).Has(permissions.CollectionsCreate), nil
 }
 
 type (
@@ -142,8 +182,18 @@ func (svc *UserService) RegisterUser(ctx context.Context, data UserRegistration,
 		creatingGroup = false
 	)
 
-	switch data.GroupToken {
-	case "":
+	globalRoles, canCreateCollection, err := svc.registrationRoles(ctx)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return repo.UserOut{}, err
+	}
+
+	switch {
+	case data.GroupToken == "" && !canCreateCollection:
+		// The account's roles do not allow creating a collection: it starts
+		// without one and joins collections through invitations.
+		log.Debug().Msg("registering user without collection")
+	case data.GroupToken == "":
 		groupCtx, groupSpan := entityServiceTracer().Start(ctx, "service.UserService.RegisterUser.createGroup")
 		log.Debug().Msg("creating new group")
 		creatingGroup = true
@@ -212,6 +262,10 @@ func (svc *UserService) RegisterUser(ctx context.Context, data UserRegistration,
 		IsSuperuser:    false,
 		DefaultGroupID: group.ID,
 		IsOwner:        creatingGroup,
+		RoleIDs:        globalRoles,
+	}
+	if token.Role != nil {
+		usrCreate.MembershipRoleID = token.Role.ID
 	}
 
 	// Claim an invitation use before the user and membership are committed. The
@@ -345,6 +399,15 @@ func (svc *UserService) createSessionToken(ctx context.Context, userID uuid.UUID
 		))
 	defer span.End()
 
+	// No session is ever issued to a disabled account, whatever the sign-in
+	// path (password, OIDC, refresh).
+	if usr, err := svc.repos.Users.GetOneID(ctx, userID); err != nil {
+		recordServiceSpanError(span, err)
+		return UserAuthTokenDetail{}, err
+	} else if usr.Disabled {
+		return UserAuthTokenDetail{}, validate.NewRequestError(ErrAccountDisabled, http.StatusForbidden)
+	}
+
 	attachmentToken := hasher.GenerateTokenCtx(ctx)
 
 	expiresAt := time.Now().Add(oneWeek)
@@ -428,7 +491,9 @@ func (svc *UserService) Login(ctx context.Context, username, password string, ex
 	)
 
 	// SECURITY: Deny login for users with null or empty password (OIDC users)
-	if usr.PasswordHash == "" {
+	// and for disabled accounts. Both run the dummy hash so neither state is
+	// observable through timing.
+	if usr.PasswordHash == "" || usr.Disabled {
 		log.Warn().Str("email", username).Msg("Login attempt blocked for user with null password (likely OIDC user)")
 		span.SetAttributes(attribute.String("login.outcome", "blocked_no_password_hash"))
 		_, dummySpan := entityServiceTracer().Start(ctx, "service.UserService.Login.timingDummy",
@@ -739,6 +804,32 @@ func (svc *UserService) registerOIDCUser(ctx context.Context, issuer, subject, e
 		))
 	defer span.End()
 
+	globalRoles, canCreateCollection, err := svc.registrationRoles(ctx)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return repo.UserOut{}, err
+	}
+
+	usrCreate := repo.UserCreate{
+		Name:        name,
+		Email:       email,
+		Password:    nil,
+		IsSuperuser: false,
+		IsOwner:     true,
+		RoleIDs:     globalRoles,
+	}
+
+	if !canCreateCollection {
+		// Without collections.create the account starts empty and waits for
+		// an invitation or an administrator.
+		usrCreate.IsOwner = false
+		entUser, err := svc.repos.Users.CreateWithOIDC(ctx, usrCreate, issuer, subject)
+		if err != nil {
+			recordServiceSpanError(span, err)
+		}
+		return entUser, err
+	}
+
 	group, err := svc.repos.Groups.GroupCreate(ctx, "Home", uuid.Nil)
 	if err != nil {
 		recordServiceSpanError(span, err)
@@ -746,15 +837,7 @@ func (svc *UserService) registerOIDCUser(ctx context.Context, issuer, subject, e
 		return repo.UserOut{}, err
 	}
 	span.SetAttributes(attribute.String("group.id", group.ID.String()))
-
-	usrCreate := repo.UserCreate{
-		Name:           name,
-		Email:          email,
-		Password:       nil,
-		IsSuperuser:    false,
-		DefaultGroupID: group.ID,
-		IsOwner:        true,
-	}
+	usrCreate.DefaultGroupID = group.ID
 
 	entUser, err := svc.repos.Users.CreateWithOIDC(ctx, usrCreate, issuer, subject)
 	if err != nil {
@@ -890,7 +973,26 @@ func (svc *UserService) DeleteSelf(ctx context.Context, id uuid.UUID) error {
 		trace.WithAttributes(attribute.String("user.id", id.String())))
 	defer span.End()
 
-	err := svc.repos.Users.Delete(ctx, id)
+	// The last administrator cannot delete their account while other
+	// accounts exist: nobody could manage the instance afterwards. When it is
+	// the only account, the next registration becomes administrator again.
+	perms, err := svc.repos.Roles.GlobalPermissions(ctx, id)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return err
+	}
+	total, err := svc.repos.Users.Count(ctx)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return err
+	}
+	if isAdministrator(perms) && total > 1 {
+		if err := requireAnotherAdministrator(ctx, svc.repos, id); err != nil {
+			return err
+		}
+	}
+
+	err = svc.repos.Users.Delete(ctx, id)
 	recordServiceSpanError(span, err)
 	return err
 }

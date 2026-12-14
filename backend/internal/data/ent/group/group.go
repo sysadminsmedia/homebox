@@ -23,6 +23,8 @@ const (
 	FieldName = "name"
 	// FieldCurrency holds the string denoting the currency field in the database.
 	FieldCurrency = "currency"
+	// FieldLabelBaseURL holds the string denoting the label_base_url field in the database.
+	FieldLabelBaseURL = "label_base_url"
 	// EdgeUsers holds the string denoting the users edge name in mutations.
 	EdgeUsers = "users"
 	// EdgeEntityTypes holds the string denoting the entity_types edge name in mutations.
@@ -41,6 +43,8 @@ const (
 	EdgeExports = "exports"
 	// EdgeLabelTemplates holds the string denoting the label_templates edge name in mutations.
 	EdgeLabelTemplates = "label_templates"
+	// EdgeRoleGrants holds the string denoting the role_grants edge name in mutations.
+	EdgeRoleGrants = "role_grants"
 	// EdgeUserGroups holds the string denoting the user_groups edge name in mutations.
 	EdgeUserGroups = "user_groups"
 	// Table holds the table name of the group in the database.
@@ -106,6 +110,13 @@ const (
 	LabelTemplatesInverseTable = "label_templates"
 	// LabelTemplatesColumn is the table column denoting the label_templates relation/edge.
 	LabelTemplatesColumn = "group_label_templates"
+	// RoleGrantsTable is the table that holds the role_grants relation/edge.
+	RoleGrantsTable = "group_role_grants"
+	// RoleGrantsInverseTable is the table name for the GroupRoleGrant entity.
+	// It exists in this package in order to avoid circular dependency with the "grouprolegrant" package.
+	RoleGrantsInverseTable = "group_role_grants"
+	// RoleGrantsColumn is the table column denoting the role_grants relation/edge.
+	RoleGrantsColumn = "group_id"
 	// UserGroupsTable is the table that holds the user_groups relation/edge.
 	UserGroupsTable = "user_groups"
 	// UserGroupsInverseTable is the table name for the UserGroup entity.
@@ -122,6 +133,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldName,
 	FieldCurrency,
+	FieldLabelBaseURL,
 }
 
 var (
@@ -151,6 +163,8 @@ var (
 	NameValidator func(string) error
 	// DefaultCurrency holds the default value on creation for the "currency" field.
 	DefaultCurrency string
+	// LabelBaseURLValidator is a validator for the "label_base_url" field. It is called by the builders before save.
+	LabelBaseURLValidator func(string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -181,6 +195,11 @@ func ByName(opts ...sql.OrderTermOption) OrderOption {
 // ByCurrency orders the results by the currency field.
 func ByCurrency(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCurrency, opts...).ToFunc()
+}
+
+// ByLabelBaseURL orders the results by the label_base_url field.
+func ByLabelBaseURL(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLabelBaseURL, opts...).ToFunc()
 }
 
 // ByUsersCount orders the results by users count.
@@ -309,6 +328,20 @@ func ByLabelTemplates(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByRoleGrantsCount orders the results by role_grants count.
+func ByRoleGrantsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newRoleGrantsStep(), opts...)
+	}
+}
+
+// ByRoleGrants orders the results by role_grants terms.
+func ByRoleGrants(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newRoleGrantsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByUserGroupsCount orders the results by user_groups count.
 func ByUserGroupsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -383,6 +416,13 @@ func newLabelTemplatesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(LabelTemplatesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, LabelTemplatesTable, LabelTemplatesColumn),
+	)
+}
+func newRoleGrantsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(RoleGrantsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, RoleGrantsTable, RoleGrantsColumn),
 	)
 }
 func newUserGroupsStep() *sqlgraph.Step {

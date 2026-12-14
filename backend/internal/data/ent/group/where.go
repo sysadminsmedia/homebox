@@ -76,6 +76,11 @@ func Currency(v string) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCurrency, v))
 }
 
+// LabelBaseURL applies equality check predicate on the "label_base_url" field. It's identical to LabelBaseURLEQ.
+func LabelBaseURL(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldLabelBaseURL, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCreatedAt, v))
@@ -286,6 +291,81 @@ func CurrencyContainsFold(v string) predicate.Group {
 	return predicate.Group(sql.FieldContainsFold(FieldCurrency, v))
 }
 
+// LabelBaseURLEQ applies the EQ predicate on the "label_base_url" field.
+func LabelBaseURLEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLNEQ applies the NEQ predicate on the "label_base_url" field.
+func LabelBaseURLNEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLIn applies the In predicate on the "label_base_url" field.
+func LabelBaseURLIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldLabelBaseURL, vs...))
+}
+
+// LabelBaseURLNotIn applies the NotIn predicate on the "label_base_url" field.
+func LabelBaseURLNotIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldLabelBaseURL, vs...))
+}
+
+// LabelBaseURLGT applies the GT predicate on the "label_base_url" field.
+func LabelBaseURLGT(v string) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLGTE applies the GTE predicate on the "label_base_url" field.
+func LabelBaseURLGTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLLT applies the LT predicate on the "label_base_url" field.
+func LabelBaseURLLT(v string) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLLTE applies the LTE predicate on the "label_base_url" field.
+func LabelBaseURLLTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLContains applies the Contains predicate on the "label_base_url" field.
+func LabelBaseURLContains(v string) predicate.Group {
+	return predicate.Group(sql.FieldContains(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLHasPrefix applies the HasPrefix predicate on the "label_base_url" field.
+func LabelBaseURLHasPrefix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasPrefix(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLHasSuffix applies the HasSuffix predicate on the "label_base_url" field.
+func LabelBaseURLHasSuffix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasSuffix(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLIsNil applies the IsNil predicate on the "label_base_url" field.
+func LabelBaseURLIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldLabelBaseURL))
+}
+
+// LabelBaseURLNotNil applies the NotNil predicate on the "label_base_url" field.
+func LabelBaseURLNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldLabelBaseURL))
+}
+
+// LabelBaseURLEqualFold applies the EqualFold predicate on the "label_base_url" field.
+func LabelBaseURLEqualFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldEqualFold(FieldLabelBaseURL, v))
+}
+
+// LabelBaseURLContainsFold applies the ContainsFold predicate on the "label_base_url" field.
+func LabelBaseURLContainsFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldContainsFold(FieldLabelBaseURL, v))
+}
+
 // HasUsers applies the HasEdge predicate on the "users" edge.
 func HasUsers() predicate.Group {
 	return predicate.Group(func(s *sql.Selector) {
@@ -485,6 +565,29 @@ func HasLabelTemplates() predicate.Group {
 func HasLabelTemplatesWith(preds ...predicate.LabelTemplate) predicate.Group {
 	return predicate.Group(func(s *sql.Selector) {
 		step := newLabelTemplatesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasRoleGrants applies the HasEdge predicate on the "role_grants" edge.
+func HasRoleGrants() predicate.Group {
+	return predicate.Group(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, RoleGrantsTable, RoleGrantsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasRoleGrantsWith applies the HasEdge predicate on the "role_grants" edge with a given conditions (other predicates).
+func HasRoleGrantsWith(preds ...predicate.GroupRoleGrant) predicate.Group {
+	return predicate.Group(func(s *sql.Selector) {
+		step := newRoleGrantsStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

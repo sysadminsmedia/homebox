@@ -56,6 +56,10 @@ func (_m *GroupInvitationToken) GetID() uuid.UUID {
 	return _m.ID
 }
 
+func (_m *GroupRoleGrant) GetID() uuid.UUID {
+	return _m.ID
+}
+
 func (_m *LabelTemplate) GetID() uuid.UUID {
 	return _m.ID
 }
@@ -69,6 +73,10 @@ func (_m *Notifier) GetID() uuid.UUID {
 }
 
 func (_m *PasswordResetTokens) GetID() uuid.UUID {
+	return _m.ID
+}
+
+func (_m *Role) GetID() uuid.UUID {
 	return _m.ID
 }
 

@@ -13,7 +13,8 @@
   import MdiWrench from "~icons/mdi/wrench";
   import MdiLogout from "~icons/mdi/logout";
   import MdiDelete from "~icons/mdi/delete";
-  import type { UserSummary } from "~/lib/api/types/data-contracts";
+  import type { CollectionMember } from "~/lib/api/types/data-contracts";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   definePageMeta({
     middleware: ["auth"],
@@ -30,7 +31,9 @@
 
   const currentPath = computed(() => route.path);
 
-  const tabs = computed(() => [
+  const { can } = usePermissions();
+
+  const allTabs = computed(() => [
     {
       id: "members",
       label: "collection.tabs.members",
@@ -42,6 +45,7 @@
       label: "collection.tabs.invites",
       to: "/collection/invites",
       icon: MdiEmailPlus,
+      permission: Permission.CollectionMembers,
     },
     {
       id: "notifiers",
@@ -60,6 +64,7 @@
       label: "collection.tabs.entity_types",
       to: "/collection/entity-types",
       icon: MdiShape,
+      permission: Permission.CollectionEdit,
     },
     {
       id: "tools",
@@ -69,9 +74,13 @@
     },
   ]);
 
+  const tabs = computed(() =>
+    allTabs.value.filter(tab => !("permission" in tab) || !tab.permission || can(tab.permission))
+  );
+
   const { selectedCollection, load: reloadCollections } = useCollections();
 
-  const members = ref<Array<UserSummary>>([]);
+  const members = ref<Array<CollectionMember>>([]);
   const membersLoading = ref(false);
   const actionLoading = ref(false);
 
@@ -84,6 +93,7 @@
     const member = members.value[0];
     return Boolean(member && member.id && member.id === currentUserId.value);
   });
+  const canDelete = computed(() => can(Permission.CollectionDelete));
   const isActionDisabled = computed(() => !selectedCollection.value || membersLoading.value || actionLoading.value);
 
   const loadMembers = async () => {
@@ -100,7 +110,7 @@
         toast.error(msg);
         members.value = [];
       } else {
-        members.value = Array.isArray(res.data) ? (res.data as Array<UserSummary>) : [];
+        members.value = Array.isArray(res.data) ? (res.data as Array<CollectionMember>) : [];
       }
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
@@ -192,7 +202,7 @@
   const handleCollectionPrimaryAction = async () => {
     if (!selectedCollection.value) return;
 
-    if (isOnlyMember.value) {
+    if (isOnlyMember.value && can(Permission.CollectionDelete)) {
       await handleDeleteCollection();
     } else {
       await handleLeaveCollection();
@@ -242,11 +252,22 @@
             variant="outline"
             size="icon"
             class="size-8"
-            :aria-label="$t(isOnlyMember ? 'collection.delete_collection' : 'collection.leave_collection')"
+            :aria-label="$t(isOnlyMember && canDelete ? 'collection.delete_collection' : 'collection.leave_collection')"
             :disabled="isActionDisabled"
             @click="handleCollectionPrimaryAction"
           >
-            <component :is="isOnlyMember ? MdiDelete : MdiLogout" class="size-4" />
+            <component :is="isOnlyMember && canDelete ? MdiDelete : MdiLogout" class="size-4" />
+          </Button>
+          <Button
+            v-if="canDelete && !isOnlyMember"
+            variant="outline"
+            size="icon"
+            class="size-8"
+            :aria-label="$t('collection.delete_collection')"
+            :disabled="isActionDisabled"
+            @click="handleDeleteCollection"
+          >
+            <MdiDelete class="size-4" />
           </Button>
         </div>
       </div>

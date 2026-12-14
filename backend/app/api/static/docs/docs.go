@@ -178,6 +178,301 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/admin/permissions": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List all permissions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/permissions.Definition"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/roles": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Create a role",
+                "parameters": [
+                    {
+                        "description": "Role",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.RoleCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.RoleOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/roles/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Role ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Role",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.RoleUpdate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.RoleOut"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Delete a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Role ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/admin/users": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List users",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.AdminUserOut"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Creates an account with global roles and collection memberships. Without\na password the response carries a one-time link (7 days) to set one.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Invite (create) a user",
+                "parameters": [
+                    {
+                        "description": "User",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/services.AdminUserInvite"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/services.AdminUserInviteOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/users/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Get a user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.AdminUserOut"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Changes name, email, global roles, collection memberships or the\ndisabled flag. Omitted fields stay unchanged.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update a user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Changes",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/services.AdminUserUpdate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.AdminUserOut"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Delete a user",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/v1/assets/{id}": {
             "get": {
                 "security": [
@@ -1486,6 +1781,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
+                "description": "Lists every collection the user may open (membership, role grant or\ncollections.manage_all) with the permissions held there.",
                 "produces": [
                     "application/json"
                 ],
@@ -1649,14 +1945,81 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/repo.UserSummary"
+                                "$ref": "#/definitions/repo.CollectionMember"
                             }
                         }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Add an existing user to the collection",
+                "parameters": [
+                    {
+                        "description": "Member",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.GroupMemberAdd"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     }
                 }
             }
         },
         "/v1/groups/members/{user_id}": {
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Change a member's role in the collection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Role",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.GroupMemberUpdate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            },
             "delete": {
                 "security": [
                     {
@@ -1675,6 +2038,97 @@ const docTemplate = `{
                         "type": "string",
                         "description": "User ID",
                         "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/groups/role-grants": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "List roles granted access to the collection",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.CollectionRoleGrant"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Every user holding the role globally gets the role's collection permissions here.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Grant a role access to the collection",
+                "parameters": [
+                    {
+                        "description": "Role",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.GroupRoleGrantCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.CollectionRoleGrant"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/groups/role-grants/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Group"
+                ],
+                "summary": "Revoke a role grant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Grant ID",
+                        "name": "id",
                         "in": "path",
                         "required": true
                     }
@@ -2429,6 +2883,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/labels/quick": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Renders one QR label per entity (items or locations of the current\ncollection). format=json returns SVG markup for preview and browser\nprinting; svg and png return a file for one label and a ZIP for several;\npdf returns one page per label, sized to the label.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "image/svg+xml",
+                    "image/png",
+                    "application/pdf",
+                    "application/zip"
+                ],
+                "tags": [
+                    "Labels"
+                ],
+                "summary": "Render quick QR labels",
+                "parameters": [
+                    {
+                        "description": "Label options",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.QuickLabelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.QuickLabelPreviewOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/labels/quick/presets": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Labels"
+                ],
+                "summary": "Quick label tape presets",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/labelmaker.QuickLabelPreset"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/maintenance": {
             "get": {
                 "security": [
@@ -2783,6 +3307,33 @@ const docTemplate = `{
                         "description": "text/csv",
                         "schema": {
                             "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/roles": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List roles",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.RoleOut"
+                            }
                         }
                     }
                 }
@@ -3659,6 +4210,189 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/users/self/federated-credentials": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "List Federated Credentials",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.FederatedCredentialOut"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Create Federated Credential",
+                "parameters": [
+                    {
+                        "description": "Federated Credential Data",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.FederatedCredentialCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.FederatedCredentialOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/federated-credentials/config": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get Workload Identity Settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/services.WorkloadIdentityConfigOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/federated-credentials/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Delete Federated Credential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Federated Credential ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/users/self/oidc/link": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Confirms the current password and starts an OIDC flow whose callback links the returned identity to the signed-in account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Start linking an SSO identity",
+                "parameters": [
+                    {
+                        "description": "Current password",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.OIDCPasswordConfirm"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.OIDCLinkStartOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/oidc/unlink": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Confirms the current password and removes the OIDC identity linked to the signed-in account.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Unlink the SSO identity",
+                "parameters": [
+                    {
+                        "description": "Current password",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.OIDCPasswordConfirm"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/v1/users/self/settings": {
             "get": {
                 "security": [
@@ -3738,6 +4472,59 @@ const docTemplate = `{
                                     }
                                 }
                             ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/token-exchange": {
+            "post": {
+                "description": "Workload identity federation (RFC 8693 token exchange). Send a JWT from an\nissuer the server trusts, plus the ID of a federated credential, as\napplication/x-www-form-urlencoded or JSON. If the token matches the\ncredential, a short-lived bearer token acting as the credential's owner is\nreturned. Errors use the OAuth error shape, e.g. {\"error\": \"invalid_grant\"}.",
+                "consumes": [
+                    "application/x-www-form-urlencoded",
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Exchange A Workload Token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "name": "grant_type",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The workload's JWT",
+                        "name": "subject_token",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "urn:ietf:params:oauth:token-type:jwt (default) or urn:ietf:params:oauth:token-type:id_token",
+                        "name": "subject_token_type",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Federated credential ID",
+                        "name": "client_id",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.TokenExchangeResponse"
                         }
                     }
                 }
@@ -4545,6 +5332,128 @@ const docTemplate = `{
                 }
             }
         },
+        "ent.FederatedCredential": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "description": "Audience holds the value of the \"audience\" field.",
+                    "type": "string"
+                },
+                "claim_conditions": {
+                    "description": "ClaimConditions holds the value of the \"claim_conditions\" field.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the FederatedCredentialQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.FederatedCredentialEdges"
+                        }
+                    ]
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "issuer": {
+                    "description": "Issuer holds the value of the \"issuer\" field.",
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "description": "LastUsedAt holds the value of the \"last_used_at\" field.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "subject": {
+                    "description": "Subject holds the value of the \"subject\" field.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.FederatedCredentialEdges": {
+            "type": "object",
+            "properties": {
+                "tokens": {
+                    "description": "Tokens holds the value of the tokens edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.FederatedToken"
+                    }
+                },
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.FederatedToken": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "credential_id": {
+                    "description": "CredentialID holds the value of the \"credential_id\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the FederatedTokenQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.FederatedTokenEdges"
+                        }
+                    ]
+                },
+                "expires_at": {
+                    "description": "ExpiresAt holds the value of the \"expires_at\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.FederatedTokenEdges": {
+            "type": "object",
+            "properties": {
+                "credential": {
+                    "description": "Credential holds the value of the credential edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.FederatedCredential"
+                        }
+                    ]
+                }
+            }
+        },
         "ent.Group": {
             "type": "object",
             "properties": {
@@ -4566,6 +5475,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "label_base_url": {
+                    "description": "LabelBaseURL holds the value of the \"label_base_url\" field.",
                     "type": "string"
                 },
                 "name": {
@@ -4630,6 +5543,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/ent.Notifier"
                     }
                 },
+                "role_grants": {
+                    "description": "RoleGrants holds the value of the role_grants edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.GroupRoleGrant"
+                    }
+                },
                 "tags": {
                     "description": "Tags holds the value of the tags edge.",
                     "type": "array",
@@ -4676,6 +5596,10 @@ const docTemplate = `{
                     "description": "ID of the ent.",
                     "type": "string"
                 },
+                "role_id": {
+                    "description": "RoleID holds the value of the \"role_id\" field.",
+                    "type": "string"
+                },
                 "token": {
                     "description": "Token holds the value of the \"token\" field.",
                     "type": "array",
@@ -4701,6 +5625,68 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                },
+                "role": {
+                    "description": "Role holds the value of the role edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Role"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.GroupRoleGrant": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the GroupRoleGrantQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.GroupRoleGrantEdges"
+                        }
+                    ]
+                },
+                "group_id": {
+                    "description": "GroupID holds the value of the \"group_id\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "role_id": {
+                    "description": "RoleID holds the value of the \"role_id\" field.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.GroupRoleGrantEdges": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "description": "Group holds the value of the group edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                },
+                "role": {
+                    "description": "Role holds the value of the role edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Role"
                         }
                     ]
                 }
@@ -4990,6 +5976,80 @@ const docTemplate = `{
                 }
             }
         },
+        "ent.Role": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Description holds the value of the \"description\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the RoleQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.RoleEdges"
+                        }
+                    ]
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "is_system": {
+                    "description": "IsSystem holds the value of the \"is_system\" field.",
+                    "type": "boolean"
+                },
+                "key": {
+                    "description": "Key holds the value of the \"key\" field.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions holds the value of the \"permissions\" field.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.RoleEdges": {
+            "type": "object",
+            "properties": {
+                "group_grants": {
+                    "description": "GroupGrants holds the value of the group_grants edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.GroupRoleGrant"
+                    }
+                },
+                "invitations": {
+                    "description": "Invitations holds the value of the invitations edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.GroupInvitationToken"
+                    }
+                },
+                "users": {
+                    "description": "Users holds the value of the users edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.User"
+                    }
+                }
+            }
+        },
         "ent.Tag": {
             "type": "object",
             "properties": {
@@ -5151,6 +6211,10 @@ const docTemplate = `{
                     "description": "DefaultGroupID holds the value of the \"default_group_id\" field.",
                     "type": "string"
                 },
+                "disabled": {
+                    "description": "Disabled holds the value of the \"disabled\" field.",
+                    "type": "boolean"
+                },
                 "edges": {
                     "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the UserQuery when eager-loading is set.",
                     "allOf": [
@@ -5215,6 +6279,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/ent.AuthTokens"
                     }
                 },
+                "federated_credentials": {
+                    "description": "FederatedCredentials holds the value of the federated_credentials edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.FederatedCredential"
+                    }
+                },
                 "groups": {
                     "description": "Groups holds the value of the groups edge.",
                     "type": "array",
@@ -5241,6 +6312,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ent.PasswordResetTokens"
+                    }
+                },
+                "roles": {
+                    "description": "Roles holds the value of the roles edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.Role"
                     }
                 },
                 "user_groups": {
@@ -5274,6 +6352,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/usergroup.Role"
                         }
                     ]
+                },
+                "role_id": {
+                    "description": "RoleID holds the value of the \"role_id\" field.",
+                    "type": "string"
                 },
                 "user_id": {
                     "description": "UserID holds the value of the \"user_id\" field.",
@@ -5461,6 +6543,40 @@ const docTemplate = `{
                 }
             }
         },
+        "labelmaker.QuickLabelPreset": {
+            "type": "object",
+            "properties": {
+                "brand": {
+                    "type": "string"
+                },
+                "continuous": {
+                    "description": "tape is cut to length",
+                    "type": "boolean"
+                },
+                "description": {
+                    "description": "human-readable description",
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "length": {
+                    "description": "default label length in mm, 0 = automatic",
+                    "type": "number"
+                },
+                "margin": {
+                    "description": "recommended margin in mm (non-printable edge of the printer)",
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "tapeWidth": {
+                    "description": "label height in mm (tape width)",
+                    "type": "number"
+                }
+            }
+        },
         "labelmaker.SheetLayout": {
             "type": "object",
             "properties": {
@@ -5511,6 +6627,74 @@ const docTemplate = `{
                     "minimum": 1
                 }
             }
+        },
+        "permissions.Definition": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "type": "string"
+                },
+                "key": {
+                    "$ref": "#/definitions/permissions.Permission"
+                },
+                "scope": {
+                    "$ref": "#/definitions/permissions.Scope"
+                }
+            }
+        },
+        "permissions.Permission": {
+            "type": "string",
+            "enum": [
+                "users.view",
+                "users.manage",
+                "roles.manage",
+                "collections.create",
+                "collections.manage_all",
+                "collection.view",
+                "collection.edit",
+                "collection.delete",
+                "collection.members",
+                "items.view",
+                "items.create",
+                "items.edit",
+                "items.move",
+                "items.delete",
+                "labels.create",
+                "labels.print",
+                "data.import",
+                "data.export"
+            ],
+            "x-enum-varnames": [
+                "UsersView",
+                "UsersManage",
+                "RolesManage",
+                "CollectionsCreate",
+                "CollectionsManageAll",
+                "CollectionView",
+                "CollectionEdit",
+                "CollectionDelete",
+                "CollectionMembers",
+                "ItemsView",
+                "ItemsCreate",
+                "ItemsEdit",
+                "ItemsMove",
+                "ItemsDelete",
+                "LabelsCreate",
+                "LabelsPrint",
+                "DataImport",
+                "DataExport"
+            ]
+        },
+        "permissions.Scope": {
+            "type": "string",
+            "enum": [
+                "global",
+                "collection"
+            ],
+            "x-enum-varnames": [
+                "ScopeGlobal",
+                "ScopeCollection"
+            ]
         },
         "repo.APIKeyCreate": {
             "type": "object",
@@ -5582,6 +6766,58 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.AdminUserCollection": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/repo.RoleSummary"
+                }
+            }
+        },
+        "repo.AdminUserOut": {
+            "type": "object",
+            "properties": {
+                "collections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.AdminUserCollection"
+                    }
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "disabled": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "hasPassword": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isOidc": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.RoleSummary"
+                    }
+                }
+            }
+        },
         "repo.BarcodeProduct": {
             "type": "object",
             "properties": {
@@ -5610,6 +6846,43 @@ const docTemplate = `{
                 },
                 "search_engine_name": {
                     "type": "string"
+                }
+            }
+        },
+        "repo.CollectionMember": {
+            "type": "object",
+            "properties": {
+                "disabled": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isOwner": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/repo.RoleSummary"
+                }
+            }
+        },
+        "repo.CollectionRoleGrant": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/repo.RoleSummary"
                 }
             }
         },
@@ -6541,6 +7814,80 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.FederatedCredentialCreate": {
+            "type": "object",
+            "required": [
+                "audience",
+                "issuer",
+                "name",
+                "subject"
+            ],
+            "properties": {
+                "audience": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "minLength": 1
+                },
+                "claimConditions": {
+                    "description": "ClaimConditions are extra claims the token must carry, each compared\nexactly against its string value, e.g. {\"environment\": \"production\"}.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "issuer": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "minLength": 1
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "subject": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "minLength": 1
+                }
+            }
+        },
+        "repo.FederatedCredentialOut": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "type": "string"
+                },
+                "claimConditions": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "issuer": {
+                    "type": "string"
+                },
+                "lastUsedAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
         "repo.Group": {
             "type": "object",
             "properties": {
@@ -6553,8 +7900,19 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "labelBaseUrl": {
+                    "description": "LabelBaseURL is the base of links encoded in QR labels (\"\" = server default).",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions are the acting user's collection permissions; only set\nby endpoints that resolve them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "updatedAt": {
                     "type": "string"
@@ -6572,6 +7930,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/repo.RoleSummary"
                 },
                 "uses": {
                     "type": "integer"
@@ -6606,6 +7967,11 @@ const docTemplate = `{
             "properties": {
                 "currency": {
                     "type": "string"
+                },
+                "labelBaseUrl": {
+                    "description": "LabelBaseURL, when present, replaces the collection's QR label base URL.",
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
@@ -7106,6 +8472,101 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.RoleCreate": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "repo.RoleOut": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isSystem": {
+                    "type": "boolean"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "userCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "repo.RoleSummary": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "repo.RoleUpdate": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "repo.TagCreate": {
             "type": "object",
             "required": [
@@ -7333,6 +8794,9 @@ const docTemplate = `{
                 "defaultGroupId": {
                     "type": "string"
                 },
+                "disabled": {
+                    "type": "boolean"
+                },
                 "email": {
                     "type": "string"
                 },
@@ -7341,6 +8805,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "hasPassword": {
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
@@ -7356,20 +8823,13 @@ const docTemplate = `{
                 },
                 "oidcSubject": {
                     "type": "string"
-                }
-            }
-        },
-        "repo.UserSummary": {
-            "type": "object",
-            "properties": {
-                "email": {
-                    "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
+                "permissions": {
+                    "description": "Permissions are the user's global permissions; set by /users/self.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -7421,6 +8881,105 @@ const docTemplate = `{
                 }
             }
         },
+        "services.AdminMembership": {
+            "type": "object",
+            "required": [
+                "collectionId",
+                "roleId"
+            ],
+            "properties": {
+                "collectionId": {
+                    "type": "string"
+                },
+                "roleId": {
+                    "type": "string"
+                }
+            }
+        },
+        "services.AdminUserInvite": {
+            "type": "object",
+            "required": [
+                "email",
+                "name"
+            ],
+            "properties": {
+                "collections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/services.AdminMembership"
+                    }
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 6
+                },
+                "roleIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "sendEmail": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "services.AdminUserInviteOut": {
+            "type": "object",
+            "properties": {
+                "emailSent": {
+                    "type": "boolean"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "inviteUrl": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/repo.AdminUserOut"
+                }
+            }
+        },
+        "services.AdminUserUpdate": {
+            "type": "object",
+            "properties": {
+                "collections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/services.AdminMembership"
+                    }
+                },
+                "disabled": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "roleIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "services.Latest": {
             "type": "object",
             "properties": {
@@ -7446,6 +9005,24 @@ const docTemplate = `{
                 },
                 "token": {
                     "type": "string"
+                }
+            }
+        },
+        "services.WorkloadIdentityConfigOut": {
+            "type": "object",
+            "properties": {
+                "allowedIssuers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "maxTokenLifetimeSeconds": {
+                    "description": "MaxTokenLifetimeSeconds is the longest an exchanged token can live.",
+                    "type": "integer"
                 }
             }
         },
@@ -7650,10 +9227,51 @@ const docTemplate = `{
                 "expiresAt": {
                     "type": "string"
                 },
+                "roleId": {
+                    "description": "RoleID is the membership role new members get (default: User).",
+                    "type": "string"
+                },
                 "uses": {
                     "type": "integer",
                     "maximum": 100,
                     "minimum": 1
+                }
+            }
+        },
+        "v1.GroupMemberAdd": {
+            "type": "object",
+            "required": [
+                "roleId",
+                "userId"
+            ],
+            "properties": {
+                "roleId": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.GroupMemberUpdate": {
+            "type": "object",
+            "required": [
+                "roleId"
+            ],
+            "properties": {
+                "roleId": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.GroupRoleGrantCreate": {
+            "type": "object",
+            "required": [
+                "roleId"
+            ],
+            "properties": {
+                "roleId": {
+                    "type": "string"
                 }
             }
         },
@@ -7860,6 +9478,22 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.OIDCLinkStartOut": {
+            "type": "object",
+            "properties": {
+                "authUrl": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.OIDCPasswordConfirm": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
         "v1.OIDCStatus": {
             "type": "object",
             "properties": {
@@ -7874,6 +9508,153 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "initialized": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.QuickLabelOut": {
+            "type": "object",
+            "properties": {
+                "assetId": {
+                    "type": "string"
+                },
+                "entityId": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "svg": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "number"
+                }
+            }
+        },
+        "v1.QuickLabelPreviewOut": {
+            "type": "object",
+            "properties": {
+                "baseUrl": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v1.QuickLabelOut"
+                    }
+                }
+            }
+        },
+        "v1.QuickLabelRequest": {
+            "type": "object",
+            "required": [
+                "entityIds",
+                "format"
+            ],
+            "properties": {
+                "baseUrl": {
+                    "description": "BaseURL overrides the collection's QR base URL for this request.",
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "compact": {
+                    "description": "Compact upper-cases the link so the QR code can use alphanumeric mode.",
+                    "type": "boolean"
+                },
+                "copies": {
+                    "type": "integer",
+                    "maximum": 50,
+                    "minimum": 1
+                },
+                "dpi": {
+                    "type": "integer",
+                    "maximum": 1200,
+                    "minimum": 72
+                },
+                "entityIds": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "errorCorrection": {
+                    "description": "ErrorCorrection is L, M, Q or H.",
+                    "type": "string",
+                    "enum": [
+                        "L",
+                        "M",
+                        "Q",
+                        "H"
+                    ]
+                },
+                "fontSize": {
+                    "type": "number",
+                    "maximum": 72,
+                    "minimum": 0
+                },
+                "format": {
+                    "description": "Format is json (SVG markup for preview and printing), svg, png or pdf.",
+                    "type": "string",
+                    "enum": [
+                        "json",
+                        "svg",
+                        "png",
+                        "pdf"
+                    ]
+                },
+                "height": {
+                    "description": "Height is the tape width / label height in mm.",
+                    "type": "number",
+                    "maximum": 200,
+                    "minimum": 0
+                },
+                "margin": {
+                    "description": "Margin in mm; negative uses the preset's margin.",
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "maxLength": {
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
+                },
+                "preset": {
+                    "description": "Preset is a tape key from /labels/quick/presets; it supplies height\nand margin unless they are given explicitly.",
+                    "type": "string"
+                },
+                "qrSize": {
+                    "description": "QRSize is the QR edge length in mm; 0 fills the printable height.",
+                    "type": "number",
+                    "maximum": 200,
+                    "minimum": 0
+                },
+                "quietZone": {
+                    "type": "integer",
+                    "maximum": 4,
+                    "minimum": 0
+                },
+                "showAssetId": {
+                    "type": "boolean"
+                },
+                "showName": {
+                    "type": "boolean"
+                },
+                "width": {
+                    "description": "Width is the label length in mm; 0 sizes each label to its content.",
+                    "type": "number",
+                    "maximum": 500,
+                    "minimum": 0
                 }
             }
         },
@@ -7910,6 +9691,23 @@ const docTemplate = `{
             "properties": {
                 "enabled": {
                     "type": "boolean"
+                }
+            }
+        },
+        "v1.TokenExchangeResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_in": {
+                    "type": "integer"
+                },
+                "issued_token_type": {
+                    "type": "string"
+                },
+                "token_type": {
+                    "type": "string"
                 }
             }
         },

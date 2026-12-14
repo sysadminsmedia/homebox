@@ -3,10 +3,13 @@ package repo
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/samber/lo"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
@@ -42,6 +45,11 @@ type (
 		// IsOwner controls the role on the membership row created for
 		// (user, DefaultGroupID). It does not grant any cross-group privilege.
 		IsOwner bool `json:"isOwner"`
+		// MembershipRoleID is the role of the membership in DefaultGroupID;
+		// zero picks Manager for owners and User otherwise.
+		MembershipRoleID uuid.UUID `json:"-"`
+		// RoleIDs are the user's global roles.
+		RoleIDs []uuid.UUID `json:"-"`
 	}
 
 	UserUpdate struct {
@@ -60,6 +68,9 @@ type (
 		HasPassword    bool        `json:"hasPassword"`
 		OidcIssuer     *string     `json:"oidcIssuer"`
 		OidcSubject    *string     `json:"oidcSubject"`
+		Disabled       bool        `json:"disabled"`
+		// Permissions are the user's global permissions; set by /users/self.
+		Permissions []string `json:"permissions"`
 	}
 
 	UserSummary struct {
@@ -89,6 +100,7 @@ func mapUserOut(user *ent.User) UserOut {
 		HasPassword:  lo.FromPtrOr(user.Password, "") != "",
 		OidcIssuer:   user.OidcIssuer,
 		OidcSubject:  user.OidcSubject,
+		Disabled:     user.Disabled,
 	}
 }
 
@@ -201,9 +213,10 @@ func membershipRole(isOwner bool) usergroup.Role {
 	return usergroup.RoleUser
 }
 
-// createUserWithMembership inserts the user row and the (user, default_group)
-// membership in a single transaction so the user always has exactly one
-// membership row when Create returns.
+// createUserWithMembership inserts the user row, its global roles and the
+// (user, default_group) membership in a single transaction so the user always
+// has exactly one membership row when Create returns. A zero DefaultGroupID
+// creates an account without a collection.
 func (r *UserRepository) createUserWithMembership(
 	ctx context.Context,
 	usr UserCreate,
@@ -218,8 +231,13 @@ func (r *UserRepository) createUserWithMembership(
 		Create().
 		SetName(usr.Name).
 		SetEmail(normalizeEmail(usr.Email)).
-		SetIsSuperuser(usr.IsSuperuser).
-		SetDefaultGroupID(usr.DefaultGroupID)
+		SetIsSuperuser(usr.IsSuperuser)
+	if usr.DefaultGroupID != uuid.Nil {
+		q = q.SetDefaultGroupID(usr.DefaultGroupID)
+	}
+	if ids := dedupNonNil(usr.RoleIDs); len(ids) > 0 {
+		q = q.AddRoleIDs(ids...)
+	}
 
 	if usr.Password != nil {
 		q = q.SetPassword(*usr.Password)
@@ -234,13 +252,23 @@ func (r *UserRepository) createUserWithMembership(
 		return uuid.Nil, err
 	}
 
-	if _, err := tx.UserGroup.Create().
-		SetUserID(entUser.ID).
-		SetGroupID(usr.DefaultGroupID).
-		SetRole(membershipRole(usr.IsOwner)).
-		Save(ctx); err != nil {
-		_ = tx.Rollback()
-		return uuid.Nil, err
+	if usr.DefaultGroupID != uuid.Nil {
+		memberRole := usr.MembershipRoleID
+		if memberRole == uuid.Nil {
+			memberRole = permissions.RoleIDUser
+			if usr.IsOwner {
+				memberRole = permissions.RoleIDManager
+			}
+		}
+		if _, err := tx.UserGroup.Create().
+			SetUserID(entUser.ID).
+			SetGroupID(usr.DefaultGroupID).
+			SetRole(membershipRole(usr.IsOwner)).
+			SetRoleID(memberRole).
+			Save(ctx); err != nil {
+			_ = tx.Rollback()
+			return uuid.Nil, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -482,5 +510,123 @@ func (r *UserRepository) GetUsersByGroupID(ctx context.Context, gid uuid.UUID) (
 		return out, err
 	}
 	span.SetAttributes(attribute.Int("users.count", len(out)))
+	return out, nil
+}
+
+// Count returns the number of accounts.
+func (r *UserRepository) Count(ctx context.Context) (int, error) {
+	return r.db.User.Query().Count(ctx)
+}
+
+// SetDisabled enables or disables an account. Disabling also revokes every
+// session so the account is signed out immediately; API keys and federated
+// credentials are refused at authentication time while disabled.
+func (r *UserRepository) SetDisabled(ctx context.Context, uid uuid.UUID, disabled bool) error {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := tx.User.UpdateOneID(uid).SetDisabled(disabled).Exec(ctx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if disabled {
+		if _, err := tx.AuthTokens.Delete().Where(authtokens.HasUserWith(user.ID(uid))).Exec(ctx); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+type (
+	// AdminUserCollection is a collection membership as shown to administrators.
+	AdminUserCollection struct {
+		ID   uuid.UUID    `json:"id"`
+		Name string       `json:"name"`
+		Role *RoleSummary `json:"role,omitempty"`
+	}
+
+	// AdminUserOut is a user as shown in the administration area.
+	AdminUserOut struct {
+		ID          uuid.UUID             `json:"id"`
+		Name        string                `json:"name"`
+		Email       string                `json:"email"`
+		Disabled    bool                  `json:"disabled"`
+		HasPassword bool                  `json:"hasPassword"`
+		IsOIDC      bool                  `json:"isOidc"`
+		CreatedAt   time.Time             `json:"createdAt"`
+		Roles       []RoleSummary         `json:"roles"`
+		Collections []AdminUserCollection `json:"collections"`
+	}
+)
+
+// GetAllAdmin lists every account with roles and memberships.
+func (r *UserRepository) GetAllAdmin(ctx context.Context) ([]AdminUserOut, error) {
+	return r.queryAdmin(ctx)
+}
+
+// GetOneAdmin returns one account with roles and memberships.
+func (r *UserRepository) GetOneAdmin(ctx context.Context, id uuid.UUID) (AdminUserOut, error) {
+	out, err := r.queryAdmin(ctx, id)
+	if err != nil {
+		return AdminUserOut{}, err
+	}
+	if len(out) == 0 {
+		return AdminUserOut{}, &ent.NotFoundError{}
+	}
+	return out[0], nil
+}
+
+func (r *UserRepository) queryAdmin(ctx context.Context, ids ...uuid.UUID) ([]AdminUserOut, error) {
+	q := r.db.User.Query().
+		WithRoles().
+		WithUserGroups(func(q *ent.UserGroupQuery) { q.WithGroup() }).
+		Order(ent.Asc(user.FieldName))
+	if len(ids) > 0 {
+		q = q.Where(user.IDIn(ids...))
+	}
+	users, err := q.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	roles, err := r.db.Role.Query().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	roleByID := make(map[uuid.UUID]*ent.Role, len(roles))
+	for _, ro := range roles {
+		roleByID[ro.ID] = ro
+	}
+
+	out := make([]AdminUserOut, 0, len(users))
+	for _, u := range users {
+		a := AdminUserOut{
+			ID:          u.ID,
+			Name:        u.Name,
+			Email:       u.Email,
+			Disabled:    u.Disabled,
+			HasPassword: lo.FromPtrOr(u.Password, "") != "",
+			IsOIDC:      u.OidcIssuer != nil && u.OidcSubject != nil,
+			CreatedAt:   u.CreatedAt,
+			Roles:       make([]RoleSummary, 0, len(u.Edges.Roles)),
+			Collections: make([]AdminUserCollection, 0, len(u.Edges.UserGroups)),
+		}
+		for _, ro := range u.Edges.Roles {
+			a.Roles = append(a.Roles, mapRoleSummary(ro))
+		}
+		for _, ug := range u.Edges.UserGroups {
+			if ug.Edges.Group == nil {
+				continue
+			}
+			c := AdminUserCollection{ID: ug.GroupID, Name: ug.Edges.Group.Name}
+			if ro, ok := roleByID[legacyMembershipRole(ug)]; ok {
+				rs := mapRoleSummary(ro)
+				c.Role = &rs
+			}
+			a.Collections = append(a.Collections, c)
+		}
+		out = append(out, a)
+	}
 	return out, nil
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"gocloud.dev/blob"
 
+	"github.com/sysadminsmedia/homebox/backend/internal/core/permissions"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -212,12 +213,10 @@ func (ctrl *V1Controller) HandleCollectionImport() errchain.HandlerFunc {
 
 		ctx := services.NewContext(r.Context())
 
-		isOwner, err := ctrl.repo.Groups.IsOwnerOf(ctx, ctx.UID, ctx.GID)
-		if err != nil {
-			return validate.NewRequestError(err, http.StatusInternalServerError)
-		}
-		if !isOwner {
-			return validate.NewRequestError(errors.New("only group owners can import"), http.StatusForbidden)
+		// Restoring replaces the collection's configuration as well as its
+		// inventory, so it needs collection.edit on top of data.import.
+		if err := ctrl.svc.Authz.RequireCollection(ctx, permissions.DataImport, permissions.CollectionEdit); err != nil {
+			return err
 		}
 
 		// Precondition: no items yet. Default seeded locations/tags are fine —

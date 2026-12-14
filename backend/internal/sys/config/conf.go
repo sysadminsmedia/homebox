@@ -138,9 +138,13 @@ func IsLocalNetworkIP(ip net.IP) bool {
 }
 
 type Options struct {
-	CurrencyConfig       string `yaml:"currencies"`
-	Hostname             string `yaml:"hostname"`
-	AllowRegistration    bool   `yaml:"disable_registration"    conf:"default:true"`
+	CurrencyConfig    string `yaml:"currencies"`
+	Hostname          string `yaml:"hostname"`
+	AllowRegistration bool   `yaml:"disable_registration"    conf:"default:true"`
+	// DefaultRole is the key of the global role self-registered accounts get
+	// (HBOX_OPTIONS_DEFAULT_ROLE): admin, manager, user or viewer. Only roles
+	// with collections.create let new accounts create their own collection.
+	DefaultRole          string `yaml:"default_role" conf:"default:user"`
 	AutoIncrementAssetID bool   `yaml:"auto_increment_asset_id" conf:"default:true"`
 	GithubReleaseCheck   bool   `yaml:"check_github_release"    conf:"default:true"`
 	AllowAnalytics       bool   `yaml:"allow_analytics"         conf:"default:false"`
@@ -197,6 +201,9 @@ type LabelMakerConf struct {
 	LabelServiceTimeout   *time.Duration `yaml:"label_service_timeout"`
 	RegularFontPath       *string        `yaml:"regular_font_path"`
 	BoldFontPath          *string        `yaml:"bold_font_path"`
+	// QrBaseUrl is the default base of the links encoded in quick QR labels
+	// (HBOX_LABEL_MAKER_QR_BASE_URL). A collection's own setting wins.
+	QrBaseUrl *string `yaml:"qr_base_url"`
 }
 
 type OIDCConf struct {

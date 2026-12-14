@@ -18,6 +18,8 @@ type AllServices struct {
 	Exports           *ExportService
 	Currencies        *currencies.CurrencyRegistry
 	WorkloadIdentity  *WorkloadIdentityService
+	Authz             *AuthzService
+	Admin             *AdminService
 }
 
 type OptionsFunc func(*options)
@@ -33,6 +35,15 @@ type options struct {
 	dialect              string
 	mailer               *mailer.Mailer
 	workloadIdentity     config.WorkloadIdentityConf
+	defaultRoleKey       string
+}
+
+// WithDefaultRole sets the key of the global role given to self-registered
+// accounts (HBOX_OPTIONS_DEFAULT_ROLE). Defaults to "user".
+func WithDefaultRole(key string) func(*options) {
+	return func(o *options) {
+		o.defaultRoleKey = key
+	}
 }
 
 func WithAutoIncrementAssetID(v bool) func(*options) {
@@ -116,9 +127,13 @@ func New(repos *repo.AllRepos, opts ...OptionsFunc) *AllServices {
 		opt(options)
 	}
 
+	authz := &AuthzService{repos: repos}
+
 	return &AllServices{
-		User:  &UserService{repos: repos, mailer: options.mailer},
-		Group: &GroupService{repos},
+		Authz: authz,
+		Admin: &AdminService{repos: repos, authz: authz, mailer: options.mailer},
+		User:  &UserService{repos: repos, mailer: options.mailer, authz: authz, defaultRoleKey: options.defaultRoleKey},
+		Group: &GroupService{repos: repos, authz: authz},
 		Entities: &EntityService{
 			repo:                 repos,
 			autoIncrementAssetID: options.autoIncrementAssetID,

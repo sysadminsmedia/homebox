@@ -2,6 +2,7 @@ import type { CookieRef } from "nuxt/app";
 import type { PublicApi } from "~~/lib/api/public";
 import type { UserOut } from "~~/lib/api/types/data-contracts";
 import type { UserClient } from "~~/lib/api/user";
+import { resetPermissions } from "./use-permissions";
 
 export interface IAuthContext {
   get token(): boolean | null;
@@ -76,6 +77,7 @@ class AuthContext implements IAuthContext {
 
   invalidateSession() {
     this.user = undefined;
+    resetPermissions();
 
     // Delete the cookies
     this._token.value = null;

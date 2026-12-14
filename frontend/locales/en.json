@@ -24,13 +24,15 @@
             "owner": "Owner",
             "remove_confirm": "Are you sure you want to remove this member?",
             "removed": "Member removed",
-            "role": "Role"
+            "role": "Role",
+            "role_updated": "Role updated"
         },
         "no_collections": {
             "create": "Create a new collection",
             "join": "Join an existing collection",
             "message": "It looks like you're not part of a collection. Create a new collection for your things, or join one you've been invited to.",
-            "title": "No Collections Found"
+            "title": "No Collections Found",
+            "message_no_create": "You are not a member of any collection yet. Ask an administrator or a collection manager to invite you."
         },
         "no_invites": "No invites",
         "remaining_uses": "Remaining uses",
@@ -42,7 +44,24 @@
             "settings": "Settings",
             "tools": "Tools"
         },
-        "uses": "Uses"
+        "uses": "Uses",
+        "invite_role_hint": "People who join with this invite get this role in the collection.",
+        "settings": {
+            "label_base_url": "QR label base URL",
+            "label_base_url_hint": "Links in QR labels start with this address, e.g. https://homebox.example.com. Leave empty to use the server default."
+        },
+        "grants": {
+            "title": "Role access",
+            "description": "Every user who holds one of these roles can use this collection with the role's collection permissions, without being a member.",
+            "empty": "No roles have access to this collection.",
+            "role": "Role",
+            "select_role": "Select a role",
+            "add": "Grant access",
+            "added": "Access granted",
+            "removed": "Access removed",
+            "remove_confirm": "Remove the access of the role {role} to this collection?",
+            "manage_all_hint": "Users with the permission \"Access all collections\" can always open every collection."
+        }
     },
     "components": {
         "app": {
@@ -311,7 +330,9 @@
                         "quick_print_selected": "Quick Print Selected",
                         "quick_print_item": "Quick Print",
                         "quick_print_success": "Labels sent to printer",
-                        "quick_print_failed": "Failed to print labels"
+                        "quick_print_failed": "Failed to print labels",
+                        "quick_labels_selected": "QR labels for selected",
+                        "quick_labels_item": "QR label"
                     },
                     "headers": "Headers",
                     "page": "Page",
@@ -556,11 +577,11 @@
                     "location_path": "Location Path",
                     "id": "ID",
                     "no_compatible": "No compatible data sources for this format",
-                "fixed_value": "Fixed value…",
-                "fixed_value_option": "Fixed value",
-                "fixed_value_hint": "Printed as typed on every label",
-                "digits_only": "Digits only",
-                "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
+                    "fixed_value": "Fixed value…",
+                    "fixed_value_option": "Fixed value",
+                    "fixed_value_hint": "Printed as typed on every label",
+                    "digits_only": "Digits only",
+                    "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
                 },
                 "properties": {
                     "title": "Properties",
@@ -582,9 +603,9 @@
                     "entity_fields": "Fields",
                     "link_fields": "Links",
                     "barcode_format": "Format",
-                "barcode_source": "Data source",
-                "barcode_value": "Value",
-                "common_fields": "Common Fields"
+                    "barcode_source": "Data source",
+                    "barcode_value": "Value",
+                    "common_fields": "Common Fields"
                 },
                 "settings": {
                     "title": "Template Settings",
@@ -783,12 +804,15 @@
                 "sent": "Label sent to the printer",
                 "server_print_hint": "Admins can enable server printing with HBOX_LABEL_MAKER_PRINT_COMMAND.",
                 "set_default": "Set a default template…",
-                "change_default": "Change the default template…"
+                "change_default": "Change the default template…",
+                "quick_label": "Compact QR label",
+                "quick_label_hint": "Tape label (e.g. P-touch) with PNG, SVG, PDF or direct print"
             }
         }
     },
     "errors": {
-        "api_failure": "Backend API call failed: "
+        "api_failure": "Backend API call failed: ",
+        "forbidden": "You do not have permission for this action"
     },
     "global": {
         "add": "Add",
@@ -1167,7 +1191,9 @@
         "scanner": "Scanner",
         "search": "Search",
         "templates": "Templates",
-        "label_templates": "Label Templates"
+        "label_templates": "Label Templates",
+        "quick_labels": "QR Labels",
+        "admin": "Administration"
     },
     "pages": {
         "templates": {
@@ -1533,5 +1559,211 @@
             "batch_sub": "Pick many items or locations, choose a template and print to a label printer, a PDF or a sheet.",
             "batch_button": "Batch print"
         }
+    },
+    "permissions": {
+        "users": {
+            "view": {
+                "label": "View users",
+                "description": "See all accounts and their roles in the admin area."
+            },
+            "manage": {
+                "label": "Manage users",
+                "description": "Invite, edit, disable and delete accounts."
+            }
+        },
+        "roles": {
+            "manage": {
+                "label": "Manage roles",
+                "description": "Create, edit and delete roles."
+            }
+        },
+        "collections": {
+            "create": {
+                "label": "Create collections",
+                "description": "Create new collections (the creator becomes their manager)."
+            },
+            "manage_all": {
+                "label": "Access all collections",
+                "description": "Full access to every collection, including ones the user is not a member of."
+            }
+        },
+        "collection": {
+            "view": {
+                "label": "Open collection",
+                "description": "See the collection and its members."
+            },
+            "edit": {
+                "label": "Edit collection settings",
+                "description": "Name, currency, label base URL, entity types and templates."
+            },
+            "delete": {
+                "label": "Delete collection",
+                "description": "Delete or wipe the collection with all its data."
+            },
+            "members": {
+                "label": "Manage members",
+                "description": "Invite and remove members, change their roles and role grants."
+            }
+        },
+        "items": {
+            "view": {
+                "label": "View items",
+                "description": "See items, locations, tags, attachments and search results."
+            },
+            "create": {
+                "label": "Create items",
+                "description": "Create and duplicate items and locations."
+            },
+            "edit": {
+                "label": "Edit items",
+                "description": "Change items, tags, custom fields, attachments and maintenance."
+            },
+            "move": {
+                "label": "Move items",
+                "description": "Change the location or parent of items."
+            },
+            "delete": {
+                "label": "Delete items",
+                "description": "Delete items and locations."
+            }
+        },
+        "labels": {
+            "create": {
+                "label": "Design labels",
+                "description": "Create and edit label templates."
+            },
+            "print": {
+                "label": "Print labels",
+                "description": "Generate, download and print labels and QR codes."
+            }
+        },
+        "data": {
+            "import": {
+                "label": "Import data",
+                "description": "Import CSV files and collection backups."
+            },
+            "export": {
+                "label": "Export data",
+                "description": "Export items, reports and collection backups."
+            }
+        }
+    },
+    "admin": {
+        "title": "Administration",
+        "subtitle": "Users, roles and permissions of this Homebox instance.",
+        "tabs": {
+            "users": "Users",
+            "roles": "Roles"
+        },
+        "scopes": {
+            "global": "Instance",
+            "collection": "Collection"
+        },
+        "permission_groups": {
+            "administration": "Administration",
+            "collections": "Collections",
+            "collection": "Collection",
+            "items": "Items",
+            "labels": "Labels",
+            "data": "Import & export"
+        },
+        "roles": {
+            "system": {
+                "admin": "Administrator",
+                "manager": "Manager",
+                "user": "User",
+                "viewer": "Viewer"
+            },
+            "system_description": {
+                "admin": "Full access to the instance, all users and all collections.",
+                "manager": "Creates collections and fully manages the collections they belong to.",
+                "user": "Works with the inventory of the collections they belong to.",
+                "viewer": "Read-only access to the collections they belong to."
+            },
+            "system_badge": "Built-in",
+            "create": "New role",
+            "edit": "Edit role",
+            "description": "Description",
+            "created": "Role created",
+            "updated": "Role updated",
+            "deleted": "Role deleted",
+            "delete_confirm": "Delete the role {name}? This is only possible when nobody uses it.",
+            "user_count": "no users | 1 user | {count} users",
+            "permission_count": "no permissions | 1 permission | {count} permissions",
+            "admin_locked": "The Administrator role always has every permission. You can change its name and description.",
+            "escalation_hint": "Instance permissions apply everywhere. Collection permissions apply in collections where the role is a member's role or has been granted access. You can only grant permissions you hold yourself.",
+            "select_all": "Select all",
+            "select_none": "Select none"
+        },
+        "users": {
+            "roles": "Roles",
+            "collections": "Collections",
+            "status": "Status",
+            "active": "Active",
+            "disabled": "Disabled",
+            "you": "You",
+            "invite": "Invite user",
+            "edit": "Edit user",
+            "invite_description": "Creates the account. The person sets a password with the invitation link, or you set an initial password.",
+            "invited": "User created",
+            "updated": "User updated",
+            "deleted": "User deleted",
+            "disabled_toast": "Account disabled",
+            "enabled_toast": "Account enabled",
+            "disable_confirm": "Disable the account of {name}? They are signed out immediately and their API keys stop working.",
+            "delete_confirm": "Delete the account of {name}? This cannot be undone.",
+            "invite_sent": "An invitation e-mail was sent to {email}.",
+            "invite_link_hint": "Send this link to the new user. With it they choose their password.",
+            "invite_expires": "The link is valid until {date}.",
+            "initial_password": "Initial password (optional)",
+            "initial_password_hint": "Leave empty to let the user choose a password with the invitation link.",
+            "send_email": "Send the invitation by e-mail",
+            "self_hint": "You cannot change your own roles, collections or status. Ask another administrator.",
+            "global_roles": "Roles",
+            "global_roles_hint": "Roles grant instance permissions such as creating collections. Roles you could not grant yourself are greyed out.",
+            "collections_hint": "Collections the user is a member of, with their role there.",
+            "add_collection": "Add collection"
+        }
+    },
+    "quick_labels": {
+        "title": "QR labels",
+        "subtitle": "Compact QR code labels for tape and label printers such as Brother P-touch.",
+        "not_allowed": "You do not have permission to print labels in this collection.",
+        "settings": "Label settings",
+        "reset": "Reset",
+        "preset": "Tape / label",
+        "custom_size": "Custom size",
+        "height": "Height (mm)",
+        "length": "Length (mm, 0 = auto)",
+        "margin": "Margin (mm)",
+        "qr_size": "QR size (mm, 0 = auto)",
+        "error_correction": "Error correction",
+        "ecc": {
+            "L": "L – 7 % (smallest)",
+            "M": "M – 15 %",
+            "Q": "Q – 25 %",
+            "H": "H – 30 % (most robust)"
+        },
+        "quiet_zone": "Quiet zone (modules)",
+        "size_hint": "The height is the tape width. The margin keeps content clear of the printer's unprintable edge.",
+        "show_name": "Show name",
+        "show_asset_id": "Show asset ID",
+        "font_size": "Font size (pt, 0 = auto)",
+        "max_length": "Max. characters (0 = all)",
+        "compact": "Compact QR code",
+        "compact_hint": "Short upper-case link (…/A/123) for a smaller, easier to scan code.",
+        "base_url": "Base URL",
+        "base_url_hint": "Overrides the collection's QR base URL for this print. Leave empty for the default.",
+        "copies": "Copies",
+        "dpi": "PNG resolution (dpi)",
+        "selected": "No items selected | 1 item selected | {count} items selected",
+        "add_item": "Add item…",
+        "clear": "Clear",
+        "empty": "Select items in the item list or add them here.",
+        "zoom": "Zoom",
+        "encoded_url": "Encoded link",
+        "print": "Print",
+        "print_hint": "Printing uses the browser dialog with one page per label in the exact label size. Choose your label printer and disable scaling (\"Actual size\").",
+        "download_failed": "Could not create the file"
     }
 }

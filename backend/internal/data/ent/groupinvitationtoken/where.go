@@ -81,6 +81,11 @@ func Uses(v int) predicate.GroupInvitationToken {
 	return predicate.GroupInvitationToken(sql.FieldEQ(FieldUses, v))
 }
 
+// RoleID applies equality check predicate on the "role_id" field. It's identical to RoleIDEQ.
+func RoleID(v uuid.UUID) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldEQ(FieldRoleID, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.GroupInvitationToken {
 	return predicate.GroupInvitationToken(sql.FieldEQ(FieldCreatedAt, v))
@@ -281,6 +286,36 @@ func UsesLTE(v int) predicate.GroupInvitationToken {
 	return predicate.GroupInvitationToken(sql.FieldLTE(FieldUses, v))
 }
 
+// RoleIDEQ applies the EQ predicate on the "role_id" field.
+func RoleIDEQ(v uuid.UUID) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldEQ(FieldRoleID, v))
+}
+
+// RoleIDNEQ applies the NEQ predicate on the "role_id" field.
+func RoleIDNEQ(v uuid.UUID) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldNEQ(FieldRoleID, v))
+}
+
+// RoleIDIn applies the In predicate on the "role_id" field.
+func RoleIDIn(vs ...uuid.UUID) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldIn(FieldRoleID, vs...))
+}
+
+// RoleIDNotIn applies the NotIn predicate on the "role_id" field.
+func RoleIDNotIn(vs ...uuid.UUID) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldNotIn(FieldRoleID, vs...))
+}
+
+// RoleIDIsNil applies the IsNil predicate on the "role_id" field.
+func RoleIDIsNil() predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldIsNull(FieldRoleID))
+}
+
+// RoleIDNotNil applies the NotNil predicate on the "role_id" field.
+func RoleIDNotNil() predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(sql.FieldNotNull(FieldRoleID))
+}
+
 // HasGroup applies the HasEdge predicate on the "group" edge.
 func HasGroup() predicate.GroupInvitationToken {
 	return predicate.GroupInvitationToken(func(s *sql.Selector) {
@@ -296,6 +331,29 @@ func HasGroup() predicate.GroupInvitationToken {
 func HasGroupWith(preds ...predicate.Group) predicate.GroupInvitationToken {
 	return predicate.GroupInvitationToken(func(s *sql.Selector) {
 		step := newGroupStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasRole applies the HasEdge predicate on the "role" edge.
+func HasRole() predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, RoleTable, RoleColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasRoleWith applies the HasEdge predicate on the "role" edge with a given conditions (other predicates).
+func HasRoleWith(preds ...predicate.Role) predicate.GroupInvitationToken {
+	return predicate.GroupInvitationToken(func(s *sql.Selector) {
+		step := newRoleStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

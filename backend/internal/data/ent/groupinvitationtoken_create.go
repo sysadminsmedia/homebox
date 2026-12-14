@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/role"
 )
 
 // GroupInvitationTokenCreate is the builder for creating a GroupInvitationToken entity.
@@ -84,6 +85,20 @@ func (_c *GroupInvitationTokenCreate) SetNillableUses(v *int) *GroupInvitationTo
 	return _c
 }
 
+// SetRoleID sets the "role_id" field.
+func (_c *GroupInvitationTokenCreate) SetRoleID(v uuid.UUID) *GroupInvitationTokenCreate {
+	_c.mutation.SetRoleID(v)
+	return _c
+}
+
+// SetNillableRoleID sets the "role_id" field if the given value is not nil.
+func (_c *GroupInvitationTokenCreate) SetNillableRoleID(v *uuid.UUID) *GroupInvitationTokenCreate {
+	if v != nil {
+		_c.SetRoleID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *GroupInvitationTokenCreate) SetID(v uuid.UUID) *GroupInvitationTokenCreate {
 	_c.mutation.SetID(v)
@@ -115,6 +130,11 @@ func (_c *GroupInvitationTokenCreate) SetNillableGroupID(id *uuid.UUID) *GroupIn
 // SetGroup sets the "group" edge to the Group entity.
 func (_c *GroupInvitationTokenCreate) SetGroup(v *Group) *GroupInvitationTokenCreate {
 	return _c.SetGroupID(v.ID)
+}
+
+// SetRole sets the "role" edge to the Role entity.
+func (_c *GroupInvitationTokenCreate) SetRole(v *Role) *GroupInvitationTokenCreate {
+	return _c.SetRoleID(v.ID)
 }
 
 // Mutation returns the GroupInvitationTokenMutation object of the builder.
@@ -261,6 +281,23 @@ func (_c *GroupInvitationTokenCreate) createSpec() (*GroupInvitationToken, *sqlg
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.group_invitation_tokens = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.RoleIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   groupinvitationtoken.RoleTable,
+			Columns: []string{groupinvitationtoken.RoleColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(role.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.RoleID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

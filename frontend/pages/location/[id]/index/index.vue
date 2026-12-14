@@ -26,6 +26,7 @@
   import DateTime from "~/components/global/DateTime.vue";
   import PageQRCode from "~/components/global/PageQRCode.vue";
   import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
   import Markdown from "~/components/global/Markdown.vue";
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
@@ -39,6 +40,7 @@
     middleware: ["auth"],
   });
 
+  const { can } = usePermissions();
   const { t } = useI18n();
 
   const { openDialog } = useDialog();
@@ -283,7 +285,12 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelTemplatePrintButton :id="location.id" type="location" variant="outline" />
+              <LabelTemplatePrintButton
+                v-if="can(Permission.LabelsPrint)"
+                :id="location.id"
+                type="location"
+                variant="outline"
+              />
               <PageQRCode />
               <Button class="w-9 md:w-auto" @click="openCreateItem">
                 <MdiPlus name="mdi-plus" />

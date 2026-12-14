@@ -4,12 +4,15 @@
   import BaseCard from "@/components/Base/Card.vue";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   definePageMeta({
     middleware: ["auth"],
   });
 
   const { openDialog } = useDialog();
+  const { hasGlobal, loaded } = usePermissions();
+  const canCreate = computed(() => hasGlobal(Permission.CollectionsCreate));
 </script>
 
 <template>
@@ -24,11 +27,16 @@
 
         <div class="mx-4 mb-4 flex flex-col gap-4 text-sm text-muted-foreground">
           <p class="text-center text-base text-foreground">
-            {{ $t("collection.no_collections.message") }}
+            {{
+              canCreate || !loaded
+                ? $t("collection.no_collections.message")
+                : $t("collection.no_collections.message_no_create")
+            }}
           </p>
 
           <div class="flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Button
+              v-if="canCreate"
               class="w-full sm:w-auto"
               @click="
                 openDialog(DialogID.CreateCollection, {

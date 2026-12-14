@@ -15,6 +15,7 @@
   } from "@/components/ui/dropdown-menu";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
+  import { openQuickLabels } from "~/composables/use-quick-labels";
 
   const props = withDefaults(
     defineProps<{
@@ -135,6 +136,12 @@
           </DropdownMenuItem>
           <DropdownMenuItem @click="downloadPng">
             {{ $t("components.label_template.print_button.download_png") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem class="flex-col items-start gap-0.5" @click="openQuickLabels([props.id])">
+            <span>{{ $t("components.label_template.print_button.quick_label") }}</span>
+            <span class="text-xs text-muted-foreground">
+              {{ $t("components.label_template.print_button.quick_label_hint") }}
+            </span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem v-if="labelPrinting" as-child>

@@ -11,6 +11,7 @@
   import { DialogID } from "@/components/ui/dialog-provider/utils";
   import CopyText from "@/components/global/CopyText.vue";
   import type { Group, GroupInvitation } from "~~/lib/api/types/data-contracts";
+  import { useRoleLabel } from "~/composables/use-permissions";
 
   definePageMeta({
     middleware: ["auth"],
@@ -24,6 +25,7 @@
   useHead({ title: `HomeBox | ${t("collection.tabs.invites")}` });
 
   const api = useUserApi();
+  const roleLabel = useRoleLabel();
   const { openDialog } = useDialog();
   const confirm = useConfirm();
   const localInvites = ref<Invitation[]>([]);
@@ -165,6 +167,7 @@
               <TableHead>{{ $t("collection.invite_token") }}</TableHead>
               <TableHead>{{ $t("collection.expires_at") }}</TableHead>
               <TableHead>{{ $t("collection.remaining_uses") }}</TableHead>
+              <TableHead>{{ $t("collection.members.role") }}</TableHead>
               <TableHead class="w-40 text-right"></TableHead>
             </TableRow>
           </TableHeader>
@@ -185,6 +188,9 @@
               </TableCell>
               <TableCell>
                 {{ inv.uses }}
+              </TableCell>
+              <TableCell>
+                {{ inv.role?.name ? roleLabel(inv.role.key, inv.role.name) : "—" }}
               </TableCell>
               <TableCell>
                 <div class="ml-auto flex items-center gap-2">

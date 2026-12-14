@@ -45,6 +45,9 @@ type Group func(*sql.Selector)
 // GroupInvitationToken is the predicate function for groupinvitationtoken builders.
 type GroupInvitationToken func(*sql.Selector)
 
+// GroupRoleGrant is the predicate function for grouprolegrant builders.
+type GroupRoleGrant func(*sql.Selector)
+
 // LabelTemplate is the predicate function for labeltemplate builders.
 type LabelTemplate func(*sql.Selector)
 
@@ -56,6 +59,9 @@ type Notifier func(*sql.Selector)
 
 // PasswordResetTokens is the predicate function for passwordresettokens builders.
 type PasswordResetTokens func(*sql.Selector)
+
+// Role is the predicate function for role builders.
+type Role func(*sql.Selector)
 
 // Tag is the predicate function for tag builders.
 type Tag func(*sql.Selector)

@@ -8,6 +8,7 @@
   import FormTextField from "~/components/Form/TextField.vue";
   import type { CurrenciesCurrency, Group } from "~~/lib/api/types/data-contracts";
   import { fmtCurrencyAsync } from "~/composables/utils";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
 
   definePageMeta({
     middleware: ["auth"],
@@ -29,6 +30,10 @@
   const name = ref("");
   const currencyCode = ref("USD");
   const currencyExample = ref("$1,000.00");
+  const labelBaseUrl = ref("");
+
+  const { can } = usePermissions();
+  const canEdit = computed(() => can(Permission.CollectionEdit));
 
   const loadSettings = async () => {
     if (!selectedCollection.value) {
@@ -60,6 +65,7 @@
       group.value = res.data;
       name.value = res.data.name;
       currencyCode.value = res.data.currency;
+      labelBaseUrl.value = res.data.labelBaseUrl ?? "";
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       error.value = msg;
@@ -101,12 +107,16 @@
         {
           name: name.value,
           currency: currencyCode.value,
+          labelBaseUrl: labelBaseUrl.value.trim(),
         },
         selectedCollection.value.id
       );
 
       if (res.error || !res.data) {
-        const msg = t("profile.toast.failed_update_group");
+        const detail = (res.data as unknown as { error?: string } | undefined)?.error;
+        const msg = detail
+          ? `${t("profile.toast.failed_update_group")}: ${detail}`
+          : t("profile.toast.failed_update_group");
         error.value = msg;
         toast.error(msg);
         return;
@@ -160,8 +170,18 @@
           <p class="m-2 text-sm">{{ $t("profile.example") }}: {{ currencyExample }}</p>
         </div>
 
+        <div>
+          <FormTextField
+            v-model="labelBaseUrl"
+            :label="$t('collection.settings.label_base_url')"
+            placeholder="https://homebox.example.com"
+            :disabled="!canEdit"
+          />
+          <p class="m-2 text-sm text-muted-foreground">{{ $t("collection.settings.label_base_url_hint") }}</p>
+        </div>
+
         <div class="mt-4">
-          <Button variant="secondary" size="sm" :disabled="saving" @click="save">
+          <Button variant="secondary" size="sm" :disabled="saving || !canEdit" @click="save">
             <MdiLoading v-if="saving" class="mr-2 inline-block animate-spin" />
             <span>{{ $t("profile.update_group") }}</span>
           </Button>

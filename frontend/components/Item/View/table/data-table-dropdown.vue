@@ -16,6 +16,8 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import { formatValueAsCsvField } from "~/lib/utils";
+  import { Permission, usePermissions } from "~/composables/use-permissions";
+  import { openQuickLabels } from "~/composables/use-quick-labels";
 
   const { t } = useI18n();
   const api = useUserApi();
@@ -23,6 +25,7 @@
   const preferences = useViewPreferences();
   const { openDialog } = useDialog();
   const { isQuickPrintAvailable, quickPrintItems } = useQuickPrint();
+  const { can } = usePermissions();
 
   const isQuickPrinting = ref(false);
 
@@ -202,6 +205,7 @@
       <DropdownMenuSeparator />
       <!-- change location -->
       <DropdownMenuItem
+        v-if="can(Permission.ItemsMove)"
         @click="
           openDialog(DialogID.ItemChangeDetails, {
             params: { items: multi ? multi.items.map(row => row.original) : [item!], changeLocation: true },
@@ -218,6 +222,7 @@
       </DropdownMenuItem>
       <!-- change tags -->
       <DropdownMenuItem
+        v-if="can(Permission.ItemsEdit)"
         @click="
           openDialog(DialogID.ItemChangeDetails, {
             params: {
@@ -238,6 +243,7 @@
       </DropdownMenuItem>
       <!-- maintenance -->
       <DropdownMenuItem
+        v-if="can(Permission.ItemsEdit)"
         @click="
           openDialog(DialogID.EditMaintenance, {
             params: { type: 'create', itemId: multi ? multi.items.map(row => row.original.id) : item!.id },
@@ -256,7 +262,10 @@
         }}
       </DropdownMenuItem>
       <!-- duplicate -->
-      <DropdownMenuItem @click="duplicateItems(multi ? multi.items.map(row => row.original.id) : [item!.id])">
+      <DropdownMenuItem
+        v-if="can(Permission.ItemsCreate)"
+        @click="duplicateItems(multi ? multi.items.map(row => row.original.id) : [item!.id])"
+      >
         {{
           multi
             ? t("components.item.view.table.dropdown.duplicate_selected")
@@ -265,7 +274,7 @@
       </DropdownMenuItem>
       <!-- quick print (default template and server label printer configured) -->
       <DropdownMenuItem
-        v-if="isQuickPrintAvailable"
+        v-if="isQuickPrintAvailable && can(Permission.LabelsPrint)"
         :disabled="isQuickPrinting"
         @click="handleQuickPrint(multi ? multi.items.map(row => row.original.id) : [item!.id])"
       >
@@ -275,8 +284,20 @@
             : t("components.item.view.table.dropdown.quick_print_item")
         }}
       </DropdownMenuItem>
+      <!-- compact QR labels for tape printers -->
+      <DropdownMenuItem
+        v-if="can(Permission.LabelsPrint)"
+        @click="openQuickLabels(multi ? multi.items.map(row => row.original.id) : [item!.id])"
+      >
+        {{
+          multi
+            ? t("components.item.view.table.dropdown.quick_labels_selected")
+            : t("components.item.view.table.dropdown.quick_labels_item")
+        }}
+      </DropdownMenuItem>
       <!-- print labels (with dialog) -->
       <DropdownMenuItem
+        v-if="can(Permission.LabelsPrint)"
         @click="
           openDialog(DialogID.PrintLabelTemplate, {
             params: { itemIds: multi ? multi.items.map(row => row.original.id) : [item!.id] },
@@ -290,7 +311,10 @@
         }}
       </DropdownMenuItem>
       <!-- delete -->
-      <DropdownMenuItem @click="deleteItems(multi ? multi.items.map(row => row.original.id) : [item!.id])">
+      <DropdownMenuItem
+        v-if="can(Permission.ItemsDelete)"
+        @click="deleteItems(multi ? multi.items.map(row => row.original.id) : [item!.id])"
+      >
         {{
           multi
             ? t("components.item.view.table.dropdown.delete_selected")

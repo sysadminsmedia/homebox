@@ -10,6 +10,8 @@ import type {
 } from "~~/lib/api/types/data-contracts";
 
 export enum DialogID {
+  AdminRole = "admin-role",
+  AdminUser = "admin-user",
   AttachmentEdit = "attachment-edit",
   ChangePassword = "changePassword",
   CreateApiKey = "create-api-key",
