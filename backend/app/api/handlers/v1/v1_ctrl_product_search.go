@@ -420,7 +420,7 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 		var p repo.BarcodeProduct
 		p.SearchEngineName = "discogs.com"
 		p.Barcode = iEan
-		p.Item.Name = release.Title
+		p.Item.Name = truncateUTF8(release.Title, discogsEntityStringMaxBytes)
 		p.ImageURL = release.CoverImage
 
 		discogsURL := "https://www.discogs.com/release/" + fmt.Sprint(release.ID)

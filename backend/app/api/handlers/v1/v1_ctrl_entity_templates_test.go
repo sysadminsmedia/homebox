@@ -14,6 +14,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 )
 
+const fixtureMatrixRunout = "Matrix / Runout"
+
 func TestMergeTemplateAndImportedFields(t *testing.T) {
 	const countryField = "Country"
 	templateFields := []repo.EntityFieldData{
@@ -24,8 +26,8 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 		{Type: "text", Name: "Discogs Release ID", TextValue: "28577464"},
 		{Type: "text", Name: countryField, TextValue: "Europe"},
 		{Type: "text", Name: countryField, TextValue: "France"},
-		{Type: "text", Name: "Matrix / Runout", TextValue: "Side A"},
-		{Type: "text", Name: "Matrix / Runout", TextValue: "Side B"},
+		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side A"},
+		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side B"},
 	}
 
 	fields := mergeTemplateAndImportedFields(templateFields, importedFields)
@@ -35,8 +37,8 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 		{Type: "text", Name: countryField, TextValue: "Europe"},
 		{Type: "text", Name: "Discogs Release ID", TextValue: "28577464"},
 		{Type: "text", Name: countryField, TextValue: "France"},
-		{Type: "text", Name: "Matrix / Runout", TextValue: "Side A"},
-		{Type: "text", Name: "Matrix / Runout", TextValue: "Side B"},
+		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side A"},
+		{Type: "text", Name: fixtureMatrixRunout, TextValue: "Side B"},
 	}, fields)
 	assert.Equal(t, "Template Country", templateFields[1].TextValue, "merge must not mutate the template slice")
 }

@@ -451,6 +451,8 @@ func TestLookupDiscogsBoundsImportedStrings(t *testing.T) {
 	secondLabel := strings.Repeat("é", 70)
 	catalog := strings.Repeat("盤", 86)
 	longDescription := strings.Repeat("Я", 140)
+	detailedTitle := strings.Repeat("Я", 140)
+	fallbackTitle := "A" + strings.Repeat("盤", 87)
 
 	originalClient := barcodeHTTPClient
 	barcodeHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -459,8 +461,8 @@ func TestLookupDiscogsBoundsImportedStrings(t *testing.T) {
 		switch r.URL.Path {
 		case "/database/search":
 			body = map[string]any{"results": []map[string]any{
-				{"id": 1, "title": "Detailed release"},
-				{"id": 2, "title": "Search-only release", "label": []string{firstLabel, secondLabel}, "catno": catalog},
+				{"id": 1, "title": detailedTitle},
+				{"id": 2, "title": fallbackTitle, "label": []string{firstLabel, secondLabel}, "catno": catalog},
 			}}
 		case "/releases/1":
 			body = map[string]any{
@@ -470,7 +472,7 @@ func TestLookupDiscogsBoundsImportedStrings(t *testing.T) {
 					{"name": secondLabel},
 				},
 				"identifiers": []map[string]string{
-					{"type": "Matrix / Runout", "description": longDescription, "value": "RUNOUT-42"},
+					{"type": fixtureMatrixRunout, "description": longDescription, "value": "RUNOUT-42"},
 				},
 			}
 		case "/releases/2":
@@ -501,14 +503,18 @@ func TestLookupDiscogsBoundsImportedStrings(t *testing.T) {
 	}
 	wantLabel := firstLabel + ", " + strings.Repeat("é", 55) + "..."
 	wantCatalog := strings.Repeat("盤", 84) + "..."
-	for _, p := range products {
+	wantTitles := []string{strings.Repeat("Я", 126) + "...", "A" + strings.Repeat("盤", 83) + "..."}
+	for i, p := range products {
+		if p.Item.Name != wantTitles[i] {
+			t.Errorf("result %d: want title %q, got %q", i, wantTitles[i], p.Item.Name)
+		}
 		if p.Manufacturer != wantLabel || p.ModelNumber != wantCatalog {
 			t.Errorf("%s: expected valid 255-byte identifications, got manufacturer %d bytes and model %d bytes",
 				p.Item.Name, len(p.Manufacturer), len(p.ModelNumber))
 		}
 	}
 
-	wantName := "Matrix / Runout (" + strings.Repeat("Я", 117) + "..."
+	wantName := fixtureMatrixRunout + " (" + strings.Repeat("Я", 117) + "..."
 	for _, field := range products[0].Fields {
 		if field.TextValue == "RUNOUT-42" {
 			if field.Name != wantName {
