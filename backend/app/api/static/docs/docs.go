@@ -5703,6 +5703,9 @@ const docTemplate = `{
         },
         "repo.EntityFieldData": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "booleanValue": {
                     "type": "boolean"

@@ -1,6 +1,8 @@
 package v1
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,7 +12,9 @@ import (
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 )
 
@@ -43,11 +47,10 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 	assert.Equal(t, "Template Country", templateFields[1].TextValue, "merge must not mutate the template slice")
 }
 
-func TestEntityRequestsRejectUnknownCustomFieldType(t *testing.T) {
+func TestEntityRequestsRejectInvalidCustomFields(t *testing.T) {
 	const id = "b08d1ef2-ed9d-4c33-9ef7-64b7e7fc046a"
-	const body = `{"name":"Record","parentId":"` + id + `","fields":[{"type":"unknown","name":"Identifier"}]}`
 	controller := &V1Controller{}
-	for _, test := range []struct {
+	for _, route := range []struct {
 		name    string
 		method  string
 		pattern string
@@ -58,16 +61,50 @@ func TestEntityRequestsRejectUnknownCustomFieldType(t *testing.T) {
 		{"update", http.MethodPut, "/entities/{id}", "/entities/" + id, controller.HandleEntityUpdate()},
 		{"from template", http.MethodPost, "/templates/{id}/create-item", "/templates/" + id + "/create-item", controller.HandleEntityTemplatesCreateItem()},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(route.name, func(t *testing.T) {
 			router := chi.NewRouter()
-			router.Method(test.method, test.pattern, mid.Errors(zerolog.Nop())(test.handler))
-			request := httptest.NewRequest(test.method, test.path, strings.NewReader(body))
-			request.Header.Set("Content-Type", "application/json")
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, request)
+			router.Method(route.method, route.pattern, mid.Errors(zerolog.Nop())(route.handler))
+			for _, test := range []struct {
+				name  string
+				field repo.EntityFieldData
+				key   string
+			}{
+				{"unknown type", repo.EntityFieldData{Type: "unknown", Name: "Identifier"}, "Type"},
+				{"empty name", repo.EntityFieldData{Type: "text"}, "Name"},
+				{"name over by one byte", repo.EntityFieldData{Type: "text", Name: strings.Repeat("é", 128)}, "Name"},
+				{"text over by one byte", repo.EntityFieldData{Type: "text", Name: "Identifier", TextValue: strings.Repeat("é", 250) + "a"}, "TextValue"},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					body, err := json.Marshal(map[string]any{
+						"name": "Record", "parentId": id, "fields": []repo.EntityFieldData{test.field},
+					})
+					require.NoError(t, err)
+					request := httptest.NewRequest(route.method, route.path, bytes.NewReader(body))
+					request.Header.Set("Content-Type", "application/json")
+					response := httptest.NewRecorder()
+					router.ServeHTTP(response, request)
 
-			assert.Equal(t, http.StatusUnprocessableEntity, response.Code)
-			assert.Contains(t, response.Body.String(), "Fields[0].Type")
+					assert.Equal(t, http.StatusUnprocessableEntity, response.Code)
+					var result mid.ErrorResponse
+					require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+					assert.Contains(t, result.Fields[test.key], "Fields[0]."+test.key)
+				})
+			}
 		})
 	}
+}
+
+func TestEntityCustomFieldByteLimits(t *testing.T) {
+	nameAtLimit := "A" + strings.Repeat("é", 127)
+	valueAtLimit := strings.Repeat("é", 250)
+	body := repo.EntityCreate{Name: "Record", Fields: []repo.EntityFieldData{
+		{Type: "text", Name: nameAtLimit, TextValue: valueAtLimit},
+		{Type: "text", Name: "Empty value"},
+	}}
+	require.NoError(t, validate.Check(body))
+	body.Fields[0].Name = "AA" + strings.Repeat("é", 127)
+	body.Fields[0].TextValue += "a"
+	var fields validate.FieldErrors
+	require.ErrorAs(t, validate.Check(body), &fields)
+	assert.Len(t, fields, 2)
 }

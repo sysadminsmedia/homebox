@@ -1382,6 +1382,8 @@ definitions:
         type: string
       type:
         type: string
+    required:
+    - name
     type: object
   repo.EntityListResult:
     properties:

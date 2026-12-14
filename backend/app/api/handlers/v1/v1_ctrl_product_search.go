@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -285,12 +286,15 @@ type DiscogsReleaseResponse struct {
 		Value       string `json:"value"`
 		Description string `json:"description"`
 	} `json:"identifiers"`
-	Tracklist []struct {
-		Position string `json:"position"`
-		Title    string `json:"title"`
-		Duration string `json:"duration"`
-		Type     string `json:"type_"`
-	} `json:"tracklist"`
+	Tracklist []discogsTrack `json:"tracklist"`
+}
+
+type discogsTrack struct {
+	Position  string         `json:"position"`
+	Title     string         `json:"title"`
+	Duration  string         `json:"duration"`
+	Type      string         `json:"type_"`
+	SubTracks []discogsTrack `json:"sub_tracks"`
 }
 
 func lookupUPCItemDB(iEan string) ([]repo.BarcodeProduct, error) {
@@ -593,21 +597,20 @@ func discogsReleaseFields(release DiscogsReleaseResponse, barcode, discogsURL st
 	return fields
 }
 
-func discogsTracklistText(tracklist []struct {
-	Position string `json:"position"`
-	Title    string `json:"title"`
-	Duration string `json:"duration"`
-	Type     string `json:"type_"`
-}) string {
-	tracks := make([]string, 0, len(tracklist))
-	for _, track := range tracklist {
-		if track.Type != "track" || strings.TrimSpace(track.Title) == "" {
-			continue
+func discogsTracklistText(tracklist []discogsTrack) string {
+	return strings.Join(appendDiscogsTracks(make([]string, 0, len(tracklist)), tracklist), "; ")
+}
+
+func appendDiscogsTracks(entries []string, tracks []discogsTrack) []string {
+	for _, track := range tracks {
+		if title := strings.TrimSpace(track.Title); track.Type == "track" && title != "" {
+			parts := []string{strings.TrimSpace(track.Position), title, strings.TrimSpace(track.Duration)}
+			parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+			entries = append(entries, strings.Join(parts, " — "))
 		}
-		entry := strings.TrimSpace(strings.Join([]string{track.Position, track.Title, track.Duration}, " — "))
-		tracks = append(tracks, strings.ReplaceAll(entry, " —  — ", " — "))
+		entries = appendDiscogsTracks(entries, track.SubTracks)
 	}
-	return strings.Join(tracks, "; ")
+	return entries
 }
 
 func discogsTracklistDescription(releaseID int, discogsURL string) string {

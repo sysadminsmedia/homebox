@@ -333,7 +333,19 @@ func TestLookupDiscogsMapsVinylRelease(t *testing.T) {
 			}
 			body = `{"results":[{"id":15703104,"title":"Agnes Chan - あなたにありがとう","country":"Japan","year":"1977","format":["Vinyl","LP"],"label":["Warner Bros. Records"],"catno":"L-10091W","genre":["Pop"],"style":["Kayōkyoku"],"cover_image":"https://i.discogs.com/example.jpg","uri":"/release/15703104-Agnes-Chan"}]}`
 		case "/releases/15703104":
-			body = `{"id":15703104,"master_id":12345,"country":"Japan","released":"1977-08-25","genres":["Pop"],"styles":["Kayōkyoku"],"notes":"Gatefold sleeve.","labels":[{"name":"Warner Bros. Records","catno":"L-10091W"}],"formats":[{"name":"Vinyl","qty":"1","descriptions":["LP","Album"]}],"companies":[{"name":"Example Pressing","entity_type_name":"Pressed By"}],"identifiers":[{"type":"Barcode","value":"602508888073"},{"type":"Matrix / Runout","value":"L-10091W-A","description":"Side A"}],"tracklist":[{"position":"A1","title":"ありがとう","duration":"3:10","type_":"track"},{"position":"B1","title":"虹","duration":"4:02","type_":"track"}]}`
+			body = `{"id":15703104,"master_id":12345,"country":"Japan","released":"1977-08-25","genres":["Pop"],"styles":["Kayōkyoku"],"notes":"Gatefold sleeve.","labels":[{"name":"Warner Bros. Records","catno":"L-10091W"}],"formats":[{"name":"Vinyl","qty":"1","descriptions":["LP","Album"]}],"companies":[{"name":"Example Pressing","entity_type_name":"Pressed By"}],"identifiers":[{"type":"Barcode","value":"602508888073"},{"type":"Matrix / Runout","value":"L-10091W-A","description":"Side A"}],"tracklist":[
+				{"position":"A1","title":"ありがとう","duration":"3:10","type_":"track"},
+				{"title":"Suite","type_":"index","sub_tracks":[
+					{"position":"A2.1","title":"Intro","type_":"track"},
+					{"title":"Part two","type_":"index","sub_tracks":[
+						{"title":"Interlude","duration":"2:00","type_":"track"},
+						{"title":"Coda","type_":"track"}
+					]}
+				]},
+				{"title":"Side B","type_":"heading"},
+				{"position":"B1","title":"虹","duration":"4:02","type_":"track"},
+				{"position":"B2","title":"No duration","duration":" ","type_":"track"}
+			]}`
 		default:
 			t.Fatalf("unexpected Discogs path: %s", r.URL.Path)
 		}
@@ -377,7 +389,7 @@ func TestLookupDiscogsMapsVinylRelease(t *testing.T) {
 		"Format":                   "1 x, Vinyl, LP, Album",
 		"Pressed By":               "Example Pressing",
 		"Matrix / Runout (Side A)": "L-10091W-A",
-		"Tracklist":                "A1 — ありがとう — 3:10; B1 — 虹 — 4:02",
+		"Tracklist":                "A1 — ありがとう — 3:10; A2.1 — Intro; Interlude — 2:00; Coda; B1 — 虹 — 4:02; B2 — No duration",
 		"Edition Notes":            "Gatefold sleeve.",
 	} {
 		if fieldValues[name] != expected {

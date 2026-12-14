@@ -87,8 +87,8 @@ type (
 	EntityFieldData struct {
 		ID           uuid.UUID `json:"id,omitempty"`
 		Type         string    `json:"type"         validate:"entity_field_type"`
-		Name         string    `json:"name"`
-		TextValue    string    `json:"textValue"`
+		Name         string    `json:"name"         validate:"required,max_bytes=255"`
+		TextValue    string    `json:"textValue"    validate:"max_bytes=500"`
 		NumberValue  int       `json:"numberValue"`
 		BooleanValue bool      `json:"booleanValue"`
 	}
