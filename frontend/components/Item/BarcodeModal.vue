@@ -7,10 +7,10 @@
 
       <div
         v-if="errorMessage"
-        class="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-destructive"
+        class="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-foreground"
         role="alert"
       >
-        <MdiAlertCircleOutline class="text-destructive" />
+        <MdiAlertCircleOutline class="shrink-0 text-destructive" aria-hidden="true" />
         <span class="text-sm font-medium">{{ errorMessage }}</span>
       </div>
 
