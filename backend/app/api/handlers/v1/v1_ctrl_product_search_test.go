@@ -446,6 +446,80 @@ func TestLookupDiscogsBoundsDetailEnrichmentTime(t *testing.T) {
 	}
 }
 
+func TestLookupDiscogsBoundsImportedStrings(t *testing.T) {
+	firstLabel := strings.Repeat("Ж", 70)
+	secondLabel := strings.Repeat("é", 70)
+	catalog := strings.Repeat("盤", 86)
+	longDescription := strings.Repeat("Я", 140)
+
+	originalClient := barcodeHTTPClient
+	barcodeHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		status := http.StatusOK
+		var body any
+		switch r.URL.Path {
+		case "/database/search":
+			body = map[string]any{"results": []map[string]any{
+				{"id": 1, "title": "Detailed release"},
+				{"id": 2, "title": "Search-only release", "label": []string{firstLabel, secondLabel}, "catno": catalog},
+			}}
+		case "/releases/1":
+			body = map[string]any{
+				"id": 1,
+				"labels": []map[string]string{
+					{"name": firstLabel, "catno": catalog},
+					{"name": secondLabel},
+				},
+				"identifiers": []map[string]string{
+					{"type": "Matrix / Runout", "description": longDescription, "value": "RUNOUT-42"},
+				},
+			}
+		case "/releases/2":
+			status = http.StatusServiceUnavailable
+			body = map[string]string{"message": "Release details unavailable"}
+		default:
+			t.Fatalf("unexpected Discogs path: %s", r.URL.Path)
+		}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(string(encoded))),
+			Request:    r,
+		}, nil
+	})}
+	t.Cleanup(func() { barcodeHTTPClient = originalClient })
+
+	products, err := lookupDiscogs(context.Background(), "test-token", "1234567890123")
+	if err != nil {
+		t.Fatalf("lookup Discogs: %v", err)
+	}
+	if len(products) != 2 {
+		t.Fatalf("expected detail and fallback results, got %d", len(products))
+	}
+	wantLabel := firstLabel + ", " + strings.Repeat("é", 55) + "..."
+	wantCatalog := strings.Repeat("盤", 84) + "..."
+	for _, p := range products {
+		if p.Manufacturer != wantLabel || p.ModelNumber != wantCatalog {
+			t.Errorf("%s: expected valid 255-byte identifications, got manufacturer %d bytes and model %d bytes",
+				p.Item.Name, len(p.Manufacturer), len(p.ModelNumber))
+		}
+	}
+
+	wantName := "Matrix / Runout (" + strings.Repeat("Я", 117) + "..."
+	for _, field := range products[0].Fields {
+		if field.TextValue == "RUNOUT-42" {
+			if field.Name != wantName {
+				t.Errorf("expected a UTF-8-safe identifier name within 255 bytes, got %q", field.Name)
+			}
+			return
+		}
+	}
+	t.Fatal("expected the identifier value to be preserved")
+}
+
 func TestDiscogsTextFieldTruncatesToSchemaByteLimit(t *testing.T) {
 	field := discogsTextField("Tracklist", strings.Repeat("A1 — Длинное название; ", 40))
 	if len(field.TextValue) > 500 {

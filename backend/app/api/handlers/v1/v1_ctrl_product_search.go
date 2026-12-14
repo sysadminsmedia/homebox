@@ -31,6 +31,10 @@ const (
 	// barcodeMaxResponseBytes caps how much of an upstream response is decoded so a
 	// misbehaving third-party API cannot drive unbounded allocation.
 	barcodeMaxResponseBytes = 4 << 20 // 4 MiB
+
+	// Ent's MaxLen validators count bytes, not Unicode code points.
+	discogsEntityStringMaxBytes = 255
+	discogsTextValueMaxBytes    = 500
 )
 
 // barcodeHTTPClient is shared by every barcode lookup so outbound requests reuse a
@@ -442,6 +446,8 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 			p.Item.Description = discogsTracklistDescription(details.ID, discogsURL)
 			p.Fields = discogsReleaseFields(details, iEan, discogsURL)
 		}
+		p.Manufacturer = truncateUTF8(p.Manufacturer, discogsEntityStringMaxBytes)
+		p.ModelNumber = truncateUTF8(p.ModelNumber, discogsEntityStringMaxBytes)
 		products = append(products, p)
 	}
 
@@ -474,9 +480,11 @@ func lookupDiscogsRelease(ctx context.Context, tokenAPI string, releaseID int) (
 }
 
 func discogsTextField(name, value string) repo.EntityFieldData {
-	value = strings.TrimSpace(value)
-	value = truncateUTF8(value, 500)
-	return repo.EntityFieldData{Type: "text", Name: name, TextValue: value}
+	return repo.EntityFieldData{
+		Type:      "text",
+		Name:      truncateUTF8(name, discogsEntityStringMaxBytes),
+		TextValue: truncateUTF8(strings.TrimSpace(value), discogsTextValueMaxBytes),
+	}
 }
 
 func truncateUTF8(value string, maxBytes int) string {
