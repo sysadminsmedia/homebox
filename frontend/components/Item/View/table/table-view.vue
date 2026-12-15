@@ -61,6 +61,9 @@
                   : undefined
               "
               :link-hidden="cell.column.id !== primaryLinkColumn"
+              :link-label="
+                cell.column.id === primaryLinkColumn && cell.column.id !== 'name' ? row.original.name : undefined
+              "
               :class="cell.column.id === 'select' || cell.column.id === 'actions' ? 'w-10 px-3' : ''"
               :compact="cell.column.id === 'select' || cell.column.id === 'actions'"
             >
