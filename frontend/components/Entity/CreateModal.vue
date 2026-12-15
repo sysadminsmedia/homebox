@@ -14,17 +14,13 @@
     <template #header-actions>
       <div class="flex gap-2">
         <TooltipProvider :delay-duration="0">
-          <!-- Template selector button -->
-          <Tooltip v-if="!selectedEntityType?.isLocation">
-            <TooltipTrigger as-child>
-              <span class="inline-flex">
-                <TemplateSelector v-model="selectedTemplate" compact @template-selected="handleTemplateSelected" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{{ $t("components.template.apply_template") }}</p>
-            </TooltipContent>
-          </Tooltip>
+          <!-- Template selector button (brings its own tooltip) -->
+          <TemplateSelector
+            v-if="!selectedEntityType?.isLocation"
+            v-model="selectedTemplate"
+            compact
+            @template-selected="handleTemplateSelected"
+          />
 
           <ButtonGroup>
             <Tooltip>
