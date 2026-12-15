@@ -212,7 +212,7 @@ Notes:
 - The WebSocket endpoint moves too, to `/homebox/api/v1/ws/events`.
 - If you set `HBOX_OPTIONS_HOSTNAME`, set only the host (e.g. `your-domain.com`), without the path. Homebox adds the path itself for links in labels, exports and emails.
 - The OIDC redirect URI also includes the path, see [OIDC](/en/quick-start/configure/oidc/).
-- Requests outside the path get a 404, only `/` redirects to the path.
+- `/` and `/homebox` (without the last slash) redirect to `/homebox/`. Other requests outside the path get a 404.
 
 ---
 
