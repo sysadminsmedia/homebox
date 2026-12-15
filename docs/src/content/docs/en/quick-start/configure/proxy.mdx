@@ -170,6 +170,7 @@ your-domain.com {
 
 Homebox can run under a path like `https://your-domain.com/homebox/` instead of its own domain.
 Set `HBOX_WEB_APP_BASE` to the path. Leading and trailing slashes are optional, `homebox`, `/homebox` and `/homebox/` all work.
+Double slashes like `/homebox//` or `/app//inventory` are not allowed, Homebox does not start then and shows an error in the log.
 
 ```yaml
 services:

@@ -37,6 +37,11 @@ func Test_normalizePath_rejectsInvalidChars(t *testing.T) {
 		"path with spaces",
 		"path?query",
 		"path#fragment",
+		"//",
+		"//homebox",
+		"/app//inventory",
+		"/homebox//",
+		"homebox//",
 	}
 	for _, input := range invalids {
 		t.Run(input, func(t *testing.T) {

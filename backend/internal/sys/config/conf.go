@@ -418,6 +418,9 @@ func normalizePath(p string) (string, error) {
 	if !validPathRe.MatchString(p) {
 		return "", fmt.Errorf("HBOX_WEB_APP_BASE contains invalid characters (%q); only a-z, 0-9, /, -, _, . are allowed", p)
 	}
+	if strings.Contains(p, "//") {
+		return "", fmt.Errorf("HBOX_WEB_APP_BASE must not contain %q (%q)", "//", p)
+	}
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
