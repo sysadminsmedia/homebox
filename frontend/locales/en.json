@@ -409,6 +409,7 @@
                 "manufacturer": "Manufacturer",
                 "model_number": "Model Number",
                 "no_custom_fields": "No custom fields.",
+                "remove_field": "Remove field {name}",
                 "template_description": "Template Description",
                 "template_name": "Template Name"
             },
@@ -815,6 +816,7 @@
         "created": "Created",
         "delete": "Delete",
         "delete_confirm": "Are you sure you want to delete this item? ",
+        "delete_named": "Delete {name}",
         "demo_instance": "This is a demo instance",
         "details": "Details",
         "download": "Download",
@@ -1016,6 +1018,7 @@
         "query_id": "Querying Asset ID Number: { id }",
         "receipt": "Receipt",
         "receipts": "Receipts",
+        "remove_field_filter": "Remove filter {name}",
         "reset_search": "Reset Search",
         "results": "{ total } Results",
         "saved_search_name": "Save search as...",

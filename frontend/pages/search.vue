@@ -581,7 +581,7 @@
                 <Button
                   variant="destructive"
                   size="icon"
-                  :aria-label="$t('global.delete')"
+                  :aria-label="$t('global.delete_named', { name: saved.name })"
                   @click="deleteSavedSearch(saved.id)"
                 >
                   <MdiDelete />
@@ -657,7 +657,7 @@
             type="button"
             size="icon"
             class="my-auto"
-            :aria-label="$t('global.remove')"
+            :aria-label="$t('items.remove_field_filter', { name: f[0] || idx + 1 })"
             @click="fieldTuples.splice(idx, 1)"
           >
             <MdiDelete />

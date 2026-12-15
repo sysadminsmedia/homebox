@@ -237,7 +237,7 @@
               type="button"
               size="icon"
               variant="ghost"
-              :aria-label="$t('global.remove')"
+              :aria-label="$t('components.template.form.remove_field', { name: field.name || idx + 1 })"
               @click="updateData.fields.splice(idx, 1)"
             >
               <MdiDelete class="size-4" />
