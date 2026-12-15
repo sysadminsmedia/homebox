@@ -5,9 +5,11 @@
         <DialogTitle>{{ t("scanner.title") }}</DialogTitle>
       </DialogHeader>
       <div>
+        <!-- Foreground text reads well on the light red box in every theme except
+             "coffee", whose foreground is too dark there; it keeps the red text. -->
         <div
           v-if="errorMessage"
-          class="mb-5 flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-foreground"
+          class="mb-5 flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-foreground [.theme-coffee_&]:text-destructive"
           role="alert"
         >
           <MdiAlertCircleOutline class="shrink-0 text-destructive" aria-hidden="true" />
