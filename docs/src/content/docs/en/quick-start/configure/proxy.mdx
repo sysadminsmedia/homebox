@@ -29,6 +29,7 @@ server {
 
         # Essential proxy headers
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -54,6 +55,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -188,7 +190,7 @@ Do not strip the prefix (no `stripPrefix` in Traefik, no trailing `/` in Nginx `
 ```yaml
 labels:
   - "traefik.enable=true"
-  - "traefik.http.routers.homebox.rule=Host(`your-domain.com`) && PathPrefix(`/homebox`)"
+  - "traefik.http.routers.homebox.rule=Host(`your-domain.com`) && (Path(`/homebox`) || PathPrefix(`/homebox/`))"
   - "traefik.http.routers.homebox.entrypoints=websecure"
   - "traefik.http.services.homebox.loadbalancer.server.port=7745"
 ```
@@ -201,6 +203,7 @@ location /homebox/ {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
