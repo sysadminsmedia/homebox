@@ -39,7 +39,11 @@
       </div>
 
       <div v-if="scanning" :id="panelId" class="flex flex-col gap-2 rounded-md border p-2">
-        <p v-if="scanner.errorMessage.value" class="text-sm text-destructive" role="alert">
+        <p
+          v-if="scanner.errorMessage.value"
+          class="rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-sm [.theme-coffee_&]:text-destructive"
+          role="alert"
+        >
           {{ scanner.errorMessage.value }}
         </p>
         <!-- eslint-disable tailwindcss/no-custom-classname -->
@@ -78,11 +82,16 @@
 
       <!-- Polite live region: announces scans and conflicts without moving focus. -->
       <!-- Conflict styled as a bordered note: text-destructive alone is too light
-           for 4.5:1 contrast in the default theme. -->
+           for 4.5:1 contrast in most themes. The coffee theme's foreground is too
+           dark on the red tint, so it keeps the red text there. -->
       <p
         :id="statusId"
         class="text-sm"
-        :class="conflict || homeboxLink ? 'rounded-md border border-destructive bg-destructive/10 px-2 py-1' : 'px-1'"
+        :class="
+          conflict || homeboxLink
+            ? 'rounded-md border border-destructive bg-destructive/10 px-2 py-1 [.theme-coffee_&]:text-destructive'
+            : 'px-1'
+        "
         role="status"
         aria-live="polite"
       >

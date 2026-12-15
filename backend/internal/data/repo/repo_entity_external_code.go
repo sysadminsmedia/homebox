@@ -110,9 +110,11 @@ func validateExternalCode(code string) (*string, error) {
 	// Bytes, not runes: the ent validator and the API's maxLength both limit
 	// the encoded length, and a rune count would let multi-byte codes through
 	// to a failing insert.
+	// Bytes, like ent's MaxLen check on the column, so a long non-ASCII code
+	// gets this field error instead of a database validation error.
 	if len(code) > ExternalCodeMaxLen {
 		return nil, validate.NewFieldErrors(
-			validate.NewFieldError("externalCode", "external code must be at most 255 characters"),
+			validate.NewFieldError("externalCode", "external code is too long (at most 255 bytes; fewer characters for non-ASCII text)"),
 		)
 	}
 	if LooksLikeHomeboxLink(code) {
@@ -211,4 +213,36 @@ func (r *EntityRepository) GetOneByExternalCode(ctx context.Context, gid uuid.UU
 	out, err := r.getOne(ctx, entity.ExternalCode(code), entity.HasGroupWith(group.ID(gid)))
 	recordSpanError(span, err)
 	return out, err
+}
+
+// ExternalCodeOwners returns, for each of the given codes that is in use in
+// the group, the import ref of the entity that carries it (one query, for
+// checking a whole CSV sheet). Codes are expected to be normalized.
+func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID, codes []string) (map[string]string, error) {
+	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.ExternalCodeOwners",
+		trace.WithAttributes(
+			attribute.String("group.id", gid.String()),
+			attribute.Int("external_code.count", len(codes)),
+		))
+	defer span.End()
+
+	owners := make(map[string]string, len(codes))
+	if len(codes) == 0 {
+		return owners, nil
+	}
+
+	rows, err := r.db.Entity.Query().
+		Where(entity.ExternalCodeIn(codes...), entity.HasGroupWith(group.ID(gid))).
+		Select(entity.FieldExternalCode, entity.FieldImportRef).
+		All(ctx)
+	if err != nil {
+		recordSpanError(span, err)
+		return nil, err
+	}
+	for _, e := range rows {
+		if e.ExternalCode != nil {
+			owners[*e.ExternalCode] = e.ImportRef
+		}
+	}
+	return owners, nil
 }

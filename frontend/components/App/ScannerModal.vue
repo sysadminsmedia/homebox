@@ -24,7 +24,7 @@
         <!-- External code already used by another entity (assign mode) -->
         <div
           v-if="conflict"
-          class="mb-5 flex flex-col gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-sm"
+          class="mb-5 flex flex-col gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-sm [.theme-coffee_&]:text-destructive"
           role="alert"
         >
           <span>
@@ -38,12 +38,14 @@
         <!-- Unknown code: offer what to do with it -->
         <section
           v-if="unknownCode"
-          class="mb-5 flex flex-col gap-3 rounded-md border bg-accent p-4 text-accent-foreground"
+          class="mb-5 flex flex-col gap-3 rounded-md border border-primary/40 bg-primary/5 p-4 text-foreground"
           :aria-labelledby="unknownHeadingId"
         >
           <h3 :id="unknownHeadingId" class="text-sm font-medium">
             {{ t("external_code.scanner.unknown") }}
-            <code class="ml-1 break-all rounded bg-background px-1 py-0.5 font-mono">{{ unknownCode }}</code>
+            <code class="ml-1 break-all rounded bg-background px-1 py-0.5 font-mono text-foreground">{{
+              unknownCode
+            }}</code>
           </h3>
 
           <div v-if="!assigning" class="flex flex-wrap gap-2">
@@ -441,8 +443,12 @@
     if (!target?.id || !unknownCode.value) return;
     const code = unknownCode.value;
     assignBusy.value = true;
-    const res = await api.items.patch(target.id, { id: target.id, externalCode: code });
-    assignBusy.value = false;
+    let res;
+    try {
+      res = await api.items.patch(target.id, { id: target.id, externalCode: code });
+    } finally {
+      assignBusy.value = false;
+    }
     if (res.error) {
       toast.error(res.status === 409 ? t("external_code.toast.conflict") : t("external_code.toast.assign_failed"));
       return;

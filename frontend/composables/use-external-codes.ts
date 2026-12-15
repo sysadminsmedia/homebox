@@ -77,7 +77,9 @@ export function useExternalCodes() {
 
   async function lookup(code: string): Promise<ExternalCodeLookup> {
     const normalized = normalizeExternalCode(code);
-    if (!normalized) {
+    // Nothing longer than the maximum can be stored, so it can't be found
+    // (and the API would reject it as invalid instead of answering 404).
+    if (!normalized || normalized.length > EXTERNAL_CODE_MAX_LENGTH) {
       return { status: "not_found" };
     }
 

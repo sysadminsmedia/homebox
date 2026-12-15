@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting"
-	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"go.opentelemetry.io/otel"
@@ -176,6 +175,7 @@ func (svc *EntityService) EnsureImportRef(ctx context.Context, gid uuid.UUID) (i
 // Without this the import would stop half-way with a conflict.
 func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UUID, rows []reporting.ExportCSVRow) error {
 	seen := make(map[string]int, len(rows))
+	codes := make([]string, 0, len(rows))
 	for i, row := range rows {
 		code := repo.NormalizeExternalCode(row.ExternalCode)
 		if code == "" {
@@ -188,18 +188,24 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 			return externalCodeRowError(fmt.Sprintf("external code %q is used by data rows %d and %d", code, first+1, i+1))
 		}
 		seen[code] = i
+		codes = append(codes, code)
+	}
 
-		existing, err := svc.repo.Entities.GetOneByExternalCode(ctx, gid, code)
-		switch {
-		case ent.IsNotFound(err):
+	// One query for all codes instead of one per row.
+	owners, err := svc.repo.Entities.ExternalCodeOwners(ctx, gid, codes)
+	if err != nil {
+		return err
+	}
+	for i, row := range rows {
+		code := repo.NormalizeExternalCode(row.ExternalCode)
+		ownerRef, taken := owners[code]
+		if code == "" || !taken {
 			continue
-		case err != nil:
-			return err
-		case row.ImportRef != "" && existing.ImportRef == row.ImportRef:
-			continue // the row updates the entity that already has this code
-		default:
-			return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is already assigned to another entity", code, i+1))
 		}
+		if row.ImportRef != "" && ownerRef == row.ImportRef {
+			continue // the row updates the entity that already has this code
+		}
+		return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is already assigned to another entity", code, i+1))
 	}
 	return nil
 }
