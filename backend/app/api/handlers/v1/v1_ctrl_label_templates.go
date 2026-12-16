@@ -285,7 +285,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesRender() errchain.HandlerFunc {
 			CanvasData: canvasData,
 		}
 
-		baseURL := GetHBURL(r, &ctrl.config.Options, ctrl.url)
+		baseURL := ctrl.appURL(r)
 		sheetLayout := sheetLayoutFor(template, templateData)
 
 		// Handle PDF format
@@ -661,7 +661,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesPrint() errchain.HandlerFunc {
 		labelsSkipped := 0
 
 		for _, printItem := range itemsToPrint {
-			itemData, err := ctrl.buildEntityData(r.Context(), auth.GID, printItem.ID, GetHBURL(r, &ctrl.config.Options, ctrl.url))
+			itemData, err := ctrl.buildEntityData(r.Context(), auth.GID, printItem.ID, ctrl.appURL(r))
 			if err != nil {
 				log.Warn().Err(err).Str("itemID", printItem.ID.String()).Msg("failed to fetch item for printing")
 				labelsSkipped++
@@ -782,7 +782,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesRenderAssets() errchain.HandlerFun
 			CanvasData: template.CanvasData,
 		}
 		sheetLayout := sheetLayoutFor(template, templateData)
-		baseURL := GetHBURL(r, &ctrl.config.Options, ctrl.url)
+		baseURL := ctrl.appURL(r)
 
 		start, end := repo.AssetID(req.StartAssetID), repo.AssetID(req.EndAssetID)
 		existing, err := ctrl.repo.Entities.GetIDsByAssetIDRange(r.Context(), auth.GID, start, end)
@@ -898,7 +898,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesRenderLocations() errchain.Handler
 		}
 
 		if format == "pdf" {
-			baseURL := GetHBURL(r, &ctrl.config.Options, ctrl.url)
+			baseURL := ctrl.appURL(r)
 			locations := ctrl.fetchEntitiesData(r.Context(), auth.GID, req.LocationIDs, baseURL)
 			if len(locations) == 0 {
 				return fmt.Errorf("no valid locations found")
@@ -910,7 +910,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesRenderLocations() errchain.Handler
 		}
 
 		// PNG format: render single location
-		locationData, err := ctrl.buildEntityData(r.Context(), auth.GID, req.LocationIDs[0], GetHBURL(r, &ctrl.config.Options, ctrl.url))
+		locationData, err := ctrl.buildEntityData(r.Context(), auth.GID, req.LocationIDs[0], ctrl.appURL(r))
 		if err != nil {
 			return err
 		}
@@ -1024,7 +1024,7 @@ func (ctrl *V1Controller) HandleLabelTemplatesPrintLocations() errchain.HandlerF
 		labelsSkipped := 0
 
 		for _, printLoc := range locationsToPrint {
-			locationData, err := ctrl.buildEntityData(r.Context(), auth.GID, printLoc.ID, GetHBURL(r, &ctrl.config.Options, ctrl.url))
+			locationData, err := ctrl.buildEntityData(r.Context(), auth.GID, printLoc.ID, ctrl.appURL(r))
 			if err != nil {
 				log.Warn().Err(err).Str("locationID", printLoc.ID.String()).Msg("failed to fetch location for printing")
 				labelsSkipped++
