@@ -24,6 +24,12 @@ type Entity func(*sql.Selector)
 // EntityField is the predicate function for entityfield builders.
 type EntityField func(*sql.Selector)
 
+// EntityLayout is the predicate function for entitylayout builders.
+type EntityLayout func(*sql.Selector)
+
+// EntityPlacement is the predicate function for entityplacement builders.
+type EntityPlacement func(*sql.Selector)
+
 // EntityTemplate is the predicate function for entitytemplate builders.
 type EntityTemplate func(*sql.Selector)
 

@@ -44,6 +44,9 @@ const ExportSchemaVersion = 1
 // FK/scope reference that points back at it.
 const entitiesTable = "entities"
 
+// attachmentsTable is the on-disk name of the attachments table, hoisted for the same reason.
+const attachmentsTable = "attachments"
+
 // Pubsub topic names used by the export and import workers.
 const (
 	TopicCollectionExport = "collection_export"
@@ -177,14 +180,36 @@ var exportTables = []tableSpec{
 		// have entity_attachments=NULL and are linked only via
 		// attachment_thumbnail on the parent). Each ? is the same gid;
 		// dumpTable/wipeGroup expand based on placeholder count.
-		name: "attachments",
+		name: attachmentsTable,
 		scope: "entity_attachments IN (SELECT id FROM entities WHERE group_entities = ?)" +
 			" OR id IN (SELECT attachment_thumbnail FROM attachments" +
 			" WHERE attachment_thumbnail IS NOT NULL" +
 			" AND entity_attachments IN (SELECT id FROM entities WHERE group_entities = ?))",
 		pkCol:     "id",
 		fkCols:    map[string]string{"entity_attachments": entitiesTable},
-		deferCols: map[string]string{"attachment_thumbnail": "attachments"},
+		deferCols: map[string]string{"attachment_thumbnail": attachmentsTable},
+	},
+	{
+		// A layout makes a location a drawing area, and a placement puts one
+		// entity on it. Both sit after attachments because the drawing and the
+		// placement picture point at attachment rows, and the placement points
+		// at its layout. The scope goes through the entity, like entity_fields:
+		// a placement's layout is in the same group, and the id map makes
+		// the import refuse one whose layout is not in the archive.
+		name:   "entity_layouts",
+		scope:  "entity_layout_entity IN (SELECT id FROM entities WHERE group_entities = ?)",
+		pkCol:  "id",
+		fkCols: map[string]string{"entity_layout_entity": entitiesTable, "entity_layout_drawing": attachmentsTable},
+	},
+	{
+		name:  "entity_placements",
+		scope: "entity_placement_entity IN (SELECT id FROM entities WHERE group_entities = ?)",
+		pkCol: "id",
+		fkCols: map[string]string{
+			"entity_placement_entity":  entitiesTable,
+			"entity_placement_layout":  "entity_layouts",
+			"entity_placement_picture": attachmentsTable,
+		},
 	},
 	{
 		name:   "tag_entities",
@@ -409,17 +434,19 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 
 	zw := zip.NewWriter(tmp)
 
+	// Every table is read inside one transaction, so the dump is one snapshot: a save that adds an attachment and
+	// points a layout at it cannot land between two reads and leave a row whose target is not in the archive. The rows
+	// are held in memory and the snapshot is released before the zip, the progress writes and the blob copies, so no
+	// read lock outlives the reads (sqlite in rollback-journal mode would block other writers for the whole export).
+	dumped, err := s.snapshotTables(ctx, gid)
+	if err != nil {
+		_ = zw.Close()
+		return "", 0, err
+	}
+
 	counts := make(map[string]int)
-	dbSql := s.db.Sql()
 	for i, spec := range exportTables {
-		rows := []map[string]any{}
-		if !spec.omitFromExport {
-			rows, err = dumpTable(ctx, dbSql, s.dialect, spec, gid)
-			if err != nil {
-				_ = zw.Close()
-				return "", 0, fmt.Errorf("dump %s: %w", spec.name, err)
-			}
-		}
+		rows := dumped[i]
 		counts[spec.name] = len(rows)
 
 		w, err := zw.Create(spec.name + ".json")
@@ -439,8 +466,8 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 		_ = s.repos.Exports.SetProgress(ctx, gid, exportID, pct)
 	}
 
-	// Copy attachment blobs into the zip.
-	if err := s.copyAttachmentBlobs(ctx, zw, gid); err != nil {
+	// Copy attachment blobs into the zip, for the attachment rows of the same snapshot.
+	if err := s.copyAttachmentBlobs(ctx, zw, attachmentRefs(dumped)); err != nil {
 		_ = zw.Close()
 		return "", 0, fmt.Errorf("copy attachments: %w", err)
 	}
@@ -501,47 +528,62 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	return artifactPath, size, nil
 }
 
-// copyAttachmentBlobs streams every attachment blob in the group — including
-// thumbnail rows — into the zip under attachments/{attachment_id}. Lookup on
-// the import side uses the file's stem (the attachment UUID) via the id map.
-//
-// Reuses the attachments tableSpec scope so the row dump and the blob copy
-// can never disagree about which attachments belong to the group.
-func (s *ExportService) copyAttachmentBlobs(ctx context.Context, zw *zip.Writer, gid uuid.UUID) error {
-	var spec tableSpec
-	for _, t := range exportTables {
-		if t.name == "attachments" {
-			spec = t
-			break
-		}
-	}
+// attachmentRef is one attachment row's id and blob path.
+type attachmentRef struct{ id, path string }
 
-	q := "SELECT id, path FROM attachments WHERE " + rebindPlaceholders(spec.scope, s.dialect)
-	args := make([]any, 0, strings.Count(spec.scope, "?"))
-	for i := 0; i < cap(args); i++ {
-		args = append(args, gid.String())
-	}
-	rows, err := s.db.Sql().QueryContext(ctx, q, args...)
+// snapshotTables reads every exported table from one snapshot, in the order of exportTables (a table that is
+// omitted from the export gets no rows), and releases the snapshot before returning.
+func (s *ExportService) snapshotTables(ctx context.Context, gid uuid.UUID) ([][]map[string]any, error) {
+	snapshot, err := s.repos.Exports.BeginSnapshot(ctx, s.dialect == config.DriverPostgres)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("begin snapshot: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-	type attRef struct{ id, path string }
-	var refs []attRef
-	for rows.Next() {
-		var id, path string
-		if err := rows.Scan(&id, &path); err != nil {
-			return err
-		}
-		if path == "" {
+	defer func() { _ = snapshot.Rollback() }()
+
+	out := make([][]map[string]any, len(exportTables))
+	for i, spec := range exportTables {
+		out[i] = []map[string]any{}
+		if spec.omitFromExport {
 			continue
 		}
-		refs = append(refs, attRef{id: id, path: path})
+		rows, err := dumpTable(ctx, snapshot, s.dialect, spec, gid)
+		if err != nil {
+			return nil, fmt.Errorf("dump %s: %w", spec.name, err)
+		}
+		out[i] = rows
 	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
+	return out, nil
+}
 
+// attachmentRefs lists the blobs to copy from the dumped attachments rows — thumbnail rows included, and rows with
+// no path left out — so the row dump and the blob copy can never disagree about which attachments belong to the group.
+func attachmentRefs(dumped [][]map[string]any) []attachmentRef {
+	var refs []attachmentRef
+	for i, spec := range exportTables {
+		if spec.name != attachmentsTable {
+			continue
+		}
+		for _, row := range dumped[i] {
+			id, path := cellString(row["id"]), cellString(row["path"])
+			if id != "" && path != "" {
+				refs = append(refs, attachmentRef{id: id, path: path})
+			}
+		}
+	}
+	return refs
+}
+
+// cellString is a dumped cell as text: a NULL is empty, and a uuid is its string whichever form the driver returned.
+func cellString(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+// copyAttachmentBlobs streams the blob of every attachment ref — thumbnails included — into the zip under
+// attachments/{attachment_id}. Lookup on the import side uses the file's stem (the attachment UUID) via the id map.
+func (s *ExportService) copyAttachmentBlobs(ctx context.Context, zw *zip.Writer, refs []attachmentRef) error {
 	bucket, err := blob.OpenBucket(ctx, s.repos.Attachments.GetConnString())
 	if err != nil {
 		return err
@@ -659,7 +701,7 @@ func (s *ExportService) publishMutation(gid uuid.UUID) {
 // Scope clauses may contain multiple ? placeholders (e.g. for an OR-of-
 // subqueries). Each placeholder is filled with the same gid — none of the
 // existing scopes need to vary by placeholder.
-func dumpTable(ctx context.Context, db *sql.DB, dialect string, spec tableSpec, gid uuid.UUID) ([]map[string]any, error) {
+func dumpTable(ctx context.Context, db sqlQuerier, dialect string, spec tableSpec, gid uuid.UUID) ([]map[string]any, error) {
 	q := "SELECT * FROM " + spec.name
 	var args []any
 	if spec.scope != "" {
@@ -904,7 +946,7 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		}
 		setProgress(80 + int(float64(done)/float64(total)*15))
 	}
-	if err := s.restoreAttachmentBlobs(ctx, zr, idMap["attachments"], blobProgress); err != nil {
+	if err := s.restoreAttachmentBlobs(ctx, zr, idMap[attachmentsTable], blobProgress); err != nil {
 		// Compensating cleanup. The tx is already committed, so a partial blob
 		// restore leaves rows pointing at blobs that don't exist on disk and —
 		// because IsGroupReadyForImport rejects non-empty groups — blocks any
@@ -1522,7 +1564,7 @@ func remapImportRow(
 	// (it only swaps the gid prefix) and reach the blob writer; the
 	// fileblob backend doesn't resolve ".." segments. Validate the
 	// source shape strictly, then re-validate the result.
-	if spec.name == "attachments" {
+	if spec.name == attachmentsTable {
 		if err := rewriteAttachmentPath(row, srcGroupID, gid); err != nil {
 			return "", err
 		}

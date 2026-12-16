@@ -75,6 +75,27 @@ func (_u *EntityUpdate) ClearDescription() *EntityUpdate {
 	return _u
 }
 
+// SetLayoutOrder sets the "layout_order" field.
+func (_u *EntityUpdate) SetLayoutOrder(v int) *EntityUpdate {
+	_u.mutation.ResetLayoutOrder()
+	_u.mutation.SetLayoutOrder(v)
+	return _u
+}
+
+// SetNillableLayoutOrder sets the "layout_order" field if the given value is not nil.
+func (_u *EntityUpdate) SetNillableLayoutOrder(v *int) *EntityUpdate {
+	if v != nil {
+		_u.SetLayoutOrder(*v)
+	}
+	return _u
+}
+
+// AddLayoutOrder adds value to the "layout_order" field.
+func (_u *EntityUpdate) AddLayoutOrder(v int) *EntityUpdate {
+	_u.mutation.AddLayoutOrder(v)
+	return _u
+}
+
 // SetImportRef sets the "import_ref" field.
 func (_u *EntityUpdate) SetImportRef(v string) *EntityUpdate {
 	_u.mutation.SetImportRef(v)
@@ -890,6 +911,12 @@ func (_u *EntityUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entity.FieldDescription, field.TypeString)
 	}
+	if value, ok := _u.mutation.LayoutOrder(); ok {
+		_spec.SetField(entity.FieldLayoutOrder, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLayoutOrder(); ok {
+		_spec.AddField(entity.FieldLayoutOrder, field.TypeInt, value)
+	}
 	if value, ok := _u.mutation.ImportRef(); ok {
 		_spec.SetField(entity.FieldImportRef, field.TypeString, value)
 	}
@@ -1444,6 +1471,27 @@ func (_u *EntityUpdateOne) SetNillableDescription(v *string) *EntityUpdateOne {
 // ClearDescription clears the value of the "description" field.
 func (_u *EntityUpdateOne) ClearDescription() *EntityUpdateOne {
 	_u.mutation.ClearDescription()
+	return _u
+}
+
+// SetLayoutOrder sets the "layout_order" field.
+func (_u *EntityUpdateOne) SetLayoutOrder(v int) *EntityUpdateOne {
+	_u.mutation.ResetLayoutOrder()
+	_u.mutation.SetLayoutOrder(v)
+	return _u
+}
+
+// SetNillableLayoutOrder sets the "layout_order" field if the given value is not nil.
+func (_u *EntityUpdateOne) SetNillableLayoutOrder(v *int) *EntityUpdateOne {
+	if v != nil {
+		_u.SetLayoutOrder(*v)
+	}
+	return _u
+}
+
+// AddLayoutOrder adds value to the "layout_order" field.
+func (_u *EntityUpdateOne) AddLayoutOrder(v int) *EntityUpdateOne {
+	_u.mutation.AddLayoutOrder(v)
 	return _u
 }
 
@@ -2291,6 +2339,12 @@ func (_u *EntityUpdateOne) sqlSave(ctx context.Context) (_node *Entity, err erro
 	}
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entity.FieldDescription, field.TypeString)
+	}
+	if value, ok := _u.mutation.LayoutOrder(); ok {
+		_spec.SetField(entity.FieldLayoutOrder, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLayoutOrder(); ok {
+		_spec.AddField(entity.FieldLayoutOrder, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.ImportRef(); ok {
 		_spec.SetField(entity.FieldImportRef, field.TypeString, value)

@@ -136,6 +136,7 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "name", Type: field.TypeString, Size: 255},
 		{Name: "description", Type: field.TypeString, Nullable: true, Size: 1000},
+		{Name: "layout_order", Type: field.TypeInt, Default: 0},
 		{Name: "import_ref", Type: field.TypeString, Nullable: true, Size: 100},
 		{Name: "notes", Type: field.TypeString, Nullable: true, Size: 1000},
 		{Name: "quantity", Type: field.TypeFloat64, Default: 1},
@@ -170,25 +171,25 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "entities_entities_children",
-				Columns:    []*schema.Column{EntitiesColumns[26]},
-				RefColumns: []*schema.Column{EntitiesColumns[0]},
-				OnDelete:   schema.SetNull,
-			},
-			{
-				Symbol:     "entities_entities_location_entities",
 				Columns:    []*schema.Column{EntitiesColumns[27]},
 				RefColumns: []*schema.Column{EntitiesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
-				Symbol:     "entities_entity_types_entities",
+				Symbol:     "entities_entities_location_entities",
 				Columns:    []*schema.Column{EntitiesColumns[28]},
+				RefColumns: []*schema.Column{EntitiesColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "entities_entity_types_entities",
+				Columns:    []*schema.Column{EntitiesColumns[29]},
 				RefColumns: []*schema.Column{EntityTypesColumns[0]},
 				OnDelete:   schema.Restrict,
 			},
 			{
 				Symbol:     "entities_groups_entities",
-				Columns:    []*schema.Column{EntitiesColumns[29]},
+				Columns:    []*schema.Column{EntitiesColumns[30]},
 				RefColumns: []*schema.Column{GroupsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -202,27 +203,27 @@ var (
 			{
 				Name:    "entity_manufacturer",
 				Unique:  false,
-				Columns: []*schema.Column{EntitiesColumns[14]},
+				Columns: []*schema.Column{EntitiesColumns[15]},
 			},
 			{
 				Name:    "entity_model_number",
 				Unique:  false,
-				Columns: []*schema.Column{EntitiesColumns[13]},
+				Columns: []*schema.Column{EntitiesColumns[14]},
 			},
 			{
 				Name:    "entity_serial_number",
 				Unique:  false,
-				Columns: []*schema.Column{EntitiesColumns[12]},
+				Columns: []*schema.Column{EntitiesColumns[13]},
 			},
 			{
 				Name:    "entity_archived",
 				Unique:  false,
-				Columns: []*schema.Column{EntitiesColumns[9]},
+				Columns: []*schema.Column{EntitiesColumns[10]},
 			},
 			{
 				Name:    "entity_asset_id",
 				Unique:  false,
-				Columns: []*schema.Column{EntitiesColumns[10]},
+				Columns: []*schema.Column{EntitiesColumns[11]},
 			},
 		},
 	}
@@ -251,6 +252,95 @@ var (
 				Columns:    []*schema.Column{EntityFieldsColumns[10]},
 				RefColumns: []*schema.Column{EntitiesColumns[0]},
 				OnDelete:   schema.Cascade,
+			},
+		},
+	}
+	// EntityLayoutsColumns holds the columns for the "entity_layouts" table.
+	EntityLayoutsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "width", Type: field.TypeFloat64, Default: 800},
+		{Name: "height", Type: field.TypeFloat64, Default: 500},
+		{Name: "entity_layout_entity", Type: field.TypeUUID},
+		{Name: "entity_layout_drawing", Type: field.TypeUUID, Nullable: true},
+	}
+	// EntityLayoutsTable holds the schema information for the "entity_layouts" table.
+	EntityLayoutsTable = &schema.Table{
+		Name:       "entity_layouts",
+		Columns:    EntityLayoutsColumns,
+		PrimaryKey: []*schema.Column{EntityLayoutsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_layouts_entities_entity",
+				Columns:    []*schema.Column{EntityLayoutsColumns[5]},
+				RefColumns: []*schema.Column{EntitiesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_layouts_attachments_drawing",
+				Columns:    []*schema.Column{EntityLayoutsColumns[6]},
+				RefColumns: []*schema.Column{AttachmentsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entitylayout_entity_layout_entity",
+				Unique:  true,
+				Columns: []*schema.Column{EntityLayoutsColumns[5]},
+			},
+		},
+	}
+	// EntityPlacementsColumns holds the columns for the "entity_placements" table.
+	EntityPlacementsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "x", Type: field.TypeFloat64, Default: 0},
+		{Name: "y", Type: field.TypeFloat64, Default: 0},
+		{Name: "w", Type: field.TypeFloat64, Default: 0},
+		{Name: "h", Type: field.TypeFloat64, Default: 0},
+		{Name: "rotate", Type: field.TypeFloat64, Default: 0},
+		{Name: "entity_placement_entity", Type: field.TypeUUID},
+		{Name: "entity_placement_layout", Type: field.TypeUUID},
+		{Name: "entity_placement_picture", Type: field.TypeUUID, Nullable: true},
+	}
+	// EntityPlacementsTable holds the schema information for the "entity_placements" table.
+	EntityPlacementsTable = &schema.Table{
+		Name:       "entity_placements",
+		Columns:    EntityPlacementsColumns,
+		PrimaryKey: []*schema.Column{EntityPlacementsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_placements_entities_entity",
+				Columns:    []*schema.Column{EntityPlacementsColumns[8]},
+				RefColumns: []*schema.Column{EntitiesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_placements_entity_layouts_layout",
+				Columns:    []*schema.Column{EntityPlacementsColumns[9]},
+				RefColumns: []*schema.Column{EntityLayoutsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_placements_attachments_picture",
+				Columns:    []*schema.Column{EntityPlacementsColumns[10]},
+				RefColumns: []*schema.Column{AttachmentsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityplacement_entity_placement_entity_entity_placement_layout",
+				Unique:  true,
+				Columns: []*schema.Column{EntityPlacementsColumns[8], EntityPlacementsColumns[9]},
+			},
+			{
+				Name:    "entityplacement_entity_placement_layout",
+				Unique:  false,
+				Columns: []*schema.Column{EntityPlacementsColumns[9]},
 			},
 		},
 	}
@@ -797,6 +887,8 @@ var (
 		AuthTokensTable,
 		EntitiesTable,
 		EntityFieldsTable,
+		EntityLayoutsTable,
+		EntityPlacementsTable,
 		EntityTemplatesTable,
 		EntityTypesTable,
 		ExportsTable,
@@ -827,6 +919,11 @@ func init() {
 	EntitiesTable.ForeignKeys[2].RefTable = EntityTypesTable
 	EntitiesTable.ForeignKeys[3].RefTable = GroupsTable
 	EntityFieldsTable.ForeignKeys[0].RefTable = EntitiesTable
+	EntityLayoutsTable.ForeignKeys[0].RefTable = EntitiesTable
+	EntityLayoutsTable.ForeignKeys[1].RefTable = AttachmentsTable
+	EntityPlacementsTable.ForeignKeys[0].RefTable = EntitiesTable
+	EntityPlacementsTable.ForeignKeys[1].RefTable = EntityLayoutsTable
+	EntityPlacementsTable.ForeignKeys[2].RefTable = AttachmentsTable
 	EntityTemplatesTable.ForeignKeys[0].RefTable = EntitiesTable
 	EntityTemplatesTable.ForeignKeys[1].RefTable = GroupsTable
 	EntityTypesTable.ForeignKeys[0].RefTable = EntityTemplatesTable

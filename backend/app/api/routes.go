@@ -262,6 +262,15 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		r.Post("/templates/{id}/create-item", chain.ToHandlerFunc(v1Ctrl.HandleEntityTemplatesCreateItem(), userMW...))
 
 		// Label Templates
+		// Layouts
+		r.Put("/entities/{id}/order", chain.ToHandlerFunc(v1Ctrl.HandleEntitySetOrder(), userMW...))
+		r.Get("/layouts", chain.ToHandlerFunc(v1Ctrl.HandleLayoutsGetAll(), userMW...))
+		r.Post("/layouts", chain.ToHandlerFunc(v1Ctrl.HandleLayoutCreate(), userMW...))
+		r.Get("/layouts/{id}", chain.ToHandlerFunc(v1Ctrl.HandleLayoutGet(), userMW...))
+		r.Put("/layouts/{id}", chain.ToHandlerFunc(v1Ctrl.HandleLayoutSaveLayout(), userMW...))
+		r.Put("/layouts/{id}/drawing", chain.ToHandlerFunc(v1Ctrl.HandleLayoutSetDrawing(), userMW...))
+		r.Delete("/layouts/{id}", chain.ToHandlerFunc(v1Ctrl.HandleLayoutDelete(), userMW...))
+
 		r.Get("/label-templates", chain.ToHandlerFunc(v1Ctrl.HandleLabelTemplatesGetAll(), userMW...))
 		r.Post("/label-templates", chain.ToHandlerFunc(v1Ctrl.HandleLabelTemplatesCreate(), userMW...))
 		r.Get("/label-templates/presets", chain.ToHandlerFunc(v1Ctrl.HandleLabelTemplatesPresets(), userMW...))

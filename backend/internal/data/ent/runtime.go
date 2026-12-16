@@ -11,6 +11,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitylayout"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityplacement"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
@@ -168,68 +170,72 @@ func init() {
 	entityDescDescription := entityMixinFields1[1].Descriptor()
 	// entity.DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	entity.DescriptionValidator = entityDescDescription.Validators[0].(func(string) error)
+	// entityDescLayoutOrder is the schema descriptor for layout_order field.
+	entityDescLayoutOrder := entityFields[0].Descriptor()
+	// entity.DefaultLayoutOrder holds the default value on creation for the layout_order field.
+	entity.DefaultLayoutOrder = entityDescLayoutOrder.Default.(int)
 	// entityDescImportRef is the schema descriptor for import_ref field.
-	entityDescImportRef := entityFields[0].Descriptor()
+	entityDescImportRef := entityFields[1].Descriptor()
 	// entity.ImportRefValidator is a validator for the "import_ref" field. It is called by the builders before save.
 	entity.ImportRefValidator = entityDescImportRef.Validators[0].(func(string) error)
 	// entityDescNotes is the schema descriptor for notes field.
-	entityDescNotes := entityFields[1].Descriptor()
+	entityDescNotes := entityFields[2].Descriptor()
 	// entity.NotesValidator is a validator for the "notes" field. It is called by the builders before save.
 	entity.NotesValidator = entityDescNotes.Validators[0].(func(string) error)
 	// entityDescQuantity is the schema descriptor for quantity field.
-	entityDescQuantity := entityFields[2].Descriptor()
+	entityDescQuantity := entityFields[3].Descriptor()
 	// entity.DefaultQuantity holds the default value on creation for the quantity field.
 	entity.DefaultQuantity = entityDescQuantity.Default.(float64)
 	// entityDescInsured is the schema descriptor for insured field.
-	entityDescInsured := entityFields[3].Descriptor()
+	entityDescInsured := entityFields[4].Descriptor()
 	// entity.DefaultInsured holds the default value on creation for the insured field.
 	entity.DefaultInsured = entityDescInsured.Default.(bool)
 	// entityDescArchived is the schema descriptor for archived field.
-	entityDescArchived := entityFields[4].Descriptor()
+	entityDescArchived := entityFields[5].Descriptor()
 	// entity.DefaultArchived holds the default value on creation for the archived field.
 	entity.DefaultArchived = entityDescArchived.Default.(bool)
 	// entityDescAssetID is the schema descriptor for asset_id field.
-	entityDescAssetID := entityFields[5].Descriptor()
+	entityDescAssetID := entityFields[6].Descriptor()
 	// entity.DefaultAssetID holds the default value on creation for the asset_id field.
 	entity.DefaultAssetID = entityDescAssetID.Default.(int64)
 	// entityDescSyncChildEntityLocations is the schema descriptor for sync_child_entity_locations field.
-	entityDescSyncChildEntityLocations := entityFields[6].Descriptor()
+	entityDescSyncChildEntityLocations := entityFields[7].Descriptor()
 	// entity.DefaultSyncChildEntityLocations holds the default value on creation for the sync_child_entity_locations field.
 	entity.DefaultSyncChildEntityLocations = entityDescSyncChildEntityLocations.Default.(bool)
 	// entityDescSerialNumber is the schema descriptor for serial_number field.
-	entityDescSerialNumber := entityFields[7].Descriptor()
+	entityDescSerialNumber := entityFields[8].Descriptor()
 	// entity.SerialNumberValidator is a validator for the "serial_number" field. It is called by the builders before save.
 	entity.SerialNumberValidator = entityDescSerialNumber.Validators[0].(func(string) error)
 	// entityDescModelNumber is the schema descriptor for model_number field.
-	entityDescModelNumber := entityFields[8].Descriptor()
+	entityDescModelNumber := entityFields[9].Descriptor()
 	// entity.ModelNumberValidator is a validator for the "model_number" field. It is called by the builders before save.
 	entity.ModelNumberValidator = entityDescModelNumber.Validators[0].(func(string) error)
 	// entityDescManufacturer is the schema descriptor for manufacturer field.
-	entityDescManufacturer := entityFields[9].Descriptor()
+	entityDescManufacturer := entityFields[10].Descriptor()
 	// entity.ManufacturerValidator is a validator for the "manufacturer" field. It is called by the builders before save.
 	entity.ManufacturerValidator = entityDescManufacturer.Validators[0].(func(string) error)
 	// entityDescLifetimeWarranty is the schema descriptor for lifetime_warranty field.
-	entityDescLifetimeWarranty := entityFields[10].Descriptor()
+	entityDescLifetimeWarranty := entityFields[11].Descriptor()
 	// entity.DefaultLifetimeWarranty holds the default value on creation for the lifetime_warranty field.
 	entity.DefaultLifetimeWarranty = entityDescLifetimeWarranty.Default.(bool)
 	// entityDescWarrantyDetails is the schema descriptor for warranty_details field.
-	entityDescWarrantyDetails := entityFields[12].Descriptor()
+	entityDescWarrantyDetails := entityFields[13].Descriptor()
 	// entity.WarrantyDetailsValidator is a validator for the "warranty_details" field. It is called by the builders before save.
 	entity.WarrantyDetailsValidator = entityDescWarrantyDetails.Validators[0].(func(string) error)
 	// entityDescNotifyWarrantyExpiration is the schema descriptor for notify_warranty_expiration field.
-	entityDescNotifyWarrantyExpiration := entityFields[13].Descriptor()
+	entityDescNotifyWarrantyExpiration := entityFields[14].Descriptor()
 	// entity.DefaultNotifyWarrantyExpiration holds the default value on creation for the notify_warranty_expiration field.
 	entity.DefaultNotifyWarrantyExpiration = entityDescNotifyWarrantyExpiration.Default.(bool)
 	// entityDescPurchasePrice is the schema descriptor for purchase_price field.
-	entityDescPurchasePrice := entityFields[16].Descriptor()
+	entityDescPurchasePrice := entityFields[17].Descriptor()
 	// entity.DefaultPurchasePrice holds the default value on creation for the purchase_price field.
 	entity.DefaultPurchasePrice = entityDescPurchasePrice.Default.(float64)
 	// entityDescSoldPrice is the schema descriptor for sold_price field.
-	entityDescSoldPrice := entityFields[19].Descriptor()
+	entityDescSoldPrice := entityFields[20].Descriptor()
 	// entity.DefaultSoldPrice holds the default value on creation for the sold_price field.
 	entity.DefaultSoldPrice = entityDescSoldPrice.Default.(float64)
 	// entityDescSoldNotes is the schema descriptor for sold_notes field.
-	entityDescSoldNotes := entityFields[20].Descriptor()
+	entityDescSoldNotes := entityFields[21].Descriptor()
 	// entity.SoldNotesValidator is a validator for the "sold_notes" field. It is called by the builders before save.
 	entity.SoldNotesValidator = entityDescSoldNotes.Validators[0].(func(string) error)
 	// entityDescID is the schema descriptor for id field.
@@ -291,6 +297,72 @@ func init() {
 	entityfieldDescID := entityfieldMixinFields0[0].Descriptor()
 	// entityfield.DefaultID holds the default value on creation for the id field.
 	entityfield.DefaultID = entityfieldDescID.Default.(func() uuid.UUID)
+	entitylayoutMixin := schema.EntityLayout{}.Mixin()
+	entitylayoutMixinFields0 := entitylayoutMixin[0].Fields()
+	_ = entitylayoutMixinFields0
+	entitylayoutFields := schema.EntityLayout{}.Fields()
+	_ = entitylayoutFields
+	// entitylayoutDescCreatedAt is the schema descriptor for created_at field.
+	entitylayoutDescCreatedAt := entitylayoutMixinFields0[1].Descriptor()
+	// entitylayout.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entitylayout.DefaultCreatedAt = entitylayoutDescCreatedAt.Default.(func() time.Time)
+	// entitylayoutDescUpdatedAt is the schema descriptor for updated_at field.
+	entitylayoutDescUpdatedAt := entitylayoutMixinFields0[2].Descriptor()
+	// entitylayout.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entitylayout.DefaultUpdatedAt = entitylayoutDescUpdatedAt.Default.(func() time.Time)
+	// entitylayout.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entitylayout.UpdateDefaultUpdatedAt = entitylayoutDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entitylayoutDescWidth is the schema descriptor for width field.
+	entitylayoutDescWidth := entitylayoutFields[0].Descriptor()
+	// entitylayout.DefaultWidth holds the default value on creation for the width field.
+	entitylayout.DefaultWidth = entitylayoutDescWidth.Default.(float64)
+	// entitylayoutDescHeight is the schema descriptor for height field.
+	entitylayoutDescHeight := entitylayoutFields[1].Descriptor()
+	// entitylayout.DefaultHeight holds the default value on creation for the height field.
+	entitylayout.DefaultHeight = entitylayoutDescHeight.Default.(float64)
+	// entitylayoutDescID is the schema descriptor for id field.
+	entitylayoutDescID := entitylayoutMixinFields0[0].Descriptor()
+	// entitylayout.DefaultID holds the default value on creation for the id field.
+	entitylayout.DefaultID = entitylayoutDescID.Default.(func() uuid.UUID)
+	entityplacementMixin := schema.EntityPlacement{}.Mixin()
+	entityplacementMixinFields0 := entityplacementMixin[0].Fields()
+	_ = entityplacementMixinFields0
+	entityplacementFields := schema.EntityPlacement{}.Fields()
+	_ = entityplacementFields
+	// entityplacementDescCreatedAt is the schema descriptor for created_at field.
+	entityplacementDescCreatedAt := entityplacementMixinFields0[1].Descriptor()
+	// entityplacement.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entityplacement.DefaultCreatedAt = entityplacementDescCreatedAt.Default.(func() time.Time)
+	// entityplacementDescUpdatedAt is the schema descriptor for updated_at field.
+	entityplacementDescUpdatedAt := entityplacementMixinFields0[2].Descriptor()
+	// entityplacement.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entityplacement.DefaultUpdatedAt = entityplacementDescUpdatedAt.Default.(func() time.Time)
+	// entityplacement.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entityplacement.UpdateDefaultUpdatedAt = entityplacementDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entityplacementDescX is the schema descriptor for x field.
+	entityplacementDescX := entityplacementFields[0].Descriptor()
+	// entityplacement.DefaultX holds the default value on creation for the x field.
+	entityplacement.DefaultX = entityplacementDescX.Default.(float64)
+	// entityplacementDescY is the schema descriptor for y field.
+	entityplacementDescY := entityplacementFields[1].Descriptor()
+	// entityplacement.DefaultY holds the default value on creation for the y field.
+	entityplacement.DefaultY = entityplacementDescY.Default.(float64)
+	// entityplacementDescW is the schema descriptor for w field.
+	entityplacementDescW := entityplacementFields[2].Descriptor()
+	// entityplacement.DefaultW holds the default value on creation for the w field.
+	entityplacement.DefaultW = entityplacementDescW.Default.(float64)
+	// entityplacementDescH is the schema descriptor for h field.
+	entityplacementDescH := entityplacementFields[3].Descriptor()
+	// entityplacement.DefaultH holds the default value on creation for the h field.
+	entityplacement.DefaultH = entityplacementDescH.Default.(float64)
+	// entityplacementDescRotate is the schema descriptor for rotate field.
+	entityplacementDescRotate := entityplacementFields[4].Descriptor()
+	// entityplacement.DefaultRotate holds the default value on creation for the rotate field.
+	entityplacement.DefaultRotate = entityplacementDescRotate.Default.(float64)
+	// entityplacementDescID is the schema descriptor for id field.
+	entityplacementDescID := entityplacementMixinFields0[0].Descriptor()
+	// entityplacement.DefaultID holds the default value on creation for the id field.
+	entityplacement.DefaultID = entityplacementDescID.Default.(func() uuid.UUID)
 	entitytemplateMixin := schema.EntityTemplate{}.Mixin()
 	entitytemplateMixinFields0 := entitytemplateMixin[0].Fields()
 	_ = entitytemplateMixinFields0
