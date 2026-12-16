@@ -86,9 +86,9 @@ type (
 
 	EntityFieldData struct {
 		ID           uuid.UUID `json:"id,omitempty"`
-		Type         string    `json:"type"`
-		Name         string    `json:"name"`
-		TextValue    string    `json:"textValue"`
+		Type         string    `json:"type"         validate:"entity_field_type"`
+		Name         string    `json:"name"         validate:"required,max_bytes=255"`
+		TextValue    string    `json:"textValue"    validate:"max_bytes=500"`
 		NumberValue  int       `json:"numberValue"`
 		BooleanValue bool      `json:"booleanValue"`
 	}
@@ -110,7 +110,8 @@ type (
 		Manufacturer string `json:"manufacturer" validate:"max=255" extensions:"x-nullable,x-omitempty"`
 
 		// Edges
-		TagIDs []uuid.UUID `json:"tagIds"`
+		TagIDs []uuid.UUID       `json:"tagIds"`
+		Fields []EntityFieldData `json:"fields,omitempty" validate:"dive" extensions:"x-nullable,x-omitempty"`
 	}
 
 	EntityUpdate struct {
@@ -133,7 +134,7 @@ type (
 		Notes string `json:"notes"`
 		// Edges
 		TagIDs        []uuid.UUID       `json:"tagIds"`
-		Fields        []EntityFieldData `json:"fields"`
+		Fields        []EntityFieldData `json:"fields"        validate:"dive"`
 		AssetID       AssetID           `json:"assetId"       swaggertype:"string"`
 		Quantity      float64           `json:"quantity"`
 		PurchasePrice float64           `json:"purchasePrice" extensions:"x-nullable,x-omitempty"`
@@ -1333,6 +1334,7 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 			attribute.Bool("entity.parent_id.set", data.ParentID != uuid.Nil),
 			attribute.Bool("entity.entity_type_id.set", data.EntityTypeID != uuid.Nil),
 			attribute.Int("entity.tags.count", len(data.TagIDs)),
+			attribute.Int("entity.fields.count", len(data.Fields)),
 			attribute.Int64("entity.asset_id", int64(data.AssetID)),
 		))
 	defer span.End()
@@ -1365,7 +1367,31 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		return EntityOut{}, err
 	}
 
-	q := r.db.Entity.Create().
+	entityTypeID := data.EntityTypeID
+	if entityTypeID == uuid.Nil {
+		// Resolve through the pool before holding a transaction connection.
+		entityTypeID, err = r.resolveDefaultEntityType(ctx, gid, false)
+		if err != nil {
+			recordSpanError(span, err)
+			return EntityOut{}, err
+		}
+	}
+
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				log.Warn().Err(rollbackErr).Msg("failed to rollback transaction during entity creation")
+			}
+		}
+	}()
+
+	q := tx.Entity.Create().
 		SetImportRef(data.ImportRef).
 		SetName(data.Name).
 		SetQuantity(data.Quantity).
@@ -1383,17 +1409,7 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		q.SetLocationID(locationOverride)
 	}
 
-	if data.EntityTypeID != uuid.Nil {
-		q.SetEntityTypeID(data.EntityTypeID)
-	} else {
-		// Auto-resolve default "Item" entity type for the group
-		etID, err := r.resolveDefaultEntityType(ctx, gid, false)
-		if err != nil {
-			recordSpanError(span, err)
-			return EntityOut{}, err
-		}
-		q.SetEntityTypeID(etID)
-	}
+	q.SetEntityTypeID(entityTypeID)
 
 	if len(data.TagIDs) > 0 {
 		q.AddTagIDs(data.TagIDs...)
@@ -1404,6 +1420,32 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		recordSpanError(span, err)
 		return EntityOut{}, err
 	}
+
+	for _, field := range data.Fields {
+		builder := tx.EntityField.Create().
+			SetEntityID(result.ID).
+			SetType(entityfield.Type(field.Type)).
+			SetName(field.Name)
+		switch field.Type {
+		case "number":
+			builder.SetNumberValue(field.NumberValue)
+		case "boolean":
+			builder.SetBooleanValue(field.BooleanValue)
+		default:
+			builder.SetTextValue(field.TextValue)
+		}
+		if _, err = builder.Save(ctx); err != nil {
+			wrapped := fmt.Errorf("failed to create field %s: %w", field.Name, err)
+			recordSpanError(span, wrapped)
+			return EntityOut{}, wrapped
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+	committed = true
 
 	span.SetAttributes(
 		attribute.String("entity.id", result.ID.String()),
@@ -1552,12 +1594,19 @@ func (r *EntityRepository) CreateFromTemplate(ctx context.Context, gid uuid.UUID
 		fieldsCtx, fieldsSpan := entityTracer().Start(ctx, "repo.EntityRepository.CreateFromTemplate.fields",
 			trace.WithAttributes(attribute.Int("fields.count", len(data.Fields))))
 		for _, field := range data.Fields {
-			_, err = tx.EntityField.Create().
+			fieldBuilder := tx.EntityField.Create().
 				SetEntityID(newEntityID).
 				SetType(entityfield.Type(field.Type)).
-				SetName(field.Name).
-				SetTextValue(field.TextValue).
-				Save(fieldsCtx)
+				SetName(field.Name)
+			switch field.Type {
+			case "number":
+				fieldBuilder.SetNumberValue(field.NumberValue)
+			case "boolean":
+				fieldBuilder.SetBooleanValue(field.BooleanValue)
+			default:
+				fieldBuilder.SetTextValue(field.TextValue)
+			}
+			_, err = fieldBuilder.Save(fieldsCtx)
 			if err != nil {
 				wrapped := fmt.Errorf("failed to create field %s: %w", field.Name, err)
 				recordSpanError(fieldsSpan, wrapped)

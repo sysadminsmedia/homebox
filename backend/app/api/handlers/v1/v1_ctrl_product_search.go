@@ -2,6 +2,7 @@ package v1
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,9 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/hay-kot/httpkit/errchain"
 	"github.com/hay-kot/httpkit/server"
@@ -29,11 +32,20 @@ const (
 	// barcodeMaxResponseBytes caps how much of an upstream response is decoded so a
 	// misbehaving third-party API cannot drive unbounded allocation.
 	barcodeMaxResponseBytes = 4 << 20 // 4 MiB
+
+	// Ent's MaxLen validators count bytes, not Unicode code points.
+	discogsEntityStringMaxBytes = 255
+	discogsTextValueMaxBytes    = 500
 )
 
 // barcodeHTTPClient is shared by every barcode lookup so outbound requests reuse a
 // single connection pool instead of allocating a client per call.
 var barcodeHTTPClient = &http.Client{Timeout: barcodeHTTPTimeoutSec * time.Second}
+
+// discogsDetailLookupTimeout bounds enrichment across all releases returned by
+// one search. Keep it replaceable so tests can exercise deadline behavior
+// without waiting for the production timeout.
+var discogsDetailLookupTimeout = barcodeHTTPTimeoutSec * time.Second
 
 // barcodeImageMaxRedirects caps redirect hops when fetching a product image.
 const barcodeImageMaxRedirects = 5
@@ -231,6 +243,59 @@ type BARCODESPIDER_COMResponse struct {
 	} `json:"Stores"`
 }
 
+type DiscogsSearchResponse struct {
+	Results []struct {
+		ID         int            `json:"id"`
+		Title      string         `json:"title"`
+		Country    string         `json:"country"`
+		Year       flexibleString `json:"year"`
+		Format     []string       `json:"format"`
+		Label      []string       `json:"label"`
+		CatalogNo  string         `json:"catno"`
+		Genre      []string       `json:"genre"`
+		Style      []string       `json:"style"`
+		CoverImage string         `json:"cover_image"`
+	} `json:"results"`
+}
+
+type DiscogsReleaseResponse struct {
+	ID       int      `json:"id"`
+	MasterID int      `json:"master_id"`
+	Country  string   `json:"country"`
+	Released string   `json:"released"`
+	Notes    string   `json:"notes"`
+	Genres   []string `json:"genres"`
+	Styles   []string `json:"styles"`
+	Labels   []struct {
+		Name  string `json:"name"`
+		CatNo string `json:"catno"`
+	} `json:"labels"`
+	Formats []struct {
+		Name         string   `json:"name"`
+		Qty          string   `json:"qty"`
+		Text         string   `json:"text"`
+		Descriptions []string `json:"descriptions"`
+	} `json:"formats"`
+	Companies []struct {
+		Name           string `json:"name"`
+		EntityTypeName string `json:"entity_type_name"`
+	} `json:"companies"`
+	Identifiers []struct {
+		Type        string `json:"type"`
+		Value       string `json:"value"`
+		Description string `json:"description"`
+	} `json:"identifiers"`
+	Tracklist []discogsTrack `json:"tracklist"`
+}
+
+type discogsTrack struct {
+	Position  string         `json:"position"`
+	Title     string         `json:"title"`
+	Duration  string         `json:"duration"`
+	Type      string         `json:"type_"`
+	SubTracks []discogsTrack `json:"sub_tracks"`
+}
+
 func lookupUPCItemDB(iEan string) ([]repo.BarcodeProduct, error) {
 	resp, err := barcodeHTTPClient.Get("https://api.upcitemdb.com/prod/trial/lookup?upc=" + url.QueryEscape(iEan))
 	if err != nil {
@@ -316,6 +381,234 @@ func lookupBarcodespider(tokenAPI string, iEan string) ([]repo.BarcodeProduct, e
 	p.ImageURL = result.ItemAttributes.Image
 
 	return []repo.BarcodeProduct{p}, nil
+}
+
+func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.BarcodeProduct, error) {
+	if strings.TrimSpace(tokenAPI) == "" {
+		return nil, errors.New("no Discogs API token configured; set HBOX_BARCODE_TOKEN_DISCOGS")
+	}
+
+	endpoint := "https://api.discogs.com/database/search?type=release&format=vinyl&per_page=10&barcode=" + url.QueryEscape(iEan)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Discogs token="+sanitizeHeader(strings.TrimSpace(tokenAPI)))
+	req.Header.Set("User-Agent", "Homebox-Discogs-Barcode/1.0 (+https://github.com/sysadminsmedia/homebox)")
+
+	resp, err := barcodeHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("discogs API returned status code: %d", resp.StatusCode)
+	}
+
+	var result DiscogsSearchResponse
+	if err := decodeBarcodeResponse(resp.Body, &result); err != nil {
+		return nil, err
+	}
+
+	detailCtx, cancelDetails := context.WithTimeout(ctx, discogsDetailLookupTimeout)
+	defer cancelDetails()
+
+	products := make([]repo.BarcodeProduct, 0, len(result.Results))
+	for _, release := range result.Results {
+		if release.ID <= 0 || strings.TrimSpace(release.Title) == "" {
+			continue
+		}
+
+		var p repo.BarcodeProduct
+		p.SearchEngineName = "discogs.com"
+		p.Barcode = iEan
+		p.Item.Name = truncateUTF8(release.Title, discogsEntityStringMaxBytes)
+		p.ImageURL = release.CoverImage
+
+		discogsURL := "https://www.discogs.com/release/" + fmt.Sprint(release.ID)
+		p.Item.Description = "[Data provided by Discogs.](" + discogsURL + ")"
+
+		var details DiscogsReleaseResponse
+		var detailErr error
+		if detailCtx.Err() == nil {
+			details, detailErr = lookupDiscogsRelease(detailCtx, tokenAPI, release.ID)
+		} else {
+			detailErr = detailCtx.Err()
+		}
+		if detailErr != nil {
+			log.Warn().Err(detailErr).Int("release_id", release.ID).Msg("Discogs release details unavailable; using search result")
+			p.Manufacturer = strings.Join(release.Label, ", ")
+			p.ModelNumber = release.CatalogNo
+			p.Fields = discogsFallbackFields(release.ID, iEan, string(release.Year), release.Country, release.Format, release.Genre, release.Style, discogsURL)
+		} else {
+			p.Manufacturer, p.ModelNumber = discogsLabelAndCatalog(details)
+			p.Fields = discogsReleaseFields(details, iEan, discogsURL)
+		}
+		p.Manufacturer = truncateUTF8(p.Manufacturer, discogsEntityStringMaxBytes)
+		p.ModelNumber = truncateUTF8(p.ModelNumber, discogsEntityStringMaxBytes)
+		products = append(products, p)
+	}
+
+	return products, nil
+}
+
+func lookupDiscogsRelease(ctx context.Context, tokenAPI string, releaseID int) (DiscogsReleaseResponse, error) {
+	endpoint := "https://api.discogs.com/releases/" + fmt.Sprint(releaseID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return DiscogsReleaseResponse{}, err
+	}
+	req.Header.Set("Authorization", "Discogs token="+sanitizeHeader(strings.TrimSpace(tokenAPI)))
+	req.Header.Set("User-Agent", "Homebox-Discogs-Barcode/1.0 (+https://github.com/sysadminsmedia/homebox)")
+
+	resp, err := barcodeHTTPClient.Do(req)
+	if err != nil {
+		return DiscogsReleaseResponse{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return DiscogsReleaseResponse{}, fmt.Errorf("discogs release API returned status code: %d", resp.StatusCode)
+	}
+
+	var result DiscogsReleaseResponse
+	if err := decodeBarcodeResponse(resp.Body, &result); err != nil {
+		return DiscogsReleaseResponse{}, err
+	}
+	if result.ID != releaseID {
+		return DiscogsReleaseResponse{}, fmt.Errorf("discogs release response %d does not match requested ID %d", result.ID, releaseID)
+	}
+	return result, nil
+}
+
+func discogsTextField(name, value string) repo.EntityFieldData {
+	return repo.EntityFieldData{
+		Type:      "text",
+		Name:      truncateUTF8(name, discogsEntityStringMaxBytes),
+		TextValue: truncateUTF8(strings.TrimSpace(value), discogsTextValueMaxBytes),
+	}
+}
+
+func truncateUTF8(value string, maxBytes int) string {
+	if len(value) <= maxBytes {
+		return value
+	}
+	const suffix = "..."
+	limit := maxBytes - len(suffix)
+	for limit > 0 && !utf8.ValidString(value[:limit]) {
+		limit--
+	}
+	return value[:limit] + suffix
+}
+
+func appendDiscogsField(fields []repo.EntityFieldData, name, value string) []repo.EntityFieldData {
+	if strings.TrimSpace(value) == "" {
+		return fields
+	}
+	return append(fields, discogsTextField(name, value))
+}
+
+func discogsFallbackFields(releaseID int, barcode, year, country string, format, genre, style []string, discogsURL string) []repo.EntityFieldData {
+	fields := make([]repo.EntityFieldData, 0, 8)
+	fields = appendDiscogsField(fields, "Discogs Release ID", fmt.Sprint(releaseID))
+	fields = appendDiscogsField(fields, "Discogs URL", discogsURL)
+	fields = appendDiscogsField(fields, "Release Year", year)
+	fields = appendDiscogsField(fields, "Country", country)
+	fields = appendDiscogsField(fields, "Format", strings.Join(format, "; "))
+	fields = appendDiscogsField(fields, "Genre", strings.Join(genre, "; "))
+	fields = appendDiscogsField(fields, "Style", strings.Join(style, "; "))
+	fields = appendDiscogsField(fields, "Barcode", barcode)
+	return fields
+}
+
+func discogsLabelAndCatalog(release DiscogsReleaseResponse) (string, string) {
+	labels := make([]string, 0, len(release.Labels))
+	catalog := ""
+	for _, label := range release.Labels {
+		if strings.TrimSpace(label.Name) != "" && !containsString(labels, label.Name) {
+			labels = append(labels, label.Name)
+		}
+		if catalog == "" {
+			catalog = strings.TrimSpace(label.CatNo)
+		}
+	}
+	return strings.Join(labels, ", "), catalog
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+func discogsFormat(release DiscogsReleaseResponse) string {
+	parts := make([]string, 0, len(release.Formats))
+	for _, format := range release.Formats {
+		values := make([]string, 0, 3+len(format.Descriptions))
+		if strings.TrimSpace(format.Qty) != "" {
+			values = append(values, format.Qty+" x")
+		}
+		values = append(values, format.Name)
+		values = append(values, format.Descriptions...)
+		if strings.TrimSpace(format.Text) != "" {
+			values = append(values, format.Text)
+		}
+		parts = append(parts, strings.Join(values, ", "))
+	}
+	return strings.Join(parts, "; ")
+}
+
+func discogsReleaseFields(release DiscogsReleaseResponse, barcode, discogsURL string) []repo.EntityFieldData {
+	fields := make([]repo.EntityFieldData, 0, 16+len(release.Identifiers))
+	fields = appendDiscogsField(fields, "Discogs Release ID", fmt.Sprint(release.ID))
+	if release.MasterID != 0 {
+		fields = appendDiscogsField(fields, "Discogs Master ID", fmt.Sprint(release.MasterID))
+	}
+	fields = appendDiscogsField(fields, "Discogs URL", discogsURL)
+	fields = appendDiscogsField(fields, "Release Date", release.Released)
+	fields = appendDiscogsField(fields, "Country", release.Country)
+	fields = appendDiscogsField(fields, "Format", discogsFormat(release))
+	fields = appendDiscogsField(fields, "Genre", strings.Join(release.Genres, "; "))
+	fields = appendDiscogsField(fields, "Style", strings.Join(release.Styles, "; "))
+	fields = appendDiscogsField(fields, "Barcode", barcode)
+
+	for _, company := range release.Companies {
+		if company.EntityTypeName == "Pressed By" {
+			fields = appendDiscogsField(fields, "Pressed By", company.Name)
+		}
+	}
+	for _, identifier := range release.Identifiers {
+		name := strings.TrimSpace(identifier.Type)
+		if name == "" || strings.EqualFold(name, "Barcode") {
+			continue
+		}
+		if description := strings.TrimSpace(identifier.Description); description != "" {
+			name += " (" + description + ")"
+		}
+		fields = appendDiscogsField(fields, name, identifier.Value)
+	}
+	fields = appendDiscogsField(fields, "Tracklist", discogsTracklistText(release.Tracklist))
+	fields = appendDiscogsField(fields, "Edition Notes", release.Notes)
+	return fields
+}
+
+func discogsTracklistText(tracklist []discogsTrack) string {
+	return strings.Join(appendDiscogsTracks(make([]string, 0, len(tracklist)), tracklist), "; ")
+}
+
+func appendDiscogsTracks(entries []string, tracks []discogsTrack) []string {
+	for _, track := range tracks {
+		if title := strings.TrimSpace(track.Title); track.Type == "track" && title != "" {
+			parts := []string{strings.TrimSpace(track.Position), title, strings.TrimSpace(track.Duration)}
+			parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+			entries = append(entries, strings.Join(parts, " — "))
+		}
+		entries = appendDiscogsTracks(entries, track.SubTracks)
+	}
+	return entries
 }
 
 // sanitizeHeader removes control characters that could cause HTTP header injection.
@@ -457,8 +750,12 @@ func lookupOpenFacts(contact string, source openFactsSource, iEan string) ([]rep
 }
 
 // fetchImageBase64 fetches an image from the given HTTPS URL and returns it as a base64-encoded data URI.
-func fetchImageBase64(imageURL string) (string, error) {
-	res, err := barcodeImageHTTPClient.Get(imageURL)
+func fetchImageBase64(ctx context.Context, imageURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := barcodeImageHTTPClient.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -499,6 +796,39 @@ func fetchImageBase64(imageURL string) (string, error) {
 	base64.StdEncoding.Encode(out[len(prefix):], raw)
 
 	return string(out), nil
+}
+
+// enrichBarcodeImages uses one budget for all covers so slow image hosts do
+// not delay the available product metadata by a separate timeout per image.
+func enrichBarcodeImages(ctx context.Context, products []repo.BarcodeProduct) {
+	ctx, cancel := context.WithTimeout(ctx, barcodeHTTPTimeoutSec*time.Second)
+	defer cancel()
+
+	for i := range products {
+		if ctx.Err() != nil {
+			return
+		}
+
+		p := &products[i]
+
+		if len(p.ImageURL) == 0 {
+			continue
+		}
+
+		// Validate URL is HTTPS
+		u, err := url.Parse(p.ImageURL)
+		if err != nil || u.Scheme != schemeHTTPS {
+			log.Warn().Msg("Skipping non-HTTPS image URL: " + p.ImageURL)
+			continue
+		}
+
+		base64Img, err := fetchImageBase64(ctx, p.ImageURL)
+		if err != nil {
+			log.Warn().Msg("Cannot fetch image for URL: " + p.ImageURL + ": " + err.Error())
+			continue
+		}
+		p.ImageBase64 = base64Img
+	}
 }
 
 // HandleProductSearchFromBarcode godoc
@@ -548,6 +878,15 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 			})
 		}
 
+		if conf.TokenDiscogs != "" {
+			lookups = append(lookups, lookup{
+				name: "discogs.com",
+				run: func() ([]repo.BarcodeProduct, error) {
+					return lookupDiscogs(r.Context(), conf.TokenDiscogs, q.EAN)
+				},
+			})
+		}
+
 		for _, source := range openFactsSources {
 			lookups = append(lookups, lookup{
 				name: source.Name,
@@ -577,28 +916,7 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 			products = append(products, result...)
 		}
 
-		// Retrieve images if possible
-		for i := range products {
-			p := &products[i]
-
-			if len(p.ImageURL) == 0 {
-				continue
-			}
-
-			// Validate URL is HTTPS
-			u, err := url.Parse(p.ImageURL)
-			if err != nil || u.Scheme != schemeHTTPS {
-				log.Warn().Msg("Skipping non-HTTPS image URL: " + p.ImageURL)
-				continue
-			}
-
-			base64Img, err := fetchImageBase64(p.ImageURL)
-			if err != nil {
-				log.Warn().Msg("Cannot fetch image for URL: " + p.ImageURL + ": " + err.Error())
-				continue
-			}
-			p.ImageBase64 = base64Img
-		}
+		enrichBarcodeImages(r.Context(), products)
 
 		if len(products) != 0 {
 			return server.JSON(w, http.StatusOK, products)

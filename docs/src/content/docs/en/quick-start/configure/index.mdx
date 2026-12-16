@@ -97,6 +97,7 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_THUMBNAIL_HEIGHT                   | 500                                                                                            | height for generated thumbnails in pixels                                                                                                                                                 |
 | HBOX_THUMBNAIL_MAX_PIXELS               | 120000000                                                                                      | largest source image (width x height) that will be decoded to make a thumbnail; larger images are stored without a thumbnail                                                             |
 | HBOX_BARCODE_TOKEN_BARCODESPIDER        |                                                                                                | API token for BarcodeSpider.com service used for barcode product lookups. If not set, BarcodeSpider lookups will not be performed.                                                        |
+| HBOX_BARCODE_TOKEN_DISCOGS              |                                                                                                | Discogs personal access token used to find vinyl releases by barcode. If not set, Discogs lookups will not be performed.                                                                  |
 | HBOX_BARCODE_OPEN_FOOD_FACTS_CONTACT    |                                                                                                | Optional contact value included in the User-Agent for Open Food Facts, Open Beauty Facts, and Open Products Facts barcode lookups. This is sent to third-party APIs, so avoid secrets or personal PII and prefer a role/contact alias. |
 | HBOX_NOTIFIER_ALLOW_NETS                |                                                                                                | semicolon-separated list of CIDR networks to allow for notifiers (e.g., `192.168.1.0/24;10.0.0.0/8`). If set, only these networks will be allowed and all block rules are bypassed.         |
 | HBOX_NOTIFIER_BLOCK_NETS                |                                                                                                | semicolon-separated list of CIDR networks to block for notifiers (e.g., `192.168.1.0/24;10.0.0.0/8`). Provides fine-grained blocking without enabling blanket rules.                        |
@@ -121,6 +122,11 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_OTEL_ENABLE_DATABASE_TRACING       | true                                                                                           | emit spans for database operations                                                                                                                                                        |
 | HBOX_OTEL_ENABLE_HTTP_TRACING           | true                                                                                           | emit spans for HTTP requests                                                                                                                                                              |
 | HBOX_OTEL_PROXY_ENABLED                 | true                                                                                           | enable the in-process telemetry proxy endpoint that forwards frontend trace data to the configured exporter                                                                               |
+
+### Discogs attribution
+
+This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.
+“Discogs” is a trademark of Zink Media, LLC. See the [Discogs API Terms of Use](https://support.discogs.com/hc/en-us/articles/360009334593-API-Terms-of-Use).
 
     </TabItem>
     <TabItem label="CLI Options">

@@ -2,6 +2,7 @@
 package validate
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -11,6 +12,15 @@ var validate *validator.Validate
 
 func init() { // nolint
 	validate = validator.New()
+	validate.RegisterAlias("entity_field_type", "oneof=text number boolean time")
+
+	// Ent's MaxLen checks bytes, unlike the built-in string max tag.
+	if err := validate.RegisterValidation("max_bytes", func(fl validator.FieldLevel) bool {
+		limit, err := strconv.Atoi(fl.Param())
+		return err == nil && len(fl.Field().String()) <= limit
+	}); err != nil {
+		panic(err)
+	}
 
 	// Notifier schemes users are allowed to configure. Matching is done on the
 	// normalized (lower-cased) scheme rather than a raw prefix: schemes are
