@@ -675,8 +675,8 @@
         <FormTextField v-model="editState.title" :label="$t('items.edit.edit_attachment_dialog.attachment_title')" />
         <div>
           <Label for="attachment-type"> {{ $t("items.edit.edit_attachment_dialog.attachment_type") }} </Label>
-          <Select id="attachment-type" v-model:model-value="editState.type">
-            <SelectTrigger>
+          <Select v-model:model-value="editState.type">
+            <SelectTrigger id="attachment-type">
               <SelectValue :placeholder="$t('items.edit.edit_attachment_dialog.select_type')" />
             </SelectTrigger>
             <SelectContent>
@@ -756,8 +756,12 @@
               @update:model-value="maybeSyncWithParentLocation()"
             />
             <div class="flex flex-col gap-2">
-              <Label class="px-1">{{ $t("items.sync_child_locations") }}</Label>
-              <Switch v-model="item.syncChildEntityLocations" @update:model-value="syncChildEntityLocations()" />
+              <Label for="sync-child-locations" class="px-1">{{ $t("items.sync_child_locations") }}</Label>
+              <Switch
+                id="sync-child-locations"
+                v-model="item.syncChildEntityLocations"
+                @update:model-value="syncChildEntityLocations()"
+              />
             </div>
             <TagSelector v-model="item.tagIds" :tags="tags" />
             <div class="flex flex-col gap-1">
@@ -837,7 +841,13 @@
                 <FormTextField v-model="field.textValue" :label="$t('global.value')" :max-length="500" />
                 <Tooltip>
                   <TooltipTrigger as-child>
-                    <Button size="icon" variant="destructive" class="ml-2" @click="item.fields.splice(idx, 1)">
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      class="ml-2"
+                      :aria-label="$t('global.remove')"
+                      @click="item.fields.splice(idx, 1)"
+                    >
                       <MdiDelete />
                     </Button>
                   </TooltipTrigger>
@@ -931,11 +941,16 @@
                     "
                   >
                     <TooltipTrigger as-child>
-                      <a :href="attachment.path" target="_blank" rel="noopener noreferrer">
-                        <Button variant="outline" size="icon">
-                          <MdiOpenInNew />
-                        </Button>
-                      </a>
+                      <Button variant="outline" size="icon" as-child>
+                        <a
+                          :href="attachment.path"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          :aria-label="$t('items.edit.open_link')"
+                        >
+                          <MdiOpenInNew aria-hidden="true" />
+                        </a>
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
                       {{ $t("components.item.attachments_list.open_new_tab") }}
@@ -943,7 +958,12 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button variant="destructive" size="icon" @click="deleteAttachment(attachment.id)">
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        :aria-label="$t('global.delete')"
+                        @click="deleteAttachment(attachment.id)"
+                      >
                         <MdiDelete />
                       </Button>
                     </TooltipTrigger>
@@ -951,7 +971,7 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button size="icon" @click="openAttachmentEditDialog(attachment)">
+                      <Button size="icon" :aria-label="$t('global.edit')" @click="openAttachmentEditDialog(attachment)">
                         <MdiPencil />
                       </Button>
                     </TooltipTrigger>

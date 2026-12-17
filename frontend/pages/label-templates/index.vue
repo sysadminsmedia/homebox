@@ -108,7 +108,7 @@
   <BaseContainer>
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <BaseSectionHeader>{{ $t("pages.label_templates.title") }}</BaseSectionHeader>
+        <BaseSectionHeader as="h1">{{ $t("pages.label_templates.title") }}</BaseSectionHeader>
         <p v-if="templates" class="text-sm text-muted-foreground">
           {{ $t("pages.label_templates.subtitle", { count: templates.length, shared: sharedCount }) }}
         </p>

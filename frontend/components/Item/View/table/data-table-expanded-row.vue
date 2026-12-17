@@ -29,7 +29,7 @@
 <template>
   <div class="flex items-start gap-3">
     <div class="shrink-0">
-      <img :src="imageUrl" class="size-32 rounded-lg bg-muted object-cover" />
+      <img :src="imageUrl" :alt="item.name" class="size-32 rounded-lg bg-muted object-cover" />
     </div>
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       <h2 class="truncate text-xl font-bold">{{ item.name }}</h2>

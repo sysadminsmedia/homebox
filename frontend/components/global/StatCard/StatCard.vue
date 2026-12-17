@@ -1,7 +1,7 @@
 <template>
   <Card class="flex flex-col items-center bg-secondary p-3 text-secondary-foreground shadow">
     <CardHeader class="p-0">
-      <CardTitle class="text-sm font-medium">{{ title }}</CardTitle>
+      <CardTitle as="h2" class="text-sm font-medium">{{ title }}</CardTitle>
     </CardHeader>
     <CardContent class="p-0 text-2xl font-bold">
       <Currency v-if="type === 'currency'" :amount="value" />

@@ -486,7 +486,7 @@
             </NuxtLink>
           </div>
           <Select v-else v-model="selectedTemplateId">
-            <SelectTrigger>
+            <SelectTrigger :aria-label="$t('components.label_template.print_dialog.select_placeholder')">
               <SelectValue :placeholder="$t('components.label_template.print_dialog.select_placeholder')" />
             </SelectTrigger>
             <SelectContent>

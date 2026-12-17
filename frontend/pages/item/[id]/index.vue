@@ -844,10 +844,22 @@
                 <span
                   class="my-0 ml-4 inline-flex gap-2 opacity-10 transition-opacity duration-75 group-hover:opacity-100"
                 >
-                  <Button size="icon" variant="outline" class="size-8 rounded-full" @click="adjustQuantity(-1)">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    class="size-8 rounded-full"
+                    :aria-label="$t('items.decrease_quantity')"
+                    @click="adjustQuantity(-1)"
+                  >
                     <MdiMinus class="size-3" />
                   </Button>
-                  <Button size="icon" variant="outline" class="size-8 rounded-full" @click="adjustQuantity(1)">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    class="size-8 rounded-full"
+                    :aria-label="$t('items.increase_quantity')"
+                    @click="adjustQuantity(1)"
+                  >
                     <MdiPlus class="size-3" />
                   </Button>
                 </span>

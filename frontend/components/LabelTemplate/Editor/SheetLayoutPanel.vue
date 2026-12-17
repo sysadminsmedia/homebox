@@ -101,16 +101,22 @@
 
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.page_width") }}</Label>
+          <Label class="text-xs" for="lt-page-width">{{
+            $t("components.label_template.editor.sheet.page_width")
+          }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-page-width"
             :model-value="layout.pageWidth"
             :min="1"
             @update:model-value="v => setField('pageWidth', v)"
           />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.page_height") }}</Label>
+          <Label class="text-xs" for="lt-page-height">{{
+            $t("components.label_template.editor.sheet.page_height")
+          }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-page-height"
             :model-value="layout.pageHeight"
             :min="1"
             @update:model-value="v => setField('pageHeight', v)"
@@ -119,6 +125,7 @@
         <div class="space-y-1">
           <Label class="text-xs">{{ $t("components.label_template.editor.sheet.columns") }}</Label>
           <Input
+            :aria-label="$t('components.label_template.editor.sheet.columns')"
             :model-value="layout.columns"
             type="number"
             min="1"
@@ -129,6 +136,7 @@
         <div class="space-y-1">
           <Label class="text-xs">{{ $t("components.label_template.editor.sheet.rows") }}</Label>
           <Input
+            :aria-label="$t('components.label_template.editor.sheet.rows')"
             :model-value="layout.rows"
             type="number"
             min="1"
@@ -137,32 +145,42 @@
           />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.margin_top") }}</Label>
+          <Label class="text-xs" for="lt-margin-top">{{
+            $t("components.label_template.editor.sheet.margin_top")
+          }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-margin-top"
             :model-value="layout.marginTop"
             :min="0"
             @update:model-value="v => setField('marginTop', v)"
           />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.margin_left") }}</Label>
+          <Label class="text-xs" for="lt-margin-left">{{
+            $t("components.label_template.editor.sheet.margin_left")
+          }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-margin-left"
             :model-value="layout.marginLeft"
             :min="0"
             @update:model-value="v => setField('marginLeft', v)"
           />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.gap_across") }}</Label>
+          <Label class="text-xs" for="lt-gap-across">{{
+            $t("components.label_template.editor.sheet.gap_across")
+          }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-gap-across"
             :model-value="layout.gutterH"
             :min="0"
             @update:model-value="v => setField('gutterH', v)"
           />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.gap_down") }}</Label>
+          <Label class="text-xs" for="lt-gap-down">{{ $t("components.label_template.editor.sheet.gap_down") }}</Label>
           <LabelTemplateMeasurementInput
+            id="lt-gap-down"
             :model-value="layout.gutterV"
             :min="0"
             @update:model-value="v => setField('gutterV', v)"
@@ -184,12 +202,12 @@
       <p class="text-xs text-muted-foreground">{{ $t("components.label_template.editor.sheet.offset_hint") }}</p>
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.offset_x") }}</Label>
-          <LabelTemplateMeasurementInput v-model="offsetX" />
+          <Label class="text-xs" for="lt-offset-x">{{ $t("components.label_template.editor.sheet.offset_x") }}</Label>
+          <LabelTemplateMeasurementInput id="lt-offset-x" v-model="offsetX" />
         </div>
         <div class="space-y-1">
-          <Label class="text-xs">{{ $t("components.label_template.editor.sheet.offset_y") }}</Label>
-          <LabelTemplateMeasurementInput v-model="offsetY" />
+          <Label class="text-xs" for="lt-offset-y">{{ $t("components.label_template.editor.sheet.offset_y") }}</Label>
+          <LabelTemplateMeasurementInput id="lt-offset-y" v-model="offsetY" />
         </div>
       </div>
     </div>

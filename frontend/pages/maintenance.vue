@@ -17,7 +17,7 @@
 <template>
   <div>
     <BaseContainer class="flex flex-col gap-4">
-      <BaseSectionHeader> {{ $t("menu.maintenance") }} </BaseSectionHeader>
+      <BaseSectionHeader as="h1"> {{ $t("menu.maintenance") }} </BaseSectionHeader>
       <MaintenanceListView />
     </BaseContainer>
   </div>

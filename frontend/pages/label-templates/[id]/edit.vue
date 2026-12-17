@@ -392,6 +392,7 @@
 
     <template v-else-if="template">
       <!-- Header -->
+      <h1 class="sr-only">{{ settings.name }}</h1>
       <div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border bg-card px-3 py-2">
         <Button variant="ghost" size="icon" as-child>
           <NuxtLink to="/label-templates" :aria-label="$t('components.label_template.editor.header.back')">
