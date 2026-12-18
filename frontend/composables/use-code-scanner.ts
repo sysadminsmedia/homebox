@@ -144,8 +144,29 @@ export function useCodeScanner(opts: CodeScannerOptions) {
       console.warn("failed to persist selected camera", e);
     }
 
+    // Open the camera here rather than in ZXing, so this session owns its
+    // stream: if a newer session started (camera switch, close, reopen) while
+    // it was being opened, only this stream is stopped and the current one
+    // is left alone.
+    let stream: MediaStream;
     try {
-      await codeReader.decodeFromVideoDevice(newSource, opts.video.value!, (result, err) => {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: newSource } } });
+    } catch (err) {
+      if (!stale()) handleError(err);
+      return;
+    }
+    const releaseOwn = () => {
+      stream.getTracks().forEach(track => track.stop());
+      const video = opts.video.value;
+      if (video && video.srcObject === stream) video.srcObject = null;
+    };
+    if (stale()) {
+      releaseOwn();
+      return;
+    }
+
+    try {
+      await codeReader.decodeFromStream(stream, opts.video.value!, (result, err) => {
         if (stale()) return;
         if (result && !busy.value) {
           busy.value = true;
@@ -156,14 +177,11 @@ export function useCodeScanner(opts: CodeScannerOptions) {
           handleError(err);
         }
       });
-      // Closed (or switched camera) while the camera was being acquired:
-      // the stream was attached after stop(), so release it now.
-      if (stale() && !opts.active.value) {
-        codeReader.reset();
-        releaseVideo();
-      }
+      // Superseded while the stream was being attached: release it.
+      if (stale()) releaseOwn();
     } catch (err) {
-      if (!stale()) handleError(err);
+      if (stale()) releaseOwn();
+      else handleError(err);
     }
   });
 
