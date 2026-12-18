@@ -181,6 +181,11 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 		if code == "" {
 			continue
 		}
+		// Check everything the repository would reject before any row is
+		// written: a failure mid-import would leave the rows created so far.
+		if len(code) > repo.ExternalCodeMaxLen {
+			return externalCodeRowError(fmt.Sprintf("external code in data row %d is too long (at most %d bytes)", i+1, repo.ExternalCodeMaxLen))
+		}
 		if repo.LooksLikeHomeboxLink(code) {
 			return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is a Homebox link and cannot be used as an external code", code, i+1))
 		}

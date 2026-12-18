@@ -143,3 +143,24 @@ func TestCsvImport_ExternalCodes_ReimportKeepsOwnCode(t *testing.T) {
 	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(sheet))
 	require.NoError(t, err)
 }
+
+func TestCsvImport_ExternalCodes_InvalidCodesRejectedUpFront(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-invalid-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+
+	tooLong := strings.Repeat("ä", 200) // 400 bytes
+	for _, code := range []string{tooLong, "https://hb.example/a/000-001"} {
+		sheet := "HB.location\tHB.name\tHB.external_code\n" +
+			"Shelf\tFirst\tOK-1\n" +
+			"Shelf\tSecond\t" + code + "\n"
+		_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(sheet))
+		require.Error(t, err, code)
+		assert.True(t, validate.IsFieldError(err), "field error for %q", code)
+
+		// Nothing was written, so a corrected re-import can't create duplicates.
+		all, err := tRepos.Entities.GetAll(ctx, grp.ID)
+		require.NoError(t, err)
+		assert.Empty(t, all, "no entities after a rejected import")
+	}
+}

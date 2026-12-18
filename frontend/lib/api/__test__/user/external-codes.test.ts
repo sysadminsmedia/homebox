@@ -137,4 +137,16 @@ describe("external codes", () => {
     });
     expect(otherLoc.response.status).toBe(201);
   });
+
+  test("CSV import: invalid codes are a 422 field error and nothing is imported", async () => {
+    const { client } = await factories.client.singleUse();
+    for (const code of ["https://hb.example/a/000-001", "ä".repeat(200)]) {
+      const name = faker.string.alphanumeric(12);
+      const sheet = `HB.location\tHB.name\tHB.external_code\nShelf\t${name}\t${code}\n`;
+      const { response } = await client.items.import(new Blob([sheet], { type: "text/csv" }));
+      expect(response.status, code.slice(0, 30)).toBe(422);
+      const { data } = await client.items.getAll({ q: name });
+      expect(data.items).toHaveLength(0);
+    }
+  });
 });

@@ -549,6 +549,11 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 		count, err := ctrl.svc.Entities.CsvImport(spanCtx, auth.GID, file)
 		if err != nil {
 			recordCtrlSpanError(span, err)
+			// Problems in the sheet (e.g. an invalid or duplicate external
+			// code) are the client's to fix: keep their field details (422).
+			if validate.IsFieldError(err) {
+				return err
+			}
 			log.Err(err).Msg("failed to import entities")
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}
