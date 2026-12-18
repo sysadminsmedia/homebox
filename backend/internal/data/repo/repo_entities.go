@@ -922,7 +922,18 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 	}
 
 	if q.Search != "" {
-		searchPred, err := r.search.Predicate(ctx, gid, q.Search)
+		searchCtx := ctx
+		// With external codes off, search behaves as without the feature:
+		// stored codes don't match.
+		enabled, err := r.db.Group.Query().Where(group.ID(gid)).Select(group.FieldExternalCodesEnabled).Bool(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			recordSpanError(span, err)
+			return PaginationResult[EntitySummary]{}, err
+		}
+		if !enabled {
+			searchCtx = search.WithoutExternalCodes(ctx)
+		}
+		searchPred, err := r.search.Predicate(searchCtx, gid, q.Search)
 		if err != nil {
 			recordSpanError(span, err)
 			return PaginationResult[EntitySummary]{}, err

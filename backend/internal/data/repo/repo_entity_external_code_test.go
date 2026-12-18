@@ -284,14 +284,31 @@ func TestExternalCode_Location(t *testing.T) {
 
 func TestExternalCode_Searchable(t *testing.T) {
 	ctx := context.Background()
-	code := uniqueCode("SRCH")
-	e := createWithCode(t, tGroup.ID, code)
-
-	res, err := tRepos.Entities.QueryByGroup(ctx, tGroup.ID, EntityQuery{Search: code, Page: 1, PageSize: 10})
+	grp, err := tRepos.Groups.GroupCreate(ctx, "search-codes-"+fk.Str(6), uuid.Nil)
 	require.NoError(t, err)
-	require.Len(t, res.Items, 1)
-	assert.Equal(t, e.ID, res.Items[0].ID)
-	assert.Equal(t, code, res.Items[0].ExternalCode)
+	code := uniqueCode("SRCH")
+	e := createWithCode(t, grp.ID, code)
+	search := func() []EntitySummary {
+		res, err := tRepos.Entities.QueryByGroup(ctx, grp.ID, EntityQuery{Search: code, Page: 1, PageSize: 10})
+		require.NoError(t, err)
+		return res.Items
+	}
+	setEnabled := func(on bool) {
+		_, err := tRepos.Groups.GroupUpdate(ctx, grp.ID, GroupUpdate{Name: grp.Name, Currency: "usd", ExternalCodesEnabled: &on})
+		require.NoError(t, err)
+	}
+
+	// Feature off (the default): search behaves as without external codes.
+	assert.Empty(t, search(), "a stored code doesn't match while the feature is off")
+
+	setEnabled(true)
+	items := search()
+	require.Len(t, items, 1)
+	assert.Equal(t, e.ID, items[0].ID)
+	assert.Equal(t, code, items[0].ExternalCode)
+
+	setEnabled(false)
+	assert.Empty(t, search(), "turning the feature off hides codes from search again")
 }
 
 func TestExternalCode_FromTemplate(t *testing.T) {
