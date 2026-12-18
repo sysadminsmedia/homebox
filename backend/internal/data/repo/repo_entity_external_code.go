@@ -3,10 +3,12 @@ package repo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
-	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/net/idna"
 )
 
 // External codes are pre-existing third-party codes (QR codes, barcodes,
@@ -87,37 +90,216 @@ var (
 // other schemes do not.
 func LooksLikeHomeboxLink(code string) bool {
 	code = NormalizeExternalCode(code)
-	raw := code
-	if schemeRe.MatchString(code) {
-		lower := strings.ToLower(code)
-		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+	rest := code
+	if m := schemeRe.FindString(code); m != "" {
+		lower := strings.ToLower(m)
+		if lower != "http://" && lower != "https://" {
 			return false
 		}
-	} else {
-		if strings.HasPrefix(code, "/") || !strings.Contains(code, "/") {
-			return false
-		}
-		raw = "https://" + code
-	}
-	// Read the URL the way the browser does (WHATWG URL, used by the
-	// scanner): backslashes count as slashes in http(s) URLs, the path keeps
-	// its percent-encoding, and "." / ".." segments are resolved.
-	raw = strings.ReplaceAll(raw, `\`, "/")
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
+		rest = code[len(m):]
+	} else if strings.HasPrefix(code, "/") || !strings.Contains(code, "/") {
 		return false
 	}
-	p := u.EscapedPath()
-	if strings.Contains(p, "/.") {
-		trailing := strings.HasSuffix(p, "/")
-		p = path.Clean(p)
-		if trailing && p != "/" {
-			p += "/"
-		}
+	p, ok := browserURLPath(rest)
+	if !ok {
+		return false
 	}
 	p = pathRe.ReplaceAllString(p, "")
 	return homeboxEntityLinkRe.MatchString(p) || homeboxAssetLinkRe.MatchString(p)
 }
+
+// browserURLPath returns the path of an http(s) URL the way the browser's URL
+// parser (WHATWG URL, used by the scanner) reports it, given the part after
+// "scheme://". ok is false when the browser would reject the URL's host. The
+// path is not decoded: backslashes count as slashes, characters outside the
+// path set are percent-encoded, malformed escapes stay as they are, and "."
+// and ".." segments (also written as %2e) are resolved.
+func browserURLPath(rest string) (string, bool) {
+	rest = strings.ReplaceAll(rest, `\`, "/")
+	rest = strings.TrimLeft(rest, "/")
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	if !validBrowserAuthority(rest[:end]) {
+		return "", false
+	}
+	p := rest[end:]
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+
+	var segments []string
+	parts := strings.Split(p, "/")
+	if len(parts) > 0 && parts[0] == "" {
+		parts = parts[1:] // the path starts with "/"
+	}
+	for i, seg := range parts {
+		last := i == len(parts)-1
+		switch strings.ToLower(seg) {
+		case "..", ".%2e", "%2e.", "%2e%2e":
+			if len(segments) > 0 {
+				segments = segments[:len(segments)-1]
+			}
+			if last {
+				segments = append(segments, "")
+			}
+		case ".", "%2e":
+			if last {
+				segments = append(segments, "")
+			}
+		default:
+			segments = append(segments, encodeBrowserPathSegment(seg))
+		}
+	}
+	return "/" + strings.Join(segments, "/"), true
+}
+
+// encodeBrowserPathSegment percent-encodes what the browser encodes in a
+// path: controls, space, ", <, >, `, {, } and everything outside ASCII.
+func encodeBrowserPathSegment(seg string) string {
+	var b strings.Builder
+	for i := 0; i < len(seg); i++ {
+		c := seg[i]
+		if c <= 0x20 || c >= 0x7f || strings.IndexByte("\"<>`{}", c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// validBrowserAuthority reports whether the browser accepts "userinfo@host:port"
+// of an http(s) URL: a host is required and the port must fit 16 bits.
+func validBrowserAuthority(auth string) bool {
+	if i := strings.LastIndexByte(auth, '@'); i >= 0 {
+		auth = auth[i+1:]
+	}
+	host, port := auth, ""
+	if strings.HasPrefix(auth, "[") {
+		i := strings.IndexByte(auth, ']')
+		if i < 0 {
+			return false
+		}
+		host, port = auth[:i+1], strings.TrimPrefix(auth[i+1:], ":")
+		if len(auth) > i+1 && auth[i+1] != ':' {
+			return false
+		}
+		_, err := netip.ParseAddr(host[1 : len(host)-1])
+		if err != nil {
+			return false
+		}
+	} else if i := strings.LastIndexByte(auth, ':'); i >= 0 {
+		host, port = auth[:i], auth[i+1:]
+	}
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 0 || n > 65535 || strings.TrimLeft(port, "0123456789") != "" {
+			return false
+		}
+	}
+	if host == "" {
+		return false
+	}
+	if strings.HasPrefix(host, "[") {
+		return true
+	}
+	decoded, err := url.PathUnescape(host)
+	if err != nil {
+		return false
+	}
+	// The browser maps the host with UTS #46 (IDNA) and then rejects the
+	// forbidden domain code points of the URL standard.
+	ascii, err := browserIDNA.ToASCII(decoded)
+	if err != nil || ascii == "" {
+		return false
+	}
+	if strings.ContainsFunc(ascii, func(r rune) bool {
+		return r <= 0x20 || r == 0x7f || strings.ContainsRune("#%/:<>?@[\\]^|", r)
+	}) {
+		return false
+	}
+	labels := strings.Split(ascii, ".")
+	// A label the mapping emptied (such as a bare "xn--") is rejected.
+	in := strings.Split(hostDots.Replace(decoded), ".")
+	if len(in) == len(labels) {
+		for i := range in {
+			if in[i] != "" && labels[i] == "" {
+				return false
+			}
+		}
+	}
+	// A host whose last label is a number must be a valid IPv4 address.
+	if len(labels) > 1 && labels[len(labels)-1] == "" {
+		labels = labels[:len(labels)-1]
+	}
+	if _, isNum := browserIPv4Number(labels[len(labels)-1]); isNum {
+		return validBrowserIPv4(labels)
+	}
+	return true
+}
+
+// browserIPv4Number parses one part of an IPv4 host as the URL standard
+// does: decimal, 0x hexadecimal or 0-prefixed octal.
+func browserIPv4Number(part string) (uint64, bool) {
+	if part == "" {
+		return 0, false
+	}
+	base := 10
+	switch {
+	case len(part) >= 2 && (part[:2] == "0x" || part[:2] == "0X"):
+		part, base = part[2:], 16
+		if part == "" {
+			return 0, true
+		}
+	case len(part) >= 2 && part[0] == '0':
+		part, base = part[1:], 8
+	}
+	n, err := strconv.ParseUint(part, base, 64)
+	if err != nil {
+		if errors.Is(err, strconv.ErrRange) {
+			return ^uint64(0), true
+		}
+		return 0, false
+	}
+	return n, true
+}
+
+func validBrowserIPv4(parts []string) bool {
+	if len(parts) > 4 {
+		return false
+	}
+	for i, part := range parts {
+		n, ok := browserIPv4Number(part)
+		if !ok {
+			return false
+		}
+		if i < len(parts)-1 {
+			if n > 255 {
+				return false
+			}
+		} else if n >= 1<<(8*(5-len(parts))) {
+			return false
+		}
+	}
+	return true
+}
+
+// hostDots maps the dots that UTS #46 treats as label separators to ".".
+var hostDots = strings.NewReplacer("\u3002", ".", "\uff0e", ".", "\uff61", ".")
+
+// browserIDNA is the domain-to-ASCII step of the URL standard: UTS #46,
+// nontransitional, without STD3 rules, hyphen or DNS length checks.
+var browserIDNA = idna.New(
+	idna.MapForLookup(),
+	idna.Transitional(false),
+	idna.StrictDomainName(false),
+	idna.CheckHyphens(false),
+	idna.CheckJoiners(true),
+	idna.BidiRule(),
+	idna.VerifyDNSLength(false),
+)
 
 // validateExternalCode normalizes code and checks its length. The returned
 // pointer is nil for an empty code, so the column is stored as NULL.
@@ -126,9 +308,6 @@ func validateExternalCode(code string) (*string, error) {
 	if code == "" {
 		return nil, nil
 	}
-	// Bytes, not runes: the ent validator and the API's maxLength both limit
-	// the encoded length, and a rune count would let multi-byte codes through
-	// to a failing insert.
 	// Bytes, like ent's MaxLen check on the column, so a long non-ASCII code
 	// gets this field error instead of a database validation error.
 	if len(code) > ExternalCodeMaxLen {
