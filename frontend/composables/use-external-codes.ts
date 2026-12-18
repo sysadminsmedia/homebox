@@ -5,6 +5,15 @@ import { parseScanResult } from "./utils";
 /** Mirrors the backend's column limit. */
 export const EXTERNAL_CODE_MAX_LENGTH = 255;
 
+/**
+ * Whether a code is longer than the server stores. The limit counts UTF-8
+ * bytes like the backend; the inputs' maxlength counts UTF-16 units, so a
+ * non-ASCII code can pass maxlength and still be too long.
+ */
+export function externalCodeTooLong(code: string | null | undefined): boolean {
+  return new TextEncoder().encode(normalizeExternalCode(code)).length > EXTERNAL_CODE_MAX_LENGTH;
+}
+
 export type ExternalCodeLookup = { status: "found"; entity: EntityOut } | { status: "not_found" } | { status: "error" };
 
 /**
@@ -90,7 +99,7 @@ export function useExternalCodes() {
     const normalized = normalizeExternalCode(code);
     // Nothing longer than the maximum can be stored, so it can't be found
     // (and the API would reject it as invalid instead of answering 404).
-    if (!normalized || normalized.length > EXTERNAL_CODE_MAX_LENGTH) {
+    if (!normalized || externalCodeTooLong(normalized)) {
       return { status: "not_found" };
     }
 

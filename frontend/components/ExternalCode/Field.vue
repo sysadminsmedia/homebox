@@ -17,7 +17,7 @@
           spellcheck="false"
           class="w-full font-mono"
           :maxlength="EXTERNAL_CODE_MAX_LENGTH"
-          :aria-invalid="conflict || homeboxLink ? 'true' : undefined"
+          :aria-invalid="conflict || homeboxLink || tooLong ? 'true' : undefined"
           :aria-describedby="`${helpId} ${statusId}`"
           @keydown.enter.prevent="checkNow"
           @blur="checkNow"
@@ -88,14 +88,15 @@
         :id="statusId"
         class="text-sm"
         :class="
-          conflict || homeboxLink
+          conflict || homeboxLink || tooLong
             ? 'rounded-md border border-destructive bg-destructive/10 px-2 py-1 [.theme-coffee_&]:text-destructive'
             : 'px-1'
         "
         role="status"
         aria-live="polite"
       >
-        <template v-if="homeboxLink">{{ $t("external_code.homebox_link_not_allowed") }}</template>
+        <template v-if="tooLong">{{ $t("external_code.too_long") }}</template>
+        <template v-else-if="homeboxLink">{{ $t("external_code.homebox_link_not_allowed") }}</template>
         <template v-else-if="conflict">
           {{ $t("external_code.field.conflict") }}
           <NuxtLink :to="entityPath(conflict)" class="font-medium underline">{{ conflict.name }}</NuxtLink>
@@ -120,6 +121,7 @@
   import { useCodeScanner } from "~/composables/use-code-scanner";
   import {
     EXTERNAL_CODE_MAX_LENGTH,
+    externalCodeTooLong,
     entityPath,
     matchHomeboxLink,
     normalizeExternalCode,
@@ -162,6 +164,7 @@
 
   /** Homebox's own labels open their page when scanned; they can't be codes. */
   const homeboxLink = computed(() => matchHomeboxLink(value.value) !== null);
+  const tooLong = computed(() => externalCodeTooLong(value.value));
 
   function useSuggestion() {
     if (!props.suggestion) return;

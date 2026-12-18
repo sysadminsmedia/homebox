@@ -132,11 +132,21 @@
                 autocapitalize="off"
                 spellcheck="false"
                 :maxlength="EXTERNAL_CODE_MAX_LENGTH"
+                :aria-invalid="manualError ? 'true' : undefined"
+                :aria-describedby="manualError ? manualErrorId : undefined"
               />
-              <Button type="submit" variant="secondary" :disabled="manualBusy || !manualCode.trim()">
+              <Button type="submit" variant="secondary" :disabled="manualBusy || assignBusy || !manualCode.trim()">
                 {{ t("external_code.scanner.manual_submit") }}
               </Button>
             </div>
+            <p
+              v-if="manualError"
+              :id="manualErrorId"
+              class="rounded-md border border-destructive bg-destructive/10 px-2 py-1 text-sm text-foreground [.theme-coffee_&]:text-destructive"
+              role="alert"
+            >
+              {{ manualError }}
+            </p>
           </form>
 
           <Button v-if="!assignTarget" variant="outline" class="w-full" @click="openArMode">
@@ -173,6 +183,7 @@
   import { useCodeScanner } from "~/composables/use-code-scanner";
   import {
     EXTERNAL_CODE_MAX_LENGTH,
+    externalCodeTooLong,
     entityPath,
     matchHomeboxLink,
     normalizeExternalCode,
@@ -206,6 +217,13 @@
 
   const idBase = useId();
   const manualInputId = `scanner-manual-${idBase}`;
+  const manualErrorId = `scanner-manual-error-${idBase}`;
+  // A problem with the typed code, shown at (and linked to) the manual input;
+  // camera problems use errorMessage.
+  const manualError = ref<string | null>(null);
+  watch(manualCode, () => {
+    manualError.value = null;
+  });
   const unknownHeadingId = `scanner-unknown-${idBase}`;
 
   const assignSearch = useItemSearch(api, { immediate: false });
@@ -245,6 +263,7 @@
     // blocks this one (its finally leaves the flags alone).
     manualBusy.value = false;
     assignBusy.value = false;
+    manualError.value = null;
   }
 
   onMounted(() => {
@@ -361,7 +380,7 @@
    * External codes on: a known code opens its entity, a Homebox label behaves
    * as before, anything else offers to create or link.
    */
-  async function handleCode(raw: string, format?: BarcodeFormat) {
+  async function handleCode(raw: string, format?: BarcodeFormat, typed = false) {
     const mine = invocation;
     const code = normalizeExternalCode(raw);
     if (!code) {
@@ -370,15 +389,27 @@
     }
 
     errorMessage.value = null;
+    // A camera read doesn't clear a problem with the typed code.
+    if (typed) manualError.value = null;
     conflict.value = null;
     detectedBarcode.value = "";
+    // Problems with the code itself go to the manual input when it was typed.
+    const showCodeProblem = (msg: string) => {
+      if (typed) manualError.value = msg;
+      else errorMessage.value = msg;
+    };
 
     const homeboxLink = matchHomeboxLink(code);
 
     if (assignTarget.value) {
       if (homeboxLink) {
         // Homebox's own labels always open their page; they can't be codes.
-        errorMessage.value = t("external_code.homebox_link_not_allowed");
+        showCodeProblem(t("external_code.homebox_link_not_allowed"));
+        resume();
+        return;
+      }
+      if (externalCodeTooLong(code)) {
+        showCodeProblem(t("external_code.too_long"));
         resume();
         return;
       }
@@ -404,7 +435,12 @@
     }
 
     // 3. Anything else: a known external code opens, otherwise offer to
-    //    create or link.
+    //    create or link. A code too long to store can't be either.
+    if (externalCodeTooLong(code)) {
+      showCodeProblem(t("external_code.too_long"));
+      resume();
+      return;
+    }
     if ((await openIfKnown(code)) !== "unknown" || mine !== invocation) return;
 
     unknownCode.value = code;
@@ -437,6 +473,8 @@
     }
 
     let res;
+    // A typed code must not start while this write runs (it can't be undone).
+    assignBusy.value = true;
     try {
       res = await api.items.patch(entityId, { id: entityId, externalCode: code });
     } catch (err) {
@@ -445,6 +483,8 @@
       toast.error(t("external_code.toast.assign_failed"));
       resume();
       return;
+    } finally {
+      if (mine === invocation) assignBusy.value = false;
     }
     if (mine !== invocation) return;
     if (res.error) {
@@ -514,7 +554,10 @@
   }
 
   async function submitManual() {
-    if (manualBusy.value) return;
+    if (manualBusy.value || assignBusy.value) return;
+    // The typed code replaces whatever the camera is still working on: a
+    // lookup of an earlier camera read is stale from here on.
+    newInvocation();
     const mine = invocation;
     manualBusy.value = true;
     // Pause the camera while the typed code is handled; handleCode resumes it
@@ -523,7 +566,7 @@
     unknownCode.value = "";
     assigning.value = false;
     try {
-      await handleCode(manualCode.value);
+      await handleCode(manualCode.value, undefined, true);
     } finally {
       if (mine === invocation) manualBusy.value = false;
     }
