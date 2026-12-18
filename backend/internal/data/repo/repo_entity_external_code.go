@@ -240,7 +240,15 @@ var externalCodeOwnersBatchSize = 1000
 // ExternalCodeOwners returns, for each of the given codes that is in use in
 // the group, the import ref of the entity that carries it (one query, for
 // checking a whole CSV sheet). Codes are expected to be normalized.
-func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID, codes []string) (map[string]string, error) {
+// ExternalCodeOwner is the entity that carries a code, as needed to check a
+// CSV sheet: its import ref (to recognize the row that updates it) and its
+// name (to tell the user who has the code).
+type ExternalCodeOwner struct {
+	ImportRef string
+	Name      string
+}
+
+func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID, codes []string) (map[string]ExternalCodeOwner, error) {
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.ExternalCodeOwners",
 		trace.WithAttributes(
 			attribute.String("group.id", gid.String()),
@@ -248,7 +256,7 @@ func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID
 		))
 	defer span.End()
 
-	owners := make(map[string]string, len(codes))
+	owners := make(map[string]ExternalCodeOwner, len(codes))
 	if len(codes) == 0 {
 		return owners, nil
 	}
@@ -258,7 +266,7 @@ func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID
 	for _, batch := range lo.Chunk(codes, externalCodeOwnersBatchSize) {
 		rows, err := r.db.Entity.Query().
 			Where(entity.ExternalCodeIn(batch...), entity.HasGroupWith(group.ID(gid))).
-			Select(entity.FieldExternalCode, entity.FieldImportRef).
+			Select(entity.FieldExternalCode, entity.FieldImportRef, entity.FieldName).
 			All(ctx)
 		if err != nil {
 			recordSpanError(span, err)
@@ -266,7 +274,7 @@ func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID
 		}
 		for _, e := range rows {
 			if e.ExternalCode != nil {
-				owners[*e.ExternalCode] = e.ImportRef
+				owners[*e.ExternalCode] = ExternalCodeOwner{ImportRef: e.ImportRef, Name: e.Name}
 			}
 		}
 	}

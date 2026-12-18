@@ -54,6 +54,7 @@
             "import_dialog": {
                 "change_warning": "Behavior for imports with existing import_refs has changed. If an import_ref is present in the CSV file, the \nitem will be updated with the values in the CSV file.",
                 "description": "Import a CSV file containing your items, labels, and locations. See documentation for more information on the \nrequired format.",
+                "refused": "The file was not imported. Nothing was changed unless the message below says otherwise.",
                 "title": "Import CSV File",
                 "toast": {
                     "import_failed": "Import failed. Please try again later.",

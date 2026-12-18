@@ -292,7 +292,7 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 			Manufacturer: item.Manufacturer,
 			ModelNumber:  item.ModelNumber,
 			SerialNumber: item.SerialNumber,
-			ExternalCode: item.ExternalCode,
+			ExternalCode: csvExternalCode(item),
 
 			LifetimeWarranty: item.LifetimeWarranty,
 			WarrantyExpires:  item.WarrantyExpires,
@@ -356,6 +356,17 @@ func generateEntityURL(entity repo.EntityOut, d string) string {
 		prefix = "location"
 	}
 	return fmt.Sprintf("%s/%s/%s", d, prefix, entity.ID.String())
+}
+
+// csvExternalCode is the code written to the CSV for an entity. Location
+// codes are left out: the CSV import can't restore an entity as a location
+// (rows are created as items, locations only from the location path), so a
+// location's code would end up on an item. The collection export keeps them.
+func csvExternalCode(entity repo.EntityOut) string {
+	if entity.EntityType != nil && entity.EntityType.IsLocation {
+		return ""
+	}
+	return entity.ExternalCode
 }
 
 // CSV writes the current sheet to a 2d array, for compatibility with TSV/CSV files.

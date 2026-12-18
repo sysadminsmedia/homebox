@@ -25,6 +25,18 @@
         </span>
       </div>
 
+      <!-- Why the server refused the sheet (e.g. a duplicate external code). The
+           dialog stays open with the file selected, so it can be fixed and sent
+           again. -->
+      <div
+        v-if="importError"
+        role="alert"
+        class="rounded-md border border-destructive bg-destructive/10 p-3 text-sm [.theme-coffee_&]:text-destructive"
+      >
+        <p class="font-medium">{{ $t("components.app.import_dialog.refused") }}</p>
+        <p v-if="importErrorDetail" class="mt-1 break-words">{{ importErrorDetail }}</p>
+      </div>
+
       <form class="flex flex-col gap-4" @submit.prevent="submitCsvFile">
         <Input ref="importRef" type="file" accept=".csv,.tsv" @change="setFile" />
 
@@ -69,10 +81,14 @@
   const importCsv = ref<File | undefined>(undefined);
   const importLoading = ref(false);
   const importRef = ref<HTMLInputElement>();
+  const importError = ref(false);
+  const importErrorDetail = ref("");
   whenever(
     () => !dialog.value,
     () => {
       importCsv.value = undefined;
+      importError.value = false;
+      importErrorDetail.value = "";
     }
   );
 
@@ -83,6 +99,18 @@
     }
 
     importCsv.value = result.files[0];
+    importError.value = false;
+    importErrorDetail.value = "";
+  }
+
+  /** The server's reason, e.g. {"error":"Validation Error","fields":{"HB.external_code":"…"}}. */
+  function errorDetail(body: unknown): string {
+    const b = body as { error?: unknown; fields?: unknown } | null;
+    if (b && b.fields && typeof b.fields === "object") {
+      const msgs = Object.values(b.fields as Record<string, unknown>).filter(m => typeof m === "string");
+      if (msgs.length > 0) return msgs.join(" ");
+    }
+    return b && typeof b.error === "string" ? b.error : "";
   }
 
   async function submitCsvFile() {
@@ -92,11 +120,28 @@
     }
 
     importLoading.value = true;
+    importError.value = false;
+    importErrorDetail.value = "";
 
-    const { error } = await api.items.import(importCsv.value);
+    let failed = false;
+    let detail = "";
+    try {
+      const res = await api.items.import(importCsv.value);
+      failed = res.error;
+      if (failed) detail = errorDetail(res.data);
+    } catch (err) {
+      console.error("CSV import failed", err);
+      failed = true;
+    }
 
-    if (error) {
+    if (failed) {
+      // Keep the dialog and the chosen file: the sheet was refused (nothing is
+      // announced as imported) and can be fixed and sent again.
+      importLoading.value = false;
+      importError.value = true;
+      importErrorDetail.value = detail;
       toast.error(t("components.app.import_dialog.toast.import_failed"));
+      return;
     }
 
     // Reset

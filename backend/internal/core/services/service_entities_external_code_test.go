@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
@@ -163,4 +166,77 @@ func TestCsvImport_ExternalCodes_InvalidCodesRejectedUpFront(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, all, "no entities after a rejected import")
 	}
+}
+
+func TestCsvExport_LeavesOutLocationCodes(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-loc-code-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+	locType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, true)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, false)
+	require.NoError(t, err)
+
+	_, err = tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "Shelf", EntityTypeID: locType.ID, ExternalCode: "LOC-CODE-1"})
+	require.NoError(t, err)
+
+	// Only a location has a code: nothing to export, no column.
+	rows, err := tSvc.Entities.ExportCSV(ctx, grp.ID, "https://homebox.example")
+	require.NoError(t, err)
+	assert.NotContains(t, rows[0], externalCodeHeader)
+
+	_, err = tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "Drill", EntityTypeID: itemType.ID, ExternalCode: "ITEM-CODE-1"})
+	require.NoError(t, err)
+	rows, err = tSvc.Entities.ExportCSV(ctx, grp.ID, "https://homebox.example")
+	require.NoError(t, err)
+	col := slices.Index(rows[0], externalCodeHeader)
+	require.GreaterOrEqual(t, col, 0)
+	for _, r := range rows[1:] {
+		assert.NotEqual(t, "LOC-CODE-1", r[col], "location codes are not exported")
+	}
+	assert.True(t, slices.ContainsFunc(rows[1:], func(r []string) bool { return r[col] == "ITEM-CODE-1" }))
+}
+
+func TestCsvImport_ExternalCodes_ConflictNamesTheOwner(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-owner-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, false)
+	require.NoError(t, err)
+	_, err = tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "Old drill", EntityTypeID: itemType.ID, ExternalCode: "TAKEN-1"})
+	require.NoError(t, err)
+
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader("HB.location\tHB.name\tHB.external_code\nShelf\tNew drill\tTAKEN-1\n"))
+	require.Error(t, err)
+	assert.True(t, validate.IsFieldError(err))
+	assert.Contains(t, err.Error(), "Old drill")
+}
+
+func TestCsvRowFailure_ReportsImportedRows(t *testing.T) {
+	row := reporting.ExportCSVRow{Name: "Saw", ExternalCode: " C-9 "}
+	conflict := validate.NewRequestError(repo.ErrExternalCodeConflict, http.StatusConflict)
+
+	err := csvRowFailure(conflict, 3, row, 3)
+	require.True(t, validate.IsFieldError(err))
+	assert.Contains(t, err.Error(), "C-9")
+	assert.Contains(t, err.Error(), "in data row 4")
+	assert.Contains(t, err.Error(), "Saw")
+	assert.Contains(t, err.Error(), "data rows 1-3 were imported")
+
+	err = csvRowFailure(conflict, 0, row, 0)
+	assert.Contains(t, err.Error(), "no rows were imported")
+
+	other := errors.New("disk full")
+	assert.Equal(t, other, csvRowFailure(other, 3, row, 3), "other errors pass through")
+}
+
+func TestCsvImport_NewRowIsCreatedWithItsCode(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-create-code-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader("HB.location\tHB.name\tHB.external_code\nShelf\tLevel\tLVL-1\n"))
+	require.NoError(t, err)
+	got, err := tRepos.Entities.GetOneByExternalCode(ctx, grp.ID, "LVL-1")
+	require.NoError(t, err)
+	assert.Equal(t, "Level", got.Name)
 }

@@ -203,20 +203,41 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 	}
 	for i, row := range rows {
 		code := repo.NormalizeExternalCode(row.ExternalCode)
-		ownerRef, taken := owners[code]
+		owner, taken := owners[code]
 		if code == "" || !taken {
 			continue
 		}
-		if row.ImportRef != "" && ownerRef == row.ImportRef {
+		if row.ImportRef != "" && owner.ImportRef == row.ImportRef {
 			continue // the row updates the entity that already has this code
 		}
-		return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is already assigned to another entity", code, i+1))
+		// Name the owner: after an interrupted import it is often a row of the
+		// same sheet that was already imported (without an import ref).
+		return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is already assigned to %q", code, i+1, owner.Name))
 	}
 	return nil
 }
 
 func externalCodeRowError(msg string) error {
 	return validate.NewFieldErrors(validate.NewFieldError(reporting.ExternalCodeColumn, msg))
+}
+
+// csvRowFailure explains an external code conflict that happens while the
+// rows are written: the preflight can't reserve codes, so another user may
+// take one in the meantime. The import isn't atomic, so the error says which
+// rows were already imported (all rows before this one) and that this row and
+// the rest were not, so the sheet can be corrected and the remaining rows
+// imported. Other errors are returned unchanged.
+func csvRowFailure(err error, index int, row reporting.ExportCSVRow, imported int) error {
+	if !repo.IsExternalCodeConflict(err) {
+		return err
+	}
+	done := "no rows were imported"
+	if imported > 0 {
+		done = fmt.Sprintf("data rows 1-%d were imported", imported)
+	}
+	return externalCodeRowError(fmt.Sprintf(
+		"external code %q in data row %d (%q) was assigned to another entity during the import; %s, data row %d and the rows after it were not",
+		repo.NormalizeExternalCode(row.ExternalCode), index+1, row.Name, done, index+1))
 }
 
 // csvRowExternalCode returns the code to write for a row: nil (keep the
@@ -446,9 +467,16 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 				ParentID:    locationID,
 				TagIDs:      tagIds,
 			}
+			// Create the entity with its code in one write, so a code taken in
+			// the meantime fails the row before it exists (no entity is left
+			// behind without the code the sheet asked for).
+			if code := csvRowExternalCode(importExternalCodes, row); code != nil {
+				newEntity.ExternalCode = *code
+			}
 
 			entity, err = svc.repo.Entities.Create(ctx, gid, newEntity)
 			if err != nil {
+				err = csvRowFailure(err, i, row, finished)
 				recordServiceSpanError(rowSpan, err)
 				rowSpan.End()
 				recordServiceSpanError(importSpan, err)
@@ -528,6 +556,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 
 		_, err = svc.repo.Entities.UpdateByGroup(ctx, gid, updateEntity)
 		if err != nil {
+			err = csvRowFailure(err, i, row, finished)
 			recordServiceSpanError(rowSpan, err)
 			rowSpan.End()
 			recordServiceSpanError(importSpan, err)
