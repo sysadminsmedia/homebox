@@ -87,8 +87,10 @@ or other non-ASCII text) or a Homebox link as a code is rejected before anything
 - The codes are checked before anything is written. If another user assigns one of them while the import runs,
   the import stops at that row; the error names the row and says which rows before it were imported.
 - Importing the same sheet again after an interrupted import is refused when rows without `HB.import_ref` were
-  already imported with their codes: those rows would be created a second time. Remove the rows that were imported
-  (the error names the item that has the code), or give every row an `HB.import_ref` so a new import updates them.
+  already imported with their codes: those rows would be created a second time. Remove the rows that were already
+  imported from the sheet (the error names the item that has the code) and import the rest. Adding `HB.import_ref`
+  only to the sheet doesn't help, because the items already imported don't have it. Give every row an
+  `HB.import_ref` before the first import, so that importing the sheet again updates those items instead.
 
 ### Type Key
 | Type    | Format                                              |
