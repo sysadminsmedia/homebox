@@ -87,8 +87,8 @@
   const importRef = ref<HTMLInputElement>();
   const importError = ref(false);
   const importErrorDetail = ref("");
-  // No answer the client can rely on (network error, or a server error without
-  // a reason): the import may have written rows, so don't say it didn't.
+  // No answer the client can rely on (network error or server error): the
+  // import may have written rows, so don't say it didn't.
   const importUnconfirmed = ref(false);
   // Changes when the dialog opens or another file is chosen. A response for an
   // earlier attempt then only reports its outcome as a toast and leaves the
@@ -153,7 +153,9 @@
       failed = res.error;
       if (failed) {
         detail = errorDetail(res.data);
-        unconfirmed = res.status >= 500 && !detail;
+        // A server error doesn't say whether rows were written (its reason,
+        // shown below, may say more); only a refusal (4xx) means nothing was.
+        unconfirmed = res.status >= 500;
       }
     } catch (err) {
       console.error("CSV import failed", err);
