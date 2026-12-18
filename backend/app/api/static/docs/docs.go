@@ -5696,7 +5696,7 @@ const docTemplate = `{
                     "x-omitempty": true
                 },
                 "externalCode": {
-                    "description": "ExternalCode is a pre-existing third-party code (QR code, barcode,\nasset tag). Unique within the group; empty means none.",
+                    "description": "ExternalCode is a pre-existing third-party code (QR code, barcode,\nasset tag). Unique within the group; empty means none.\nAt most 255 bytes, counted after surrounding whitespace and control\ncharacters (such as a scanner's CR/LF) are removed.",
                     "type": "string",
                     "maxLength": 255,
                     "x-nullable": true,

@@ -909,6 +909,8 @@ export interface EntityCreate {
   /**
    * ExternalCode is a pre-existing third-party code (QR code, barcode,
    * asset tag). Unique within the group; empty means none.
+   * At most 255 bytes, counted after surrounding whitespace and control
+   * characters (such as a scanner's CR/LF) are removed.
    * @maxLength 255
    */
   externalCode?: string | null;

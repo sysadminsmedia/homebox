@@ -110,7 +110,9 @@ type (
 		Manufacturer string `json:"manufacturer" validate:"max=255" extensions:"x-nullable,x-omitempty"`
 		// ExternalCode is a pre-existing third-party code (QR code, barcode,
 		// asset tag). Unique within the group; empty means none.
-		ExternalCode string `json:"externalCode" validate:"max=255" extensions:"x-nullable,x-omitempty"`
+		// At most 255 bytes, counted after surrounding whitespace and control
+		// characters (such as a scanner's CR/LF) are removed.
+		ExternalCode string `json:"externalCode" extensions:"x-nullable,x-omitempty" maxLength:"255"`
 
 		// Edges
 		TagIDs []uuid.UUID       `json:"tagIds"`
