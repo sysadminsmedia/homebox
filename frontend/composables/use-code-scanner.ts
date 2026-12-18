@@ -30,6 +30,22 @@ export function useCodeScanner(opts: CodeScannerOptions) {
   const errorMessage = ref<string | null>(null);
   const busy = ref(false);
   const codeReader = new BrowserMultiFormatReader();
+  // Every start/stop and every camera switch gets a new number. Work that
+  // finishes after a newer one began (camera still being acquired when the
+  // scanner closes, results of a previous camera) is discarded, and a camera
+  // stream it opened is stopped. ZXing's reset() can't cancel an acquisition
+  // that is already in progress.
+  let session = 0;
+
+  /** Stop any camera stream attached to the preview and detach it. */
+  const releaseVideo = () => {
+    const video = opts.video.value;
+    const stream = video?.srcObject;
+    if (stream && typeof (stream as MediaStream).getTracks === "function") {
+      (stream as MediaStream).getTracks().forEach(track => track.stop());
+    }
+    if (video) video.srcObject = null;
+  };
 
   const handleError = (error: unknown) => {
     console.error("Scanner error:", error);
@@ -37,6 +53,8 @@ export function useCodeScanner(opts: CodeScannerOptions) {
   };
 
   const start = async () => {
+    const mySession = ++session;
+    const stale = () => mySession !== session || !opts.active.value;
     errorMessage.value = null;
     busy.value = false;
     if (!(navigator && navigator.mediaDevices && "enumerateDevices" in navigator.mediaDevices)) {
@@ -49,7 +67,9 @@ export function useCodeScanner(opts: CodeScannerOptions) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
         stream.getTracks().forEach(track => track.stop());
+        if (stale()) return;
       } catch (err: unknown) {
+        if (stale()) return;
         if (err instanceof Error && err.name === "NotAllowedError") {
           errorMessage.value = t("scanner.permission_denied");
           return;
@@ -58,6 +78,7 @@ export function useCodeScanner(opts: CodeScannerOptions) {
       }
 
       const devices = await codeReader.listVideoInputDevices();
+      if (stale()) return;
       sources.value = devices;
 
       if (devices.length > 0) {
@@ -81,12 +102,14 @@ export function useCodeScanner(opts: CodeScannerOptions) {
         errorMessage.value = t("scanner.no_sources");
       }
     } catch (err) {
-      handleError(err);
+      if (!stale()) handleError(err);
     }
   };
 
   const stop = () => {
+    session++;
     codeReader.reset();
+    releaseVideo();
     sources.value = [];
     selectedSource.value = null;
     busy.value = false;
@@ -111,6 +134,8 @@ export function useCodeScanner(opts: CodeScannerOptions) {
 
   watch(selectedSource, async newSource => {
     if (!opts.active.value || !newSource) return;
+    const mySession = ++session;
+    const stale = () => mySession !== session || !opts.active.value;
     codeReader.reset();
 
     try {
@@ -121,6 +146,7 @@ export function useCodeScanner(opts: CodeScannerOptions) {
 
     try {
       await codeReader.decodeFromVideoDevice(newSource, opts.video.value!, (result, err) => {
+        if (stale()) return;
         if (result && !busy.value) {
           busy.value = true;
           void opts.onResult(result);
@@ -130,8 +156,14 @@ export function useCodeScanner(opts: CodeScannerOptions) {
           handleError(err);
         }
       });
+      // Closed (or switched camera) while the camera was being acquired:
+      // the stream was attached after stop(), so release it now.
+      if (stale() && !opts.active.value) {
+        codeReader.reset();
+        releaseVideo();
+      }
     } catch (err) {
-      handleError(err);
+      if (!stale()) handleError(err);
     }
   });
 

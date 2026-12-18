@@ -182,7 +182,8 @@
       return;
     }
     const res = await lookup(normalized);
-    if (seq !== lookupSeq) return;
+    // Only the latest lookup, and only while the field still holds that code.
+    if (seq !== lookupSeq || normalizeExternalCode(value.value) !== normalized) return;
     conflict.value = res.status === "found" && res.entity.id !== props.entityId ? res.entity : null;
   }
 
@@ -190,6 +191,13 @@
     void check(value.value);
   }
 
+  // A changed value makes any pending lookup and the shown hint stale right
+  // away; the new lookup itself is debounced.
+  watch(value, (v, old) => {
+    if (normalizeExternalCode(v) === normalizeExternalCode(old)) return;
+    lookupSeq++;
+    conflict.value = null;
+  });
   watchDebounced(value, v => check(v), { debounce: 400, maxWait: 1500 });
 
   // Re-check when the form is reset or prefilled from outside (e.g. a scan

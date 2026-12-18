@@ -223,6 +223,15 @@
     onResult: (result: Result) => handleResult(result),
   });
 
+  // The current scanner invocation. A new one starts when the dialog opens,
+  // closes or the user scans again; async work checks after every await that
+  // its invocation is still current, and otherwise does nothing (no
+  // navigation, no toast, no closing, no state change).
+  let invocation = 0;
+  function newInvocation() {
+    invocation++;
+  }
+
   function resetState() {
     detectedBarcode.value = "";
     detectedBarcodeType.value = "";
@@ -236,6 +245,7 @@
 
   onMounted(() => {
     const cleanup = registerOpenDialogCallback(DialogID.Scanner, params => {
+      newInvocation();
       resetState();
       assignTarget.value = params?.assignTo ?? null;
     });
@@ -244,6 +254,7 @@
 
   watch(open, isOpen => {
     if (!isOpen) {
+      newInvocation();
       assignTarget.value = null;
       resetState();
     }
@@ -275,13 +286,15 @@
    * digits typed by a handheld scanner (which reports no symbology).
    */
   function looksLikeProductBarcode(code: string, format: BarcodeFormat | undefined) {
-    if (format !== undefined) return isProductBarcode(format);
+    // EAN-8 from the camera counts too, like 8 typed digits. (isProductBarcode
+    // stays as it is: the scanner without external codes uses it.)
+    if (format !== undefined) return isProductBarcode(format) || format === BarcodeFormat.EAN_8;
     return /^(\d{8}|\d{12,13})$/.test(code);
   }
 
   function showProductBarcode(code: string, format: BarcodeFormat | undefined) {
     detectedBarcode.value = code;
-    if (format !== undefined && isProductBarcode(format)) {
+    if (format !== undefined && looksLikeProductBarcode(code, format)) {
       detectedBarcodeType.value = BarcodeFormat[format].replaceAll("_", "-");
     } else {
       // Typed by a handheld scanner: name the symbology by its length.
@@ -290,8 +303,10 @@
     }
   }
 
-  async function openIfKnown(code: string): Promise<"opened" | "unknown" | "error"> {
+  async function openIfKnown(code: string): Promise<"opened" | "unknown" | "error" | "stale"> {
+    const mine = invocation;
     const found = await lookup(code);
+    if (mine !== invocation) return "stale";
     if (found.status === "found") {
       announcement.value = t("external_code.scanner.found", { name: found.entity.name });
       closeDialog(DialogID.Scanner);
@@ -343,6 +358,7 @@
    * as before, anything else offers to create or link.
    */
   async function handleCode(raw: string, format?: BarcodeFormat) {
+    const mine = invocation;
     const code = normalizeExternalCode(raw);
     if (!code) {
       resume();
@@ -377,7 +393,7 @@
     // 2. Product barcodes: open the item if the code is stored as its
     //    external code, otherwise the default "barcode detected" box.
     if (looksLikeProductBarcode(code, format)) {
-      if ((await openIfKnown(code)) !== "unknown") return;
+      if ((await openIfKnown(code)) !== "unknown" || mine !== invocation) return;
       showProductBarcode(code, format);
       resume();
       return;
@@ -385,17 +401,20 @@
 
     // 3. Anything else: a known external code opens, otherwise offer to
     //    create or link.
-    if ((await openIfKnown(code)) !== "unknown") return;
+    if ((await openIfKnown(code)) !== "unknown" || mine !== invocation) return;
 
     unknownCode.value = code;
     announcement.value = t("external_code.scanner.unknown_announcement", { code });
     // Keep the camera paused on this code until the user decides.
     await nextTick();
+    if (mine !== invocation) return;
     firstActionRef.value?.$el?.focus();
   }
 
   async function assignCode(entityId: string, code: string) {
+    const mine = invocation;
     const existing = await lookup(code);
+    if (mine !== invocation) return;
     if (existing.status === "found") {
       if (existing.entity.id === entityId) {
         toast.info(t("external_code.toast.already_assigned"));
@@ -413,7 +432,17 @@
       return;
     }
 
-    const res = await api.items.patch(entityId, { id: entityId, externalCode: code });
+    let res;
+    try {
+      res = await api.items.patch(entityId, { id: entityId, externalCode: code });
+    } catch (err) {
+      if (mine !== invocation) return;
+      console.error("assigning external code failed", err);
+      toast.error(t("external_code.toast.assign_failed"));
+      resume();
+      return;
+    }
+    if (mine !== invocation) return;
     if (res.error) {
       toast.error(res.status === 409 ? t("external_code.toast.conflict") : t("external_code.toast.assign_failed"));
       resume();
@@ -431,7 +460,9 @@
   }
 
   async function startAssigning() {
+    const mine = invocation;
     await entityTypeStore.ensureFetched();
+    if (mine !== invocation) return;
     assignSearch.entityTypeIds.value = entityTypeStore.allTypes.map(et => et.id);
     assignSelection.value = null;
     assigning.value = true;
@@ -442,13 +473,20 @@
     const target = assignSelection.value;
     if (!target?.id || !unknownCode.value) return;
     const code = unknownCode.value;
+    const mine = invocation;
     assignBusy.value = true;
     let res;
     try {
       res = await api.items.patch(target.id, { id: target.id, externalCode: code });
+    } catch (err) {
+      if (mine !== invocation) return;
+      console.error("assigning external code failed", err);
+      toast.error(t("external_code.toast.assign_failed"));
+      return;
     } finally {
       assignBusy.value = false;
     }
+    if (mine !== invocation) return;
     if (res.error) {
       toast.error(res.status === 409 ? t("external_code.toast.conflict") : t("external_code.toast.assign_failed"));
       return;
@@ -459,6 +497,7 @@
   }
 
   function scanAgain() {
+    newInvocation();
     resetState();
     resume();
   }

@@ -45,9 +45,21 @@
       return;
     }
     const res = await lookup(code);
-    if (current !== seq) return;
+    // Publish only for the latest lookup, and only if the query and the
+    // setting still match what was looked up.
+    if (current !== seq || !enabled.value || normalizeExternalCode(props.query) !== code) return;
     match.value = res.status === "found" ? res.entity : null;
   }
+
+  // Clear right away when the query or setting changes (not debounced), so a
+  // match for an earlier query is never shown next to newer results.
+  watch(
+    () => [normalizeExternalCode(props.query), enabled.value] as const,
+    () => {
+      seq++;
+      match.value = null;
+    }
+  );
 
   watchDebounced(
     () => [props.query, enabled.value] as const,
