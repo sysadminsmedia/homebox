@@ -2,7 +2,6 @@ import { ref, computed } from "vue";
 import { useUserApi } from "~/composables/use-api";
 import { useViewPreferences } from "~/composables/use-preferences";
 import { useRoute, navigateTo } from "#imports";
-import { onSessionChange } from "~/composables/use-auth-context";
 
 export type CollectionSummary = {
   id: string;
@@ -15,11 +14,17 @@ const selectedId = ref<string | null>(null);
 const refreshing = ref(false);
 const loaded = ref(false);
 
+// Changes with each login or logout. A load started for an earlier session
+// publishes nothing, and doesn't keep the current session from loading.
+let sessionGeneration = 0;
+
 // Another user's collections (and their settings) must not stay cached.
 onSessionChange(() => {
+  sessionGeneration++;
   collections.value = [];
   selectedId.value = null;
   loaded.value = false;
+  refreshing.value = false;
 });
 
 export const useCollections = () => {
@@ -34,6 +39,8 @@ export const useCollections = () => {
       return;
     }
     refreshing.value = true;
+    const generation = sessionGeneration;
+    const stale = () => generation !== sessionGeneration;
     console.debug("[useCollections] Starting load");
 
     try {
@@ -47,6 +54,7 @@ export const useCollections = () => {
 
       console.debug("[useCollections] Fetching all groups");
       const { data: allGroups, error: groupsError } = await api.group.getAll();
+      if (stale()) return;
       const available = Array.isArray(allGroups)
         ? allGroups.map(g => ({ id: g.id, name: g.name, externalCodesEnabled: g.externalCodesEnabled === true }))
         : [];
@@ -97,10 +105,10 @@ export const useCollections = () => {
       // earlier success.
       loaded.value = !groupsError && Array.isArray(allGroups);
     } catch (e) {
-      loaded.value = false;
+      if (!stale()) loaded.value = false;
       console.error("[useCollections] Error loading collections:", e);
     } finally {
-      refreshing.value = false;
+      if (!stale()) refreshing.value = false;
       console.debug("[useCollections] Load complete", { selectedId: selectedId.value });
     }
   };
