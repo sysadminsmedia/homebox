@@ -173,7 +173,7 @@ func (svc *EntityService) EnsureImportRef(ctx context.Context, gid uuid.UUID) (i
 // assigns the same external code to more than one row, or a code that already
 // belongs to an entity the row does not update (matched by import ref).
 // Without this the import would stop half-way with a conflict.
-func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UUID, rows []reporting.ExportCSVRow) error {
+func (svc *EntityService) checkCSVExternalCodes(ctx Context, rows []reporting.ExportCSVRow) error {
 	seen := make(map[string]int, len(rows))
 	codes := make([]string, 0, len(rows))
 	for i, row := range rows {
@@ -197,7 +197,7 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 	}
 
 	// One query for all codes instead of one per row.
-	owners, err := svc.repo.Entities.ExternalCodeOwners(ctx, gid, codes)
+	owners, err := svc.repo.Entities.ExternalCodeOwners(ctx, ctx.GID, codes)
 	if err != nil {
 		return err
 	}
@@ -335,7 +335,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	// Without the column, existing codes are left alone; with it, the sheet is
 	// authoritative (an empty cell removes the code).
 	importExternalCodes := sheet.HasExternalCodeColumn()
-	if err := svc.checkCSVExternalCodes(ctx, gid, sheet.Rows); err != nil {
+	if err := svc.checkCSVExternalCodes(Context{Context: ctx, GID: gid}, sheet.Rows); err != nil {
 		recordServiceSpanError(span, err)
 		return 0, err
 	}
