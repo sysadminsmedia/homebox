@@ -293,10 +293,12 @@ func csvRowExternalCode(hasColumn bool, row reporting.ExportCSVRow, existing rep
 	if !hasColumn {
 		return nil
 	}
-	if row.ExternalCode == "" && existing.EntityType != nil && existing.EntityType.IsLocation {
+	// Empty after the same normalization the repository applies, so a cell
+	// with only spaces counts as empty too.
+	code := repo.NormalizeExternalCode(row.ExternalCode)
+	if code == "" && existing.EntityType != nil && existing.EntityType.IsLocation {
 		return nil
 	}
-	code := row.ExternalCode
 	return &code
 }
 

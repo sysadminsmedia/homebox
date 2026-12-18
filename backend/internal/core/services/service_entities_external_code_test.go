@@ -337,6 +337,22 @@ func TestCsvImport_ReimportKeepsLocationCodes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ITEM-RI-1", gotDrill.ExternalCode)
 
+	// A cell with only spaces counts as empty: the location keeps its code.
+	for i := range sheet[1:] {
+		if sheet[i+1][codeCol] == "" {
+			sheet[i+1][codeCol] = "   "
+		}
+	}
+	buf.Reset()
+	w = csv.NewWriter(&buf)
+	w.Comma = '\t'
+	require.NoError(t, w.WriteAll(sheet))
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(buf.String()))
+	require.NoError(t, err)
+	gotShelf, err = tRepos.Entities.GetOneByGroup(ctx, grp.ID, shelf.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "LOC-RI-1", gotShelf.ExternalCode, "a cell with only spaces keeps the location's code")
+
 	// An empty cell still removes an item's code.
 	for i := range sheet[1:] {
 		sheet[i+1][codeCol] = ""
