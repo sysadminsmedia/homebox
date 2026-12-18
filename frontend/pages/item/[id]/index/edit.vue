@@ -132,9 +132,11 @@
     console.log((item.value.purchasePrice ??= 0));
     console.log((item.value.soldPrice ??= 0));
 
+    // The code this request sends: edits made while it runs stay unsaved.
+    const submittedCode = item.value.externalCode;
     const payload: EntityUpdate = {
       ...item.value,
-      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
+      externalCode: externalCodeChange(submittedCode, loadedExternalCode.value),
       // A selected parent item is the entity's real parent; otherwise the
       // item hangs directly off the chosen location.
       parentId: parent.value?.id || location.value?.id || null,
@@ -160,7 +162,7 @@
       toast.error(status === 409 ? t("external_code.toast.conflict") : t("items.toast.failed_save"));
       return;
     }
-    loadedExternalCode.value = item.value.externalCode;
+    loadedExternalCode.value = submittedCode;
 
     toast.success(t("items.toast.item_saved"));
     if (isConvertingToLocation) {
@@ -639,9 +641,11 @@
       return;
     }
 
+    // The code this request sends: edits made while it runs stay unsaved.
+    const submittedCode = item.value.externalCode;
     const payload: EntityUpdate = {
       ...item.value,
-      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
+      externalCode: externalCodeChange(submittedCode, loadedExternalCode.value),
       parentId: parent.value?.id || location.value?.id || null,
       locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
       tagIds: item.value.tagIds,
@@ -655,7 +659,7 @@
       toast.error(status === 409 ? t("external_code.toast.conflict") : t("items.toast.failed_save"));
       return;
     }
-    loadedExternalCode.value = item.value.externalCode;
+    loadedExternalCode.value = submittedCode;
 
     if (!item.value.syncChildEntityLocations) {
       toast.success(t("items.toast.child_items_location_no_longer_synced"));

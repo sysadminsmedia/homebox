@@ -98,9 +98,11 @@
 
     const isConvertingToItem = !item.value.entityType?.isLocation;
 
+    // The code this request sends: edits made while it runs stay unsaved.
+    const submittedCode = item.value.externalCode;
     const payload: EntityUpdate = {
       ...item.value,
-      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
+      externalCode: externalCodeChange(submittedCode, loadedExternalCode.value),
       parentId: parent.value?.id || null,
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
@@ -120,7 +122,7 @@
       return;
     }
 
-    loadedExternalCode.value = item.value.externalCode;
+    loadedExternalCode.value = submittedCode;
     toast.success(t("locations.toast.location_updated"));
     if (isConvertingToItem) {
       navigateTo("/item/" + locationId.value);
