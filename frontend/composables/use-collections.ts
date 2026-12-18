@@ -2,6 +2,7 @@ import { ref, computed } from "vue";
 import { useUserApi } from "~/composables/use-api";
 import { useViewPreferences } from "~/composables/use-preferences";
 import { useRoute, navigateTo } from "#imports";
+import { onSessionChange } from "~/composables/use-auth-context";
 
 export type CollectionSummary = {
   id: string;
@@ -13,6 +14,13 @@ const collections = ref<CollectionSummary[]>([]);
 const selectedId = ref<string | null>(null);
 const refreshing = ref(false);
 const loaded = ref(false);
+
+// Another user's collections (and their settings) must not stay cached.
+onSessionChange(() => {
+  collections.value = [];
+  selectedId.value = null;
+  loaded.value = false;
+});
 
 export const useCollections = () => {
   const load = async () => {
