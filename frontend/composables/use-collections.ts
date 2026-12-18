@@ -84,9 +84,12 @@ export const useCollections = () => {
         prefs.value.collectionId = null;
         console.warn("[useCollections] No collection selected - empty list");
       }
-      // Only a successful load counts; after an error ensureLoaded() tries again.
-      if (!groupsError && Array.isArray(allGroups)) loaded.value = true;
+      // Only a successful load counts. A failed one (which leaves the list
+      // empty) is not "loaded", so ensureLoaded() tries again, also after an
+      // earlier success.
+      loaded.value = !groupsError && Array.isArray(allGroups);
     } catch (e) {
+      loaded.value = false;
       console.error("[useCollections] Error loading collections:", e);
     } finally {
       refreshing.value = false;
