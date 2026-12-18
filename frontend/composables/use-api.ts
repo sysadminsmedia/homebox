@@ -19,8 +19,22 @@ export function defineObserver(key: string, observer: Observer): RemoveObserver 
   };
 }
 
+/** The URL to log: external code lookups leave out the code itself. */
+export function loggedUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    if (/\/entities\/lookup\/?$/.test(u.pathname) && u.searchParams.has("code")) {
+      u.searchParams.set("code", "[redacted]");
+      return u.toString();
+    }
+  } catch {
+    // Not an absolute URL: log it as it is.
+  }
+  return url;
+}
+
 function logger(r: Response) {
-  console.log(`${r.status}   ${r.url}   ${r.statusText}`);
+  console.log(`${r.status}   ${loggedUrl(r.url)}   ${r.statusText}`);
 }
 
 export function usePublicApi(): PublicApi {

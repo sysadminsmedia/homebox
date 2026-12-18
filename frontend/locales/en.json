@@ -61,7 +61,8 @@
                     "import_failed": "Import failed. Please try again later.",
                     "import_success": "Import successful!",
                     "please_select_file": "Please select a file to import."
-                }
+                },
+                "unconfirmed": "The import could not be confirmed. Some rows may already have been imported: check your items before you import the file again."
             },
             "outdated": {
                 "current_version": "Current Version",
@@ -851,7 +852,8 @@
             "assign_unavailable": "Can't search for items and locations right now. Please try again.",
             "assigned": "External code assigned",
             "conflict": "This external code is already assigned to another item or location"
-        }
+        },
+        "too_long": "This code is too long: at most 255 bytes are stored, which is fewer characters for text with accents or other non-ASCII letters."
     },
     "global": {
         "actions": "Actions",
