@@ -118,15 +118,6 @@
   import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
   import MdiClose from "~icons/mdi/close";
   import MdiBarcode from "~icons/mdi/barcode";
-  import { useCodeScanner } from "~/composables/use-code-scanner";
-  import {
-    EXTERNAL_CODE_MAX_LENGTH,
-    externalCodeTooLong,
-    entityPath,
-    matchHomeboxLink,
-    normalizeExternalCode,
-    useExternalCodes,
-  } from "~/composables/use-external-codes";
 
   const props = defineProps<{
     modelValue: string | null | undefined;

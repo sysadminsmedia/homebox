@@ -26,7 +26,6 @@
   import type { EntityOut } from "~~/lib/api/types/data-contracts";
   import MdiQrcode from "~icons/mdi/qrcode";
   import MdiChevronRight from "~icons/mdi/chevron-right";
-  import { entityPath, normalizeExternalCode, useExternalCodes } from "~/composables/use-external-codes";
 
   const props = defineProps<{ query: string }>();
 

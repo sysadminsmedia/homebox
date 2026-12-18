@@ -180,15 +180,6 @@
   import MdiMapMarker from "~icons/mdi/map-marker";
   import MdiLinkVariant from "~icons/mdi/link-variant";
   import { useDialog } from "@/components/ui/dialog-provider";
-  import { useCodeScanner } from "~/composables/use-code-scanner";
-  import {
-    EXTERNAL_CODE_MAX_LENGTH,
-    externalCodeTooLong,
-    entityPath,
-    matchHomeboxLink,
-    normalizeExternalCode,
-    useExternalCodes,
-  } from "~/composables/use-external-codes";
   import type { EntityOut, EntitySummary } from "~~/lib/api/types/data-contracts";
   import { useEntityTypeStore } from "~~/stores/entityTypes";
 
@@ -428,7 +419,10 @@
     // 2. Product barcodes: open the item if the code is stored as its
     //    external code, otherwise the default "barcode detected" box.
     if (looksLikeProductBarcode(code, format)) {
-      if ((await openIfKnown(code)) !== "unknown" || mine !== invocation) return;
+      // A failed lookup (shown as an error) shows neither a match nor a miss;
+      // the product lookup doesn't depend on it, so it stays available.
+      const known = await openIfKnown(code);
+      if (known === "opened" || known === "stale" || mine !== invocation) return;
       showProductBarcode(code, format);
       resume();
       return;
