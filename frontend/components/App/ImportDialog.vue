@@ -47,7 +47,7 @@
         />
 
         <DialogFooter>
-          <Button type="submit" :disabled="!importCsv"> {{ $t("global.submit") }} </Button>
+          <Button type="submit" :disabled="!importCsv || importLoading"> {{ $t("global.submit") }} </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -81,9 +81,14 @@
   const importRef = ref<HTMLInputElement>();
   const importError = ref(false);
   const importErrorDetail = ref("");
+  // Changes when the dialog opens or another file is chosen. A response for an
+  // earlier attempt then only reports its outcome as a toast and leaves the
+  // dialog (its file, its message, open or closed) alone.
+  let attempt = 0;
 
   /** Fresh state for each opening: no file, no refusal from an earlier try. */
   function resetForm() {
+    attempt++;
     importCsv.value = undefined;
     importError.value = false;
     importErrorDetail.value = "";
@@ -101,9 +106,11 @@
       return;
     }
 
+    attempt++;
     importCsv.value = result.files[0];
     importError.value = false;
     importErrorDetail.value = "";
+    importLoading.value = false;
   }
 
   /** The server's reason, e.g. {"error":"Validation Error","fields":{"HB.external_code":"…"}}. */
@@ -122,6 +129,7 @@
       return;
     }
 
+    const myAttempt = ++attempt;
     importLoading.value = true;
     importError.value = false;
     importErrorDetail.value = "";
@@ -135,6 +143,13 @@
     } catch (err) {
       console.error("CSV import failed", err);
       failed = true;
+    }
+
+    if (myAttempt !== attempt) {
+      // The dialog was reopened or another file chosen meanwhile.
+      if (failed) toast.error(t("components.app.import_dialog.toast.import_failed"));
+      else toast.success(t("components.app.import_dialog.toast.import_success"));
+      return;
     }
 
     if (failed) {
