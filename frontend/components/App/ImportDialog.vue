@@ -33,7 +33,13 @@
         role="alert"
         class="rounded-md border border-destructive bg-destructive/10 p-3 text-sm [.theme-coffee_&]:text-destructive"
       >
-        <p class="font-medium">{{ $t("components.app.import_dialog.refused") }}</p>
+        <p class="font-medium">
+          {{
+            importUnconfirmed
+              ? $t("components.app.import_dialog.unconfirmed")
+              : $t("components.app.import_dialog.refused")
+          }}
+        </p>
         <p v-if="importErrorDetail" class="mt-1 break-words">{{ importErrorDetail }}</p>
       </div>
 
@@ -81,6 +87,9 @@
   const importRef = ref<HTMLInputElement>();
   const importError = ref(false);
   const importErrorDetail = ref("");
+  // No answer the client can rely on (network error, or a server error without
+  // a reason): the import may have written rows, so don't say it didn't.
+  const importUnconfirmed = ref(false);
   // Changes when the dialog opens or another file is chosen. A response for an
   // earlier attempt then only reports its outcome as a toast and leaves the
   // dialog (its file, its message, open or closed) alone.
@@ -92,6 +101,7 @@
     importCsv.value = undefined;
     importError.value = false;
     importErrorDetail.value = "";
+    importUnconfirmed.value = false;
     importLoading.value = false;
   }
 
@@ -110,6 +120,7 @@
     importCsv.value = result.files[0];
     importError.value = false;
     importErrorDetail.value = "";
+    importUnconfirmed.value = false;
     importLoading.value = false;
   }
 
@@ -135,14 +146,19 @@
     importErrorDetail.value = "";
 
     let failed = false;
+    let unconfirmed = false;
     let detail = "";
     try {
       const res = await api.items.import(importCsv.value);
       failed = res.error;
-      if (failed) detail = errorDetail(res.data);
+      if (failed) {
+        detail = errorDetail(res.data);
+        unconfirmed = res.status >= 500 && !detail;
+      }
     } catch (err) {
       console.error("CSV import failed", err);
       failed = true;
+      unconfirmed = true;
     }
 
     if (myAttempt !== attempt) {
@@ -158,6 +174,7 @@
       importLoading.value = false;
       importError.value = true;
       importErrorDetail.value = detail;
+      importUnconfirmed.value = unconfirmed;
       toast.error(t("components.app.import_dialog.toast.import_failed"));
       return;
     }
