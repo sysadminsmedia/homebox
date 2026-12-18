@@ -104,7 +104,20 @@
 
   const saving = ref(false);
 
-  async function saveItem(redirect: boolean) {
+  // Saves run one after another: each computes its payload (and the external
+  // code it compares with the saved one) only when the previous save is done.
+  let saveQueue: Promise<unknown> = Promise.resolve();
+  function queueSave<T>(run: () => Promise<T>): Promise<T> {
+    const next = saveQueue.then(run, run);
+    saveQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  function saveItem(redirect: boolean) {
+    return queueSave(() => saveItemNow(redirect));
+  }
+
+  async function saveItemNow(redirect: boolean) {
     if (!location.value?.id && !parent.value?.id) {
       toast.error(t("items.toast.failed_save_no_location"));
       return;
@@ -635,7 +648,11 @@
     locationExplicit.value = !!location.value?.id;
   }
 
-  async function syncChildEntityLocations() {
+  function syncChildEntityLocations() {
+    return queueSave(() => syncChildEntityLocationsNow());
+  }
+
+  async function syncChildEntityLocationsNow() {
     if (!location.value?.id && !parent.value?.id) {
       toast.error(t("items.toast.failed_save_no_location"));
       return;

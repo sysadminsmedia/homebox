@@ -93,7 +93,20 @@
   const saving = ref(false);
   const parent = ref<any>({});
 
-  async function saveLocation(redirect: boolean) {
+  // Saves run one after another: each computes its payload (and the external
+  // code it compares with the saved one) only when the previous save is done.
+  let saveQueue: Promise<unknown> = Promise.resolve();
+  function queueSave<T>(run: () => Promise<T>): Promise<T> {
+    const next = saveQueue.then(run, run);
+    saveQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  function saveLocation(redirect: boolean) {
+    return queueSave(() => saveLocationNow(redirect));
+  }
+
+  async function saveLocationNow(redirect: boolean) {
     saving.value = true;
 
     const isConvertingToItem = !item.value.entityType?.isLocation;
