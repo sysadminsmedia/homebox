@@ -73,6 +73,7 @@
               :label="t('external_code.scanner.assign_to')"
               :items="assignSearch.results.value"
               item-text="name"
+              item-value="id"
               :is-loading="assignSearch.isLoading.value"
               :trigger-search="assignSearch.triggerSearch"
             />
@@ -202,7 +203,11 @@
   const assignSelection = ref<EntitySummary | null>(null);
   const manualCode = ref("");
   const manualBusy = ref(false);
-  const assignBusy = ref(false);
+  // Assignment writes still in flight. Not reset with the invocation: a write
+  // that has started can't be cancelled, so it blocks further writes until it
+  // is done.
+  const assignWritesInFlight = ref(0);
+  const assignBusy = computed(() => assignWritesInFlight.value > 0);
   const announcement = ref("");
   const firstActionRef = ref<{ $el?: HTMLElement } | null>(null);
 
@@ -250,10 +255,10 @@
     assignSelection.value = null;
     manualCode.value = "";
     announcement.value = "";
-    // A request of the previous invocation may still run; it no longer
-    // blocks this one (its finally leaves the flags alone).
+    // A lookup of the previous invocation may still run; it no longer blocks
+    // this one (its finally leaves the flag alone). Writes still block, see
+    // assignWritesInFlight.
     manualBusy.value = false;
-    assignBusy.value = false;
     manualError.value = null;
   }
 
@@ -466,9 +471,14 @@
       return;
     }
 
+    // One assignment write at a time (a running one can't be undone); the
+    // camera reads the code again once it is done.
+    if (assignBusy.value) {
+      resume();
+      return;
+    }
     let res;
-    // A typed code must not start while this write runs (it can't be undone).
-    assignBusy.value = true;
+    assignWritesInFlight.value++;
     try {
       res = await api.items.patch(entityId, { id: entityId, externalCode: code });
     } catch (err) {
@@ -478,7 +488,7 @@
       resume();
       return;
     } finally {
-      if (mine === invocation) assignBusy.value = false;
+      assignWritesInFlight.value--;
     }
     if (mine !== invocation) return;
     if (res.error) {
@@ -516,10 +526,10 @@
 
   async function assignToSelection() {
     const target = assignSelection.value;
-    if (!target?.id || !unknownCode.value) return;
+    if (!target?.id || !unknownCode.value || assignBusy.value) return;
     const code = unknownCode.value;
     const mine = invocation;
-    assignBusy.value = true;
+    assignWritesInFlight.value++;
     let res;
     try {
       res = await api.items.patch(target.id, { id: target.id, externalCode: code });
@@ -529,7 +539,7 @@
       toast.error(t("external_code.toast.assign_failed"));
       return;
     } finally {
-      if (mine === invocation) assignBusy.value = false;
+      assignWritesInFlight.value--;
     }
     if (mine !== invocation) return;
     if (res.error) {
