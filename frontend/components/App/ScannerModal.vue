@@ -241,6 +241,10 @@
     assignSelection.value = null;
     manualCode.value = "";
     announcement.value = "";
+    // A request of the previous invocation may still run; it no longer
+    // blocks this one (its finally leaves the flags alone).
+    manualBusy.value = false;
+    assignBusy.value = false;
   }
 
   onMounted(() => {
@@ -461,7 +465,14 @@
 
   async function startAssigning() {
     const mine = invocation;
-    await entityTypeStore.ensureFetched();
+    try {
+      await entityTypeStore.ensureFetched();
+    } catch (err) {
+      if (mine !== invocation) return;
+      console.error("loading entity types failed", err);
+      toast.error(t("external_code.toast.assign_unavailable"));
+      return;
+    }
     if (mine !== invocation) return;
     assignSearch.entityTypeIds.value = entityTypeStore.allTypes.map(et => et.id);
     assignSelection.value = null;
@@ -484,7 +495,7 @@
       toast.error(t("external_code.toast.assign_failed"));
       return;
     } finally {
-      assignBusy.value = false;
+      if (mine === invocation) assignBusy.value = false;
     }
     if (mine !== invocation) return;
     if (res.error) {
@@ -504,6 +515,7 @@
 
   async function submitManual() {
     if (manualBusy.value) return;
+    const mine = invocation;
     manualBusy.value = true;
     // Pause the camera while the typed code is handled; handleCode resumes it
     // when the dialog stays open on a result that needs no decision.
@@ -513,7 +525,7 @@
     try {
       await handleCode(manualCode.value);
     } finally {
-      manualBusy.value = false;
+      if (mine === invocation) manualBusy.value = false;
     }
   }
 </script>
