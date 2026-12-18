@@ -286,8 +286,14 @@ func csvRowFailure(err error, index int, row reporting.ExportCSVRow, imported in
 
 // csvRowExternalCode returns the code to write for a row: nil (keep the
 // current code) when the sheet has no external code column.
-func csvRowExternalCode(hasColumn bool, row reporting.ExportCSVRow) *string {
+// An empty cell also keeps the code of an existing location matched by
+// import ref: the CSV export leaves location codes out, so re-importing it
+// must not remove them.
+func csvRowExternalCode(hasColumn bool, row reporting.ExportCSVRow, existing repo.EntityOut) *string {
 	if !hasColumn {
+		return nil
+	}
+	if row.ExternalCode == "" && existing.EntityType != nil && existing.EntityType.IsLocation {
 		return nil
 	}
 	code := row.ExternalCode
@@ -517,7 +523,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			// Create the entity with its code in one write, so a code taken in
 			// the meantime fails the row before it exists (no entity is left
 			// behind without the code the sheet asked for).
-			if code := csvRowExternalCode(importExternalCodes, row); code != nil {
+			if code := csvRowExternalCode(importExternalCodes, row, repo.EntityOut{}); code != nil {
 				newEntity.ExternalCode = *code
 			}
 
@@ -600,7 +606,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			Fields: fields,
 		}
 
-		updateEntity.ExternalCode = csvRowExternalCode(importExternalCodes, row)
+		updateEntity.ExternalCode = csvRowExternalCode(importExternalCodes, row, entity)
 
 		_, err = svc.repo.Entities.UpdateByGroup(ctx, gid, updateEntity)
 		if err != nil {

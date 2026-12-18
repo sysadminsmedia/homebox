@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"net/http"
 	"slices"
@@ -285,4 +286,71 @@ func TestCsvImport_NewRowIsCreatedWithItsCode(t *testing.T) {
 	got, err := tRepos.Entities.GetOneByExternalCode(ctx, grp.ID, "LVL-1")
 	require.NoError(t, err)
 	assert.Equal(t, "Level", got.Name)
+}
+
+// Re-importing rows that match existing entities by import ref keeps the code
+// of a location when its cell is empty (the CSV export leaves location codes
+// out), and still applies codes to items.
+func TestCsvImport_ReimportKeepsLocationCodes(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-reimport-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+	locType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, true)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, false)
+	require.NoError(t, err)
+
+	room, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "Room", EntityTypeID: locType.ID})
+	require.NoError(t, err)
+	shelf, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "loc-ri-1", Name: "Shelf", EntityTypeID: locType.ID, ParentID: room.ID, ExternalCode: "LOC-RI-1"})
+	require.NoError(t, err)
+	drill, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "item-ri-1", Name: "Drill", EntityTypeID: itemType.ID, ParentID: shelf.ID, ExternalCode: "ITEM-RI-1"})
+	require.NoError(t, err)
+
+	// The location row and the item row as the CSV export writes them.
+	rows, err := tSvc.Entities.ExportCSV(ctx, grp.ID, "https://homebox.example")
+	require.NoError(t, err)
+	header := rows[0]
+	refCol := slices.Index(header, "HB.import_ref")
+	require.GreaterOrEqual(t, refCol, 0)
+	sheet := [][]string{header}
+	for _, r := range rows[1:] {
+		if r[refCol] != "" {
+			sheet = append(sheet, r)
+		}
+	}
+	require.Len(t, sheet, 3)
+	codeCol := slices.Index(header, externalCodeHeader)
+	require.GreaterOrEqual(t, codeCol, 0)
+	var buf strings.Builder
+	w := csv.NewWriter(&buf)
+	w.Comma = '\t'
+	require.NoError(t, w.WriteAll(sheet))
+
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(buf.String()))
+	require.NoError(t, err)
+
+	gotShelf, err := tRepos.Entities.GetOneByGroup(ctx, grp.ID, shelf.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "LOC-RI-1", gotShelf.ExternalCode, "an empty cell keeps the location's code")
+	gotDrill, err := tRepos.Entities.GetOneByGroup(ctx, grp.ID, drill.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "ITEM-RI-1", gotDrill.ExternalCode)
+
+	// An empty cell still removes an item's code.
+	for i := range sheet[1:] {
+		sheet[i+1][codeCol] = ""
+	}
+	buf.Reset()
+	w = csv.NewWriter(&buf)
+	w.Comma = '\t'
+	require.NoError(t, w.WriteAll(sheet))
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(buf.String()))
+	require.NoError(t, err)
+	gotDrill, err = tRepos.Entities.GetOneByGroup(ctx, grp.ID, drill.ID)
+	require.NoError(t, err)
+	assert.Empty(t, gotDrill.ExternalCode)
+	gotShelf, err = tRepos.Entities.GetOneByGroup(ctx, grp.ID, shelf.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "LOC-RI-1", gotShelf.ExternalCode)
 }

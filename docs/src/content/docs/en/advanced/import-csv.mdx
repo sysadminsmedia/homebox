@@ -82,7 +82,8 @@ or other non-ASCII text) or a Homebox link as a code is rejected before anything
 - If the column is present, an empty cell removes the code.
 - Exports only contain this column when at least one item has an external code.
 - Codes of locations are not part of the CSV: the import can't recreate a row as a location, so the code would
-  end up on an item. Use the collection export and import to keep them.
+  end up on an item. Use the collection export and import to keep them. When a row updates an existing location
+  (matched by `HB.import_ref`), an empty cell keeps its code.
 - The codes are checked before anything is written. If another user assigns one of them while the import runs,
   the import stops at that row; the error names the row and says which rows before it were imported.
 
