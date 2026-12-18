@@ -1,0 +1,39 @@
+{
+  "_comment": "Shared by repo_entity_external_code_test.go and frontend/composables/use-external-codes.test.ts, so the backend and the scanner agree on what is a Homebox link.",
+  "links": [
+    "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "http://192.168.1.5:3100/location/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/edit",
+    "https://hb.example/homebox/tag/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/label/0B7E6C1E-3C8A-4F4E-9D0E-6C2F1A7B9E01",
+    "hb.example/template/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/a/000-123",
+    "https://hb.example/a/000123",
+    "https://hb.example/assets/000123?x=1#y",
+    "HTTPS://HB.EXAMPLE/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01\r\n",
+    "\uFEFFhttps://hb.example/a/000-001",
+    "https://hb.example\\item\\0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/x/../item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/./a/000-001"
+  ],
+  "notLinks": [
+    "000001",
+    "000-001",
+    "4006381333931",
+    "ABC-123",
+    "https://shop.example/items",
+    "https://example.com/home",
+    "https://shop.example/a/sale",
+    "https://shop.example/item/blue",
+    "https://acme.example/tag/7781",
+    "acme://item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "hb.example\\item\\0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/../x"
+  ],
+  "normalize": [
+    ["  ABC-1\r\n", "ABC-1"],
+    ["\uFEFFABC-1", "ABC-1"],
+    ["\tA\u0007B\u00a0", "AB"],
+    ["\u00a0ä-1\u3000", "ä-1"]
+  ]
+}

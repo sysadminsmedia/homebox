@@ -2,7 +2,10 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -337,34 +340,60 @@ func TestGroup_ExternalCodesEnabled(t *testing.T) {
 	assert.False(t, g.ExternalCodesEnabled)
 }
 
+type externalCodeFixtures struct {
+	Links     []string    `json:"links"`
+	NotLinks  []string    `json:"notLinks"`
+	Normalize [][2]string `json:"normalize"`
+}
+
+// The same file is used by the frontend tests, so both sides agree.
+func loadExternalCodeFixtures(t *testing.T) externalCodeFixtures {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/homebox_links.json")
+	require.NoError(t, err)
+	var f externalCodeFixtures
+	require.NoError(t, json.Unmarshal(raw, &f))
+	return f
+}
+
 func TestLooksLikeHomeboxLink(t *testing.T) {
-	id := "0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01"
-	for _, code := range []string{
-		"https://hb.example/item/" + id,
-		"http://192.168.1.5:3100/location/" + id + "/edit",
-		"https://hb.example/homebox/tag/" + id,
-		"https://hb.example/label/" + strings.ToUpper(id),
-		"hb.example/template/" + id,
-		"https://hb.example/a/000-123",
-		"https://hb.example/assets/000123?x=1#y",
-		"HTTPS://HB.EXAMPLE/item/" + id + "\r\n",
-	} {
-		assert.True(t, LooksLikeHomeboxLink(code), code)
+	f := loadExternalCodeFixtures(t)
+	for _, code := range f.Links {
+		assert.True(t, LooksLikeHomeboxLink(code), "%q", code)
 	}
-	for _, code := range []string{
-		"000001",
-		"000-001",
-		"4006381333931",
-		"ABC-123",
-		"https://shop.example/items",
-		"https://example.com/home",
-		"https://shop.example/a/sale",
-		"https://shop.example/item/blue",
-		"https://acme.example/tag/7781",
-		"acme://item/" + id,
-		"/item/" + id,
-	} {
-		assert.False(t, LooksLikeHomeboxLink(code), code)
+	for _, code := range f.NotLinks {
+		assert.False(t, LooksLikeHomeboxLink(code), "%q", code)
+	}
+}
+
+func TestNormalizeExternalCode_SharedFixtures(t *testing.T) {
+	for _, c := range loadExternalCodeFixtures(t).Normalize {
+		assert.Equal(t, c[1], NormalizeExternalCode(c[0]), "%q", c[0])
+	}
+}
+
+func TestExternalCodeOwners_Batches(t *testing.T) {
+	ctx := context.Background()
+	gid := tGroup.ID
+	et, err := tRepos.EntityTypes.GetDefault(ctx, gid, false)
+	require.NoError(t, err)
+
+	old := externalCodeOwnersBatchSize
+	externalCodeOwnersBatchSize = 2
+	t.Cleanup(func() { externalCodeOwnersBatchSize = old })
+
+	codes := []string{}
+	for i := 0; i < 5; i++ {
+		code := fmt.Sprintf("BATCH-%s-%d", uuid.NewString()[:8], i)
+		_, err := tRepos.Entities.Create(ctx, gid, EntityCreate{Name: code, EntityTypeID: et.ID, ExternalCode: code})
+		require.NoError(t, err)
+		codes = append(codes, code)
+	}
+	owners, err := tRepos.Entities.ExternalCodeOwners(ctx, gid, append(codes, "BATCH-UNUSED"))
+	require.NoError(t, err)
+	assert.Len(t, owners, 5)
+	for _, c := range codes {
+		assert.Contains(t, owners, c)
 	}
 }
 

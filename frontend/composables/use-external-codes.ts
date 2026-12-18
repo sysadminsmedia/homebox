@@ -16,6 +16,17 @@ export function normalizeExternalCode(code: string | null | undefined): string {
   return (code ?? "").replace(/[\u0000-\u001F\u007F-\u009F]/g, "").trim();
 }
 
+/**
+ * The externalCode to send when saving a whole entity from an edit form:
+ * undefined (leave it alone) unless the user changed it, "" to clear it.
+ * Sending the value loaded with the form would overwrite a code that was
+ * assigned elsewhere in the meantime.
+ */
+export function externalCodeChange(current: string | null | undefined, loaded: string | null | undefined) {
+  const next = normalizeExternalCode(current);
+  return next === normalizeExternalCode(loaded) ? undefined : next;
+}
+
 export type HomeboxLinkKind = "item" | "location" | "tag" | "label" | "template" | "asset";
 
 export type HomeboxLink = {

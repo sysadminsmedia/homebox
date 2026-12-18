@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { matchHomeboxLink, normalizeExternalCode } from "./use-external-codes";
+import { externalCodeChange, matchHomeboxLink, normalizeExternalCode } from "./use-external-codes";
 
 const ID = "0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01";
 
@@ -49,5 +51,35 @@ describe("matchHomeboxLink", () => {
   test("scanner suffixes are ignored", () => {
     expect(matchHomeboxLink(`https://hb.example/item/${ID}\r\n`)?.id).toBe(ID);
     expect(normalizeExternalCode(" x\t")).toBe("x");
+  });
+});
+
+// Same cases as the backend (repo_entity_external_code_test.go), so the scanner
+// and the server agree on what is a Homebox link and how codes are trimmed.
+describe("shared fixtures with the backend", () => {
+  const fixtures = JSON.parse(
+    readFileSync(resolve(__dirname, "../../backend/internal/data/repo/testdata/homebox_links.json"), "utf8")
+  ) as { links: string[]; notLinks: string[]; normalize: [string, string][] };
+
+  test.each(fixtures.links)("link: %j", code => {
+    expect(matchHomeboxLink(code)).not.toBeNull();
+  });
+  test.each(fixtures.notLinks)("not a link: %j", code => {
+    expect(matchHomeboxLink(code)).toBeNull();
+  });
+  test.each(fixtures.normalize)("normalize %j", (raw, want) => {
+    expect(normalizeExternalCode(raw)).toBe(want);
+  });
+});
+
+describe("externalCodeChange", () => {
+  test("unchanged codes are omitted, changes and clears are sent", () => {
+    expect(externalCodeChange("ABC", "ABC")).toBeUndefined();
+    expect(externalCodeChange(" ABC\n", "ABC")).toBeUndefined();
+    expect(externalCodeChange("", null)).toBeUndefined();
+    expect(externalCodeChange("", undefined)).toBeUndefined();
+    expect(externalCodeChange("NEW", "ABC")).toBe("NEW");
+    expect(externalCodeChange("", "ABC")).toBe("");
+    expect(externalCodeChange("NEW", null)).toBe("NEW");
   });
 });

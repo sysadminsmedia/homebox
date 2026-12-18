@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
@@ -48,6 +50,9 @@ func IsExternalCodeConflict(err error) bool {
 // characters. Hardware scanners commonly terminate a read with CR/LF or a tab,
 // which must not become part of the stored code. The code is otherwise kept
 // verbatim: codes are case-sensitive (URLs, base32 tags, ...).
+//
+// It matches normalizeExternalCode in the frontend, which uses JavaScript's
+// trim(): that also trims U+FEFF (byte order mark), which Go's TrimSpace keeps.
 func NormalizeExternalCode(code string) string {
 	code = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -55,7 +60,9 @@ func NormalizeExternalCode(code string) string {
 		}
 		return r
 	}, code)
-	return strings.TrimSpace(code)
+	return strings.TrimFunc(code, func(r rune) bool {
+		return unicode.IsSpace(r) || r == '\uFEFF'
+	})
 }
 
 // ErrExternalCodeHomeboxLink is returned for a code that is one of Homebox's
@@ -92,12 +99,24 @@ func LooksLikeHomeboxLink(code string) bool {
 		}
 		raw = "https://" + code
 	}
+	// Read the URL the way the browser does (WHATWG URL, used by the
+	// scanner): backslashes count as slashes in http(s) URLs, the path keeps
+	// its percent-encoding, and "." / ".." segments are resolved.
+	raw = strings.ReplaceAll(raw, `\`, "/")
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return false
 	}
-	path := pathRe.ReplaceAllString(u.Path, "")
-	return homeboxEntityLinkRe.MatchString(path) || homeboxAssetLinkRe.MatchString(path)
+	p := u.EscapedPath()
+	if strings.Contains(p, "/.") {
+		trailing := strings.HasSuffix(p, "/")
+		p = path.Clean(p)
+		if trailing && p != "/" {
+			p += "/"
+		}
+	}
+	p = pathRe.ReplaceAllString(p, "")
+	return homeboxEntityLinkRe.MatchString(p) || homeboxAssetLinkRe.MatchString(p)
 }
 
 // validateExternalCode normalizes code and checks its length. The returned
@@ -215,6 +234,9 @@ func (r *EntityRepository) GetOneByExternalCode(ctx context.Context, gid uuid.UU
 	return out, err
 }
 
+// externalCodeOwnersBatchSize is the number of codes per lookup query.
+var externalCodeOwnersBatchSize = 1000
+
 // ExternalCodeOwners returns, for each of the given codes that is in use in
 // the group, the import ref of the entity that carries it (one query, for
 // checking a whole CSV sheet). Codes are expected to be normalized.
@@ -231,17 +253,21 @@ func (r *EntityRepository) ExternalCodeOwners(ctx context.Context, gid uuid.UUID
 		return owners, nil
 	}
 
-	rows, err := r.db.Entity.Query().
-		Where(entity.ExternalCodeIn(codes...), entity.HasGroupWith(group.ID(gid))).
-		Select(entity.FieldExternalCode, entity.FieldImportRef).
-		All(ctx)
-	if err != nil {
-		recordSpanError(span, err)
-		return nil, err
-	}
-	for _, e := range rows {
-		if e.ExternalCode != nil {
-			owners[*e.ExternalCode] = e.ImportRef
+	// In batches, so a large sheet stays well below the database's limit on
+	// query parameters (65,535 in PostgreSQL).
+	for _, batch := range lo.Chunk(codes, externalCodeOwnersBatchSize) {
+		rows, err := r.db.Entity.Query().
+			Where(entity.ExternalCodeIn(batch...), entity.HasGroupWith(group.ID(gid))).
+			Select(entity.FieldExternalCode, entity.FieldImportRef).
+			All(ctx)
+		if err != nil {
+			recordSpanError(span, err)
+			return nil, err
+		}
+		for _, e := range rows {
+			if e.ExternalCode != nil {
+				owners[*e.ExternalCode] = e.ImportRef
+			}
 		}
 	}
 	return owners, nil
