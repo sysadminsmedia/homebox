@@ -187,10 +187,10 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 			return externalCodeRowError(fmt.Sprintf("external code in data row %d is too long (at most %d bytes)", i+1, repo.ExternalCodeMaxLen))
 		}
 		if repo.LooksLikeHomeboxLink(code) {
-			return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is a Homebox link and cannot be used as an external code", code, i+1))
+			return externalCodeRowError(fmt.Sprintf("the external code in data row %d is a Homebox link and cannot be used as an external code", i+1))
 		}
 		if first, dup := seen[code]; dup {
-			return externalCodeRowError(fmt.Sprintf("external code %q is used by data rows %d and %d", code, first+1, i+1))
+			return externalCodeRowError(fmt.Sprintf("data rows %d and %d have the same external code", first+1, i+1))
 		}
 		seen[code] = i
 		codes = append(codes, code)
@@ -212,7 +212,7 @@ func (svc *EntityService) checkCSVExternalCodes(ctx context.Context, gid uuid.UU
 		}
 		// Name the owner: after an interrupted import it is often a row of the
 		// same sheet that was already imported (without an import ref).
-		return externalCodeRowError(fmt.Sprintf("external code %q in data row %d is already assigned to %q", code, i+1, owner.Name))
+		return externalCodeRowError(fmt.Sprintf("the external code in data row %d is already assigned to %q", i+1, owner.Name))
 	}
 	return nil
 }
@@ -221,23 +221,25 @@ func externalCodeRowError(msg string) error {
 	return validate.NewFieldErrors(validate.NewFieldError(reporting.ExternalCodeColumn, msg))
 }
 
-// csvRowFailure explains an external code conflict that happens while the
-// rows are written: the preflight can't reserve codes, so another user may
-// take one in the meantime. The import isn't atomic, so the error says which
-// rows were already imported (all rows before this one) and that this row and
-// the rest were not, so the sheet can be corrected and the remaining rows
-// imported. Other errors are returned unchanged.
+// csvRowFailure explains a write error during the import. The import isn't
+// atomic: rows before the failing one were imported, and the failing row may
+// already have created tags or locations it needed. An external code conflict
+// (another user took the code after the preflight, which can't reserve codes)
+// is the client's to resolve, so it becomes a field error (422); other errors
+// keep their status. External codes are left out of the messages, since
+// errors are logged and traced; the row number identifies the code.
 func csvRowFailure(err error, index int, row reporting.ExportCSVRow, imported int) error {
-	if !repo.IsExternalCodeConflict(err) {
-		return err
-	}
 	done := "no rows were imported"
 	if imported > 0 {
 		done = fmt.Sprintf("data rows 1-%d were imported", imported)
 	}
-	return externalCodeRowError(fmt.Sprintf(
-		"external code %q in data row %d (%q) was assigned to another entity during the import; %s, data row %d and the rows after it were not",
-		repo.NormalizeExternalCode(row.ExternalCode), index+1, row.Name, done, index+1))
+	state := fmt.Sprintf("%s; tags and locations for data row %d may have been created; data row %d and the rows after it were not imported",
+		done, index+1, index+1)
+	if repo.IsExternalCodeConflict(err) {
+		return externalCodeRowError(fmt.Sprintf(
+			"the external code in data row %d (%q) was assigned to another entity during the import; %s", index+1, row.Name, state))
+	}
+	return fmt.Errorf("import stopped at data row %d (%s): %w", index+1, state, err)
 }
 
 // csvRowExternalCode returns the code to write for a row: nil (keep the

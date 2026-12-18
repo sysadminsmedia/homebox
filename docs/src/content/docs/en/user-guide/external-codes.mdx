@@ -65,6 +65,9 @@ location is shown at the top of the results.
 ## API
 
 - `GET /api/v1/entities/lookup?code=…` returns the item or location with that code, or `404`.
+  Homebox logs only the request path, not the query string, and its traces record only the code's length. A reverse
+  proxy in front of Homebox may log full URLs, including the code; if your codes are confidential, configure the proxy
+  not to log query strings for this route.
 - `externalCode` is part of the entity create, update and patch payloads. On update and patch, leaving it out keeps the
   current code and an empty string removes it.
 - Saving a code that is already used in the collection responds with `409 Conflict`.

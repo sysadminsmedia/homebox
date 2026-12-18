@@ -213,21 +213,44 @@ func TestCsvImport_ExternalCodes_ConflictNamesTheOwner(t *testing.T) {
 }
 
 func TestCsvRowFailure_ReportsImportedRows(t *testing.T) {
-	row := reporting.ExportCSVRow{Name: "Saw", ExternalCode: " C-9 "}
+	row := reporting.ExportCSVRow{Name: "Saw", ExternalCode: " SECRET-C-9 "}
 	conflict := validate.NewRequestError(repo.ErrExternalCodeConflict, http.StatusConflict)
 
 	err := csvRowFailure(conflict, 3, row, 3)
 	require.True(t, validate.IsFieldError(err))
-	assert.Contains(t, err.Error(), "C-9")
-	assert.Contains(t, err.Error(), "in data row 4")
-	assert.Contains(t, err.Error(), "Saw")
-	assert.Contains(t, err.Error(), "data rows 1-3 were imported")
+	msg := err.Error()
+	assert.Contains(t, msg, "data row 4")
+	assert.Contains(t, msg, "Saw")
+	assert.Contains(t, msg, "data rows 1-3 were imported")
+	assert.Contains(t, msg, "tags and locations for data row 4 may have been created")
+	assert.NotContains(t, msg, "SECRET-C-9", "codes stay out of logged errors")
 
 	err = csvRowFailure(conflict, 0, row, 0)
 	assert.Contains(t, err.Error(), "no rows were imported")
 
+	// Other errors keep their type and status, with the row's state added.
 	other := errors.New("disk full")
-	assert.Equal(t, other, csvRowFailure(other, 3, row, 3), "other errors pass through")
+	wrapped := csvRowFailure(other, 3, row, 3)
+	require.ErrorIs(t, wrapped, other)
+	assert.False(t, validate.IsFieldError(wrapped))
+	assert.Contains(t, wrapped.Error(), "import stopped at data row 4")
+}
+
+func TestCsvImport_ExternalCodes_MessagesLeaveOutCodes(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-redact-"+fk.Str(6), uuid.Nil)
+	require.NoError(t, err)
+	for _, sheet := range []string{
+		"HB.location\tHB.name\tHB.external_code\nShelf\tA\tSECRET-1\nShelf\tB\tSECRET-1\n",
+		"HB.location\tHB.name\tHB.external_code\nShelf\tA\thttps://hb.example/a/000-001\n",
+		"HB.location\tHB.name\tHB.external_code\nShelf\tA\t" + strings.Repeat("S", 300) + "\n",
+	} {
+		_, err := tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(sheet))
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "SECRET-1")
+		assert.NotContains(t, err.Error(), "hb.example")
+		assert.NotContains(t, err.Error(), "SSSSSSSS")
+	}
 }
 
 func TestCsvImport_NewRowIsCreatedWithItsCode(t *testing.T) {
