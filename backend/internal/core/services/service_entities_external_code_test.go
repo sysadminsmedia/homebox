@@ -216,24 +216,47 @@ func TestCsvRowFailure_ReportsImportedRows(t *testing.T) {
 	row := reporting.ExportCSVRow{Name: "Saw", ExternalCode: " SECRET-C-9 "}
 	conflict := validate.NewRequestError(repo.ErrExternalCodeConflict, http.StatusConflict)
 
-	err := csvRowFailure(conflict, 3, row, 3)
+	err := csvRowFailure(conflict, 3, row, 3, csvRowPrepared, false)
 	require.True(t, validate.IsFieldError(err))
 	msg := err.Error()
 	assert.Contains(t, msg, "data row 4")
 	assert.Contains(t, msg, "Saw")
-	assert.Contains(t, msg, "data rows 1-3 were imported")
-	assert.Contains(t, msg, "tags and locations for data row 4 may have been created")
+	assert.Contains(t, msg, "data rows 1-3 were imported;")
+	assert.Contains(t, msg, "data row 4 was not imported, but tags or locations for it may have been created")
+	assert.Contains(t, msg, "the rows after it were not imported")
 	assert.NotContains(t, msg, "SECRET-C-9", "codes stay out of logged errors")
 
-	err = csvRowFailure(conflict, 0, row, 0)
-	assert.Contains(t, err.Error(), "no rows were imported")
+	// A conflict fails the insert, so creating didn't leave an item behind.
+	err = csvRowFailure(conflict, 3, row, 3, csvRowCreating, false)
+	assert.Contains(t, err.Error(), "data row 4 was not imported, but tags or locations for it may have been created")
+
+	err = csvRowFailure(conflict, 0, row, 0, csvRowPrepared, false)
+	assert.NotContains(t, err.Error(), "were imported;")
+
+	// Pending parent links are mentioned for the imported rows.
+	err = csvRowFailure(conflict, 3, row, 3, csvRowPrepared, true)
+	assert.Contains(t, err.Error(), "data rows 1-3 were imported (without their links to parent items)")
 
 	// Other errors keep their type and status, with the row's state added.
 	other := errors.New("disk full")
-	wrapped := csvRowFailure(other, 3, row, 3)
-	require.ErrorIs(t, wrapped, other)
-	assert.False(t, validate.IsFieldError(wrapped))
-	assert.Contains(t, wrapped.Error(), "import stopped at data row 4")
+	for stage, want := range map[csvRowStage]string{
+		csvRowUntouched: "data row 4 was not imported;",
+		csvRowPrepared:  "tags or locations for it may have been created",
+		// Creating commits before reading the item back: it may exist.
+		csvRowCreating: "data row 4 may have been partly imported: its tags, locations and item may have been created",
+		csvRowUpdating: "its item may have been created or partly updated",
+	} {
+		wrapped := csvRowFailure(other, 3, row, 3, stage, false)
+		require.ErrorIs(t, wrapped, other)
+		assert.False(t, validate.IsFieldError(wrapped))
+		assert.Contains(t, wrapped.Error(), "import stopped at data row 4")
+		assert.Contains(t, wrapped.Error(), "data rows 1-3 were imported;")
+		assert.Contains(t, wrapped.Error(), want)
+	}
+	// Only a row that was never started is reported as not imported.
+	for _, stage := range []csvRowStage{csvRowCreating, csvRowUpdating} {
+		assert.NotContains(t, csvRowFailure(other, 3, row, 3, stage, false).Error(), "data row 4 was not imported")
+	}
 }
 
 func TestCsvImport_ExternalCodes_MessagesLeaveOutCodes(t *testing.T) {
