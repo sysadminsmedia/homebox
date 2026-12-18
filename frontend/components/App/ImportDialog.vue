@@ -38,7 +38,13 @@
       </div>
 
       <form class="flex flex-col gap-4" @submit.prevent="submitCsvFile">
-        <Input ref="importRef" type="file" accept=".csv,.tsv" @change="setFile" />
+        <Input
+          ref="importRef"
+          type="file"
+          accept=".csv,.tsv"
+          :aria-label="$t('components.app.import_dialog.file_label')"
+          @change="setFile"
+        />
 
         <DialogFooter>
           <Button type="submit" :disabled="!importCsv"> {{ $t("global.submit") }} </Button>
@@ -51,6 +57,7 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
+  import { useDialog } from "~/components/ui/dialog-provider";
   import { toast } from "@/components/ui/sonner";
   import {
     Dialog,
@@ -62,19 +69,10 @@
   } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
-  type Props = {
-    modelValue?: boolean;
-  };
-
   const { t } = useI18n();
-
-  const props = withDefaults(defineProps<Props>(), {
-    modelValue: false,
-  });
-
-  const emit = defineEmits(["update:modelValue"]);
-
-  const dialog = useVModel(props, "modelValue", emit);
+  // The dialog is opened through the dialog provider (tools page), not a
+  // v-model, so its state is reset when the provider opens it.
+  const { registerOpenDialogCallback, closeDialog } = useDialog();
 
   const api = useUserApi();
 
@@ -83,14 +81,19 @@
   const importRef = ref<HTMLInputElement>();
   const importError = ref(false);
   const importErrorDetail = ref("");
-  whenever(
-    () => !dialog.value,
-    () => {
-      importCsv.value = undefined;
-      importError.value = false;
-      importErrorDetail.value = "";
-    }
-  );
+
+  /** Fresh state for each opening: no file, no refusal from an earlier try. */
+  function resetForm() {
+    importCsv.value = undefined;
+    importError.value = false;
+    importErrorDetail.value = "";
+    importLoading.value = false;
+  }
+
+  onMounted(() => {
+    const cleanup = registerOpenDialogCallback(DialogID.Import, resetForm);
+    onUnmounted(cleanup);
+  });
 
   function setFile(e: Event) {
     const result = e.target as HTMLInputElement;
@@ -145,7 +148,7 @@
     }
 
     // Reset
-    dialog.value = false;
+    closeDialog(DialogID.Import);
     importLoading.value = false;
     importCsv.value = undefined;
 
