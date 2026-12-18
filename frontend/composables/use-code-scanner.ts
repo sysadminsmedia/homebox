@@ -29,7 +29,15 @@ export function useCodeScanner(opts: CodeScannerOptions) {
   const selectedSource = ref<string | null>(null);
   const errorMessage = ref<string | null>(null);
   const busy = ref(false);
+  // Lists the cameras. Decoding uses one reader per camera session (below).
   const codeReader = new BrowserMultiFormatReader();
+  // The reader of the current camera session. ZXing keeps its decode loop's
+  // stop flag on the reader, and reset() leaves the listener that waits for
+  // the video's "playing" event in place: a session superseded while it
+  // waits can still start its loop on the next "playing" event. With its
+  // own reader that loop stops itself at its first result and can't stop or
+  // restart the current one.
+  let sessionReader: BrowserMultiFormatReader | null = null;
   // Every start/stop and every camera switch gets a new number. Work that
   // finishes after a newer one began (camera still being acquired when the
   // scanner closes, results of a previous camera) is discarded, and a camera
@@ -108,7 +116,8 @@ export function useCodeScanner(opts: CodeScannerOptions) {
 
   const stop = () => {
     session++;
-    codeReader.reset();
+    sessionReader?.reset();
+    sessionReader = null;
     releaseVideo();
     sources.value = [];
     selectedSource.value = null;
@@ -136,7 +145,9 @@ export function useCodeScanner(opts: CodeScannerOptions) {
     if (!opts.active.value || !newSource) return;
     const mySession = ++session;
     const stale = () => mySession !== session || !opts.active.value;
-    codeReader.reset();
+    sessionReader?.reset();
+    const reader = new BrowserMultiFormatReader();
+    sessionReader = reader;
 
     try {
       localStorage.setItem(LAST_USED_DEVICE_ID_KEY, newSource);
@@ -166,8 +177,12 @@ export function useCodeScanner(opts: CodeScannerOptions) {
     }
 
     try {
-      await codeReader.decodeFromStream(stream, opts.video.value!, (result, err) => {
-        if (stale()) return;
+      await reader.decodeFromStream(stream, opts.video.value!, (result, err) => {
+        if (stale()) {
+          // Superseded: end this session's loop (its own reader only).
+          reader.stopContinuousDecode();
+          return;
+        }
         if (result && !busy.value) {
           busy.value = true;
           void opts.onResult(result);
