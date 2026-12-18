@@ -48,6 +48,8 @@
   const api = useUserApi();
   const preferences = useViewPreferences();
   const { enabled: externalCodesEnabled } = useExternalCodes();
+  // The code as loaded; saves only send externalCode when it was changed.
+  const loadedExternalCode = ref<string | null | undefined>(undefined);
 
   const entityTypeStore = useEntityTypeStore();
 
@@ -88,6 +90,7 @@
 
   watchEffect(() => {
     if (nullableItem.value) {
+      loadedExternalCode.value = nullableItem.value.externalCode;
       item.value = {
         ...nullableItem.value,
         tagIds: nullableItem.value.tags.map(l => l.id) ?? [],
@@ -131,6 +134,7 @@
 
     const payload: EntityUpdate = {
       ...item.value,
+      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
       // A selected parent item is the entity's real parent; otherwise the
       // item hangs directly off the chosen location.
       parentId: parent.value?.id || location.value?.id || null,
@@ -156,6 +160,7 @@
       toast.error(status === 409 ? t("external_code.toast.conflict") : t("items.toast.failed_save"));
       return;
     }
+    loadedExternalCode.value = item.value.externalCode;
 
     toast.success(t("items.toast.item_saved"));
     if (isConvertingToLocation) {
@@ -636,6 +641,7 @@
 
     const payload: EntityUpdate = {
       ...item.value,
+      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
       parentId: parent.value?.id || location.value?.id || null,
       locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
       tagIds: item.value.tagIds,
@@ -649,6 +655,7 @@
       toast.error(status === 409 ? t("external_code.toast.conflict") : t("items.toast.failed_save"));
       return;
     }
+    loadedExternalCode.value = item.value.externalCode;
 
     if (!item.value.syncChildEntityLocations) {
       toast.success(t("items.toast.child_items_location_no_longer_synced"));

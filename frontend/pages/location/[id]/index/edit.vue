@@ -45,6 +45,8 @@
   const api = useUserApi();
   const preferences = useViewPreferences();
   const { enabled: externalCodesEnabled } = useExternalCodes();
+  // The code as loaded; saves only send externalCode when it was changed.
+  const loadedExternalCode = ref<string | null | undefined>(undefined);
 
   const entityTypeStore = useEntityTypeStore();
 
@@ -76,6 +78,7 @@
 
   watchEffect(() => {
     if (nullableItem.value) {
+      loadedExternalCode.value = nullableItem.value.externalCode;
       item.value = {
         ...nullableItem.value,
         tagIds: nullableItem.value.tags?.map(l => l.id) ?? [],
@@ -97,6 +100,7 @@
 
     const payload: EntityUpdate = {
       ...item.value,
+      externalCode: externalCodeChange(item.value.externalCode, loadedExternalCode.value),
       parentId: parent.value?.id || null,
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
@@ -116,6 +120,7 @@
       return;
     }
 
+    loadedExternalCode.value = item.value.externalCode;
     toast.success(t("locations.toast.location_updated"));
     if (isConvertingToItem) {
       navigateTo("/item/" + locationId.value);

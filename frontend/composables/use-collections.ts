@@ -38,7 +38,7 @@ export const useCollections = () => {
       console.debug("[useCollections] User loaded", { userId: user?.id, defaultGroupId: user?.defaultGroupId });
 
       console.debug("[useCollections] Fetching all groups");
-      const { data: allGroups } = await api.group.getAll();
+      const { data: allGroups, error: groupsError } = await api.group.getAll();
       const available = Array.isArray(allGroups)
         ? allGroups.map(g => ({ id: g.id, name: g.name, externalCodesEnabled: g.externalCodesEnabled === true }))
         : [];
@@ -84,11 +84,12 @@ export const useCollections = () => {
         prefs.value.collectionId = null;
         console.warn("[useCollections] No collection selected - empty list");
       }
+      // Only a successful load counts; after an error ensureLoaded() tries again.
+      if (!groupsError && Array.isArray(allGroups)) loaded.value = true;
     } catch (e) {
       console.error("[useCollections] Error loading collections:", e);
     } finally {
       refreshing.value = false;
-      loaded.value = true;
       console.debug("[useCollections] Load complete", { selectedId: selectedId.value });
     }
   };
