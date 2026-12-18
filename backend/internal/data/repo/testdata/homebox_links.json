@@ -27,7 +27,9 @@
     "https://0x7f.1/a/000-001",
     "https://münchen.example/a/000-001",
     "https://hb.example./a/000-001",
-    "hb.example:3100/a/000-001"
+    "hb.example:3100/a/000-001",
+    "https://[::ffff:1.2.3.4]/a/000-001",
+    "https://[::1]:/a/000-001"
   ],
   "notLinks": [
     "000001",
@@ -53,7 +55,10 @@
     "https://999.1.1.1/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://a.xn--/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://xn--b.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
-    "https://hb^x/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01"
+    "https://hb^x/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://[127.0.0.1]/a/000-001",
+    "https://[fe80::1%eth0]/a/000-001",
+    "https://[::1]x/a/000-001"
   ],
   "normalize": [
     [

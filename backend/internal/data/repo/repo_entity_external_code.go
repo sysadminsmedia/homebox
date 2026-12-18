@@ -186,8 +186,9 @@ func validBrowserAuthority(auth string) bool {
 		if len(auth) > i+1 && auth[i+1] != ':' {
 			return false
 		}
-		_, err := netip.ParseAddr(host[1 : len(host)-1])
-		if err != nil {
+		// Brackets hold an IPv6 address only, without a zone.
+		addr, err := netip.ParseAddr(host[1 : len(host)-1])
+		if err != nil || !addr.Is6() || addr.Zone() != "" {
 			return false
 		}
 	} else if i := strings.LastIndexByte(auth, ':'); i >= 0 {
