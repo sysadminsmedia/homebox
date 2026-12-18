@@ -65,6 +65,30 @@ describe("external codes", () => {
     expect(missing.response.status).toBe(404);
   });
 
+  test("the 255-byte limit applies to the code without a scanner's CR/LF", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: types } = await client.entityTypes.getAll();
+    const locationType = types.find(t => t.isLocation)!;
+    const create = (externalCode: string) =>
+      client.items.createLocation({
+        name: faker.string.alphanumeric(8),
+        description: "",
+        parentId: null,
+        entityTypeId: locationType.id,
+        quantity: 1,
+        tagIds: [],
+        externalCode,
+      });
+
+    const code = faker.string.alphanumeric(255);
+    const ok = await create(`${code}\r\n`);
+    expect(ok.response.status).toBe(201);
+    expect(ok.data.externalCode).toBe(code);
+
+    const tooLong = await create(faker.string.alphanumeric(256));
+    expect(tooLong.response.status).toBe(422);
+  });
+
   test("Homebox's own label links are rejected as external codes", async () => {
     const { client } = await factories.client.singleUse();
     const { data: types } = await client.entityTypes.getAll();
