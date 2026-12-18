@@ -183,11 +183,17 @@ func (s *IOSheet) Read(data io.Reader) error {
 				v = parseTagString(restoreCSVCell(val))
 			}
 
-			log.Debug().
+			// External codes can be confidential (they're looked up by
+			// value), so only their length is logged.
+			ev := log.Debug().
 				Str("tag", tag).
-				Interface("val", v).
-				Str("type", fmt.Sprintf("%T", v)).
-				Msg("parsed value")
+				Str("type", fmt.Sprintf("%T", v))
+			if tag == ExternalCodeColumn {
+				ev = ev.Int("val.length", len(val))
+			} else {
+				ev = ev.Interface("val", v)
+			}
+			ev.Msg("parsed value")
 
 			// Nil values are not allowed at the moment. This may change.
 			if v == nil {
