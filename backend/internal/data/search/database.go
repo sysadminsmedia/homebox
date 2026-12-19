@@ -28,6 +28,7 @@ var entityColumns = []string{
 	entity.FieldManufacturer,
 	entity.FieldNotes,
 	entity.FieldPurchaseFrom,
+	entity.FieldExternalCode,
 }
 
 // DatabaseEngine implements Engine with tokenized substring matching executed
@@ -75,6 +76,9 @@ func (e *DatabaseEngine) Predicate(ctx context.Context, _ uuid.UUID, query strin
 	for _, token := range tokens {
 		fieldPreds := make([]predicate.Entity, 0, len(entityColumns)+2)
 		for _, col := range entityColumns {
+			if col == entity.FieldExternalCode && externalCodesExcluded(ctx) {
+				continue
+			}
 			fieldPreds = append(fieldPreds, predicate.Entity(match(col, token)))
 		}
 		fieldPreds = append(fieldPreds,

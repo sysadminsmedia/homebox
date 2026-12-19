@@ -108,6 +108,11 @@ type (
 		// barcode product-search import flow (#1578).
 		ModelNumber  string `json:"modelNumber"  validate:"max=255" extensions:"x-nullable,x-omitempty"`
 		Manufacturer string `json:"manufacturer" validate:"max=255" extensions:"x-nullable,x-omitempty"`
+		// ExternalCode is a pre-existing third-party code (QR code, barcode,
+		// asset tag). Unique within the group; empty means none.
+		// At most 255 bytes, counted after surrounding whitespace and control
+		// characters (such as a scanner's CR/LF) are removed.
+		ExternalCode string `json:"externalCode" extensions:"x-nullable,x-omitempty"`
 
 		// Edges
 		TagIDs []uuid.UUID       `json:"tagIds"`
@@ -132,6 +137,10 @@ type (
 		SoldNotes       string `json:"soldNotes"`
 		// Extras
 		Notes string `json:"notes"`
+
+		// ExternalCode is optional. Omitted or null keeps the current code and
+		// "" removes it, so clients that predate the field don't wipe it.
+		ExternalCode *string `json:"externalCode,omitempty" extensions:"x-nullable,x-omitempty"`
 		// Edges
 		TagIDs        []uuid.UUID       `json:"tagIds"`
 		Fields        []EntityFieldData `json:"fields"        validate:"dive"`
@@ -161,6 +170,9 @@ type (
 		LocationID   uuid.UUID   `json:"locationId"         extensions:"x-nullable,x-omitempty"`
 		EntityTypeID uuid.UUID   `json:"entityTypeId"       extensions:"x-nullable,x-omitempty"`
 		TagIDs       []uuid.UUID `json:"tagIds"             extensions:"x-nullable,x-omitempty"`
+		// ExternalCode is optional. Omitted or null leaves it unchanged and
+		// "" removes it.
+		ExternalCode *string `json:"externalCode,omitempty" extensions:"x-nullable,x-omitempty"`
 	}
 
 	EntitySummary struct {
@@ -174,6 +186,8 @@ type (
 		Archived    bool      `json:"archived"`
 		CreatedAt   time.Time `json:"createdAt"`
 		UpdatedAt   time.Time `json:"updatedAt"`
+		// ExternalCode is empty when the entity has none.
+		ExternalCode string `json:"externalCode"`
 
 		PurchasePrice float64 `json:"purchasePrice"`
 
@@ -296,6 +310,7 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 		CreatedAt:     e.CreatedAt,
 		UpdatedAt:     e.UpdatedAt,
 		Archived:      e.Archived,
+		ExternalCode:  lo.FromPtr(e.ExternalCode),
 		PurchasePrice: e.PurchasePrice,
 
 		// Edges
@@ -909,7 +924,18 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 	}
 
 	if q.Search != "" {
-		searchPred, err := r.search.Predicate(ctx, gid, q.Search)
+		searchCtx := ctx
+		// With external codes off, search behaves as without the feature:
+		// stored codes don't match.
+		enabled, err := r.db.Group.Query().Where(group.ID(gid)).Select(group.FieldExternalCodesEnabled).Bool(ctx)
+		if err != nil && !ent.IsNotFound(err) {
+			recordSpanError(span, err)
+			return PaginationResult[EntitySummary]{}, err
+		}
+		if !enabled {
+			searchCtx = search.WithoutExternalCodes(ctx)
+		}
+		searchPred, err := r.search.Predicate(searchCtx, gid, q.Search)
 		if err != nil {
 			recordSpanError(span, err)
 			return PaginationResult[EntitySummary]{}, err
@@ -1361,6 +1387,16 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		return EntityOut{}, err
 	}
 
+	externalCode, err := validateExternalCode(data.ExternalCode)
+	if err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+	if err := assertExternalCodeAvailable(ctx, r.db.Entity, gid, uuid.Nil, externalCode); err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+
 	parentID, locationOverride, err := resolveLocationOverride(ctx, r.db.Entity, gid, uuid.Nil, data.ParentID, data.LocationID)
 	if err != nil {
 		recordSpanError(span, err)
@@ -1398,6 +1434,7 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 		SetDescription(data.Description).
 		SetModelNumber(data.ModelNumber).
 		SetManufacturer(data.Manufacturer).
+		SetNillableExternalCode(externalCode).
 		SetGroupID(gid).
 		SetAssetID(int64(data.AssetID))
 
@@ -1417,6 +1454,7 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 
 	result, err := q.Save(ctx)
 	if err != nil {
+		err = mapExternalCodeConstraintErr(err, externalCode)
 		recordSpanError(span, err)
 		return EntityOut{}, err
 	}
@@ -1463,6 +1501,7 @@ type EntityCreateFromTemplate struct {
 	Description      string
 	Manufacturer     string
 	ModelNumber      string
+	ExternalCode     string
 	WarrantyDetails  string
 	TagIDs           []uuid.UUID
 	Fields           []EntityFieldData
@@ -1504,6 +1543,16 @@ func (r *EntityRepository) CreateFromTemplate(ctx context.Context, gid uuid.UUID
 		return EntityOut{}, err
 	}
 	if err := assertTagsInGroup(ctx, r.db.Tag, gid, data.TagIDs); err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+
+	externalCode, err := validateExternalCode(data.ExternalCode)
+	if err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+	if err := assertExternalCodeAvailable(ctx, r.db.Entity, gid, uuid.Nil, externalCode); err != nil {
 		recordSpanError(span, err)
 		return EntityOut{}, err
 	}
@@ -1564,6 +1613,7 @@ func (r *EntityRepository) CreateFromTemplate(ctx context.Context, gid uuid.UUID
 		SetInsured(data.Insured).
 		SetManufacturer(data.Manufacturer).
 		SetModelNumber(data.ModelNumber).
+		SetNillableExternalCode(externalCode).
 		SetLifetimeWarranty(data.LifetimeWarranty).
 		SetWarrantyDetails(data.WarrantyDetails)
 
@@ -1583,6 +1633,7 @@ func (r *EntityRepository) CreateFromTemplate(ctx context.Context, gid uuid.UUID
 
 	_, err = entityBuilder.Save(entityCtx)
 	if err != nil {
+		err = mapExternalCodeConstraintErr(err, externalCode)
 		recordSpanError(entitySpan, err)
 		entitySpan.End()
 		recordSpanError(span, err)
@@ -1925,6 +1976,12 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		return EntityOut{}, err
 	}
 
+	externalCode, err := validateExternalCodeChange(ctx, r.db.Entity, gid, data.ID, data.ExternalCode)
+	if err != nil {
+		recordSpanError(span, err)
+		return EntityOut{}, err
+	}
+
 	// parentID may come back rewritten; see repo_entity_location.go.
 	parentID, locationOverride, err := resolveLocationOverride(ctx, r.db.Entity, gid, data.ID, data.ParentID, data.LocationID)
 	if err != nil {
@@ -1977,6 +2034,8 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		q.SetEntityTypeID(data.EntityTypeID)
 	}
 
+	applyExternalCodeChange(q.Mutation(), data.ExternalCode, externalCode)
+
 	tagsCtx, tagsSpan := entityTracer().Start(ctx, "repo.EntityRepository.UpdateByGroup.tags")
 	currentTags, err := r.db.Entity.Query().
 		Where(entity.ID(data.ID), entity.HasGroupWith(group.ID(gid))).
@@ -2025,6 +2084,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	_, execSpan := entityTracer().Start(ctx, "repo.EntityRepository.UpdateByGroup.exec")
 	err = q.Exec(ctx)
 	if err != nil {
+		err = mapExternalCodeConstraintErr(err, externalCode)
 		recordSpanError(execSpan, err)
 		execSpan.End()
 		recordSpanError(span, err)
@@ -2226,6 +2286,7 @@ func (r *EntityRepository) Patch(ctx context.Context, gid, id uuid.UUID, data En
 			attribute.Bool("patch.parent_id.set", data.ParentID != uuid.Nil),
 			attribute.Bool("patch.entity_type_id.set", data.EntityTypeID != uuid.Nil),
 			attribute.Bool("patch.tag_ids.set", data.TagIDs != nil),
+			attribute.Bool("patch.external_code.set", data.ExternalCode != nil),
 		))
 	defer span.End()
 
@@ -2339,9 +2400,17 @@ func (r *EntityRepository) Patch(ctx context.Context, gid, id uuid.UUID, data En
 		q.SetEntityTypeID(data.EntityTypeID)
 	}
 
+	externalCode, err := validateExternalCodeChange(ctx, tx.Entity, gid, id, data.ExternalCode)
+	if err != nil {
+		recordSpanError(span, err)
+		return err
+	}
+	applyExternalCodeChange(q.Mutation(), data.ExternalCode, externalCode)
+
 	_, execSpan := entityTracer().Start(ctx, "repo.EntityRepository.Patch.exec")
 	err = q.Exec(ctx)
 	if err != nil {
+		err = mapExternalCodeConstraintErr(err, externalCode)
 		recordSpanError(execSpan, err)
 		execSpan.End()
 		recordSpanError(span, err)

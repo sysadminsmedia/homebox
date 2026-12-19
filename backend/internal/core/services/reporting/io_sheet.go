@@ -92,6 +92,16 @@ func (s *IOSheet) findColumnForTag(tag string) (int, bool) {
 	return 0, false
 }
 
+// ExternalCodeColumn is the header of the optional external code column.
+const ExternalCodeColumn = "HB.external_code"
+
+// HasExternalCodeColumn reports whether the sheet carries the external code
+// column. Imports without it must leave existing codes untouched.
+func (s *IOSheet) HasExternalCodeColumn() bool {
+	_, ok := s.GetColumn(ExternalCodeColumn)
+	return ok
+}
+
 func (s *IOSheet) GetColumn(str string) (col int, ok bool) {
 	if s.index == nil {
 		s.indexHeaders()
@@ -173,11 +183,17 @@ func (s *IOSheet) Read(data io.Reader) error {
 				v = parseTagString(restoreCSVCell(val))
 			}
 
-			log.Debug().
+			// External codes can be confidential (they're looked up by
+			// value), so only their length is logged.
+			ev := log.Debug().
 				Str("tag", tag).
-				Interface("val", v).
-				Str("type", fmt.Sprintf("%T", v)).
-				Msg("parsed value")
+				Str("type", fmt.Sprintf("%T", v))
+			if tag == ExternalCodeColumn {
+				ev = ev.Int("val.length", len(val))
+			} else {
+				ev = ev.Interface("val", v)
+			}
+			ev.Msg("parsed value")
 
 			// Nil values are not allowed at the moment. This may change.
 			if v == nil {
@@ -282,6 +298,7 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 			Manufacturer: item.Manufacturer,
 			ModelNumber:  item.ModelNumber,
 			SerialNumber: item.SerialNumber,
+			ExternalCode: csvExternalCode(item),
 
 			LifetimeWarranty: item.LifetimeWarranty,
 			WarrantyExpires:  item.WarrantyExpires,
@@ -305,11 +322,19 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 	st := reflect.TypeOf(ExportCSVRow{})
 
 	s.headers = nil
+
+	// External codes are opt-in; only emit the column when some entity has
+	// one, so exports of collections that don't use them are unchanged.
+	hasExternalCodes := lo.SomeBy(s.Rows, func(r ExportCSVRow) bool { return r.ExternalCode != "" })
+
 	// Write headers (use the primary tag when alternatives are provided)
 	for i := 0; i < st.NumField(); i++ {
 		field := st.Field(i)
 		tag := field.Tag.Get("csv")
 		if tag == "" || tag == "-" {
+			continue
+		}
+		if tag == ExternalCodeColumn && !hasExternalCodes {
 			continue
 		}
 
@@ -337,6 +362,17 @@ func generateEntityURL(entity repo.EntityOut, d string) string {
 		prefix = "location"
 	}
 	return fmt.Sprintf("%s/%s/%s", d, prefix, entity.ID.String())
+}
+
+// csvExternalCode is the code written to the CSV for an entity. Location
+// codes are left out: the CSV import can't restore an entity as a location
+// (rows are created as items, locations only from the location path), so a
+// location's code would end up on an item. The collection export keeps them.
+func csvExternalCode(entity repo.EntityOut) string {
+	if entity.EntityType != nil && entity.EntityType.IsLocation {
+		return ""
+	}
+	return entity.ExternalCode
 }
 
 // CSV writes the current sheet to a 2d array, for compatibility with TSV/CSV files.

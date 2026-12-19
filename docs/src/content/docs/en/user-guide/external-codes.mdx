@@ -1,0 +1,82 @@
+---
+title: External Codes
+description: Use the QR codes, barcodes and asset tags that are already on your things.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+Many things already carry a code: an asset tag from work, a QR sticker from a previous inventory system, a barcode on a
+storage box. **External codes** let you attach that existing code to an item or a location, so scanning it in Homebox
+takes you straight there. You don't have to print and stick a Homebox label on top.
+
+External codes are **off by default**. While they are off, nothing in Homebox looks or behaves differently.
+
+## Turning external codes on
+
+<Steps>
+1. Open **Collection → Settings**.
+2. Switch on **External codes**.
+3. Select **Update Group**.
+</Steps>
+
+The setting applies to the whole collection and can only be changed by the collection owner. Turning it off again only
+hides the feature (including from search): codes you have assigned are kept and come back when you turn it on again.
+
+## Assigning a code
+
+- **When creating** an item or location, fill in the **External code** field. Type the code, use a handheld scanner, or
+  select the scan button next to the field to read it with your camera.
+- **On an existing item or location**, the code is shown under **Details**. Select the scan button there to scan a code
+  onto it, or change it on the **Edit** page.
+
+Each code identifies exactly one item or location in a collection. If a code is already in use, Homebox tells you which
+item or location has it instead of saving it twice. Duplicating an item does not copy its external code.
+
+Homebox's own labels can't be used as external codes, because scanning them always opens their page. That is any link
+whose path ends in `/item/<id>`, `/location/<id>`, `/tag/<id>`, `/label/<id>` or `/template/<id>` (optionally followed by
+a sub-page such as `/edit`), or in `/a/<asset id>` or `/assets/<asset id>`, whatever the address in front of it.
+
+## Scanning
+
+Open the scanner as usual. With external codes turned on:
+
+1. **Homebox's own labels** (the links described above) open their page, exactly as before.
+2. **Product barcodes** (EAN/UPC) open the item if the barcode is stored as its external code. Otherwise you get the
+   usual product lookup. When you create the item from the looked-up product, the **External code** field offers a
+   **Use barcode** button. It is not filled in automatically: a product barcode is the same on every copy of a
+   product, and each external code can only belong to one item.
+3. **Any other code** that belongs to an item or location opens it. For a code Homebox doesn't know yet you can create
+   a **new item**, create a **new location**, or **assign it to an existing** item or location.
+
+Links to other pages, for example a shop's `/items` page, are treated like any other code.
+
+The scanner also has an **Enter code manually** field. Handheld (keyboard) scanners can type into it directly.
+
+<Aside type="tip">
+Codes are matched exactly, including upper and lower case. Leading and trailing spaces, and the Enter or Tab key a
+handheld scanner sends at the end, are removed.
+</Aside>
+
+## Searching
+
+While external codes are on, they are included in the normal search. When your search is exactly an external code,
+the matching item or location is shown at the top of the results. That match is a direct lookup by code: the search
+filters (archived items, location, tags, type) don't apply to it. While they are off, search doesn't look at stored
+codes.
+
+With [Meilisearch](/en/quick-start/configure/search) as the search engine, its index contains the codes too, also while the
+feature is off (Homebox only leaves them out of the search). If your codes are confidential, treat the Meilisearch
+instance like the database.
+
+A search, like any other search term, appears in the browser's address bar and history. If your codes are confidential,
+use the scanner to find them instead: its lookup isn't kept there.
+
+## API
+
+- `GET /api/v1/entities/lookup?code=…` returns the item or location with that code, or `404`.
+  Homebox logs only the request path, not the query string, and its traces record only the code's length. A reverse
+  proxy in front of Homebox may log full URLs, including the code; if your codes are confidential, configure the proxy
+  not to log query strings for this route.
+- `externalCode` is part of the entity create, update and patch payloads. On update and patch, leaving it out keeps the
+  current code and an empty string removes it.
+- Saving a code that is already used in the collection responds with `409 Conflict`.

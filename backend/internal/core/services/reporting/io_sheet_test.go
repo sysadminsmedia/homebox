@@ -9,6 +9,8 @@ import (
 	_ "embed"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -289,4 +291,29 @@ func Test_determineSeparator(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The debug log of parsed values leaves external codes out: they can be
+// confidential, and the log runs before the import validates the sheet.
+func TestSheet_Read_DebugLogLeavesOutExternalCodes(t *testing.T) {
+	var buf bytes.Buffer
+	prevLogger, prevLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(&buf)
+	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	t.Cleanup(func() {
+		log.Logger = prevLogger
+		zerolog.SetGlobalLevel(prevLevel)
+	})
+
+	sheet := &IOSheet{}
+	err := sheet.Read(bytes.NewBufferString("HB.location\tHB.name\tHB.external_code\nShelf\tSaw\tSECRET-CODE-1\n"))
+	require.NoError(t, err)
+	require.Len(t, sheet.Rows, 1)
+	assert.Equal(t, "SECRET-CODE-1", sheet.Rows[0].ExternalCode)
+
+	out := buf.String()
+	assert.Contains(t, out, `"tag":"HB.external_code"`)
+	assert.Contains(t, out, `"val.length":13`)
+	assert.Contains(t, out, `"val":"Saw"`, "other values are still logged")
+	assert.NotContains(t, out, "SECRET-CODE-1")
 }

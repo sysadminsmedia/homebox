@@ -11,6 +11,7 @@ import (
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -168,6 +169,139 @@ func (svc *EntityService) EnsureImportRef(ctx context.Context, gid uuid.UUID) (i
 	return finished, nil
 }
 
+// checkCSVExternalCodes rejects a sheet, before anything is written, when it
+// assigns the same external code to more than one row, or a code that already
+// belongs to an entity the row does not update (matched by import ref).
+// Without this the import would stop half-way with a conflict.
+func (svc *EntityService) checkCSVExternalCodes(ctx Context, rows []reporting.ExportCSVRow) error {
+	seen := make(map[string]int, len(rows))
+	codes := make([]string, 0, len(rows))
+	for i, row := range rows {
+		code := repo.NormalizeExternalCode(row.ExternalCode)
+		if code == "" {
+			continue
+		}
+		// Check everything the repository would reject before any row is
+		// written: a failure mid-import would leave the rows created so far.
+		if len(code) > repo.ExternalCodeMaxLen {
+			return externalCodeRowError(fmt.Sprintf("external code in data row %d is too long (at most %d bytes)", i+1, repo.ExternalCodeMaxLen))
+		}
+		if repo.LooksLikeHomeboxLink(code) {
+			return externalCodeRowError(fmt.Sprintf("the external code in data row %d is a Homebox link and cannot be used as an external code", i+1))
+		}
+		if first, dup := seen[code]; dup {
+			return externalCodeRowError(fmt.Sprintf("data rows %d and %d have the same external code", first+1, i+1))
+		}
+		seen[code] = i
+		codes = append(codes, code)
+	}
+
+	// One query for all codes instead of one per row.
+	owners, err := svc.repo.Entities.ExternalCodeOwners(ctx, ctx.GID, codes)
+	if err != nil {
+		return err
+	}
+	for i, row := range rows {
+		code := repo.NormalizeExternalCode(row.ExternalCode)
+		owner, taken := owners[code]
+		if code == "" || !taken {
+			continue
+		}
+		if row.ImportRef != "" && owner.ImportRef == row.ImportRef {
+			continue // the row updates the entity that already has this code
+		}
+		// Name the owner: after an interrupted import it is often a row of the
+		// same sheet that was already imported (without an import ref).
+		return externalCodeRowError(fmt.Sprintf("the external code in data row %d is already assigned to %q", i+1, owner.Name))
+	}
+	return nil
+}
+
+func externalCodeRowError(msg string) error {
+	return validate.NewFieldErrors(validate.NewFieldError(reporting.ExternalCodeColumn, msg))
+}
+
+// csvRowStage says how far the failing row of a CSV import got, so the error
+// states what it may have left behind.
+type csvRowStage int
+
+const (
+	// csvRowUntouched: nothing was written for the row.
+	csvRowUntouched csvRowStage = iota
+	// csvRowPrepared: tags or locations for the row may have been created.
+	csvRowPrepared
+	// csvRowCreating: the item may also have been created (creating it
+	// commits before it is read back).
+	csvRowCreating
+	// csvRowUpdating: the item exists (new or matched by import ref) and may
+	// have been partly updated.
+	csvRowUpdating
+)
+
+// csvRowFailure explains an error while importing a row. The import isn't
+// atomic: the rows before the failing one were imported, and the failing row
+// may have been partly written, depending on its stage. An external code
+// conflict (another user took the code after the preflight, which can't
+// reserve codes) is the client's to resolve, so it becomes a field error
+// (422); other errors keep their status. External codes are left out of the
+// messages, since errors are logged and traced; the row number identifies
+// the code.
+//
+// Links to parent items (HB.parent_import_ref) are set after all rows, so when
+// the sheet has any, the imported rows are reported as not linked yet.
+func csvRowFailure(err error, index int, row reporting.ExportCSVRow, imported int, stage csvRowStage, parentLinks bool) error {
+	n := index + 1
+	conflict := repo.IsExternalCodeConflict(err)
+	if conflict && stage == csvRowCreating {
+		// A code conflict fails the insert itself, so the item wasn't
+		// created; other errors can come after the commit (reading the item
+		// back).
+		stage = csvRowPrepared
+	}
+	var state string
+	switch stage {
+	case csvRowUntouched:
+		state = fmt.Sprintf("data row %d was not imported", n)
+	case csvRowPrepared:
+		state = fmt.Sprintf("data row %d was not imported, but tags or locations for it may have been created", n)
+	case csvRowCreating:
+		state = fmt.Sprintf("data row %d may have been partly imported: its tags, locations and item may have been created", n)
+	default:
+		state = fmt.Sprintf("data row %d may have been partly imported: its tags or locations may have been created and its item may have been created or partly updated", n)
+	}
+	if imported > 0 {
+		links := ""
+		if parentLinks {
+			links = " (without their links to parent items)"
+		}
+		state = fmt.Sprintf("data rows 1-%d were imported%s; %s", imported, links, state)
+	}
+	state += "; the rows after it were not imported"
+	if conflict {
+		return externalCodeRowError(fmt.Sprintf(
+			"the external code in data row %d (%q) was assigned to another entity during the import; %s", n, row.Name, state))
+	}
+	return fmt.Errorf("import stopped at data row %d (%s): %w", n, state, err)
+}
+
+// csvRowExternalCode returns the code to write for a row: nil (keep the
+// current code) when the sheet has no external code column.
+// An empty cell also keeps the code of an existing location matched by
+// import ref: the CSV export leaves location codes out, so re-importing it
+// must not remove them.
+func csvRowExternalCode(hasColumn bool, row reporting.ExportCSVRow, existing repo.EntityOut) *string {
+	if !hasColumn {
+		return nil
+	}
+	// Empty after the same normalization the repository applies, so a cell
+	// with only spaces counts as empty too.
+	code := repo.NormalizeExternalCode(row.ExternalCode)
+	if code == "" && existing.EntityType != nil && existing.EntityType.IsLocation {
+		return nil
+	}
+	return &code
+}
+
 func serializeLocation[T ~[]string](location T) string {
 	return strings.Join(location, "/")
 }
@@ -197,6 +331,14 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	readSpan.SetAttributes(attribute.Int("rows.count", len(sheet.Rows)))
 	readSpan.End()
 	span.SetAttributes(attribute.Int("rows.count", len(sheet.Rows)))
+
+	// Without the column, existing codes are left alone; with it, the sheet is
+	// authoritative (an empty cell removes the code).
+	importExternalCodes := sheet.HasExternalCodeColumn()
+	if err := svc.checkCSVExternalCodes(Context{Context: ctx, GID: gid}, sheet.Rows); err != nil {
+		recordServiceSpanError(span, err)
+		return 0, err
+	}
 
 	// ========================================
 	// Tags
@@ -274,6 +416,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	defer importSpan.End()
 
 	finished := 0
+	parentLinks := lo.SomeBy(sheet.Rows, func(r reporting.ExportCSVRow) bool { return r.ParentImportRef != "" })
 
 	for i := range sheet.Rows {
 		row := sheet.Rows[i]
@@ -293,7 +436,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 		if row.ImportRef != "" {
 			exists, err := svc.repo.Entities.CheckRef(ctx, gid, row.ImportRef)
 			if err != nil {
-				wrapped := fmt.Errorf("error checking for existing entity with ref %q: %w", row.ImportRef, err)
+				wrapped := csvRowFailure(fmt.Errorf("error checking for existing entity with ref %q: %w", row.ImportRef, err), i, row, finished, csvRowUntouched, parentLinks)
 				recordServiceSpanError(rowSpan, wrapped)
 				rowSpan.End()
 				recordServiceSpanError(importSpan, wrapped)
@@ -322,6 +465,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 				if !ok {
 					newTag, err := svc.repo.Tags.Create(tagsCtx, gid, repo.TagCreate{Name: tag})
 					if err != nil {
+						err = csvRowFailure(err, i, row, finished, csvRowPrepared, parentLinks)
 						recordServiceSpanError(tagsSpan, err)
 						tagsSpan.End()
 						recordServiceSpanError(rowSpan, err)
@@ -345,6 +489,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 		// Pre-Create Locations as necessary
 		locationID, err := svc.csvImportRowLocation(rowCtx, gid, row, locationMap)
 		if err != nil {
+			err = csvRowFailure(err, i, row, finished, csvRowPrepared, parentLinks)
 			recordServiceSpanError(rowSpan, err)
 			rowSpan.End()
 			recordServiceSpanError(importSpan, err)
@@ -377,9 +522,16 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 				ParentID:    locationID,
 				TagIDs:      tagIds,
 			}
+			// Create the entity with its code in one write, so a code taken in
+			// the meantime fails the row before it exists (no entity is left
+			// behind without the code the sheet asked for).
+			if code := csvRowExternalCode(importExternalCodes, row, repo.EntityOut{}); code != nil {
+				newEntity.ExternalCode = *code
+			}
 
 			entity, err = svc.repo.Entities.Create(ctx, gid, newEntity)
 			if err != nil {
+				err = csvRowFailure(err, i, row, finished, csvRowCreating, parentLinks)
 				recordServiceSpanError(rowSpan, err)
 				rowSpan.End()
 				recordServiceSpanError(importSpan, err)
@@ -389,6 +541,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 		default:
 			entity, err = svc.repo.Entities.GetByRef(ctx, gid, row.ImportRef)
 			if err != nil {
+				err = csvRowFailure(err, i, row, finished, csvRowPrepared, parentLinks)
 				recordServiceSpanError(rowSpan, err)
 				rowSpan.End()
 				recordServiceSpanError(importSpan, err)
@@ -398,7 +551,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 		}
 
 		if entity.ID == uuid.Nil {
-			wrapped := fmt.Errorf("entity ID is nil for entity with import ref %q", row.ImportRef)
+			wrapped := csvRowFailure(fmt.Errorf("entity ID is nil for entity with import ref %q", row.ImportRef), i, row, finished, csvRowCreating, parentLinks)
 			recordServiceSpanError(rowSpan, wrapped)
 			rowSpan.End()
 			recordServiceSpanError(importSpan, wrapped)
@@ -455,8 +608,11 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			Fields: fields,
 		}
 
+		updateEntity.ExternalCode = csvRowExternalCode(importExternalCodes, row, entity)
+
 		_, err = svc.repo.Entities.UpdateByGroup(ctx, gid, updateEntity)
 		if err != nil {
+			err = csvRowFailure(err, i, row, finished, csvRowUpdating, parentLinks)
 			recordServiceSpanError(rowSpan, err)
 			rowSpan.End()
 			recordServiceSpanError(importSpan, err)
@@ -469,6 +625,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	}
 
 	if err := svc.patchCSVParentRefs(ctx, gid, sheet.Rows); err != nil {
+		err = fmt.Errorf("all %d data rows were imported, but linking them to their parent items failed: %w", finished, err)
 		recordServiceSpanError(importSpan, err)
 		recordServiceSpanError(span, err)
 		return 0, err

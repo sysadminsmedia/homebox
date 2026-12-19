@@ -126,6 +126,11 @@ func Manufacturer(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldManufacturer, v))
 }
 
+// ExternalCode applies equality check predicate on the "external_code" field. It's identical to ExternalCodeEQ.
+func ExternalCode(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldExternalCode, v))
+}
+
 // LifetimeWarranty applies equality check predicate on the "lifetime_warranty" field. It's identical to LifetimeWarrantyEQ.
 func LifetimeWarranty(v bool) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldLifetimeWarranty, v))
@@ -884,6 +889,81 @@ func ManufacturerEqualFold(v string) predicate.Entity {
 // ManufacturerContainsFold applies the ContainsFold predicate on the "manufacturer" field.
 func ManufacturerContainsFold(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldContainsFold(FieldManufacturer, v))
+}
+
+// ExternalCodeEQ applies the EQ predicate on the "external_code" field.
+func ExternalCodeEQ(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldExternalCode, v))
+}
+
+// ExternalCodeNEQ applies the NEQ predicate on the "external_code" field.
+func ExternalCodeNEQ(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldExternalCode, v))
+}
+
+// ExternalCodeIn applies the In predicate on the "external_code" field.
+func ExternalCodeIn(vs ...string) predicate.Entity {
+	return predicate.Entity(sql.FieldIn(FieldExternalCode, vs...))
+}
+
+// ExternalCodeNotIn applies the NotIn predicate on the "external_code" field.
+func ExternalCodeNotIn(vs ...string) predicate.Entity {
+	return predicate.Entity(sql.FieldNotIn(FieldExternalCode, vs...))
+}
+
+// ExternalCodeGT applies the GT predicate on the "external_code" field.
+func ExternalCodeGT(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldGT(FieldExternalCode, v))
+}
+
+// ExternalCodeGTE applies the GTE predicate on the "external_code" field.
+func ExternalCodeGTE(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldGTE(FieldExternalCode, v))
+}
+
+// ExternalCodeLT applies the LT predicate on the "external_code" field.
+func ExternalCodeLT(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldLT(FieldExternalCode, v))
+}
+
+// ExternalCodeLTE applies the LTE predicate on the "external_code" field.
+func ExternalCodeLTE(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldLTE(FieldExternalCode, v))
+}
+
+// ExternalCodeContains applies the Contains predicate on the "external_code" field.
+func ExternalCodeContains(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldContains(FieldExternalCode, v))
+}
+
+// ExternalCodeHasPrefix applies the HasPrefix predicate on the "external_code" field.
+func ExternalCodeHasPrefix(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldHasPrefix(FieldExternalCode, v))
+}
+
+// ExternalCodeHasSuffix applies the HasSuffix predicate on the "external_code" field.
+func ExternalCodeHasSuffix(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldHasSuffix(FieldExternalCode, v))
+}
+
+// ExternalCodeIsNil applies the IsNil predicate on the "external_code" field.
+func ExternalCodeIsNil() predicate.Entity {
+	return predicate.Entity(sql.FieldIsNull(FieldExternalCode))
+}
+
+// ExternalCodeNotNil applies the NotNil predicate on the "external_code" field.
+func ExternalCodeNotNil() predicate.Entity {
+	return predicate.Entity(sql.FieldNotNull(FieldExternalCode))
+}
+
+// ExternalCodeEqualFold applies the EqualFold predicate on the "external_code" field.
+func ExternalCodeEqualFold(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEqualFold(FieldExternalCode, v))
+}
+
+// ExternalCodeContainsFold applies the ContainsFold predicate on the "external_code" field.
+func ExternalCodeContainsFold(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldContainsFold(FieldExternalCode, v))
 }
 
 // LifetimeWarrantyEQ applies the EQ predicate on the "lifetime_warranty" field.

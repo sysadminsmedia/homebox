@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	_ "github.com/sysadminsmedia/homebox/backend/pkgs/cgofreesqlite"
 )
@@ -70,6 +71,7 @@ func TestMeilisearchEngine_Integration(t *testing.T) {
 	tagged := newItem(g1, et1, "Tagged item").AddTag(electronicsTag).SaveX(ctx)
 	phone := newItem(g1, et1, "Smartphone").AddFields(imeiField).SaveX(ctx)
 	toolbox := newItem(g1, et1, "Red Tool Box").SaveX(ctx)
+	coded := newItem(g1, et1, "Coded item").SetExternalCode("EXTCODE-77Q").SaveX(ctx)
 	foreign := newItem(g2, et2, "Тестовий Запис").SaveX(ctx)
 
 	engine, err := NewMeilisearchEngine(cfg, db, nil)
@@ -105,6 +107,21 @@ func TestMeilisearchEngine_Integration(t *testing.T) {
 		ids := search("тестовий")
 		assert.True(t, ids[ukrainian.ID])
 		assert.False(t, ids[foreign.ID], "results must be scoped to the queried group")
+	})
+
+	t.Run("external codes searchable only while enabled", func(t *testing.T) {
+		assert.True(t, search("EXTCODE-77Q")[coded.ID])
+		pred, err := engine.Predicate(WithoutExternalCodes(ctx), g1.ID, "EXTCODE-77Q")
+		require.NoError(t, err)
+		require.NotNil(t, pred)
+		n, err := db.Entity.Query().Where(pred).Count(ctx)
+		require.NoError(t, err)
+		assert.Zero(t, n, "with external codes off, the code doesn't match")
+		pred, err = engine.Predicate(WithoutExternalCodes(ctx), g1.ID, "Coded item")
+		require.NoError(t, err)
+		ok, err := db.Entity.Query().Where(pred, entity.ID(coded.ID)).Exist(ctx)
+		require.NoError(t, err)
+		assert.True(t, ok, "other attributes still match")
 	})
 
 	t.Run("tag names searchable", func(t *testing.T) {

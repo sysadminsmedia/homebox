@@ -214,6 +214,8 @@ export interface EntEntity {
    * The values are being populated by the EntityQuery when eager-loading is set.
    */
   edges: EntEntityEdges;
+  /** ExternalCode holds the value of the "external_code" field. */
+  external_code: string;
   /** ID of the ent. */
   id: string;
   /** ImportRef holds the value of the "import_ref" field. */
@@ -443,6 +445,8 @@ export interface EntGroup {
    * The values are being populated by the GroupQuery when eager-loading is set.
    */
   edges: EntGroupEdges;
+  /** ExternalCodesEnabled holds the value of the "external_codes_enabled" field. */
+  external_codes_enabled: boolean;
   /** ID of the ent. */
   id: string;
   /** Name holds the value of the "name" field. */
@@ -902,6 +906,13 @@ export interface EntityCreate {
   /** @maxLength 1000 */
   description: string;
   entityTypeId?: string | null;
+  /**
+   * ExternalCode is a pre-existing third-party code (QR code, barcode,
+   * asset tag). Unique within the group; empty means none.
+   * At most 255 bytes, counted after surrounding whitespace and control
+   * characters (such as a scanner's CR/LF) are removed.
+   */
+  externalCode?: string | null;
   fields?: EntityFieldData[] | null;
   /** Only needed when ParentID is another item and this lives elsewhere (#1688). */
   locationId?: string | null;
@@ -951,6 +962,8 @@ export interface EntityOut {
   createdAt: Date | string;
   description: string;
   entityType?: EntityTypeSummary | null;
+  /** ExternalCode is empty when the entity has none. */
+  externalCode: string;
   fields: EntityFieldData[];
   id: string;
   imageId?: string | null;
@@ -1000,6 +1013,11 @@ export interface EntityOut {
 
 export interface EntityPatch {
   entityTypeId?: string | null;
+  /**
+   * ExternalCode is optional. Omitted or null leaves it unchanged and
+   * "" removes it.
+   */
+  externalCode?: string | null;
   id: string;
   locationId?: string | null;
   parentId?: string | null;
@@ -1020,6 +1038,8 @@ export interface EntitySummary {
   createdAt: Date | string;
   description: string;
   entityType?: EntityTypeSummary | null;
+  /** ExternalCode is empty when the entity has none. */
+  externalCode: string;
   id: string;
   imageId?: string | null;
   insured: boolean;
@@ -1182,6 +1202,11 @@ export interface EntityUpdate {
   /** @maxLength 1000 */
   description: string;
   entityTypeId?: string | null;
+  /**
+   * ExternalCode is optional. Omitted or null keeps the current code and
+   * "" removes it, so clients that predate the field don't wipe it.
+   */
+  externalCode?: string | null;
   fields: EntityFieldData[];
   id: string;
   insured: boolean;
@@ -1282,6 +1307,11 @@ export interface FederatedCredentialOut {
 export interface Group {
   createdAt: Date | string;
   currency: string;
+  /**
+   * ExternalCodesEnabled shows the external code UI (field, scanner
+   * lookup) for this group.
+   */
+  externalCodesEnabled: boolean;
   id: string;
   name: string;
   updatedAt: Date | string;
@@ -1305,6 +1335,11 @@ export interface GroupStatistics {
 
 export interface GroupUpdate {
   currency: string;
+  /**
+   * ExternalCodesEnabled is optional; omitted/null keeps the current
+   * setting so older clients don't switch it off.
+   */
+  externalCodesEnabled?: boolean | null;
   name: string;
 }
 
@@ -1692,6 +1727,12 @@ export interface EntityTemplateCreateItemRequest {
    * precedence; when empty the repository falls back to the group's default.
    */
   entityTypeId: string;
+  /**
+   * ExternalCode is an optional pre-existing third-party code for the new entity.
+   * At most 255 bytes, counted after surrounding whitespace and control
+   * characters (such as a scanner's CR/LF) are removed.
+   */
+  externalCode?: string | null;
   fields?: EntityFieldData[] | null;
   locationId?: string | null;
   /** @maxLength 255 */

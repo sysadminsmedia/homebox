@@ -6,11 +6,26 @@ import { useRoute, navigateTo } from "#imports";
 export type CollectionSummary = {
   id: string;
   name: string;
+  externalCodesEnabled: boolean;
 };
 
 const collections = ref<CollectionSummary[]>([]);
 const selectedId = ref<string | null>(null);
 const refreshing = ref(false);
+const loaded = ref(false);
+
+// Changes with each login or logout. A load started for an earlier session
+// publishes nothing, and doesn't keep the current session from loading.
+let sessionGeneration = 0;
+
+// Another user's collections (and their settings) must not stay cached.
+onSessionChange(() => {
+  sessionGeneration++;
+  collections.value = [];
+  selectedId.value = null;
+  loaded.value = false;
+  refreshing.value = false;
+});
 
 export const useCollections = () => {
   const load = async () => {
@@ -24,6 +39,8 @@ export const useCollections = () => {
       return;
     }
     refreshing.value = true;
+    const generation = sessionGeneration;
+    const stale = () => generation !== sessionGeneration;
     console.debug("[useCollections] Starting load");
 
     try {
@@ -36,9 +53,10 @@ export const useCollections = () => {
       console.debug("[useCollections] User loaded", { userId: user?.id, defaultGroupId: user?.defaultGroupId });
 
       console.debug("[useCollections] Fetching all groups");
-      const { data: allGroups } = await api.group.getAll();
+      const { data: allGroups, error: groupsError } = await api.group.getAll();
+      if (stale()) return;
       const available = Array.isArray(allGroups)
-        ? (allGroups as Array<{ id: string; name: string }>).map(g => ({ id: g.id, name: g.name }))
+        ? allGroups.map(g => ({ id: g.id, name: g.name, externalCodesEnabled: g.externalCodesEnabled === true }))
         : [];
 
       collections.value = available;
@@ -82,10 +100,15 @@ export const useCollections = () => {
         prefs.value.collectionId = null;
         console.warn("[useCollections] No collection selected - empty list");
       }
+      // Only a successful load counts. A failed one (which leaves the list
+      // empty) is not "loaded", so ensureLoaded() tries again, also after an
+      // earlier success.
+      loaded.value = !groupsError && Array.isArray(allGroups);
     } catch (e) {
+      if (!stale()) loaded.value = false;
       console.error("[useCollections] Error loading collections:", e);
     } finally {
-      refreshing.value = false;
+      if (!stale()) refreshing.value = false;
       console.debug("[useCollections] Load complete", { selectedId: selectedId.value });
     }
   };
@@ -104,6 +127,18 @@ export const useCollections = () => {
     set(null);
   };
 
+  /**
+   * Loads the collections once if nothing has loaded them yet. The sidebar's
+   * collection selector normally does this, but on small screens the sidebar
+   * is not mounted until it is opened, so per-collection settings read on a
+   * page would otherwise stay unknown.
+   */
+  const ensureLoaded = () => {
+    if (import.meta.client && !loaded.value && !refreshing.value) {
+      void load();
+    }
+  };
+
   const selectedCollection = computed(() => collections.value.find(c => c.id === selectedId.value) ?? null);
 
   return {
@@ -112,6 +147,7 @@ export const useCollections = () => {
     selectedCollection,
     refreshing,
     load,
+    ensureLoaded,
     set,
     clear,
   };

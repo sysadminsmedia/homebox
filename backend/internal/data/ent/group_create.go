@@ -78,6 +78,20 @@ func (_c *GroupCreate) SetNillableCurrency(v *string) *GroupCreate {
 	return _c
 }
 
+// SetExternalCodesEnabled sets the "external_codes_enabled" field.
+func (_c *GroupCreate) SetExternalCodesEnabled(v bool) *GroupCreate {
+	_c.mutation.SetExternalCodesEnabled(v)
+	return _c
+}
+
+// SetNillableExternalCodesEnabled sets the "external_codes_enabled" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableExternalCodesEnabled(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetExternalCodesEnabled(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *GroupCreate) SetID(v uuid.UUID) *GroupCreate {
 	_c.mutation.SetID(v)
@@ -274,6 +288,10 @@ func (_c *GroupCreate) defaults() {
 		v := group.DefaultCurrency
 		_c.mutation.SetCurrency(v)
 	}
+	if _, ok := _c.mutation.ExternalCodesEnabled(); !ok {
+		v := group.DefaultExternalCodesEnabled
+		_c.mutation.SetExternalCodesEnabled(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		v := group.DefaultID()
 		_c.mutation.SetID(v)
@@ -298,6 +316,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.Currency(); !ok {
 		return &ValidationError{Name: "currency", err: errors.New(`ent: missing required field "Group.currency"`)}
+	}
+	if _, ok := _c.mutation.ExternalCodesEnabled(); !ok {
+		return &ValidationError{Name: "external_codes_enabled", err: errors.New(`ent: missing required field "Group.external_codes_enabled"`)}
 	}
 	return nil
 }
@@ -349,6 +370,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
 		_node.Currency = value
+	}
+	if value, ok := _c.mutation.ExternalCodesEnabled(); ok {
+		_spec.SetField(group.FieldExternalCodesEnabled, field.TypeBool, value)
+		_node.ExternalCodesEnabled = value
 	}
 	if nodes := _c.mutation.UsersIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
