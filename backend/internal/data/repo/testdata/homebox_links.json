@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared by repo_entity_external_code_test.go and frontend/composables/use-external-codes.test.ts, so the backend and the scanner agree on what is a Homebox link. Cases with malformed escapes, encoded dot segments and unusual hosts follow the browser's URL parser (checked against it).",
+  "_comment": "Shared by repo_entity_external_code_test.go and frontend/composables/use-external-codes.test.ts, so the backend and the scanner agree on what is a Homebox link. Cases with malformed escapes, encoded dot segments and unusual hosts follow the browsers' URL parsers (checked in Chromium, Firefox and WebKit). linksInSomeBrowsers: browsers (and Node versions) disagree on these; the backend treats them as links, because a scanner in such a browser would open them. The frontend test skips them, since its result depends on the engine.",
   "links": [
     "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "http://192.168.1.5:3100/location/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/edit",
@@ -50,15 +50,18 @@
     "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/ edit",
     "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/ed`it",
     "https://hb.example:99999/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
-    "https://hb example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://hb%zz/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://999.1.1.1/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
-    "https://a.xn--/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
-    "https://xn--b.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://hb^x/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
     "https://[127.0.0.1]/a/000-001",
     "https://[fe80::1%eth0]/a/000-001",
     "https://[::1]x/a/000-001"
+  ],
+  "linksInSomeBrowsers": [
+    "https://hb example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://a.xn--/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://xn--b.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01",
+    "https://hb.example/item/0b7e6c1e-3c8a-4f4e-9d0e-6c2f1a7b9e01/e|dit"
   ],
   "normalize": [
     [

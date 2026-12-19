@@ -358,9 +358,11 @@ func TestGroup_ExternalCodesEnabled(t *testing.T) {
 }
 
 type externalCodeFixtures struct {
-	Links     []string    `json:"links"`
-	NotLinks  []string    `json:"notLinks"`
-	Normalize [][2]string `json:"normalize"`
+	Links    []string `json:"links"`
+	NotLinks []string `json:"notLinks"`
+	// Engines disagree on these; a code that any browser opens is a link.
+	LinksInSomeBrowsers []string    `json:"linksInSomeBrowsers"`
+	Normalize           [][2]string `json:"normalize"`
 }
 
 // The same file is used by the frontend tests, so both sides agree.
@@ -380,6 +382,10 @@ func TestLooksLikeHomeboxLink(t *testing.T) {
 	}
 	for _, code := range f.NotLinks {
 		assert.False(t, LooksLikeHomeboxLink(code), "%q", code)
+	}
+	require.NotEmpty(t, f.LinksInSomeBrowsers)
+	for _, code := range f.LinksInSomeBrowsers {
+		assert.True(t, LooksLikeHomeboxLink(code), "%q", code)
 	}
 }
 

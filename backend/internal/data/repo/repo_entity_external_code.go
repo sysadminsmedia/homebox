@@ -100,12 +100,35 @@ func LooksLikeHomeboxLink(code string) bool {
 	} else if strings.HasPrefix(code, "/") || !strings.Contains(code, "/") {
 		return false
 	}
-	p, ok := browserURLPath(rest)
-	if !ok {
-		return false
+	// Browsers don't parse every URL alike. A code that any of them would
+	// open as a Homebox page could never be found by scanning there, so it
+	// counts as a link.
+	for _, b := range browserURLParsers {
+		p, ok := browserURLPath(rest, b)
+		if !ok {
+			continue
+		}
+		p = pathRe.ReplaceAllString(p, "")
+		if homeboxEntityLinkRe.MatchString(p) || homeboxAssetLinkRe.MatchString(p) {
+			return true
+		}
 	}
-	p = pathRe.ReplaceAllString(p, "")
-	return homeboxEntityLinkRe.MatchString(p) || homeboxAssetLinkRe.MatchString(p)
+	return false
+}
+
+// browserURLParser holds where a browser's URL parser departs from the URL
+// standard in ways that matter here (checked against Chromium 158, Firefox
+// 155 and WebKit 26.6).
+type browserURLParser struct {
+	encodePipe     bool // percent-encodes "|" in the path
+	spaceInHost    bool // accepts a space in the host
+	strictPunycode bool // rejects malformed punycode labels ("xn--b")
+}
+
+var browserURLParsers = []browserURLParser{
+	{encodePipe: true, spaceInHost: true}, // Chromium
+	{strictPunycode: true},                // Firefox
+	{},                                    // WebKit
 }
 
 // browserURLPath returns the path of an http(s) URL the way the browser's URL
@@ -114,14 +137,14 @@ func LooksLikeHomeboxLink(code string) bool {
 // path is not decoded: backslashes count as slashes, characters outside the
 // path set are percent-encoded, malformed escapes stay as they are, and "."
 // and ".." segments (also written as %2e) are resolved.
-func browserURLPath(rest string) (string, bool) {
+func browserURLPath(rest string, b browserURLParser) (string, bool) {
 	rest = strings.ReplaceAll(rest, `\`, "/")
 	rest = strings.TrimLeft(rest, "/")
 	end := strings.IndexAny(rest, "/?#")
 	if end < 0 {
 		end = len(rest)
 	}
-	if !validBrowserAuthority(rest[:end]) {
+	if !validBrowserAuthority(rest[:end], b) {
 		return "", false
 	}
 	p := rest[end:]
@@ -149,19 +172,20 @@ func browserURLPath(rest string) (string, bool) {
 				segments = append(segments, "")
 			}
 		default:
-			segments = append(segments, encodeBrowserPathSegment(seg))
+			segments = append(segments, encodeBrowserPathSegment(seg, b.encodePipe))
 		}
 	}
 	return "/" + strings.Join(segments, "/"), true
 }
 
 // encodeBrowserPathSegment percent-encodes what the browser encodes in a
-// path: controls, space, ", <, >, `, {, } and everything outside ASCII.
-func encodeBrowserPathSegment(seg string) string {
+// path: controls, space, ", <, >, `, {, } and everything outside ASCII, and
+// with encodePipe also "|" (as Chromium does).
+func encodeBrowserPathSegment(seg string, encodePipe bool) string {
 	var b strings.Builder
 	for i := 0; i < len(seg); i++ {
 		c := seg[i]
-		if c <= 0x20 || c >= 0x7f || strings.IndexByte("\"<>`{}", c) >= 0 {
+		if c <= 0x20 || c >= 0x7f || strings.IndexByte("\"<>`{}", c) >= 0 || (encodePipe && c == '|') {
 			fmt.Fprintf(&b, "%%%02X", c)
 			continue
 		}
@@ -172,7 +196,7 @@ func encodeBrowserPathSegment(seg string) string {
 
 // validBrowserAuthority reports whether the browser accepts "userinfo@host:port"
 // of an http(s) URL: a host is required and the port must fit 16 bits.
-func validBrowserAuthority(auth string) bool {
+func validBrowserAuthority(auth string, b browserURLParser) bool {
 	if i := strings.LastIndexByte(auth, '@'); i >= 0 {
 		auth = auth[i+1:]
 	}
@@ -206,31 +230,44 @@ func validBrowserAuthority(auth string) bool {
 	if strings.HasPrefix(host, "[") {
 		return true
 	}
+	return validBrowserHost(host, b)
+}
+
+// validBrowserHost reports whether the browser accepts a (non-IPv6) host.
+func validBrowserHost(host string, b browserURLParser) bool {
 	decoded, err := url.PathUnescape(host)
 	if err != nil {
 		return false
 	}
-	// The browser maps the host with UTS #46 (IDNA) and then rejects the
-	// forbidden domain code points of the URL standard.
-	ascii, err := browserIDNA.ToASCII(decoded)
-	if err != nil || ascii == "" {
+	// A non-ASCII host is mapped with UTS #46 (IDNA). Without strict punycode
+	// an ASCII one is only lowercased (malformed "xn--" labels pass).
+	ascii := strings.ToLower(decoded)
+	if b.strictPunycode || strings.ContainsFunc(decoded, func(r rune) bool { return r >= 0x80 }) {
+		ascii, err = browserIDNA.ToASCII(decoded)
+		if err != nil || ascii == "" {
+			return false
+		}
+		// A label the mapping emptied (such as a soft hyphen) is rejected.
+		in := strings.Split(hostDots.Replace(decoded), ".")
+		out := strings.Split(ascii, ".")
+		if len(in) == len(out) {
+			for i := range in {
+				if in[i] != "" && out[i] == "" {
+					return false
+				}
+			}
+		}
+	}
+	if ascii == "" {
 		return false
 	}
+	// Forbidden domain code points of the URL standard.
 	if strings.ContainsFunc(ascii, func(r rune) bool {
-		return r <= 0x20 || r == 0x7f || strings.ContainsRune("#%/:<>?@[\\]^|", r)
+		return r < 0x20 || r == 0x7f || (r == ' ' && !b.spaceInHost) || strings.ContainsRune("#%/:<>?@[\\]^|", r)
 	}) {
 		return false
 	}
 	labels := strings.Split(ascii, ".")
-	// A label the mapping emptied (such as a bare "xn--") is rejected.
-	in := strings.Split(hostDots.Replace(decoded), ".")
-	if len(in) == len(labels) {
-		for i := range in {
-			if in[i] != "" && labels[i] == "" {
-				return false
-			}
-		}
-	}
 	// A host whose last label is a number must be a valid IPv4 address.
 	if len(labels) > 1 && labels[len(labels)-1] == "" {
 		labels = labels[:len(labels)-1]
