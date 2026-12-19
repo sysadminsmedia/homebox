@@ -86,6 +86,11 @@ or other non-ASCII text) or a Homebox link as a code is rejected before anything
   (matched by `HB.import_ref`), an empty cell keeps its code.
 - The codes are checked before anything is written. If another user assigns one of them while the import runs,
   the import stops at that row; the error names the row and says which rows before it were imported.
+- The row named in the error of an interrupted import may have been created only partly (its item and code without
+  all of its other values). Open that item and complete it, or delete it, before you import that row again.
+- A code that starts with `=`, `+`, `-` or `@` (possibly after `'` characters) is written to the CSV with an extra leading
+  `'` (so spreadsheets don't run it as a formula), and the import removes one `'` again. In a sheet you write
+  yourself, add that `'` too: `''=A1` is imported as `'=A1`, and `'=A1` as `=A1`.
 - Importing the same sheet again after an interrupted import is refused when rows without `HB.import_ref` were
   already imported with their codes: those rows would be created a second time. Remove every row without
   `HB.import_ref` that was already imported, also those without a code (the error only names an item that has the
