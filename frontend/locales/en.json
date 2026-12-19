@@ -840,7 +840,8 @@
         },
         "search": {
             "exact_match_item": "Item with external code",
-            "exact_match_location": "Location with external code"
+            "exact_match_location": "Location with external code",
+            "ignores_filters": "Found directly by its external code; the search filters don't apply to it."
         },
         "settings": {
             "description": "Attach existing QR codes, barcodes or asset tags to items and locations, then find them by scanning or searching for those codes. Off by default; existing codes are kept when you turn it off again.",

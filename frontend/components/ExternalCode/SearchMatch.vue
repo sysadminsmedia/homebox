@@ -16,6 +16,7 @@
           }}
           <code class="break-all font-mono">{{ match.externalCode }}</code>
         </span>
+        <span class="block text-muted-foreground">{{ $t("external_code.search.ignores_filters") }}</span>
       </span>
       <MdiChevronRight class="size-5 shrink-0" aria-hidden="true" />
     </NuxtLink>

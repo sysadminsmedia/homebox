@@ -60,7 +60,8 @@ handheld scanner sends at the end, are removed.
 ## Searching
 
 While external codes are on, they are included in the normal search. When your search is exactly an external code,
-the matching item or location is shown at the top of the results. While they are off, search doesn't look at stored
+the matching item or location is shown at the top of the results. That match is a direct lookup by code: the search
+filters (archived items, location, tags, type) don't apply to it. While they are off, search doesn't look at stored
 codes.
 
 With [Meilisearch](/en/quick-start/configure/search) as the search engine, its index contains the codes too, also while the
