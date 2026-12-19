@@ -208,6 +208,9 @@
   // is done.
   const assignWritesInFlight = ref(0);
   const assignBusy = computed(() => assignWritesInFlight.value > 0);
+  // Counts finished assignment writes, so a lookup can tell that one finished
+  // while it ran.
+  let assignWritesDone = 0;
   const announcement = ref("");
   const firstActionRef = ref<{ $el?: HTMLElement } | null>(null);
 
@@ -452,12 +455,17 @@
 
   async function assignCode(entityId: string, code: string) {
     const mine = invocation;
+    // One assignment write at a time: a running one can't be undone, and a
+    // lookup made while it runs (or that a write overtook) may not show its
+    // result. The camera reads the code again once the write is done.
+    if (assignBusy.value) {
+      resume();
+      return;
+    }
+    const writesBefore = assignWritesDone;
     const existing = await lookup(code);
     if (mine !== invocation) return;
-    // One assignment write at a time (a running one can't be undone, and a
-    // lookup can't see its result yet); the camera reads the code again once
-    // it is done.
-    if (assignBusy.value) {
+    if (assignBusy.value || assignWritesDone !== writesBefore) {
       resume();
       return;
     }
@@ -490,6 +498,7 @@
       return;
     } finally {
       assignWritesInFlight.value--;
+      assignWritesDone++;
     }
     if (mine !== invocation) return;
     if (res.error) {
@@ -541,6 +550,7 @@
       return;
     } finally {
       assignWritesInFlight.value--;
+      assignWritesDone++;
     }
     if (mine !== invocation) return;
     if (res.error) {
