@@ -454,6 +454,13 @@
     const mine = invocation;
     const existing = await lookup(code);
     if (mine !== invocation) return;
+    // One assignment write at a time (a running one can't be undone, and a
+    // lookup can't see its result yet); the camera reads the code again once
+    // it is done.
+    if (assignBusy.value) {
+      resume();
+      return;
+    }
     if (existing.status === "found") {
       if (existing.entity.id === entityId) {
         toast.info(t("external_code.toast.already_assigned"));
@@ -471,12 +478,6 @@
       return;
     }
 
-    // One assignment write at a time (a running one can't be undone); the
-    // camera reads the code again once it is done.
-    if (assignBusy.value) {
-      resume();
-      return;
-    }
     let res;
     assignWritesInFlight.value++;
     try {
