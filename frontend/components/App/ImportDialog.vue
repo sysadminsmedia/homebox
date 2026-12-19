@@ -43,6 +43,25 @@
         <p v-if="importErrorDetail" class="mt-1 break-words">{{ importErrorDetail }}</p>
       </div>
 
+      <!-- An earlier attempt (another file, or before the dialog was reopened)
+           that failed: its outcome stays readable without touching the
+           current file's state. -->
+      <div
+        v-if="earlierFailure"
+        role="alert"
+        class="rounded-md border border-destructive bg-destructive/10 p-3 text-sm [.theme-coffee_&]:text-destructive"
+      >
+        <p class="font-medium">
+          {{ $t("components.app.import_dialog.earlier_failed", { file: earlierFailure.file }) }}
+          {{
+            earlierFailure.unconfirmed
+              ? $t("components.app.import_dialog.unconfirmed")
+              : $t("components.app.import_dialog.refused")
+          }}
+        </p>
+        <p v-if="earlierFailure.detail" class="mt-1 break-words">{{ earlierFailure.detail }}</p>
+      </div>
+
       <form class="flex flex-col gap-4" @submit.prevent="submitCsvFile">
         <Input
           ref="importRef"
@@ -90,6 +109,7 @@
   // No answer the client can rely on (network error or server error): the
   // import may have written rows, so don't say it didn't.
   const importUnconfirmed = ref(false);
+  const earlierFailure = ref<{ file: string; unconfirmed: boolean; detail: string } | null>(null);
   // Changes when the dialog opens or another file is chosen. A response for an
   // earlier attempt then only reports its outcome as a toast and leaves the
   // dialog (its file, its message, open or closed) alone.
@@ -141,6 +161,9 @@
     }
 
     const myAttempt = ++attempt;
+    const fileName = importCsv.value.name;
+    // A new import replaces the report of an earlier one.
+    earlierFailure.value = null;
     importLoading.value = true;
     importError.value = false;
     importErrorDetail.value = "";
@@ -164,9 +187,23 @@
     }
 
     if (myAttempt !== attempt) {
-      // The dialog was reopened or another file chosen meanwhile.
-      if (failed) toast.error(t("components.app.import_dialog.toast.import_failed"));
-      else toast.success(t("components.app.import_dialog.toast.import_success"));
+      // The dialog was reopened or another file chosen meanwhile: report the
+      // outcome, with what the server said about a failure (rows may have been
+      // imported), without changing the current file's state.
+      if (failed) {
+        earlierFailure.value = { file: fileName, unconfirmed, detail };
+        toast.error(t("components.app.import_dialog.earlier_failed", { file: fileName }), {
+          description: [
+            unconfirmed ? t("components.app.import_dialog.unconfirmed") : t("components.app.import_dialog.refused"),
+            detail,
+          ]
+            .filter(Boolean)
+            .join(" "),
+          duration: 15000,
+        });
+      } else {
+        toast.success(t("components.app.import_dialog.toast.import_success"));
+      }
       return;
     }
 
