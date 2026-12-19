@@ -3807,7 +3807,6 @@ components:
             At most 255 bytes, counted after surrounding whitespace and control
             characters (such as a scanner's CR/LF) are removed.
           type: string
-          maxLength: 255
           x-omitempty: true
           nullable: true
         fields:
@@ -5205,10 +5204,14 @@ components:
             precedence; when empty the repository falls back to the group's default.
           type: string
         externalCode:
-          description: ExternalCode is an optional pre-existing third-party code for the
+          description: >-
+            ExternalCode is an optional pre-existing third-party code for the
             new entity.
+
+            At most 255 bytes, counted after surrounding whitespace and control
+
+            characters (such as a scanner's CR/LF) are removed.
           type: string
-          maxLength: 255
           x-omitempty: true
           nullable: true
         fields:

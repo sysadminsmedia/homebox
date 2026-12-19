@@ -911,7 +911,6 @@ export interface EntityCreate {
    * asset tag). Unique within the group; empty means none.
    * At most 255 bytes, counted after surrounding whitespace and control
    * characters (such as a scanner's CR/LF) are removed.
-   * @maxLength 255
    */
   externalCode?: string | null;
   fields?: EntityFieldData[] | null;
@@ -1730,7 +1729,8 @@ export interface EntityTemplateCreateItemRequest {
   entityTypeId: string;
   /**
    * ExternalCode is an optional pre-existing third-party code for the new entity.
-   * @maxLength 255
+   * At most 255 bytes, counted after surrounding whitespace and control
+   * characters (such as a scanner's CR/LF) are removed.
    */
   externalCode?: string | null;
   fields?: EntityFieldData[] | null;

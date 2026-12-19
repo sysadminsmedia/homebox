@@ -89,6 +89,32 @@ describe("external codes", () => {
     expect(tooLong.response.status).toBe(422);
   });
 
+  test("creating from a template applies the same limit after removing CR/LF", async () => {
+    const { client } = await factories.client.singleUse();
+    const { data: types } = await client.entityTypes.getAll();
+    const itemType = types.find(t => !t.isLocation)!;
+    const { data: location } = await client.items.createLocation(factories.location());
+    const { data: template } = await client.templates.create(factories.template());
+    const createItem = (externalCode: string) =>
+      client.templates.createItem(template.id, {
+        name: faker.string.alphanumeric(8),
+        description: "",
+        parentId: location.id,
+        entityTypeId: itemType.id,
+        quantity: 1,
+        tagIds: [],
+        externalCode,
+      });
+
+    const code = faker.string.alphanumeric(255);
+    const ok = await createItem(`${code}\r\n`);
+    expect(ok.response.status).toBe(201);
+    expect(ok.data.externalCode).toBe(code);
+
+    const tooLong = await createItem(faker.string.alphanumeric(256));
+    expect(tooLong.response.status).toBe(422);
+  });
+
   test("Homebox's own label links are rejected as external codes", async () => {
     const { client } = await factories.client.singleUse();
     const { data: types } = await client.entityTypes.getAll();

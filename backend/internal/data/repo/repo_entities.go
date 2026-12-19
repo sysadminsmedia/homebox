@@ -112,7 +112,7 @@ type (
 		// asset tag). Unique within the group; empty means none.
 		// At most 255 bytes, counted after surrounding whitespace and control
 		// characters (such as a scanner's CR/LF) are removed.
-		ExternalCode string `json:"externalCode" extensions:"x-nullable,x-omitempty" maxLength:"255"`
+		ExternalCode string `json:"externalCode" extensions:"x-nullable,x-omitempty"`
 
 		// Edges
 		TagIDs []uuid.UUID       `json:"tagIds"`

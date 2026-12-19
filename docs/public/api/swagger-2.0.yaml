@@ -1339,7 +1339,6 @@ definitions:
           asset tag). Unique within the group; empty means none.
           At most 255 bytes, counted after surrounding whitespace and control
           characters (such as a scanner's CR/LF) are removed.
-        maxLength: 255
         type: string
         x-nullable: true
         x-omitempty: true
@@ -2727,9 +2726,10 @@ definitions:
           precedence; when empty the repository falls back to the group's default.
         type: string
       externalCode:
-        description: ExternalCode is an optional pre-existing third-party code for
-          the new entity.
-        maxLength: 255
+        description: |-
+          ExternalCode is an optional pre-existing third-party code for the new entity.
+          At most 255 bytes, counted after surrounding whitespace and control
+          characters (such as a scanner's CR/LF) are removed.
         type: string
         x-nullable: true
         x-omitempty: true

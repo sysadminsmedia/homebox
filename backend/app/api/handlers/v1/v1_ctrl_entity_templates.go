@@ -117,7 +117,9 @@ type EntityTemplateCreateItemRequest struct {
 	TagIDs       []uuid.UUID `json:"tagIds"`
 	Quantity     *float64    `json:"quantity"`
 	// ExternalCode is an optional pre-existing third-party code for the new entity.
-	ExternalCode string `json:"externalCode" validate:"max=255" extensions:"x-nullable,x-omitempty"`
+	// At most 255 bytes, counted after surrounding whitespace and control
+	// characters (such as a scanner's CR/LF) are removed.
+	ExternalCode string `json:"externalCode" extensions:"x-nullable,x-omitempty"`
 }
 
 // mergeTemplateAndImportedFields replaces matching template defaults and keeps

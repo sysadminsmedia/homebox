@@ -5698,7 +5698,6 @@ const docTemplate = `{
                 "externalCode": {
                     "description": "ExternalCode is a pre-existing third-party code (QR code, barcode,\nasset tag). Unique within the group; empty means none.\nAt most 255 bytes, counted after surrounding whitespace and control\ncharacters (such as a scanner's CR/LF) are removed.",
                     "type": "string",
-                    "maxLength": 255,
                     "x-nullable": true,
                     "x-omitempty": true
                 },
@@ -7676,9 +7675,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "externalCode": {
-                    "description": "ExternalCode is an optional pre-existing third-party code for the new entity.",
+                    "description": "ExternalCode is an optional pre-existing third-party code for the new entity.\nAt most 255 bytes, counted after surrounding whitespace and control\ncharacters (such as a scanner's CR/LF) are removed.",
                     "type": "string",
-                    "maxLength": 255,
                     "x-nullable": true,
                     "x-omitempty": true
                 },
