@@ -301,14 +301,18 @@ func (ctrl *V1Controller) HandleEntityDelete() errchain.HandlerFunc {
 
 // HandleEntityUpdate godoc
 //
-//	@Summary	Update Entity
-//	@Tags		Entities
-//	@Produce	json
-//	@Param		id		path		string				true	"Entity ID"
-//	@Param		payload	body		repo.EntityUpdate	true	"Entity Data"
-//	@Success	200		{object}	repo.EntityOut
-//	@Router		/v1/entities/{id} [PUT]
-//	@Security	Bearer
+//	@Summary		Update Entity
+//	@Description	Send a complete update payload. A name-only PUT can cause data loss.
+//	@Description	Omitting fields or tagIds removes all custom fields or tags, respectively.
+//	@Description	Keep each existing custom field's id. Omitting assetId resets the asset ID.
+//	@Description	Omitting parentId can unparent the entity. Omitting entityTypeId keeps its current type.
+//	@Tags			Entities
+//	@Produce		json
+//	@Param			id		path		string				true	"Entity ID"
+//	@Param			payload	body		repo.EntityUpdate	true	"Entity Data"
+//	@Success		200		{object}	repo.EntityOut
+//	@Router			/v1/entities/{id} [PUT]
+//	@Security		Bearer
 func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 	fn := func(r *http.Request, ID uuid.UUID, body repo.EntityUpdate) (repo.EntityOut, error) {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityUpdate",
@@ -339,14 +343,17 @@ func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 
 // HandleEntityPatch godoc
 //
-//	@Summary	Patch Entity
-//	@Tags		Entities
-//	@Produce	json
-//	@Param		id		path		string				true	"Entity ID"
-//	@Param		payload	body		repo.EntityPatch	true	"Entity Data"
-//	@Success	200		{object}	repo.EntityOut
-//	@Router		/v1/entities/{id} [Patch]
-//	@Security	Bearer
+//	@Summary		Patch Entity
+//	@Description	Update quantity, parentId, locationId, entityTypeId or tagIds.
+//	@Description	PATCH leaves custom fields untouched. To rename an entity, change its
+//	@Description	purchase price or edit custom fields, use GET followed by a complete PUT.
+//	@Tags			Entities
+//	@Produce		json
+//	@Param			id		path		string				true	"Entity ID"
+//	@Param			payload	body		repo.EntityPatch	true	"Entity Data"
+//	@Success		200		{object}	repo.EntityOut
+//	@Router			/v1/entities/{id} [Patch]
+//	@Security		Bearer
 func (ctrl *V1Controller) HandleEntityPatch() errchain.HandlerFunc {
 	fn := func(r *http.Request, ID uuid.UUID, body repo.EntityPatch) (repo.EntityOut, error) {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityPatch",

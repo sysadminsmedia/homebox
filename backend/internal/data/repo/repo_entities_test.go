@@ -356,6 +356,83 @@ func TestEntityRepository_Update_Tags(t *testing.T) {
 	}
 }
 
+func TestEntityRepository_PatchAndPut(t *testing.T) {
+	ctx := context.Background()
+	parent := useEntities(t, 1)[0]
+	tag := useTags(t, 1)[0]
+	// Use a non-default item type so a PUT that drops EntityTypeID and falls
+	// back to the group default cannot pass the preservation assertions.
+	defaultType := useItemEntityType(t)
+	itemType, err := tRepos.EntityTypes.Create(ctx, tGroup.ID, EntityTypeCreate{Name: fk.Str(10)})
+	require.NoError(t, err)
+	require.NotEqual(t, defaultType.ID, itemType.ID)
+	fixture := func() EntityOut {
+		t.Helper()
+		e, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{
+			Name:         "Camera",
+			Quantity:     1,
+			AssetID:      123456,
+			ParentID:     parent.ID,
+			EntityTypeID: itemType.ID,
+			TagIDs:       []uuid.UUID{tag.ID},
+			Fields:       []EntityFieldData{{Name: "Lens", Type: "text", TextValue: "50mm"}},
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tRepos.Entities.Delete(ctx, e.ID) })
+		require.Len(t, e.Fields, 1)
+		require.NotEqual(t, uuid.Nil, e.Fields[0].ID)
+		return e
+	}
+
+	e := fixture()
+	quantity := 3.0
+	check := func(name string) EntityOut {
+		t.Helper()
+		got, err := tRepos.Entities.GetOne(ctx, e.ID)
+		require.NoError(t, err)
+		assert.Equal(t, name, got.Name)
+		assert.Equal(t, quantity, got.Quantity)
+		assert.Equal(t, AssetID(123456), got.AssetID)
+		require.NotNil(t, got.Parent)
+		assert.Equal(t, parent.ID, got.Parent.ID)
+		require.NotNil(t, got.EntityType)
+		assert.Equal(t, itemType.ID, got.EntityType.ID)
+		require.Len(t, got.Tags, 1)
+		assert.Equal(t, tag.ID, got.Tags[0].ID)
+		assert.Equal(t, e.Fields, got.Fields)
+		return got
+	}
+
+	err = tRepos.Entities.Patch(ctx, tGroup.ID, e.ID, EntityPatch{Quantity: &quantity})
+	require.NoError(t, err)
+	current := check(e.Name)
+	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
+		ID:           current.ID,
+		Name:         "Travel camera",
+		Quantity:     current.Quantity,
+		AssetID:      current.AssetID,
+		ParentID:     current.Parent.ID,
+		EntityTypeID: current.EntityType.ID,
+		TagIDs:       []uuid.UUID{current.Tags[0].ID},
+		Fields:       current.Fields,
+	})
+	require.NoError(t, err)
+	check("Travel camera")
+
+	other := fixture()
+	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{ID: other.ID, Name: "Spare camera"})
+	require.NoError(t, err)
+	got, err := tRepos.Entities.GetOne(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Fields)
+	assert.Empty(t, got.Tags)
+	assert.Zero(t, got.AssetID)
+	assert.Zero(t, got.Quantity)
+	assert.Nil(t, got.Parent)
+	require.NotNil(t, got.EntityType)
+	assert.Equal(t, itemType.ID, got.EntityType.ID)
+}
+
 func TestEntityRepository_Update(t *testing.T) {
 	entities := useEntities(t, 3)
 
