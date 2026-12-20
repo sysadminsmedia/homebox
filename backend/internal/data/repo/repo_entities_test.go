@@ -360,7 +360,12 @@ func TestEntityRepository_PatchAndPut(t *testing.T) {
 	ctx := context.Background()
 	parent := useEntities(t, 1)[0]
 	tag := useTags(t, 1)[0]
-	itemType := useItemEntityType(t)
+	// Use a non-default item type so a PUT that drops EntityTypeID and falls
+	// back to the group default cannot pass the preservation assertions.
+	defaultType := useItemEntityType(t)
+	itemType, err := tRepos.EntityTypes.Create(ctx, tGroup.ID, EntityTypeCreate{Name: fk.Str(10)})
+	require.NoError(t, err)
+	require.NotEqual(t, defaultType.ID, itemType.ID)
 	fixture := func() EntityOut {
 		t.Helper()
 		e, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{
@@ -398,7 +403,7 @@ func TestEntityRepository_PatchAndPut(t *testing.T) {
 		return got
 	}
 
-	err := tRepos.Entities.Patch(ctx, tGroup.ID, e.ID, EntityPatch{Quantity: &quantity})
+	err = tRepos.Entities.Patch(ctx, tGroup.ID, e.ID, EntityPatch{Quantity: &quantity})
 	require.NoError(t, err)
 	current := check(e.Name)
 	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
