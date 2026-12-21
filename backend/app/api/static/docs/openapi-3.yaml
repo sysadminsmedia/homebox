@@ -687,6 +687,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/repo.MaintenanceEntry"
+  "/v1/entities/{id}/order":
+    put:
+      security:
+        - Bearer: []
+      description: "Puts the listed direct children in the listed order: shelves in a
+        rack, bins on a shelf."
+      tags:
+        - Layouts
+      summary: Order the Children of an Entity
+      parameters:
+        - description: ID of the parent
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.EntityOrder"
+        description: Children, first to last
+        required: true
+      responses:
+        "204":
+          description: No Content
   "/v1/entities/{id}/path":
     get:
       security:
@@ -1579,6 +1605,137 @@ paths:
             application/json:
               schema:
                 type: string
+  /v1/layouts:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Get All Layouts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.LayoutSummary"
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Make a Location a Layout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.LayoutCreate"
+        description: Layout Data
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+  "/v1/layouts/{id}":
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Get Layout
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+    put:
+      security:
+        - Bearer: []
+      description: Sets the size, places or moves entities and takes entities off the
+        layout, all or nothing.
+      tags:
+        - Layouts
+      summary: Save a Layout
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.LayoutSave"
+        description: Layout
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+    delete:
+      security:
+        - Bearer: []
+      description: The location stays; its placements are removed.
+      tags:
+        - Layouts
+      summary: Turn a Layout Back Into a Location
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  "/v1/layouts/{id}/drawing":
+    put:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Set a Layout's Floor Plan
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.LayoutDrawingSet"
+        description: Attachment of the layout's location, or null
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
   /v1/maintenance:
     get:
       security:
@@ -2361,6 +2518,105 @@ paths:
       responses:
         "204":
           description: No Content
+  /v1/users/self/federated-credentials:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: List Federated Credentials
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.FederatedCredentialOut"
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Create Federated Credential
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.FederatedCredentialCreate"
+        description: Federated Credential Data
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.FederatedCredentialOut"
+  /v1/users/self/federated-credentials/config:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Get Workload Identity Settings
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/services.WorkloadIdentityConfigOut"
+  "/v1/users/self/federated-credentials/{id}":
+    delete:
+      security:
+        - Bearer: []
+      tags:
+        - User
+      summary: Delete Federated Credential
+      parameters:
+        - description: Federated Credential ID
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  /v1/users/self/oidc/link:
+    post:
+      security:
+        - Bearer: []
+      description: Confirms the current password and starts an OIDC flow whose
+        callback links the returned identity to the signed-in account.
+      tags:
+        - User
+      summary: Start linking an SSO identity
+      requestBody:
+        $ref: "#/components/requestBodies/v1.OIDCPasswordConfirm"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1.OIDCLinkStartOut"
+  /v1/users/self/oidc/unlink:
+    post:
+      security:
+        - Bearer: []
+      description: Confirms the current password and removes the OIDC identity linked
+        to the signed-in account.
+      tags:
+        - User
+      summary: Unlink the SSO identity
+      requestBody:
+        $ref: "#/components/requestBodies/v1.OIDCPasswordConfirm"
+      responses:
+        "204":
+          description: No Content
   /v1/users/self/settings:
     get:
       security:
@@ -2408,9 +2664,64 @@ paths:
                       item:
                         type: object
                         additionalProperties: true
+  /v1/users/token-exchange:
+    post:
+      description: >-
+        Workload identity federation (RFC 8693 token exchange). Send a JWT from
+        an
+
+        issuer the server trusts, plus the ID of a federated credential, as
+
+        application/x-www-form-urlencoded or JSON. If the token matches the
+
+        credential, a short-lived bearer token acting as the credential's owner is
+
+        returned. Errors use the OAuth error shape, e.g. {"error": "invalid_grant"}.
+      tags:
+        - Authentication
+      summary: Exchange A Workload Token
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                grant_type:
+                  description: urn:ietf:params:oauth:grant-type:token-exchange
+                  type: string
+                subject_token:
+                  description: The workload's JWT
+                  type: string
+                subject_token_type:
+                  description: urn:ietf:params:oauth:token-type:jwt (default) or
+                    urn:ietf:params:oauth:token-type:id_token
+                  type: string
+                client_id:
+                  description: Federated credential ID
+                  type: string
+              required:
+                - grant_type
+                - subject_token
+                - client_id
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1.TokenExchangeResponse"
 servers:
   - url: /api
 components:
+  requestBodies:
+    v1.OIDCPasswordConfirm:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/v1.OIDCPasswordConfirm"
+      description: Current password
+      required: true
   securitySchemes:
     Bearer:
       description: "\"Type 'Bearer TOKEN' to correctly set the API Key\""
@@ -2638,6 +2949,9 @@ components:
         insured:
           description: Insured holds the value of the "insured" field.
           type: boolean
+        layout_order:
+          description: LayoutOrder holds the value of the "layout_order" field.
+          type: integer
         lifetime_warranty:
           description: LifetimeWarranty holds the value of the "lifetime_warranty" field.
           type: boolean
@@ -2977,6 +3291,92 @@ components:
           description: Group holds the value of the group edge.
           allOf:
             - $ref: "#/components/schemas/ent.Group"
+    ent.FederatedCredential:
+      type: object
+      properties:
+        audience:
+          description: Audience holds the value of the "audience" field.
+          type: string
+        claim_conditions:
+          description: ClaimConditions holds the value of the "claim_conditions" field.
+          type: object
+          additionalProperties:
+            type: string
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the FederatedCredentialQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedCredentialEdges"
+        id:
+          description: ID of the ent.
+          type: string
+        issuer:
+          description: Issuer holds the value of the "issuer" field.
+          type: string
+        last_used_at:
+          description: LastUsedAt holds the value of the "last_used_at" field.
+          type: string
+        name:
+          description: Name holds the value of the "name" field.
+          type: string
+        subject:
+          description: Subject holds the value of the "subject" field.
+          type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+        user_id:
+          description: UserID holds the value of the "user_id" field.
+          type: string
+    ent.FederatedCredentialEdges:
+      type: object
+      properties:
+        tokens:
+          description: Tokens holds the value of the tokens edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.FederatedToken"
+        user:
+          description: User holds the value of the user edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.User"
+    ent.FederatedToken:
+      type: object
+      properties:
+        created_at:
+          description: CreatedAt holds the value of the "created_at" field.
+          type: string
+        credential_id:
+          description: CredentialID holds the value of the "credential_id" field.
+          type: string
+        edges:
+          description: >-
+            Edges holds the relations/edges for other nodes in the graph.
+
+            The values are being populated by the FederatedTokenQuery when eager-loading is set.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedTokenEdges"
+        expires_at:
+          description: ExpiresAt holds the value of the "expires_at" field.
+          type: string
+        id:
+          description: ID of the ent.
+          type: string
+        updated_at:
+          description: UpdatedAt holds the value of the "updated_at" field.
+          type: string
+    ent.FederatedTokenEdges:
+      type: object
+      properties:
+        credential:
+          description: Credential holds the value of the credential edge.
+          allOf:
+            - $ref: "#/components/schemas/ent.FederatedCredential"
     ent.Group:
       type: object
       properties:
@@ -3450,6 +3850,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ent.AuthTokens"
+        federated_credentials:
+          description: FederatedCredentials holds the value of the federated_credentials
+            edge.
+          type: array
+          items:
+            $ref: "#/components/schemas/ent.FederatedCredential"
         groups:
           description: Groups holds the value of the groups edge.
           type: array
@@ -3878,6 +4284,10 @@ components:
         itemCount:
           description: Container-specific (populated when querying locations)
           type: number
+        layoutOrder:
+          description: LayoutOrder is its place among its siblings on a layout; 0 for all
+            until someone orders them.
+          type: integer
         lifetimeWarranty:
           description: Warranty
           type: boolean
@@ -4026,6 +4436,10 @@ components:
         itemCount:
           description: Container-specific (populated when querying locations)
           type: number
+        layoutOrder:
+          description: LayoutOrder is its place among its siblings on a layout; 0 for all
+            until someone orders them.
+          type: integer
         location:
           description: >-
             Location is set only when this entity has its own location, i.e. it
@@ -4421,6 +4835,62 @@ components:
           type: string
         updatedAt:
           type: string
+    repo.FederatedCredentialCreate:
+      type: object
+      required:
+        - audience
+        - issuer
+        - name
+        - subject
+      properties:
+        audience:
+          type: string
+          maxLength: 1024
+          minLength: 1
+        claimConditions:
+          description: >-
+            ClaimConditions are extra claims the token must carry, each compared
+
+            exactly against its string value, e.g. {"environment": "production"}.
+          type: object
+          additionalProperties:
+            type: string
+        issuer:
+          type: string
+          maxLength: 2048
+          minLength: 1
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+        subject:
+          type: string
+          maxLength: 1024
+          minLength: 1
+    repo.FederatedCredentialOut:
+      type: object
+      properties:
+        audience:
+          type: string
+        claimConditions:
+          type: object
+          additionalProperties:
+            type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        issuer:
+          type: string
+        lastUsedAt:
+          type: string
+          nullable: true
+        name:
+          type: string
+        subject:
+          type: string
+        userId:
+          type: string
     repo.Group:
       type: object
       properties:
@@ -4670,6 +5140,77 @@ components:
         width:
           type: number
           maximum: 1000
+    repo.LayoutOut:
+      type: object
+      properties:
+        drawingId:
+          type: string
+          x-omitempty: true
+          nullable: true
+        height:
+          type: number
+        id:
+          description: ID is the id of the location that is the layout.
+          type: string
+        name:
+          type: string
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.LayoutPlacement"
+        width:
+          type: number
+    repo.LayoutPlacement:
+      type: object
+      properties:
+        entityId:
+          type: string
+        h:
+          type: number
+        name:
+          type: string
+        pictureId:
+          type: string
+          x-omitempty: true
+          nullable: true
+        rotate:
+          description: Rotate is in degrees, -179 to 180.
+          type: number
+        w:
+          type: number
+        x:
+          type: number
+        y:
+          type: number
+    repo.LayoutSave:
+      type: object
+      properties:
+        height:
+          type: number
+          nullable: true
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.PlacementIn"
+        remove:
+          type: array
+          items:
+            type: string
+        width:
+          type: number
+          nullable: true
+    repo.LayoutSummary:
+      type: object
+      properties:
+        height:
+          type: number
+        id:
+          description: ID is the id of the location that is the layout.
+          type: string
+        name:
+          type: string
+        width:
+          type: number
     repo.MaintenanceEntry:
       type: object
       properties:
@@ -4806,6 +5347,24 @@ components:
           type: integer
         total:
           type: integer
+    repo.PlacementIn:
+      type: object
+      properties:
+        entityId:
+          type: string
+        h:
+          type: number
+        pictureId:
+          type: string
+          nullable: true
+        rotate:
+          type: number
+        w:
+          type: number
+        x:
+          type: number
+        y:
+          type: number
     repo.TagCreate:
       type: object
       required:
@@ -4966,6 +5525,8 @@ components:
           type: array
           items:
             type: string
+        hasPassword:
+          type: boolean
         id:
           type: string
         isSuperuser:
@@ -5034,6 +5595,18 @@ components:
           type: string
         token:
           type: string
+    services.WorkloadIdentityConfigOut:
+      type: object
+      properties:
+        allowedIssuers:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        maxTokenLifetimeSeconds:
+          description: MaxTokenLifetimeSeconds is the longest an exchanged token can live.
+          type: integer
     templatefield.Type:
       type: string
       enum:
@@ -5111,6 +5684,15 @@ components:
       properties:
         name:
           type: string
+    v1.EntityOrder:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
     v1.EntityTemplateCreateItemRequest:
       type: object
       required:
@@ -5327,6 +5909,23 @@ components:
         skipLabels:
           description: Leave this many positions empty on the first sheet
           type: integer
+    v1.LayoutCreate:
+      type: object
+      required:
+        - locationId
+      properties:
+        height:
+          type: number
+        locationId:
+          type: string
+        width:
+          type: number
+    v1.LayoutDrawingSet:
+      type: object
+      properties:
+        attachmentId:
+          type: string
+          nullable: true
     v1.LoginForm:
       type: object
       properties:
@@ -5338,6 +5937,16 @@ components:
         username:
           type: string
           example: admin@admin.com
+    v1.OIDCLinkStartOut:
+      type: object
+      properties:
+        authUrl:
+          type: string
+    v1.OIDCPasswordConfirm:
+      type: object
+      properties:
+        password:
+          type: string
     v1.OIDCStatus:
       type: object
       properties:
@@ -5348,6 +5957,8 @@ components:
         buttonText:
           type: string
         enabled:
+          type: boolean
+        initialized:
           type: boolean
     v1.ResetPasswordRequest:
       type: object
@@ -5373,6 +5984,17 @@ components:
       properties:
         enabled:
           type: boolean
+    v1.TokenExchangeResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        expires_in:
+          type: integer
+        issued_token_type:
+          type: string
+        token_type:
+          type: string
     v1.TokenResponse:
       type: object
       properties:

@@ -31,6 +31,8 @@
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
+  import LayoutShowOnLayout from "~/components/Layout/ShowOnLayout.vue";
+  import LayoutToggle from "~/components/Layout/LayoutToggle.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import LocationCard from "~/components/Location/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
@@ -285,6 +287,8 @@
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="location.id" type="location" variant="outline" />
               <PageQRCode />
+              <LayoutShowOnLayout :entity-id="location.id" />
+              <LayoutToggle :location-id="location.id" />
               <Button class="w-9 md:w-auto" :aria-label="$t('components.location.create_item')" @click="openCreateItem">
                 <MdiPlus name="mdi-plus" />
                 <span class="hidden md:inline">

@@ -81,6 +81,30 @@ func (f EntityFieldFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityFieldMutation", m)
 }
 
+// The EntityLayoutFunc type is an adapter to allow the use of ordinary
+// function as EntityLayout mutator.
+type EntityLayoutFunc func(context.Context, *ent.EntityLayoutMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityLayoutFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityLayoutMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityLayoutMutation", m)
+}
+
+// The EntityPlacementFunc type is an adapter to allow the use of ordinary
+// function as EntityPlacement mutator.
+type EntityPlacementFunc func(context.Context, *ent.EntityPlacementMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityPlacementFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityPlacementMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityPlacementMutation", m)
+}
+
 // The EntityTemplateFunc type is an adapter to allow the use of ordinary
 // function as EntityTemplate mutator.
 type EntityTemplateFunc func(context.Context, *ent.EntityTemplateMutation) (ent.Value, error)

@@ -174,6 +174,8 @@ type (
 		Archived    bool      `json:"archived"`
 		CreatedAt   time.Time `json:"createdAt"`
 		UpdatedAt   time.Time `json:"updatedAt"`
+		// LayoutOrder is its place among its siblings on a layout; 0 for all until someone orders them.
+		LayoutOrder int `json:"layoutOrder"`
 
 		PurchasePrice float64 `json:"purchasePrice"`
 
@@ -296,6 +298,7 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 		CreatedAt:     e.CreatedAt,
 		UpdatedAt:     e.UpdatedAt,
 		Archived:      e.Archived,
+		LayoutOrder:   e.LayoutOrder,
 		PurchasePrice: e.PurchasePrice,
 
 		// Edges
@@ -497,9 +500,9 @@ func (r *EntityRepository) getOneTx(ctx context.Context, tx *ent.Tx, where ...pr
 		WithGroup().
 		WithChildren(func(eq *ent.EntityQuery) {
 			eq.WithEntityType()
-			// Match the case-insensitive name order of the locations tree.
+			// Layout order first, then the case-insensitive name order of the locations tree.
 			eq.Order(func(s *sql.Selector) {
-				s.OrderBy(sql.Lower(s.C(entity.FieldName)), s.C(entity.FieldID))
+				s.OrderBy(s.C(entity.FieldLayoutOrder), sql.Lower(s.C(entity.FieldName)), s.C(entity.FieldID))
 			})
 		}).
 		WithAttachments().
@@ -850,6 +853,9 @@ func applyEntityOrder(qb *ent.EntityQuery, gid uuid.UUID, q EntityQuery) (*ent.E
 		orderBy = entity.FieldArchived
 	case "purchasePrice":
 		orderBy = entity.FieldPurchasePrice
+	case "layoutOrder":
+		// A layout's own order first, then by name among equals.
+		return qb.Order(ent.Asc(entity.FieldLayoutOrder), ent.Asc(entity.FieldName)), entity.FieldLayoutOrder
 	case "location":
 		// Sort by the name of the nearest location ancestor.
 		return qb.Order(orderByLocation(gid, q.OrderDirection == "desc")), "location"
@@ -2953,7 +2959,7 @@ func (r *EntityRepository) GetContainerByGroup(ctx context.Context, gid, id uuid
 		WithGroup().
 		WithParent().
 		WithChildren(func(eq *ent.EntityQuery) {
-			eq.Order(ent.Asc(entity.FieldName))
+			eq.Order(ent.Asc(entity.FieldLayoutOrder), ent.Asc(entity.FieldName))
 		}).
 		WithEntityType().
 		Only(ctx))
