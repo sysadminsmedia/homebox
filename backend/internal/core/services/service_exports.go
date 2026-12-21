@@ -528,8 +528,12 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	return artifactPath, size, nil
 }
 
-// attachmentRef is one attachment row's id and blob path.
-type attachmentRef struct{ id, path string }
+// attachmentRef is one attachment row's id and blob path. required marks a blob that a layout or placement in the
+// same snapshot points at: an archive without it would hold a drawing or picture that cannot be shown.
+type attachmentRef struct {
+	id, path string
+	required bool
+}
 
 // snapshotTables reads every exported table from one snapshot, in the order of exportTables (a table that is
 // omitted from the export gets no rows), and releases the snapshot before returning.
@@ -558,6 +562,20 @@ func (s *ExportService) snapshotTables(ctx context.Context, gid uuid.UUID) ([][]
 // attachmentRefs lists the blobs to copy from the dumped attachments rows — thumbnail rows included, and rows with
 // no path left out — so the row dump and the blob copy can never disagree about which attachments belong to the group.
 func attachmentRefs(dumped [][]map[string]any) []attachmentRef {
+	// The attachments that layouts and placements use: their blobs are not optional.
+	used := map[string]bool{}
+	for i, spec := range exportTables {
+		col := layoutAttachmentCols[spec.name]
+		if col == "" {
+			continue
+		}
+		for _, row := range dumped[i] {
+			if id := cellString(row[col]); id != "" {
+				used[id] = true
+			}
+		}
+	}
+
 	var refs []attachmentRef
 	for i, spec := range exportTables {
 		if spec.name != attachmentsTable {
@@ -566,11 +584,17 @@ func attachmentRefs(dumped [][]map[string]any) []attachmentRef {
 		for _, row := range dumped[i] {
 			id, path := cellString(row["id"]), cellString(row["path"])
 			if id != "" && path != "" {
-				refs = append(refs, attachmentRef{id: id, path: path})
+				refs = append(refs, attachmentRef{id: id, path: path, required: used[id]})
 			}
 		}
 	}
 	return refs
+}
+
+// layoutAttachmentCols names, for each layout table, the column that points at an attachment.
+var layoutAttachmentCols = map[string]string{
+	"entity_layouts":    "entity_layout_drawing",
+	"entity_placements": "entity_placement_picture",
 }
 
 // cellString is a dumped cell as text: a NULL is empty, and a uuid is its string whichever form the driver returned.
@@ -593,6 +617,11 @@ func (s *ExportService) copyAttachmentBlobs(ctx context.Context, zw *zip.Writer,
 	for _, ref := range refs {
 		r, err := bucket.NewReader(ctx, s.repos.Attachments.GetFullPath(ref.path), nil)
 		if err != nil {
+			if ref.required {
+				// A drawing replaced after the snapshot was read deletes its old blob: fail, so the export is
+				// run again, rather than keep a layout whose drawing is not in the archive.
+				return fmt.Errorf("blob of attachment %s used by a layout is missing: %w", ref.id, err)
+			}
 			// Don't fail the whole export for one missing blob; just skip it.
 			// On import the attachment row will exist but the blob won't —
 			// same end state as a thumbnail-generation failure today.

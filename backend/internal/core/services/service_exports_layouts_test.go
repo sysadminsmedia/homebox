@@ -269,3 +269,53 @@ func TestImportArchiveWithoutLayouts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n)
 }
+
+// dropBlob deletes an attachment's file from the blob store, as a drawing replace does after an export has read its row.
+func dropBlob(t *testing.T, ctx context.Context, id uuid.UUID) {
+	t.Helper()
+	row, err := tClient.Attachment.Get(ctx, id)
+	require.NoError(t, err)
+	bucket, err := blob.OpenBucket(ctx, tRepos.Attachments.GetConnString())
+	require.NoError(t, err)
+	defer func() { _ = bucket.Close() }()
+	require.NoError(t, bucket.Delete(ctx, tRepos.Attachments.GetFullPath(row.Path)))
+}
+
+func rebuild(ctx context.Context, gid uuid.UUID) error {
+	row, err := tRepos.Exports.Create(ctx, gid)
+	if err != nil {
+		return err
+	}
+	_, _, err = tSvc.Exports.buildArtifact(ctx, row.ID, gid)
+	return err
+}
+
+// TestExportFailsWhenLayoutBlobIsMissing: a blob a layout or placement uses must not be left out of the archive, but a
+// plain attachment whose blob is gone still is skipped, as it was before layouts.
+func TestExportFailsWhenLayoutBlobIsMissing(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("drawing", func(t *testing.T) {
+		src := newLayoutSource(t, ctx)
+		dropBlob(t, ctx, src.drawing)
+		err := rebuild(ctx, src.gid)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "used by a layout")
+	})
+
+	t.Run("placement picture", func(t *testing.T) {
+		src := newLayoutSource(t, ctx)
+		dropBlob(t, ctx, src.picture)
+		require.Error(t, rebuild(ctx, src.gid))
+	})
+
+	t.Run("unrelated attachment", func(t *testing.T) {
+		src := newLayoutSource(t, ctx)
+		extra, err := tRepos.Attachments.Create(ctx, src.location,
+			repo.ItemCreateAttachment{Title: "manual.pdf", Content: bytes.NewReader([]byte("pdf body"))},
+			attachment.TypeAttachment, false)
+		require.NoError(t, err)
+		dropBlob(t, ctx, extra.ID)
+		require.NoError(t, rebuild(ctx, src.gid), "a missing blob nothing points at is still skipped")
+	})
+}
