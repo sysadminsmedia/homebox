@@ -5,6 +5,7 @@ import type { Ref } from "vue";
 import { EditHistory } from "~~/lib/layouts/history";
 import * as D from "~~/lib/layouts/floorplan";
 import type { Furniture } from "~~/lib/layouts/furniture";
+import { madeByEditor, newDrawingTitle } from "~~/lib/layouts/drawings";
 import { aspectOf, dataUrl, pictureType } from "~~/lib/layouts/pictures";
 import type { LayoutOut } from "~~/lib/api/types/data-contracts";
 import { AttachmentTypes } from "~~/lib/api/types/non-generated";
@@ -242,7 +243,7 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
         throw new Error("lookup");
       }
       // A name no one else's upload shares, so the new file is found by its title alone.
-      const title = `floor-plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.svg`;
+      const title = newDrawingTitle();
       const file = new Blob([D.drawingSvg(d)], { type: "image/svg+xml" });
       const { data: added, error: addError } = await api.items.attachments.add(
         l.id,
@@ -263,9 +264,11 @@ export function useFloorplan(layout: Ref<LayoutOut | null | undefined>, reload: 
       if (setError) {
         throw new Error("drawing");
       }
-      // Only the drawing it replaces: a file someone attached that shares a title stays.
+      // Only the drawing it replaces, and only when the editor made it: a drawing someone attached (and set through
+      // the API or an import) stays, whatever its title.
       cleanup.value = false;
-      if (l.drawingId && l.drawingId !== made.id) {
+      const replaced = l.drawingId ? before.attachments?.find(a => a.id === l.drawingId) : undefined;
+      if (l.drawingId && l.drawingId !== made.id && madeByEditor(replaced)) {
         try {
           const gone = await api.items.attachments.delete(l.id, l.drawingId);
           cleanup.value = !!gone.error;

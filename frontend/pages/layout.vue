@@ -115,6 +115,13 @@
   const panelRack = ref<string | null>(null);
   const panelName = computed(() => layout.value?.placements.find(p => p.entityId === panelRack.value)?.name ?? "");
 
+  // Opens a rack's shelves: from a click, or Enter or Space on the focused rack. Not while editing or drawing.
+  function openRack(id: string) {
+    if (!editing.value && !drawing.value) {
+      panelRack.value = id;
+    }
+  }
+
   function pick(id: string) {
     // Switching clears the draft, which a save in progress is still reading.
     if (saving.value || fp.saving.value) {
@@ -463,7 +470,7 @@
         ref="svg"
         :viewBox="`0 0 ${dims.width} ${dims.height}`"
         class="w-full rounded-md border bg-muted"
-        role="img"
+        role="group"
         :aria-label="layout.name"
         data-layout-plan
       >
@@ -484,8 +491,17 @@
         >
           <g
             :transform="turnTransform(p)"
-            :class="editing ? 'cursor-move touch-none' : 'cursor-pointer'"
-            @click="!editing && !drawing && (panelRack = p.entityId)"
+            :class="
+              editing
+                ? 'cursor-move touch-none'
+                : 'cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary'
+            "
+            :role="editing || drawing ? undefined : 'button'"
+            :tabindex="editing || drawing ? undefined : 0"
+            :aria-label="editing || drawing ? undefined : p.name"
+            @click="openRack(p.entityId)"
+            @keydown.enter.prevent="openRack(p.entityId)"
+            @keydown.space.prevent="openRack(p.entityId)"
             @pointerdown="dragStart($event, p.entityId)"
             @pointermove="dragMove"
             @pointerup="dragEnd"
