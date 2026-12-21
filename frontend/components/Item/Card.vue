@@ -2,7 +2,7 @@
   <Card class="relative overflow-hidden">
     <div v-if="tableRow" class="absolute left-1 top-1 z-10">
       <Checkbox
-        class="size-5 bg-accent hover:bg-background-accent"
+        class="size-6 bg-accent hover:bg-background-accent"
         :model-value="tableRow.getIsSelected()"
         :aria-label="$t('components.item.view.selectable.select_card')"
         @update:model-value="tableRow.toggleSelected()"
@@ -32,16 +32,16 @@
         <TooltipProvider :delay-duration="0">
           <div class="flex items-center gap-2">
             <Tooltip v-if="item.insured">
-              <TooltipTrigger>
-                <MdiShieldCheck class="size-5 text-primary" />
+              <TooltipTrigger :aria-label="$t('global.insured')">
+                <MdiShieldCheck class="size-5 text-primary" aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>
                 {{ $t("global.insured") }}
               </TooltipContent>
             </Tooltip>
             <Tooltip v-if="item.archived">
-              <TooltipTrigger>
-                <MdiArchive class="size-5 text-destructive" />
+              <TooltipTrigger :aria-label="$t('global.archived')">
+                <MdiArchive class="size-5 text-destructive" aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>
                 {{ $t("global.archived") }}
@@ -49,7 +49,7 @@
             </Tooltip>
             <div class="grow" />
             <Tooltip>
-              <TooltipTrigger>
+              <TooltipTrigger :aria-label="`${$t('global.quantity')}: ${item.quantity}`">
                 <Badge>
                   {{ item.quantity }}
                 </Badge>
@@ -73,7 +73,7 @@
           v-if="item.parent"
           class="pointer-events-auto text-wrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline"
         >
-          <NuxtLink :to="parentLink">
+          <NuxtLink class="inline-flex min-h-6 items-center" :to="parentLink">
             {{ locationString }}
           </NuxtLink>
         </Badge>
@@ -82,8 +82,8 @@
           class="pointer-events-auto gap-1 text-wrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline"
           :title="$t('items.own_location')"
         >
-          <MdiMapMarkerOutline class="size-3 shrink-0" />
-          <NuxtLink :to="`/location/${item.location.id}`">
+          <MdiMapMarkerOutline class="size-3 shrink-0" aria-hidden="true" />
+          <NuxtLink class="inline-flex min-h-6 items-center" :to="`/location/${item.location.id}`">
             {{ ownLocationString }}
           </NuxtLink>
         </Badge>
@@ -111,7 +111,7 @@
 
   const imageUrl = computed(() => {
     if (!props.item.imageId) {
-      return "/no-image.jpg";
+      return "./no-image.jpg";
     }
     if (props.item.thumbnailId) {
       return api.authURL(`/entities/${props.item.id}/attachments/${props.item.thumbnailId}`);
@@ -141,7 +141,7 @@
     },
   });
 
-  const objectContain = computed(() => imageUrl.value !== "/no-image.jpg" && !preferences.value.legacyImageFit);
+  const objectContain = computed(() => imageUrl.value !== "./no-image.jpg" && !preferences.value.legacyImageFit);
 
   const locationString = computed(
     () => props.locationFlatTree.find(l => l.id === props.item.parent?.id)?.treeString || props.item.parent?.name

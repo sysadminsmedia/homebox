@@ -38,6 +38,7 @@
 <template>
   <div>
     <BaseContainer class="flex flex-col gap-4">
+      <h1 class="sr-only">{{ $t("menu.home") }}</h1>
       <section>
         <Subtitle> {{ $t("home.quick_statistics") }} </Subtitle>
         <div class="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-6">

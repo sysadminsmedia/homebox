@@ -206,7 +206,7 @@
 
     <!-- Page Content -->
     <div class="mb-4 flex items-center justify-between">
-      <h3 class="text-lg font-medium">{{ t("components.entityTypes.page.title") }}</h3>
+      <h2 class="text-lg font-medium">{{ t("components.entityTypes.page.title") }}</h2>
       <Button size="sm" @click="openDialog(DialogID.CreateEntityType)">
         <MdiPlus class="mr-1 size-4" />
         {{ t("components.entityTypes.page.create") }}
@@ -239,7 +239,13 @@
             <div class="flex gap-1">
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button variant="ghost" size="icon" class="size-8" @click="openEdit(et)">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8"
+                    :aria-label="$t('global.edit')"
+                    @click="openEdit(et)"
+                  >
                     <MdiPencil class="size-4" />
                   </Button>
                 </TooltipTrigger>
@@ -247,7 +253,13 @@
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button variant="ghost" size="icon" class="size-8 text-destructive" @click="deleteEntityType(et)">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-8 text-destructive"
+                    :aria-label="$t('global.delete')"
+                    @click="deleteEntityType(et)"
+                  >
                     <MdiDelete class="size-4" />
                   </Button>
                 </TooltipTrigger>

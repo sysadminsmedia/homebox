@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -247,7 +248,7 @@ func (ctrl *V1Controller) HandleForgotPassword() errchain.HandlerFunc {
 
 		// SecureBaseURL refuses Referer-based fallback so an attacker can't
 		// poison the link in the victim's email by sending a forged Referer.
-		baseURL := SecureBaseURL(r, &ctrl.config.Options)
+		baseURL := config.JoinAppBase(SecureBaseURL(r, &ctrl.config.Options), ctrl.config.Web.AppBase)
 		if baseURL == "" {
 			span.SetAttributes(attribute.String("forgot.outcome", "no_safe_base_url"))
 			log.Warn().Msg("forgot-password requested but no safe base URL is available; set HBOX_OPTIONS_HOSTNAME to enable")

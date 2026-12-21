@@ -96,7 +96,8 @@
     "autumn",
     "acid",
   ]);
-  const isEvilForegroundTheme = useIsThemeInList(["light", "aqua", "fantasy", "autumn", "night"]);
+  // Themes whose foreground colour is unreadable on the primary-coloured header.
+  const isEvilForegroundTheme = useIsThemeInList(["homebox", "light", "aqua", "fantasy", "autumn", "night"]);
   const isLofiTheme = useIsThemeInList(["lofi"]);
 
   const route = useRoute();
@@ -252,11 +253,14 @@
         }"
       >
         <div class="z-10">
-          <h2 class="mt-1 flex text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-            HomeB
-            <AppLogo class="-mb-4 w-12" />
-            x
-          </h2>
+          <h1 class="mt-1 flex text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+            <span class="contents" aria-hidden="true">
+              HomeB
+              <AppLogo class="-mb-4 w-12" />
+              x
+            </span>
+            <span class="sr-only">HomeBox</span>
+          </h1>
           <p
             class="ml-1 text-lg"
             :class="{
@@ -271,8 +275,13 @@
           <div class="z-10 ml-auto mt-6 flex items-center gap-4 sm:mt-0">
             <Tooltip>
               <TooltipTrigger as-child>
-                <a href="https://github.com/sysadminsmedia/homebox" target="_blank" rel="noopener noreferrer">
-                  <MdiGithub class="size-8" />
+                <a
+                  href="https://github.com/sysadminsmedia/homebox"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="$t('global.github')"
+                >
+                  <MdiGithub class="size-8" aria-hidden="true" />
                 </a>
               </TooltipTrigger>
               <TooltipContent>{{ $t("global.github") }}</TooltipContent>
@@ -280,8 +289,13 @@
 
             <Tooltip>
               <TooltipTrigger as-child>
-                <a href="https://noc.social/@sysadminszone" target="_blank" rel="noopener noreferrer">
-                  <MdiMastodon class="size-8" />
+                <a
+                  href="https://noc.social/@sysadminszone"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="$t('global.follow_dev')"
+                >
+                  <MdiMastodon class="size-8" aria-hidden="true" />
                 </a>
               </TooltipTrigger>
               <TooltipContent>{{ $t("global.follow_dev") }}</TooltipContent>
@@ -289,8 +303,13 @@
 
             <Tooltip>
               <TooltipTrigger as-child>
-                <a href="https://discord.gg/aY4DCkpNA9" target="_blank" rel="noopener noreferrer">
-                  <MdiDiscord class="size-8" />
+                <a
+                  href="https://discord.gg/aY4DCkpNA9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="$t('global.join_discord')"
+                >
+                  <MdiDiscord class="size-8" aria-hidden="true" />
                 </a>
               </TooltipTrigger>
               <TooltipContent>{{ $t("global.join_discord") }}</TooltipContent>
@@ -298,8 +317,13 @@
 
             <Tooltip>
               <TooltipTrigger as-child>
-                <a href="https://homebox.software/en/" target="_blank" rel="noopener noreferrer">
-                  <MdiFolder class="size-8" />
+                <a
+                  href="https://homebox.software/en/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :aria-label="$t('global.read_docs')"
+                >
+                  <MdiFolder class="size-8" aria-hidden="true" />
                 </a>
               </TooltipTrigger>
               <TooltipContent>{{ $t("global.read_docs") }}</TooltipContent>
@@ -315,7 +339,7 @@
             <form v-if="registerForm" id="register-form" name="register" method="post" @submit.prevent="registerUser">
               <Card class="md:w-[500px]">
                 <CardHeader>
-                  <CardTitle class="flex items-center gap-2">
+                  <CardTitle as="h2" class="flex items-center gap-2">
                     <MdiAccount class="mr-1 size-7" />
                     {{ $t("index.register") }}
                   </CardTitle>
@@ -375,7 +399,7 @@
             <form v-else id="login-form" name="login" method="post" @submit.prevent="login">
               <Card class="md:w-[500px]">
                 <CardHeader>
-                  <CardTitle class="flex items-center gap-2">
+                  <CardTitle as="h2" class="flex items-center gap-2">
                     <MdiAccount class="mr-1 size-7" />
                     {{ $t("index.login") }}
                   </CardTitle>

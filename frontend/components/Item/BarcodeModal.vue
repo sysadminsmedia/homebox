@@ -5,12 +5,14 @@
         <DialogTitle>{{ $t("components.item.product_import.title") }}</DialogTitle>
       </DialogHeader>
 
+      <!-- Foreground text reads well on the light red box in every theme except
+           "coffee", whose foreground is too dark there; it keeps the red text. -->
       <div
         v-if="errorMessage"
-        class="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-destructive"
+        class="flex items-center gap-2 rounded-md border border-destructive bg-destructive/10 p-4 text-foreground [.theme-coffee_&]:text-destructive"
         role="alert"
       >
-        <MdiAlertCircleOutline class="text-destructive" />
+        <MdiAlertCircleOutline class="shrink-0 text-destructive" aria-hidden="true" />
         <span class="text-sm font-medium">{{ errorMessage }}</span>
       </div>
 
@@ -25,7 +27,7 @@
         <Button
           :variant="searching ? 'destructive' : 'default'"
           class="mt-auto h-10"
-          @click="retrieveProductInfo(barcode)"
+          @click="searching ? cancelLookup() : retrieveProductInfo(barcode)"
         >
           <MdiLoading v-if="searching" class="animate-spin" />
           <div v-if="!searching" class="relative mx-2">
@@ -85,7 +87,15 @@
                   </div>
                 </template>
                 <template v-else-if="h.type === 'url'">
-                  <NuxtLink class="underline" :to="'https://' + extractValue(p, h.value)" target="_blank">{{
+                  <NuxtLink
+                    v-if="p.search_engine_name === 'discogs.com'"
+                    class="underline"
+                    :to="discogsSourceURL(p)"
+                    target="_blank"
+                  >
+                    Data provided by Discogs.
+                  </NuxtLink>
+                  <NuxtLink v-else class="underline" :to="'https://' + extractValue(p, h.value)" target="_blank">{{
                     extractValue(p, h.value)
                   }}</NuxtLink>
                 </template>
@@ -123,7 +133,7 @@
   import BaseCard from "@/components/Base/Card.vue";
   import FormTextField from "@/components/Form/TextField.vue";
 
-  const { openDialog, registerOpenDialogCallback } = useDialog();
+  const { activeDialog, openDialog, registerOpenDialogCallback } = useDialog();
   const { t } = useI18n();
 
   const searching = ref(false);
@@ -131,6 +141,21 @@
   const products = ref<BarcodeProduct[] | null>(null);
   const selectedRow = ref(-1);
   const errorMessage = ref<string | null>(null);
+  let pendingLookup: AbortController | null = null;
+
+  function cancelLookup() {
+    pendingLookup?.abort();
+    pendingLookup = null;
+    searching.value = false;
+  }
+
+  watch(
+    activeDialog,
+    dialog => {
+      if (dialog !== DialogID.ProductImport) cancelLookup();
+    },
+    { flush: "sync" }
+  );
 
   type BarcodeTableHeader = {
     text: string;
@@ -156,29 +181,23 @@
 
   onMounted(() => {
     const cleanup = registerOpenDialogCallback(DialogID.ProductImport, params => {
+      cancelLookup();
       selectedRow.value = -1;
-      searching.value = false;
       errorMessage.value = null;
-
-      if (params?.barcode) {
-        // Reset if the barcode is different
-        if (params.barcode !== barcode.value) {
-          barcode.value = params.barcode;
-
-          retrieveProductInfo(barcode.value).then(() => {
-            console.log("Processing finished");
-          });
-        }
-      } else {
-        barcode.value = "";
-        products.value = null;
-      }
+      products.value = null;
+      barcode.value = params?.barcode ?? "";
+      if (barcode.value) void retrieveProductInfo(barcode.value);
     });
 
     onUnmounted(cleanup);
   });
 
   const api = useUserApi();
+
+  function discogsSourceURL(product: BarcodeProduct) {
+    const id = product.fields?.find(field => field.name === "Discogs Release ID")?.textValue;
+    return id && /^[1-9][0-9]*$/.test(id) ? `https://www.discogs.com/release/${id}` : "https://www.discogs.com";
+  }
 
   function createItem() {
     if (
@@ -198,7 +217,10 @@
   }
 
   async function retrieveProductInfo(barcode: string) {
+    if (searching.value) return;
     errorMessage.value = null;
+    products.value = null;
+    selectedRow.value = -1;
 
     if (!barcode || barcode.trim().length === 0 || !/^[0-9]+$/.test(barcode)) {
       errorMessage.value = t("components.item.product_import.error_invalid_barcode");
@@ -206,26 +228,33 @@
       return;
     }
 
-    products.value = null;
+    const lookup = new AbortController();
+    pendingLookup = lookup;
     searching.value = true;
 
     try {
-      const result = await api.products.searchFromBarcode(barcode.trim());
+      const result = await api.products.searchFromBarcode(barcode.trim(), lookup.signal);
+      if (lookup !== pendingLookup) return;
       if (result.error) {
         errorMessage.value = t("errors.api_failure") + result.error;
         console.error(errorMessage.value);
       } else {
-        if (result.data === undefined || result.data.length === undefined || result.data.length === 0) {
+        if (!Array.isArray(result.data) || result.data.length === 0) {
           errorMessage.value = t("components.item.product_import.error_not_found");
+          return;
         }
 
         products.value = result.data;
       }
     } catch (error) {
+      if (lookup !== pendingLookup) return;
       errorMessage.value = t("components.item.product_import.error_exception") + error;
       console.error(errorMessage.value);
     } finally {
-      searching.value = false;
+      if (lookup === pendingLookup) {
+        pendingLookup = null;
+        searching.value = false;
+      }
     }
   }
 

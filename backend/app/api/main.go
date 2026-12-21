@@ -237,9 +237,10 @@ func run(cfg *config.Config) error {
 		// Restrict the max body size to the upload limit + 1MB (for overhead).
 		// Collection-import uploads carry the full inventory zip and have
 		// their own much larger cap; everything else falls through to the
-		// default.
+		// default. The key includes the app base path, because requests
+		// arrive here with the full URL path.
 		mid.MaxBodySizeByPath(cfg.Web.MaxUploadSize+1, map[string]int64{
-			"/api/v1/group/import": cfg.Web.MaxImportSize + 1,
+			strings.TrimSuffix(cfg.Web.AppBase, "/") + "/api/v1/group/import": cfg.Web.MaxImportSize + 1,
 		}),
 		middleware.Recoverer,
 		middleware.StripSlashes,

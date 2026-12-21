@@ -82,7 +82,13 @@
             :label="$t('components.template.form.default_value')"
             class="flex-1"
           />
-          <Button type="button" size="icon" variant="ghost" @click="form.fields.splice(idx, 1)">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            :aria-label="$t('global.remove')"
+            @click="form.fields.splice(idx, 1)"
+          >
             <MdiDelete class="size-4" />
           </Button>
         </div>

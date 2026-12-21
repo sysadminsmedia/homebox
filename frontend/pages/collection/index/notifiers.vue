@@ -173,16 +173,21 @@
             <p class="mr-auto text-lg">{{ n.name }}</p>
             <TooltipProvider :delay-duration="0" class="flex justify-end gap-2">
               <Tooltip>
-                <TooltipTrigger>
-                  <Button variant="destructive" size="icon" @click="deleteNotifier(n.id)">
+                <TooltipTrigger as-child>
+                  <Button
+                    variant="destructive"
+                    size="icon"
+                    :aria-label="$t('global.delete')"
+                    @click="deleteNotifier(n.id)"
+                  >
                     <MdiDelete />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{{ $t("global.delete") }}</TooltipContent>
               </Tooltip>
               <Tooltip>
-                <TooltipTrigger>
-                  <Button variant="outline" size="icon" @click="openNotifierDialog(n)">
+                <TooltipTrigger as-child>
+                  <Button variant="outline" size="icon" :aria-label="$t('global.edit')" @click="openNotifierDialog(n)">
                     <MdiPencil />
                   </Button>
                 </TooltipTrigger>

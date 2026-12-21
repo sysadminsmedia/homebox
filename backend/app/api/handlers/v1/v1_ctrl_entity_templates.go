@@ -104,15 +104,36 @@ func (ctrl *V1Controller) HandleEntityTemplatesDelete() errchain.HandlerFunc {
 }
 
 type EntityTemplateCreateItemRequest struct {
-	Name        string    `json:"name"        validate:"required,min=1,max=255"`
-	Description string    `json:"description" validate:"max=1000"`
-	ParentID    uuid.UUID `json:"parentId"    validate:"required"`
-	LocationID  uuid.UUID `json:"locationId"  extensions:"x-nullable,x-omitempty"`
+	Name         string                 `json:"name"             validate:"required,min=1,max=255"`
+	Description  string                 `json:"description"      validate:"max=1000"`
+	Manufacturer string                 `json:"manufacturer"     validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
+	ModelNumber  string                 `json:"modelNumber"      validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
+	Fields       []repo.EntityFieldData `json:"fields,omitempty" validate:"dive"                     extensions:"x-nullable,x-omitempty"`
+	ParentID     uuid.UUID              `json:"parentId"         validate:"required"`
+	LocationID   uuid.UUID              `json:"locationId"       extensions:"x-nullable,x-omitempty"`
 	// EntityTypeID is the entity type selected by the user. When set it takes
 	// precedence; when empty the repository falls back to the group's default.
 	EntityTypeID uuid.UUID   `json:"entityTypeId"`
 	TagIDs       []uuid.UUID `json:"tagIds"`
 	Quantity     *float64    `json:"quantity"`
+}
+
+// mergeTemplateAndImportedFields replaces matching template defaults and keeps
+// every imported entry, including identifiers that share a name and type.
+func mergeTemplateAndImportedFields(templateFields, importedFields []repo.EntityFieldData) []repo.EntityFieldData {
+	type fieldKey struct{ kind, name string }
+	imported := make(map[fieldKey]struct{}, len(importedFields))
+	for _, field := range importedFields {
+		imported[fieldKey{field.Type, field.Name}] = struct{}{}
+	}
+
+	fields := make([]repo.EntityFieldData, 0, len(templateFields)+len(importedFields))
+	for _, field := range templateFields {
+		if _, exists := imported[fieldKey{field.Type, field.Name}]; !exists {
+			fields = append(fields, field)
+		}
+	}
+	return append(fields, importedFields...)
 }
 
 // HandleEntityTemplatesCreateItem godoc
@@ -149,6 +170,16 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreateItem() errchain.HandlerFunc
 				BooleanValue: f.BooleanValue,
 			}
 		})
+		fields = mergeTemplateAndImportedFields(fields, body.Fields)
+
+		manufacturer := template.DefaultManufacturer
+		if body.Manufacturer != "" {
+			manufacturer = body.Manufacturer
+		}
+		modelNumber := template.DefaultModelNumber
+		if body.ModelNumber != "" {
+			modelNumber = body.ModelNumber
+		}
 
 		// Create entity with all template data in a single transaction
 		return ctrl.repo.Entities.CreateFromTemplate(r.Context(), auth.GID, repo.EntityCreateFromTemplate{
@@ -160,8 +191,8 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreateItem() errchain.HandlerFunc
 			EntityTypeID:     body.EntityTypeID,
 			TagIDs:           body.TagIDs,
 			Insured:          template.DefaultInsured,
-			Manufacturer:     template.DefaultManufacturer,
-			ModelNumber:      template.DefaultModelNumber,
+			Manufacturer:     manufacturer,
+			ModelNumber:      modelNumber,
 			LifetimeWarranty: template.DefaultLifetimeWarranty,
 			WarrantyDetails:  template.DefaultWarrantyDetails,
 			Fields:           fields,

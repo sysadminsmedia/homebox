@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -64,6 +65,7 @@ func (a *app) swaggerDocHandler(w http.ResponseWriter, r *http.Request) {
 
 	spec := *docs.SwaggerInfo
 	spec.Host = host
+	spec.BasePath = strings.TrimSuffix(a.conf.Web.AppBase, "/") + prefix
 	doc := spec.ReadDoc()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write([]byte(doc))
@@ -333,7 +335,7 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		r.NotFound(http.NotFound)
 	})
 
-	r.NotFound(chain.ToHandlerFunc(notFoundHandler(base)))
+	r.NotFound(chain.ToHandlerFunc(notFoundHandler(public, base)))
 }
 
 func registerMimes() {
@@ -350,9 +352,9 @@ func registerMimes() {
 
 // notFoundHandler perform the main logic around handling the internal SPA embed and ensuring that
 // the client side routing is handled correctly.
-func notFoundHandler(base string) errchain.HandlerFunc {
-	tryRead := func(fs embed.FS, prefix, requestedPath string, w http.ResponseWriter) error {
-		f, err := fs.Open(path.Join(prefix, requestedPath))
+func notFoundHandler(fsys fs.FS, base string) errchain.HandlerFunc {
+	tryRead := func(fsys fs.FS, prefix, requestedPath string, w http.ResponseWriter) error {
+		f, err := fsys.Open(path.Join(prefix, requestedPath))
 		if err != nil {
 			return err
 		}
@@ -373,7 +375,7 @@ func notFoundHandler(base string) errchain.HandlerFunc {
 	// Safety: base is validated by normalizePath (alphanumeric + /.-_ only),
 	// but we HTML-escape anyway as defense in depth.
 	var indexHTML []byte
-	if f, err := public.Open("static/public/index.html"); err == nil {
+	if f, err := fsys.Open("static/public/index.html"); err == nil {
 		raw, _ := io.ReadAll(f)
 		_ = f.Close()
 		escaped := html.EscapeString(base)
@@ -413,8 +415,12 @@ func notFoundHandler(base string) errchain.HandlerFunc {
 			filePath = "/" + strings.TrimPrefix(filePath, base)
 		}
 
-		// Try to serve the actual file
-		err := tryRead(public, "static/public", filePath, w)
+		// Try to serve the actual file. index.html is never served raw, it
+		// goes to the SPA fallback below to get the patched version.
+		err := fs.ErrNotExist
+		if filePath != "/index.html" {
+			err = tryRead(fsys, "static/public", filePath, w)
+		}
 		if err != nil {
 			// SPA fallback: serve patched index.html
 			if indexHTML == nil {

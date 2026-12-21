@@ -236,6 +236,7 @@ func (c OIDCConf) MarshalJSON() ([]byte, error) {
 
 type BarcodeAPIConf struct {
 	TokenBarcodespider   string `yaml:"token_barcodespider"`
+	TokenDiscogs         string `yaml:"token_discogs"`
 	OpenFoodFactsContact string `yaml:"openfoodfacts_contact"`
 }
 
@@ -244,6 +245,9 @@ func (c BarcodeAPIConf) MarshalJSON() ([]byte, error) {
 	a := alias(c)
 	if a.TokenBarcodespider != "" {
 		a.TokenBarcodespider = redactedValue
+	}
+	if a.TokenDiscogs != "" {
+		a.TokenDiscogs = redactedValue
 	}
 	return json.Marshal(a)
 }
@@ -418,6 +422,9 @@ func normalizePath(p string) (string, error) {
 	if !validPathRe.MatchString(p) {
 		return "", fmt.Errorf("HBOX_WEB_APP_BASE contains invalid characters (%q); only a-z, 0-9, /, -, _, . are allowed", p)
 	}
+	if strings.Contains(p, "//") {
+		return "", fmt.Errorf("HBOX_WEB_APP_BASE must not contain %q (%q)", "//", p)
+	}
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
@@ -425,6 +432,15 @@ func normalizePath(p string) (string, error) {
 		p += "/"
 	}
 	return p, nil
+}
+
+// JoinAppBase appends the app base path to an origin (scheme://host) so links
+// point into the app when it runs under a sub-path. An empty origin stays empty.
+func JoinAppBase(origin, base string) string {
+	if origin == "" {
+		return ""
+	}
+	return strings.TrimSuffix(origin, "/") + strings.TrimSuffix(base, "/")
 }
 
 // Print prints the configuration to stdout as an indented JSON document.
