@@ -162,6 +162,7 @@
             class="size-6"
             :disabled="n === 0"
             :title="t('layout.panel.shelf_up')"
+            :aria-label="t('layout.panel.shelf_up')"
             data-layout-shelf-up
             @click="moveShelf(s.id, -1)"
           >
@@ -173,6 +174,7 @@
             class="size-6"
             :disabled="n === shelves.length - 1"
             :title="t('layout.panel.shelf_down')"
+            :aria-label="t('layout.panel.shelf_down')"
             data-layout-shelf-down
             @click="moveShelf(s.id, 1)"
           >
@@ -203,6 +205,7 @@
                 class="size-6"
                 :disabled="bi === 0"
                 :title="t('layout.panel.bin_left')"
+                :aria-label="t('layout.panel.bin_left')"
                 data-layout-bin-left
                 @click="moveBin(s, bin.id, -1)"
               >
@@ -214,6 +217,7 @@
                 class="size-6"
                 :disabled="bi === s.items.length - 1"
                 :title="t('layout.panel.bin_right')"
+                :aria-label="t('layout.panel.bin_right')"
                 data-layout-bin-right
                 @click="moveBin(s, bin.id, 1)"
               >
