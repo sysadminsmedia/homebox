@@ -12,7 +12,7 @@ in `/srv/homebox/backups`), add `BACKUP_DB='true'` beside `IMAGE_TAG=` in the wo
 ## One-time setup
 
 1. On the VPS: `sudo mkdir -p /srv/homebox && sudo chown <deploy user>: /srv/homebox`
-2. In GitHub, Settings → Environments → `production`:
+2. In GitHub, Settings → Environments → `production-managed-vps`:
 
    | Secret | Value |
    |---|---|
