@@ -1,0 +1,35 @@
+# Production (VPS: /srv/homebox). Shipped by .github/workflows/deploy.yml.
+# deploy.sh writes the .env next to this file.
+name: homebox
+
+services:
+  homebox:
+    image: ${IMAGE:-ghcr.io/npe-dev/homebox}:${IMAGE_TAG:?set by deploy.sh}
+    container_name: homebox_app
+    restart: unless-stopped
+    environment:
+      HBOX_LOG_LEVEL: info
+      HBOX_LOG_FORMAT: text
+      HBOX_WEB_MAX_UPLOAD_SIZE: "10"
+      HBOX_OPTIONS_ALLOW_ANALYTICS: "false"
+      # This is our own build, so upstream release notices don't apply.
+      HBOX_OPTIONS_GITHUB_RELEASE_CHECK: "false"
+      # TLS ends at Nginx Proxy Manager.
+      HBOX_OPTIONS_TRUST_PROXY: "true"
+      HBOX_OPTIONS_ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      HBOX_AUTH_API_KEY_PEPPER: ${HBOX_AUTH_API_KEY_PEPPER:?set by deploy.sh}
+    volumes:
+      - ./data:/data
+    networks:
+      - nginx_default
+    # No published ports: only the proxy reaches it, at homebox_app:7745.
+    # The healthcheck comes from the image.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  nginx_default:
+    external: true

@@ -1,0 +1,113 @@
+name: Deploy to VPS
+
+# Our fork's own workflow (upstream has no file with this name). Setup: deploy/README.md
+on:
+  push:
+    branches: [ "production" ]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'deploy/**'
+      - '!deploy/README.md'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+# One deploy at a time; a running deploy is never cancelled.
+concurrency:
+  group: homebox-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/npe-dev/homebox
+
+jobs:
+  build:
+    if: github.repository == 'npe-dev/homebox' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build info
+        run: |
+          echo "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "VERSION=fork-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          pull: true
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ env.BUILD_TIME }}
+          # The Dockerfile's label names upstream; this links the package to the fork.
+          labels: |
+            org.opencontainers.image.source=https://github.com/npe-dev/homebox
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName ${VPS_HOST}
+            User ${VPS_USER}
+            Port ${VPS_PORT:-22}
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+
+      - name: Upload deploy files
+        run: |
+          scp deploy/compose.yaml vps:/srv/homebox/compose.yaml.new
+          scp deploy/deploy.sh vps:/srv/homebox/deploy.sh
+
+      - name: Deploy
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+          ALLOW_REGISTRATION: ${{ vars.ALLOW_REGISTRATION || 'false' }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | ssh vps \
+            "IMAGE_TAG='$GITHUB_SHA' ALLOW_REGISTRATION='$ALLOW_REGISTRATION' REGISTRY_USER='$REGISTRY_USER' bash /srv/homebox/deploy.sh"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
