@@ -212,6 +212,7 @@
   const { printLabels, printLocationLabels } = useDirectPrint();
   const { labelPrinting } = useServerLabelPrinting();
   const ptouch = usePtouch();
+  const ptouchMessage = usePtouchMessage();
 
   const mode = ref<PrintMode>("item");
   const itemIds = ref<string[]>([]);
@@ -420,27 +421,6 @@
   // --- P-touch over WebUSB ----------------------------------------------------
   const ptouchProgress = ref("");
   let ptouchAbort: AbortController | undefined;
-
-  function ptouchMessage(error: unknown, needed: number): string {
-    if (!(error instanceof PtouchError)) return t("components.label_template.toast.print_failed");
-    const key = "components.label_template.ptouch_error";
-    switch (error.kind) {
-      case "wrong_tape":
-        // Found on connecting, we know what is loaded; later, the printer's own words say it.
-        if (error.loadedMm === undefined) return error.message;
-        return error.loadedMm === 0
-          ? t(`${key}.no_tape`, { needed })
-          : t(`${key}.wrong_tape`, { loaded: error.loadedMm, needed });
-      case "printer":
-        return t(`${key}.printer`, { detail: error.message });
-      case "unconfirmed":
-        return t(`${key}.unconfirmed`);
-      case "unexpected_model":
-        return t(`${key}.unexpected_model`);
-      default:
-        return t(`${key}.unreachable`);
-    }
-  }
 
   async function handlePtouchPrint() {
     const needed = tapeMm.value;

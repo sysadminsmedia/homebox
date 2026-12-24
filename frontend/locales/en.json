@@ -1302,7 +1302,30 @@
             "subtitle": "{count} total · {shared} shared with the collection",
             "new_template": "New template",
             "import_json": "Import JSON",
-            "empty_hint": "A template is a label design: text, data fields and barcodes laid out on a label size. Items and locations print with it."
+            "empty_hint": "A template is a label design: text, data fields and barcodes laid out on a label size. Items and locations print with it.",
+            "queue": {
+                "title": "Print queue",
+                "open": "Print queue ({count})",
+                "description": "Labels of one tape width print as one job, so you change cassettes as little as possible.",
+                "empty": "The queue is empty. Add labels from an item, a location or batch print.",
+                "group": "{width} mm tape",
+                "labels": "Labels: {count}",
+                "print": "Print queue",
+                "clear": "Clear",
+                "clear_confirm": "Remove every label from the print queue?",
+                "remove": "Remove {name}",
+                "copies": "Copies of {name}",
+                "unprintable": "Can't print",
+                "unprintable_hint": "The template was deleted or is no longer for P-touch tape.",
+                "load": "Load the {width} mm cassette, then continue.",
+                "continue": "Continue",
+                "stop": "Stop",
+                "progress": "Printing label {label} of {total} ({width} mm)",
+                "render_failed": "Couldn't render this label. Remove it and print again.",
+                "check_last": "Check that the last label came out; if not, feed and cut it on the printer.",
+                "stopped": "Stopped. Labels that didn't print are still queued.",
+                "done": "Print queue finished"
+            }
         }
     },
     "profile": {
