@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
@@ -54,22 +55,56 @@ type ToolContentResult struct {
 	Binaries    []BinaryContent
 }
 
+// StructuredError carries a machine-readable error code and optional retry/detail
+// metadata so MCP clients can branch programmatically on failures.
+type StructuredError struct {
+	Code              string         `json:"code"`
+	Message           string         `json:"error"`
+	RetryAfterSeconds int            `json:"retryAfterSeconds,omitempty"`
+	Details           map[string]any `json:"details,omitempty"`
+}
+
+func (e *StructuredError) Error() string {
+	return e.Message
+}
+
+func NewStructuredError(code, msg string, details ...map[string]any) *StructuredError {
+	se := &StructuredError{Code: code, Message: msg}
+	if len(details) > 0 && details[0] != nil {
+		se.Details = details[0]
+	}
+	return se
+}
+
+// ToolAnnotations mirrors MCP 2025-06-18 tool annotation hints.
+type ToolAnnotations struct {
+	ReadOnly    bool
+	Destructive bool
+	Idempotent  bool
+	OpenWorld   bool
+}
+
 // Config holds runtime settings needed by tool handlers.
 type Config struct {
-	Readonly           bool
-	AppsEnabled        bool
-	WebURL             string
-	AppBase            string
-	LabelBrandingText  string
-	MaxBulkActionItems int
-	AllowRegistration  bool
-	AllowLocalLogin    bool
-	Demo               bool
-	NotifierConfig     *config.NotifierConf
+	Readonly                 bool
+	AppsEnabled              bool
+	WebURL                   string
+	AppBase                  string
+	LabelBrandingText        string
+	MaxBulkActionItems       int
+	MaxUploadBytes           int64
+	MaxInlineAttachmentBytes int64
+	AllowRegistration        bool
+	AllowLocalLogin          bool
+	Demo                     bool
+	NotifierConfig           *config.NotifierConf
 	// RegisterAttempt and NotifierTestAttempt apply the REST API's per-client
 	// rate limits, returning an error once a limit is reached. Both may be nil.
 	RegisterAttempt     func(ctx context.Context) error
 	NotifierTestAttempt func(ctx context.Context) error
+	// ToolAttempt optionally enforces a per-user/IP rate limit for MCP tool
+	// calls. When throttled it returns a non-nil err and suggested retry delay.
+	ToolAttempt func(ctx context.Context, toolName string, write bool) (time.Duration, error)
 }
 
 // ToolUIMeta describes MCP Apps (io.modelcontextprotocol/ui) metadata for a tool.
@@ -111,6 +146,7 @@ type ToolDef struct {
 	Name         string
 	Description  string
 	Write        bool
+	Annotations  *ToolAnnotations
 	InputSchema  map[string]any
 	OutputSchema map[string]any
 	UI           *ToolUIMeta
@@ -188,6 +224,46 @@ func propInt(desc string, minVal, maxVal *int) map[string]any {
 
 func propBool(desc string) map[string]any {
 	p := map[string]any{"type": "boolean"}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableNum(desc string) map[string]any {
+	p := map[string]any{"type": []string{"number", "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableStr(desc string) map[string]any {
+	p := map[string]any{"type": []string{"string", "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableBool(desc string) map[string]any {
+	p := map[string]any{"type": []string{"boolean", "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propEnum(desc string, values ...string) map[string]any {
+	p := map[string]any{"type": "string", "enum": values}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propObj(desc string, props map[string]any, required ...string) map[string]any {
+	p := schemaObj(props, required...)
 	if desc != "" {
 		p[keyDescription] = desc
 	}

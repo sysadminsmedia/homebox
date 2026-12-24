@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -200,7 +202,11 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 		}
 		desc := tool.Description
 		if tool.Write {
-			desc = "[write] " + desc
+			if tool.Annotations != nil && tool.Annotations.Destructive {
+				desc = "[write] [destructive] " + desc
+			} else {
+				desc = "[write] " + desc
+			}
 		}
 		sdkTool := &sdkmcp.Tool{
 			Name:         tool.Name,
@@ -208,6 +214,24 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 			Description:  desc,
 			InputSchema:  tool.InputSchema,
 			OutputSchema: tool.OutputSchema,
+		}
+		if tool.Annotations != nil {
+			dh := tool.Annotations.Destructive
+			ow := tool.Annotations.OpenWorld
+			sdkTool.Annotations = &sdkmcp.ToolAnnotations{
+				ReadOnlyHint:    tool.Annotations.ReadOnly,
+				DestructiveHint: &dh,
+				IdempotentHint:  tool.Annotations.Idempotent,
+				OpenWorldHint:   &ow,
+			}
+		} else {
+			dh := false
+			ow := false
+			sdkTool.Annotations = &sdkmcp.ToolAnnotations{
+				ReadOnlyHint:    !tool.Write,
+				DestructiveHint: &dh,
+				OpenWorldHint:   &ow,
+			}
 		}
 		if env.Config.AppsEnabled && tool.UI != nil {
 			uiMeta := map[string]any{}
@@ -221,7 +245,7 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 				sdkTool.Meta = sdkmcp.Meta{"ui": uiMeta}
 			}
 		}
-		server.AddTool(sdkTool, toolHandler(tool))
+		server.AddTool(sdkTool, toolHandler(env, tool))
 	}
 
 	return server
@@ -234,10 +258,21 @@ func toolError(msg string) *sdkmcp.CallToolResult {
 	}
 }
 
+func structuredToolError(se *tools.StructuredError) *sdkmcp.CallToolResult {
+	b, err := json.Marshal(se)
+	if err != nil {
+		return toolError(se.Message)
+	}
+	return &sdkmcp.CallToolResult{
+		Content: []sdkmcp.Content{&sdkmcp.TextContent{Text: string(b)}},
+		IsError: true,
+	}
+}
+
 // toolHandler adapts a ToolDef to the SDK. Server.AddTool leaves argument
 // validation to the caller, and the SDK runs handlers in its own goroutines, out
 // of reach of the router's recoverer, so both are handled here.
-func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
+func toolHandler(env *tools.Env, tool tools.ToolDef) sdkmcp.ToolHandler {
 	return func(ctx context.Context, req *sdkmcp.CallToolRequest) (res *sdkmcp.CallToolResult, _ error) {
 		started := time.Now()
 		defer func() {
@@ -251,6 +286,20 @@ func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
 			}
 		}()
 
+		if env != nil && env.Config.ToolAttempt != nil {
+			if retryAfter, rlErr := env.Config.ToolAttempt(ctx, tool.Name, tool.Write); rlErr != nil {
+				retrySec := 0
+				if retryAfter > 0 {
+					retrySec = int(math.Ceil(retryAfter.Seconds()))
+				}
+				return structuredToolError(&tools.StructuredError{
+					Code:              "rate_limited",
+					Message:           rlErr.Error(),
+					RetryAfterSeconds: retrySec,
+				}), nil
+			}
+		}
+
 		var raw json.RawMessage
 		if req != nil && req.Params != nil {
 			raw = req.Params.Arguments
@@ -258,7 +307,7 @@ func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
 		args, err := parseArguments(tool, raw)
 		if err != nil {
 			log.Warn().Str("tool", tool.Name).Err(err).Msg("MCP tool invalid arguments")
-			return toolError("invalid arguments: " + err.Error()), nil
+			return structuredToolError(tools.NewStructuredError("validation_error", "invalid arguments: "+err.Error())), nil
 		}
 
 		result, err := tool.Handler(ctx, args)
@@ -269,6 +318,10 @@ func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
 				Dur("duration", time.Since(started)).
 				Err(err).
 				Msg("MCP tool call failed")
+			var se *tools.StructuredError
+			if errors.As(err, &se) {
+				return structuredToolError(se), nil
+			}
 			return toolError(err.Error()), nil
 		}
 

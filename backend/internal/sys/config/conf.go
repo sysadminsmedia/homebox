@@ -73,13 +73,17 @@ type Config struct {
 // MCPConf configures the embedded Model Context Protocol (MCP) server mounted
 // at /mcp (respecting Web.AppBase).
 type MCPConf struct {
-	Enabled            bool   `yaml:"enabled"               conf:"default:true"`
-	AppsEnabled        bool   `yaml:"apps_enabled"          conf:"default:true"`
-	Readonly           bool   `yaml:"readonly"              conf:"default:false"`
-	PublicURL          string `yaml:"public_url"`
-	LabelBrandingText  string `yaml:"label_branding_text"   conf:"default:Homebox"`
-	MaxBulkActionItems int    `yaml:"max_bulk_action_items" conf:"default:500"`
-	BodyLimitBytes     int64  `yaml:"body_limit_bytes"      conf:"default:10485760"`
+	Enabled                  bool   `yaml:"enabled"                     conf:"default:true"`
+	AppsEnabled              bool   `yaml:"apps_enabled"                conf:"default:true"`
+	Readonly                 bool   `yaml:"readonly"                    conf:"default:false"`
+	PublicURL                string `yaml:"public_url"`
+	LabelBrandingText        string `yaml:"label_branding_text"         conf:"default:Homebox"`
+	MaxBulkActionItems       int    `yaml:"max_bulk_action_items"       conf:"default:500"`
+	BodyLimitBytes           int64  `yaml:"body_limit_bytes"            conf:"default:146800640"`
+	MaxInlineAttachmentBytes int64  `yaml:"max_inline_attachment_bytes" conf:"default:20971520"`
+	RateLimitEnabled         bool   `yaml:"rate_limit_enabled"          conf:"default:false"`
+	RateLimitRPM             int    `yaml:"rate_limit_rpm"              conf:"default:120"`
+	RateLimitBurst           int    `yaml:"rate_limit_burst"            conf:"default:30"`
 }
 
 // Validate checks MCPConf values. PublicURL, when provided, must be an HTTPS
@@ -91,6 +95,18 @@ func (c MCPConf) Validate() error {
 	}
 	if c.BodyLimitBytes <= 0 {
 		return errors.New("mcp.body_limit_bytes must be a positive integer")
+	}
+	if c.MaxInlineAttachmentBytes <= 0 {
+		return errors.New("mcp.max_inline_attachment_bytes must be a positive integer")
+	}
+	if c.RateLimitRPM < 0 {
+		return errors.New("mcp.rate_limit_rpm must be non-negative")
+	}
+	if c.RateLimitBurst < 0 {
+		return errors.New("mcp.rate_limit_burst must be non-negative")
+	}
+	if c.RateLimitEnabled && (c.RateLimitRPM <= 0 || c.RateLimitBurst <= 0) {
+		return errors.New("mcp.rate_limit_rpm and mcp.rate_limit_burst must be positive when rate_limit_enabled is true")
 	}
 	if raw := strings.TrimSpace(c.PublicURL); raw != "" {
 		u, err := url.Parse(raw)

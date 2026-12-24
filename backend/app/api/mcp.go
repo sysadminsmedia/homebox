@@ -5,11 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 	v1 "github.com/sysadminsmedia/homebox/backend/app/api/handlers/v1"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -197,23 +199,53 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		Provider:     provider,
 	})
 
+	var toolLimiter *mcpToolRateLimiter
+	if a.conf.MCP.RateLimitEnabled && a.conf.MCP.RateLimitRPM > 0 && a.conf.MCP.RateLimitBurst > 0 {
+		toolLimiter = newMCPToolRateLimiter(a.conf.MCP.RateLimitRPM, a.conf.MCP.RateLimitBurst)
+	}
+
+	maxUploadBytes := a.conf.Options.MaxUploadSize * 1024 * 1024
+	if maxUploadBytes <= 0 {
+		maxUploadBytes = 10 * 1024 * 1024
+	}
+
 	env := &tools.Env{
 		Services: a.services,
 		Repos:    a.repos,
 		Config: tools.Config{
-			Readonly:           a.conf.MCP.Readonly,
-			AppsEnabled:        a.conf.MCP.AppsEnabled,
-			WebURL:             webURL,
-			AppBase:            base,
-			LabelBrandingText:  a.conf.MCP.LabelBrandingText,
-			MaxBulkActionItems: a.conf.MCP.MaxBulkActionItems,
-			AllowRegistration:  a.conf.Options.AllowRegistration,
-			AllowLocalLogin:    a.conf.Options.AllowLocalLogin,
-			Demo:               a.conf.Demo,
-			NotifierConfig:     &a.conf.Notifier,
+			Readonly:                 a.conf.MCP.Readonly,
+			AppsEnabled:              a.conf.MCP.AppsEnabled,
+			WebURL:                   webURL,
+			AppBase:                  base,
+			LabelBrandingText:        a.conf.MCP.LabelBrandingText,
+			MaxBulkActionItems:       a.conf.MCP.MaxBulkActionItems,
+			MaxUploadBytes:           maxUploadBytes,
+			MaxInlineAttachmentBytes: a.conf.MCP.MaxInlineAttachmentBytes,
+			AllowRegistration:        a.conf.Options.AllowRegistration,
+			AllowLocalLogin:          a.conf.Options.AllowLocalLogin,
+			Demo:                     a.conf.Demo,
+			NotifierConfig:           &a.conf.Notifier,
 
 			RegisterAttempt:     a.mcpRegisterAttempt,
 			NotifierTestAttempt: a.mcpNotifierTestAttempt,
+			ToolAttempt: func(ctx context.Context, _ string, _ bool) (time.Duration, error) {
+				if toolLimiter == nil {
+					return 0, nil
+				}
+				sc := services.NewContext(ctx)
+				key := ""
+				if sc.User != nil {
+					key = "u:" + sc.UID.String()
+				} else if ip, _ := ctx.Value(mcpClientIPKey{}).(string); ip != "" {
+					key = "ip:" + ip
+				} else {
+					key = "global"
+				}
+				if retryAfter, ok := toolLimiter.allow(key, time.Now()); !ok {
+					return retryAfter, errors.New("MCP tool rate limit exceeded; retry after backoff")
+				}
+				return 0, nil
+			},
 		},
 	}
 
@@ -279,4 +311,46 @@ func (a *app) mcpNotifierTestAttempt(ctx context.Context) error {
 		return errors.New("rate limit exceeded")
 	}
 	return nil
+}
+
+type mcpTokenBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+type mcpToolRateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*mcpTokenBucket
+	perSec  float64
+	burst   float64
+}
+
+func newMCPToolRateLimiter(rpm, burst int) *mcpToolRateLimiter {
+	return &mcpToolRateLimiter{
+		buckets: make(map[string]*mcpTokenBucket),
+		perSec:  float64(rpm) / 60.0,
+		burst:   float64(burst),
+	}
+}
+
+func (l *mcpToolRateLimiter) allow(key string, now time.Time) (time.Duration, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b, ok := l.buckets[key]
+	if !ok {
+		l.buckets[key] = &mcpTokenBucket{tokens: l.burst - 1, last: now}
+		return 0, true
+	}
+	elapsed := now.Sub(b.last).Seconds()
+	if elapsed > 0 {
+		b.tokens = min(l.burst, b.tokens+elapsed*l.perSec)
+		b.last = now
+	}
+	if b.tokens >= 1 {
+		b.tokens--
+		return 0, true
+	}
+	waitSec := (1 - b.tokens) / l.perSec
+	return time.Duration(waitSec * float64(time.Second)), false
 }
