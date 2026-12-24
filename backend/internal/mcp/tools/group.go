@@ -209,7 +209,7 @@ func groupTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regis
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"uses":      propInt("Number of allowed uses", intPtr(1), intPtr(100)),
-				"expiresAt": propStr("Optional RFC3339 expiration timestamp (defaults to 7 days)"),
+				"expiresAt": propStr("Optional RFC3339 expiration timestamp (defaults to 24 hours)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := requireGroupOwner(ctx, env)
@@ -220,7 +220,7 @@ func groupTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regis
 				if u, ok := getInt(args, "uses"); ok && u > 0 {
 					uses = min(u, 100)
 				}
-				expiresAt, err := timeArg(args, "expiresAt", time.Now().Add(7*24*time.Hour))
+				expiresAt, err := timeArg(args, "expiresAt", time.Now().Add(24*time.Hour))
 				if err != nil {
 					return nil, err
 				}

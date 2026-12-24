@@ -360,6 +360,49 @@ func TestMCPToolsMatchRESTSafeguards(t *testing.T) {
 		o.fails("users_register", args, "rate limit")
 	})
 
+	t.Run("registration disabled", func(t *testing.T) {
+		o := newMCPOwner(t, func(c *config.Config) { c.Options.AllowRegistration = false })
+		o.fails("users_register", map[string]any{"name": "n", keyEmail: "n@example.com", keyPassword: "another long password", "token": ""}, "disabled")
+		// An invitation still lets someone join, as it does over REST.
+		o.member("invited@example.com")
+	})
+
+	t.Run("invitation lifetime", func(t *testing.T) {
+		o := newMCPOwner(t)
+		var out struct {
+			Invitation struct {
+				ExpiresAt time.Time `json:"expiresAt"`
+			} `json:"invitation"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(o.ok("group_invitations_create", nil)), &out))
+		assert.WithinDuration(t, time.Now().Add(24*time.Hour), out.Invitation.ExpiresAt, time.Minute)
+	})
+
+	t.Run("location asset IDs", func(t *testing.T) {
+		o := newMCPOwner(t)
+		first := o.entity(o.location("Garage", uuid.Nil))
+		second := o.entity(o.location("Shelf", first.ID))
+		assert.False(t, first.AssetID.Nil())
+		assert.Equal(t, first.AssetID+1, second.AssetID)
+		assert.Equal(t, second.AssetID+1, o.entity(o.item("Drill", second.ID)).AssetID)
+	})
+
+	t.Run("placement loops", func(t *testing.T) {
+		const want = "inside itself"
+		o := newMCPOwner(t)
+		house := o.location("House", uuid.Nil)
+		room := o.location("Room", house)
+		box := o.item("Box", room)
+		pouch := o.item("Pouch", box)
+
+		o.fails("locations_update", map[string]any{"id": house, keyParentID: room}, want)
+		o.fails("locations_update", map[string]any{"id": house, keyParentID: house}, want)
+		o.fails("items_update", map[string]any{"id": box, keyParentID: pouch}, want)
+		o.fails("items_patch", map[string]any{"id": box, keyParentID: pouch}, want)
+		assert.Equal(t, room, parentOf(o.entity(box)))
+		assert.Equal(t, uuid.Nil, parentOf(o.entity(house)))
+	})
+
 	t.Run("members and groups", func(t *testing.T) {
 		o := newMCPOwner(t)
 		o.fails("group_member_remove", map[string]any{"userId": o.uid}, "yourself")

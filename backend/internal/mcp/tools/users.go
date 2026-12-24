@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -118,12 +117,13 @@ func userTools(env *Env) []ToolDef {
 						return nil, err
 					}
 				}
-				if !env.Config.AllowRegistration {
-					return nil, fmt.Errorf("user registration is disabled on this instance")
-				}
 				var reg services.UserRegistration
 				if err := decodeInto(args, &reg); err != nil {
 					return nil, err
+				}
+				// An invitation is enough to join even when open registration is off.
+				if !env.Config.AllowRegistration && reg.GroupToken == "" {
+					return nil, errors.New("user registration is disabled on this instance")
 				}
 				return env.Services.User.RegisterUser(ctx, reg)
 			},

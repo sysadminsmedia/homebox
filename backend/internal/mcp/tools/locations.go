@@ -80,7 +80,7 @@ func locationTools(env *Env) []ToolDef {
 				if err := decodeValid(args, &in); err != nil {
 					return nil, err
 				}
-				return env.Repos.Entities.CreateContainer(ctx, sc.GID, in)
+				return env.Services.Entities.CreateContainer(sc, in)
 			},
 		},
 		{
