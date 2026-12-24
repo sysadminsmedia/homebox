@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
@@ -308,11 +309,16 @@ func lexicalScore(row *ent.Entity, doc experimentalDoc, query string) float64 {
 }
 
 func boundedText(s string, max int) string {
-	r := []rune(s)
-	if len(r) > max {
-		return string(r[:max])
+	if max <= 0 {
+		return ""
 	}
-	return s
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
 
 func queryHasPrivateIdentifier(row *ent.Entity, query string) bool {
@@ -700,7 +706,7 @@ func (e *EmbeddingEngine) JointTextVector(ctx context.Context, gid, id uuid.UUID
 // WarmPhotoIndex gives a single bounded background pass time to populate a
 // cold cache without making the search request wait for every provider call.
 func (e *EmbeddingEngine) WarmPhotoIndex(warm func(context.Context)) {
-	if !e.recommended || !e.JointEnabled() {
+	if !e.ImageSearchEnabled() {
 		return
 	}
 	e.imageWarmMu.Lock()
@@ -723,6 +729,10 @@ func (e *EmbeddingEngine) WarmPhotoIndex(warm func(context.Context)) {
 		warm(ctx)
 	}()
 }
+
+// ImageQueryBudget is the overall inference budget for uploaded-image searches.
+func (e *EmbeddingEngine) ImageQueryBudget() time.Duration { return e.queryTimeout }
+
 func (e *EmbeddingEngine) IndependentPhotoEnabled() bool { return e.imageSemanticWeight > 0 }
 
 func (e *EmbeddingEngine) JointEnabled() bool {

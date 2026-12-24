@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -168,4 +169,12 @@ func TestExperimentalCustomNativeDimensions(t *testing.T) {
 		require.Equal(t, []uuid.UUID{item.ID}, ids)
 		require.NoError(t, e.Close())
 	}
+}
+
+func TestRichDocumentByteLimit(t *testing.T) {
+	doc := experimentalDoc{identity: strings.Repeat("界", 1000), detail: strings.Repeat("😀", 2200)}
+	rich := doc.rich()
+	require.LessOrEqual(t, len(rich), 8000)
+	require.True(t, utf8.ValidString(rich))
+	require.Equal(t, "A", boundedText("A😀", 4))
 }

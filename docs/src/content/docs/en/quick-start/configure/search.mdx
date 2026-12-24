@@ -239,8 +239,10 @@ vectors independently, then combines their rank positions at 2:1. Items
 without usable photos use Gemini rich text instead; multiple photos or
 regions use the best matching vector. Exact names and identifiers take
 priority and stay local; remaining lexical-only hits preserve recall.
-A cold image cache respects the request deadline, then can warm in one
-bounded background pass; initial results may lack uncached image matches.
+A cold image cache respects the request deadline for both text and uploaded-image
+queries, then can warm in one bounded background pass; initial results may lack
+uncached image matches. Only the uploaded query vector may remain temporarily
+in memory during that pass, never the photo itself.
 The in-memory cache is capped and does not survive a restart. Set
 `image_cross_modal=false` or disable remote consent to opt out, or disable
 experimental mode entirely for the stable search path.

@@ -30,6 +30,10 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 )
 
+const testImageModelPath = "/image"
+const testImageSearchPath = "/entities/search/image"
+const testImageModelKey = "model"
+
 func testImage(t *testing.T, c color.Color) []byte {
 	im := image.NewRGBA(image.Rect(0, 0, 32, 32))
 	for x := 0; x < 32; x++ {
@@ -45,15 +49,15 @@ func testImage(t *testing.T, c color.Color) []byte {
 func TestExperimentalImageSearchAPI(t *testing.T) {
 	ctx := context.Background()
 	o := newMCPOwner(t)
-	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, "/entities/search/image", o.token, nil).Code)
-	require.Contains(t, o.rest(http.MethodGet, "/entities/search/image", o.token, nil).Body.String(), "\"enabled\":false")
+	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Code)
+	require.Contains(t, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Body.String(), "\"enabled\":false")
 	// Local-only mock text provider. Image search uses the independent local
 	// provider; no household or remote traffic is involved.
 	red := testImage(t, color.RGBA{255, 0, 0, 255})
 	blue := testImage(t, color.RGBA{0, 0, 255, 255})
 	var photoQueries, jointCalls atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/image" {
+		if r.URL.Path != testImageModelPath {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -83,10 +87,10 @@ func TestExperimentalImageSearchAPI(t *testing.T) {
 				vector = []float32{1, 0}
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": "shared-mock", "embedding": vector})
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", "embedding": vector})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + "/image", ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	storageDir, err := os.MkdirTemp(os.TempDir(), "homebox-image-search-")
@@ -173,10 +177,10 @@ func TestExperimentalImageSearchAPI(t *testing.T) {
 // the ordinary query deadline is shorter than its first document request.
 func TestRecommendedJointTextWarmupAPI(t *testing.T) {
 	o := newMCPOwner(t)
-	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, "/entities/search/image", o.token, nil).Code)
+	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Code)
 	var documentCalls atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/image" {
+		if r.URL.Path != testImageModelPath {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -189,10 +193,10 @@ func TestRecommendedJointTextWarmupAPI(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": "shared-mock", "embedding": []float32{1, 0}})
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", "embedding": []float32{1, 0}})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "recommended", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + "/image", ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: 100 * time.Millisecond, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "recommended", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: 100 * time.Millisecond, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	dir := t.TempDir()
@@ -212,6 +216,73 @@ func TestRecommendedJointTextWarmupAPI(t *testing.T) {
 	require.Eventually(t, func() bool { return documentCalls.Load() >= 2 }, 5*time.Second, 20*time.Millisecond, "warm-up must retry the canceled text fallback")
 	require.Eventually(t, func() bool {
 		rec := textResult()
+		var result repo.EntityListResult
+		return rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &result) == nil && len(result.Items) == 1 && result.Items[0].ID == id
+	}, 5*time.Second, 50*time.Millisecond)
+}
+
+func TestExperimentalUploadedImageWarmupAPI(t *testing.T) {
+	o := newMCPOwner(t)
+	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Code)
+	red := testImage(t, color.RGBA{255, 0, 0, 255})
+	var calls atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != testImageModelPath {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		var input map[string]string
+		if json.NewDecoder(r.Body).Decode(&input) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if calls.Add(1) == 2 {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(time.Second):
+			}
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "upload-mock", "embedding": []float32{1, 0}})
+	}))
+	defer mock.Close()
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
+	require.NoError(t, err)
+	defer func() { _ = engine.Close() }()
+	dir, err := os.MkdirTemp(os.TempDir(), "homebox-upload-warmup-")
+	require.NoError(t, err)
+	defer func() { _ = os.RemoveAll(dir) }()
+	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + dir}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
+	room := o.location("Photo room", uuid.Nil)
+	id := o.item("Red item", room)
+	_, err = o.a.repos.Attachments.Create(context.Background(), id, repo.ItemCreateAttachment{Title: "fixture.png", Content: bytes.NewReader(red)}, attachment.TypePhoto, true)
+	require.NoError(t, err)
+	router := chi.NewMux()
+	o.a.mountRoutes(router, errchain.New(mid.Errors(log.Logger)), o.a.repos)
+	post := func() *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, err := writer.CreateFormFile("file", "query.png")
+		if err != nil {
+			return httptest.NewRecorder()
+		}
+		if _, err = part.Write(red); err != nil {
+			return httptest.NewRecorder()
+		}
+		if err = writer.Close(); err != nil {
+			return httptest.NewRecorder()
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/entities/search/image?parentIds="+room.String(), &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+o.token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	require.Equal(t, http.StatusOK, post().Code)
+	require.Eventually(t, func() bool { return calls.Load() >= 3 }, 5*time.Second, 20*time.Millisecond, "cold image scan must warm asynchronously")
+	require.Eventually(t, func() bool {
+		rec := post()
 		var result repo.EntityListResult
 		return rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &result) == nil && len(result.Items) == 1 && result.Items[0].ID == id
 	}, 5*time.Second, 50*time.Millisecond)

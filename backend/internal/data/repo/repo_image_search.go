@@ -28,17 +28,36 @@ func (r *EntityRepository) rankImages(ctx context.Context, gid uuid.UUID, qb *en
 		return nil, ErrImageSearchDisabled
 	}
 	engine := r.search.(*search.EmbeddingEngine)
-	qvec, local, err := engine.ImageQueryVector(ctx, data)
+	searchCtx, cancel := context.WithTimeout(ctx, engine.ImageQueryBudget())
+	defer cancel()
+	// Reserve part of the budget for ranking even if the query model stalls.
+	queryCtx, queryCancel := context.WithTimeout(searchCtx, engine.ImageQueryBudget()/2)
+	qvec, local, err := engine.ImageQueryVector(queryCtx, data)
+	queryCancel()
+	if errors.Is(err, context.DeadlineExceeded) && searchCtx.Err() == nil {
+		qvec, err = (embed.LocalImageProvider{}).EmbedImage(searchCtx, data)
+		local = true
+	}
 	if err != nil {
 		return nil, err
 	}
-	ids, err := r.rankPhotoVectors(ctx, gid, qb, qvec, local, .5, nil)
+	ids, err := r.rankPhotoVectors(searchCtx, gid, qb, qvec, local, .5, nil)
 	if !local && errors.Is(err, embed.ErrImageProvider) {
 		// Recompute in fallback space, never mix incompatible scores.
-		qvec, err = (embed.LocalImageProvider{}).EmbedImage(ctx, data)
+		qvec, err = (embed.LocalImageProvider{}).EmbedImage(searchCtx, data)
 		if err == nil {
-			ids, err = r.rankPhotoVectors(ctx, gid, qb, qvec, true, .5, nil)
+			local = true
+			ids, err = r.rankPhotoVectors(searchCtx, gid, qb, qvec, local, .5, nil)
 		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil && len(qvec) > 0 {
+		// Retain only the query vector, never the uploaded photo, for the
+		// single group-scoped bounded background cache fill.
+		warmQB := qb.Clone()
+		engine.WarmPhotoIndex(func(warmCtx context.Context) {
+			_, _ = r.rankPhotoVectors(warmCtx, gid, warmQB, qvec, local, .5, nil)
+		})
+		return ids, nil
 	}
 	return ids, err
 }
@@ -171,7 +190,7 @@ scan:
 	for _, s := range scores {
 		ids = append(ids, s.id)
 	}
-	// A bounded text-to-photo pass may use already-scored candidates. Uploaded
-	// image requests propagate cancellation instead of returning partial data.
+	// Both search modes can use already-scored candidates after an internal
+	// deadline; caller cancellation still propagates.
 	return ids, scanErr
 }
