@@ -35,6 +35,7 @@ func newMCPTestRouter(t *testing.T) (*app, *chi.Mux, string, string) {
 		},
 		MCP: config.MCPConf{
 			Enabled:            true,
+			AppsEnabled:        true,
 			Readonly:           false,
 			LabelBrandingText:  "Homebox",
 			MaxBulkActionItems: 500,
@@ -218,4 +219,131 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 		require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
 		require.Contains(t, mcpRec.Body.String(), usr.Email)
 	}
+}
+
+func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
+	a, r, _, apiKeyTok := newMCPTestRouter(t)
+
+	// Unauthenticated resources/list and resources/read return 401.
+	rec := mcpPost(r, "", map[string]any{mcpJSONRPCKey: "2.0", "id": 1, mcpMethodKey: "resources/list"})
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+	rec = mcpPost(r, "", map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          2,
+		mcpMethodKey:  "resources/read",
+		"params":      map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
+	})
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	// Authenticated tools/list includes _meta.ui.resourceUri and app-only tools.
+	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 3, mcpMethodKey: "tools/list"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var toolsResp struct {
+		Result struct {
+			Tools []struct {
+				Name string         `json:"name"`
+				Meta map[string]any `json:"_meta"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &toolsResp))
+
+	toolMap := map[string]map[string]any{}
+	for _, tl := range toolsResp.Result.Tools {
+		toolMap[tl.Name] = tl.Meta
+	}
+	require.Contains(t, toolMap, "reporting_spend_summary")
+	require.Contains(t, toolMap, "items_list")
+	require.Contains(t, toolMap, "app_config_get")
+	require.Contains(t, toolMap, "items_thumbnail_get")
+
+	spendUI := toolMap["reporting_spend_summary"]["ui"].(map[string]any)
+	require.Equal(t, "ui://homebox/spend-dashboard.html", spendUI["resourceUri"])
+
+	itemsUI := toolMap["items_list"]["ui"].(map[string]any)
+	require.Equal(t, "ui://homebox/inventory-explorer.html", itemsUI["resourceUri"])
+
+	cfgUI := toolMap["app_config_get"]["ui"].(map[string]any)
+	require.Equal(t, []any{"app"}, cfgUI["visibility"])
+
+	// resources/list returns MCP App resources with text/html;profile=mcp-app MIME type and strict CSP.
+	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 4, mcpMethodKey: "resources/list"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "ui://homebox/spend-dashboard.html")
+	require.Contains(t, rec.Body.String(), "ui://homebox/inventory-explorer.html")
+	require.Contains(t, rec.Body.String(), "text/html;profile=mcp-app")
+	require.Contains(t, rec.Body.String(), "connectDomains")
+
+	// resources/read returns valid embedded HTML.
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          5,
+		mcpMethodKey:  "resources/read",
+		"params":      map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var readResp struct {
+		Result struct {
+			Contents []struct {
+				URI      string         `json:"uri"`
+				MIMEType string         `json:"mimeType"`
+				Text     string         `json:"text"`
+				Meta     map[string]any `json:"_meta"`
+			} `json:"contents"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &readResp))
+	require.Len(t, readResp.Result.Contents, 1)
+	require.Equal(t, "text/html;profile=mcp-app", readResp.Result.Contents[0].MIMEType)
+	require.Contains(t, readResp.Result.Contents[0].Text, "<!doctype html>")
+
+	// app_config_get returns host config with readonly=false.
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          6,
+		mcpMethodKey:  "tools/call",
+		"params":      map[string]any{"name": "app_config_get", "arguments": map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var cfgResp struct {
+		Result struct {
+			StructuredContent map[string]any `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &cfgResp))
+	require.Equal(t, false, cfgResp.Result.StructuredContent["readonly"])
+	require.NotEmpty(t, cfgResp.Result.StructuredContent["tenantId"])
+
+	// reporting_spend_summary returns both content and structuredContent.
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          7,
+		mcpMethodKey:  "tools/call",
+		"params":      map[string]any{"name": "reporting_spend_summary", "arguments": map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var spendResp struct {
+		Result struct {
+			Content           []map[string]any `json:"content"`
+			StructuredContent map[string]any   `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &spendResp))
+	require.NotEmpty(t, spendResp.Result.Content)
+	require.Contains(t, spendResp.Result.StructuredContent, "totalSpend")
+
+	// Disabling AppsEnabled hides _meta.ui, app-only tools, and ui:// resources.
+	a.conf.MCP.AppsEnabled = false
+	rNoApps := chi.NewMux()
+	a.mountMCPRoutes(rNoApps)
+
+	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 8, mcpMethodKey: "tools/list"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotContains(t, rec.Body.String(), "app_config_get")
+	require.NotContains(t, rec.Body.String(), "items_thumbnail_get")
+	require.NotContains(t, rec.Body.String(), "ui://homebox/")
+
+	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 9, mcpMethodKey: "resources/list"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotContains(t, rec.Body.String(), "ui://homebox/")
 }

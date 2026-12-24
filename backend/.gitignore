@@ -1,1 +1,4 @@
 dist/
+!internal/mcp/apps/dist/
+internal/mcp/apps/dist/*
+!internal/mcp/apps/dist/.gitkeep

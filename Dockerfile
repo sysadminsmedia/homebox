@@ -21,6 +21,15 @@ COPY frontend .
 COPY --from=frontend-dependencies /app/node_modules ./node_modules
 RUN pnpm build
 
+# Build MCP Apps single-file HTML bundles
+FROM mirror.gcr.io/library/node:22-alpine AS mcp-apps-builder
+WORKDIR /src/mcp-apps
+RUN npm install -g pnpm@10
+COPY mcp-apps/package.json mcp-apps/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY mcp-apps .
+RUN pnpm build
+
 # Go dependencies stage
 FROM mirror.gcr.io/library/golang:alpine AS builder-dependencies
 WORKDIR /go/src/app
@@ -52,6 +61,7 @@ COPY ./backend .
 # Clear old public files and copy new ones from frontend build
 RUN rm -rf ./app/api/public
 COPY --from=frontend-builder /app/.output/public ./app/api/static/public
+COPY --from=mcp-apps-builder /src/backend/internal/mcp/apps/dist/*.html ./internal/mcp/apps/dist/
 
 # Use cache for Go build artifacts
 RUN --mount=type=cache,target=/root/.cache/go-build \
