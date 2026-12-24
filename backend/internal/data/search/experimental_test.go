@@ -26,7 +26,9 @@ func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
 	require.NoError(t, err)
 	root, err := db.Entity.Create().SetName("123 Fictional Street").SetGroup(g).SetEntityType(lt).Save(ctx)
 	require.NoError(t, err)
-	loc, err := db.Entity.Create().SetName("Listening room").SetParent(root).SetGroup(g).SetEntityType(lt).Save(ctx)
+	floor, err := db.Entity.Create().SetName("Upstairs").SetParent(root).SetGroup(g).SetEntityType(lt).Save(ctx)
+	require.NoError(t, err)
+	loc, err := db.Entity.Create().SetName("Listening room").SetParent(floor).SetGroup(g).SetEntityType(lt).Save(ctx)
 	require.NoError(t, err)
 	parent, err := db.Tag.Create().SetName("Audio").SetGroup(g).Save(ctx)
 	require.NoError(t, err)
@@ -53,7 +55,7 @@ func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
 	for _, private := range []string{"SECRET9876", "012345678901", "private notes", "private dealer", "123 Fictional Street"} {
 		require.NotContains(t, docs, private)
 	}
-	for _, public := range []string{"Listening room", "Audio", "Retro media", "MiniDisc player", "MD-42"} {
+	for _, public := range []string{"Location: Upstairs > Listening room", "Audio", "Retro media", "MiniDisc player", "MD-42"} {
 		require.Contains(t, docs, public)
 	}
 	cache, err := e.loadGroupCache(ctx, g.ID)
