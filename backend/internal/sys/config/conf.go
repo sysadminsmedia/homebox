@@ -73,13 +73,17 @@ type Config struct {
 // MCPConf configures the embedded Model Context Protocol (MCP) server mounted
 // at /mcp (respecting Web.AppBase).
 type MCPConf struct {
-	Enabled            bool   `yaml:"enabled"               conf:"default:true"`
-	AppsEnabled        bool   `yaml:"apps_enabled"          conf:"default:true"`
-	Readonly           bool   `yaml:"readonly"              conf:"default:false"`
-	PublicURL          string `yaml:"public_url"`
-	LabelBrandingText  string `yaml:"label_branding_text"   conf:"default:Homebox"`
-	MaxBulkActionItems int    `yaml:"max_bulk_action_items" conf:"default:500"`
-	BodyLimitBytes     int64  `yaml:"body_limit_bytes"      conf:"default:10485760"`
+	Enabled                bool   `yaml:"enabled"                   conf:"default:true"`
+	AppsEnabled            bool   `yaml:"apps_enabled"              conf:"default:true"`
+	Readonly               bool   `yaml:"readonly"                  conf:"default:false"`
+	PublicURL              string `yaml:"public_url"`
+	LabelBrandingText      string `yaml:"label_branding_text"       conf:"default:Homebox"`
+	MaxBulkActionItems     int    `yaml:"max_bulk_action_items"     conf:"default:500"`
+	BodyLimitBytes         int64  `yaml:"body_limit_bytes"          conf:"default:10485760"`
+	CodemodeTimeoutSeconds int    `yaml:"codemode_timeout_seconds"  conf:"default:30"`
+	CodemodeMaxCalls       int    `yaml:"codemode_max_calls"        conf:"default:100"`
+	CodemodeMaxLogBytes    int    `yaml:"codemode_max_log_bytes"    conf:"default:65536"`
+	CodemodeMaxResultBytes int    `yaml:"codemode_max_result_bytes" conf:"default:1048576"`
 }
 
 // Validate checks MCPConf values. PublicURL, when provided, must be an HTTPS
@@ -91,6 +95,18 @@ func (c MCPConf) Validate() error {
 	}
 	if c.BodyLimitBytes <= 0 {
 		return errors.New("mcp.body_limit_bytes must be a positive integer")
+	}
+	if c.CodemodeTimeoutSeconds <= 0 {
+		return errors.New("mcp.codemode_timeout_seconds must be a positive integer")
+	}
+	if c.CodemodeMaxCalls <= 0 {
+		return errors.New("mcp.codemode_max_calls must be a positive integer")
+	}
+	if c.CodemodeMaxLogBytes <= 0 {
+		return errors.New("mcp.codemode_max_log_bytes must be a positive integer")
+	}
+	if c.CodemodeMaxResultBytes <= 0 {
+		return errors.New("mcp.codemode_max_result_bytes must be a positive integer")
 	}
 	if raw := strings.TrimSpace(c.PublicURL); raw != "" {
 		u, err := url.Parse(raw)

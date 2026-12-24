@@ -56,16 +56,20 @@ type ToolContentResult struct {
 
 // Config holds runtime settings needed by tool handlers.
 type Config struct {
-	Readonly           bool
-	AppsEnabled        bool
-	WebURL             string
-	AppBase            string
-	LabelBrandingText  string
-	MaxBulkActionItems int
-	AllowRegistration  bool
-	AllowLocalLogin    bool
-	Demo               bool
-	NotifierConfig     *config.NotifierConf
+	Readonly               bool
+	AppsEnabled            bool
+	WebURL                 string
+	AppBase                string
+	LabelBrandingText      string
+	MaxBulkActionItems     int
+	CodemodeTimeoutSeconds int
+	CodemodeMaxCalls       int
+	CodemodeMaxLogBytes    int
+	CodemodeMaxResultBytes int
+	AllowRegistration      bool
+	AllowLocalLogin        bool
+	Demo                   bool
+	NotifierConfig         *config.NotifierConf
 	// RegisterAttempt and NotifierTestAttempt apply the REST API's per-client
 	// rate limits, returning an error once a limit is reached. Both may be nil.
 	RegisterAttempt     func(ctx context.Context) error
