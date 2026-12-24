@@ -24,6 +24,7 @@ export type ItemsQuery = {
   page?: number;
   pageSize?: number;
   parentIds?: string[];
+  isLocation?: boolean;
   parentItemIds?: string[];
   entityTypeIds?: string[];
   tags?: string[];

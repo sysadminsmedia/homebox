@@ -1,0 +1,178 @@
+import { describe, expect, test } from "vitest";
+import type { ItemsQuery } from "../api/classes/items";
+import type { EntityOut } from "../api/types/data-contracts";
+import { originOptions, resolveTarget, type BoxFinderApi } from "./resolve";
+import { matchesTarget } from "./target";
+
+interface Fake {
+  id: string;
+  location?: boolean;
+  /** Parent item or location. */
+  parent?: string;
+  /** Set when an item child is stored somewhere else. */
+  ownLocation?: string;
+  assetId?: string;
+  code?: string;
+}
+
+/** Behaves like the backend: an empty filter is no filter. */
+function fakeApi(entities: Fake[]): BoxFinderApi {
+  const byId = new Map(entities.map(e => [e.id, e]));
+  const effectiveLocation = (e: Fake): string | undefined => {
+    if (e.ownLocation) return e.ownLocation;
+    const parent = e.parent ? byId.get(e.parent) : undefined;
+    if (!parent) return undefined;
+    return parent.location ? parent.id : effectiveLocation(parent);
+  };
+  const summary = (e: Fake) => ({
+    id: e.id,
+    name: e.id,
+    assetId: e.assetId ?? "000-000",
+    entityType: { isLocation: !!e.location },
+    parent: e.parent ? { id: e.parent } : null,
+    location: e.ownLocation ? { id: e.ownLocation } : null,
+  });
+  const full = (e: Fake) =>
+    ({
+      ...summary(e),
+      fields: e.code ? [{ name: "Box Code", textValue: e.code }] : [],
+      children: entities.filter(c => c.location && c.parent === e.id).map(summary),
+    }) as unknown as EntityOut;
+  const ok = <T>(data: T) => Promise.resolve({ data, error: false });
+
+  return {
+    items: {
+      get: id => (byId.has(id) ? ok(full(byId.get(id)!)) : Promise.resolve({ data: {} as EntityOut, error: true })),
+      getAll: (q: ItemsQuery) => {
+        const items = entities.filter(e => {
+          if (!!e.location !== !!q.isLocation) return false;
+          if (q.parentIds?.length && !q.parentIds.includes(effectiveLocation(e) ?? "")) return false;
+          if (q.parentItemIds?.length && !q.parentItemIds.includes(e.parent ?? "")) return false;
+          if (q.fields?.length && !q.fields.includes(`Box Code=${e.code}`)) return false;
+          return true;
+        });
+        return ok({ items: items.map(summary) } as never);
+      },
+      fields: {
+        getAll: () => ok(entities.some(e => e.code) ? ["Box Code", "Color"] : []),
+        getAllValues: () => ok(entities.flatMap(e => (e.code ? [e.code] : []))),
+      },
+    },
+    assets: {
+      get: id => ok({ items: entities.filter(e => e.assetId?.replace(/\D/g, "").replace(/^0+/, "") === id) as never }),
+    },
+  };
+}
+
+const ids = (list: { id: string }[]) => list.map(e => e.id).sort();
+
+const inventory: Fake[] = [
+  { id: "garage", location: true },
+  { id: "shelf", location: true, parent: "garage", code: "BOX-3", assetId: "000-007" },
+  { id: "drill", parent: "shelf", code: "Tools" },
+  { id: "camera", parent: "garage", code: "Tools" },
+  { id: "lens", parent: "camera" },
+  { id: "battery", parent: "camera", ownLocation: "shelf" },
+  { id: "charger", parent: "drill", assetId: "000-012" },
+  { id: "crate", parent: "garage", code: "100234" },
+  { id: "unrelated", parent: "garage", assetId: "100-234" },
+];
+
+describe("resolveTarget", () => {
+  test("a location: its labels and everything stored in it", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "entity", id: "shelf" });
+    expect(result.target).toEqual({ entityIds: ["shelf"], assetIds: ["7"], codes: ["BOX-3"] });
+    expect(ids(result.contents)).toEqual(["battery", "charger", "drill"]);
+  });
+
+  test("an item container leaves out children stored elsewhere", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "entity", id: "camera" });
+    expect(ids(result.contents)).toEqual(["lens"]);
+    expect(result.target.codes).toEqual(["Tools"]);
+  });
+
+  test("a loose item does not take on its box's code", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "entity", id: "lens" });
+    expect(result.target.codes).toEqual([]);
+  });
+
+  test("a box code found on a location, ignoring case", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "box-3" });
+    expect(result.target.entityIds).toEqual(["shelf"]);
+    expect(ids(result.contents)).toEqual(["battery", "charger", "drill"]);
+  });
+
+  test("items carrying a box code are contents, never identifiers", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "tools" });
+    expect(result.target).toEqual({ entityIds: [], assetIds: [], codes: ["tools"] });
+    expect(ids(result.contents)).toEqual(["camera", "charger", "drill", "lens"]);
+    expect(matchesTarget("/item/camera", result.target)).toBe(false);
+  });
+
+  test("an unknown code matches no entity and lists nothing", async () => {
+    for (const api of [fakeApi(inventory), fakeApi([{ id: "a" }, { id: "l", location: true }])]) {
+      const result = await resolveTarget(api, { type: "code", code: "NOPE" });
+      expect(result).toMatchObject({ notFound: true, contents: [], containers: [] });
+      expect(result.target.entityIds).toEqual([]);
+    }
+  });
+
+  test("an asset id, typed as a code or on its own", async () => {
+    for (const ref of [
+      { type: "asset", assetId: "000-012" },
+      { type: "code", code: "000012" },
+    ] as const) {
+      const result = await resolveTarget(fakeApi(inventory), ref);
+      expect(result.target.entityIds).toEqual(["charger"]);
+      expect(ids(result.contents)).toEqual(["charger"]);
+    }
+  });
+
+  test("a numeric box code does not drag in the asset of that number", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "100234" });
+    expect(result.target.entityIds).toEqual([]);
+    expect(ids(result.contents)).toEqual(["crate"]);
+  });
+
+  test("an unknown asset is not found", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "asset", assetId: "999-999" });
+    expect(result.notFound).toBe(true);
+  });
+
+  test("an API error is thrown, not treated as empty", async () => {
+    await expect(resolveTarget(fakeApi([]), { type: "entity", id: "gone" })).rejects.toThrow();
+  });
+});
+
+describe("originOptions", () => {
+  const item = {
+    id: "i",
+    name: "Drill",
+    fields: [{ name: "box code", textValue: " B1 " }],
+    parent: { id: "p", name: "Shelf" },
+    location: { id: "p", name: "Shelf" },
+  } as unknown as EntityOut;
+
+  test("box code, then its container, then itself", () => {
+    expect(originOptions(item, false)).toEqual([
+      { type: "code", code: "B1" },
+      { type: "entity", id: "p", name: "Shelf" },
+      { type: "entity", id: "i", name: "Drill" },
+    ]);
+  });
+
+  test("an item that holds things comes first", () => {
+    expect(originOptions(item, true)[0]).toEqual({ type: "entity", id: "i", name: "Drill" });
+  });
+
+  test("an item stored away from its parent item is sought at its own location", () => {
+    const away = {
+      ...item,
+      fields: [],
+      parent: { id: "kit" },
+      location: { id: "attic", name: "Attic" },
+      locationId: "attic",
+    } as unknown as EntityOut;
+    expect(originOptions(away, false)[0]).toEqual({ type: "entity", id: "attic", name: "Attic" });
+  });
+});
