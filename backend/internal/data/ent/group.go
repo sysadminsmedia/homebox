@@ -26,6 +26,10 @@ type Group struct {
 	Name string `json:"name,omitempty"`
 	// Currency holds the value of the "currency" field.
 	Currency string `json:"currency,omitempty"`
+	// ContactMessage holds the value of the "contact_message" field.
+	ContactMessage string `json:"contact_message,omitempty"`
+	// ContactDetails holds the value of the "contact_details" field.
+	ContactDetails string `json:"contact_details,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the GroupQuery when eager-loading is set.
 	Edges        GroupEdges `json:"edges"`
@@ -154,7 +158,7 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case group.FieldName, group.FieldCurrency:
+		case group.FieldName, group.FieldCurrency, group.FieldContactMessage, group.FieldContactDetails:
 			values[i] = new(sql.NullString)
 		case group.FieldCreatedAt, group.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -204,6 +208,18 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field currency", values[i])
 			} else if value.Valid {
 				_m.Currency = value.String
+			}
+		case group.FieldContactMessage:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field contact_message", values[i])
+			} else if value.Valid {
+				_m.ContactMessage = value.String
+			}
+		case group.FieldContactDetails:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field contact_details", values[i])
+			} else if value.Valid {
+				_m.ContactDetails = value.String
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -302,6 +318,12 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("currency=")
 	builder.WriteString(_m.Currency)
+	builder.WriteString(", ")
+	builder.WriteString("contact_message=")
+	builder.WriteString(_m.ContactMessage)
+	builder.WriteString(", ")
+	builder.WriteString("contact_details=")
+	builder.WriteString(_m.ContactDetails)
 	builder.WriteByte(')')
 	return builder.String()
 }

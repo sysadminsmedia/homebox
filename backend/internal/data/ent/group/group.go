@@ -23,6 +23,10 @@ const (
 	FieldName = "name"
 	// FieldCurrency holds the string denoting the currency field in the database.
 	FieldCurrency = "currency"
+	// FieldContactMessage holds the string denoting the contact_message field in the database.
+	FieldContactMessage = "contact_message"
+	// FieldContactDetails holds the string denoting the contact_details field in the database.
+	FieldContactDetails = "contact_details"
 	// EdgeUsers holds the string denoting the users edge name in mutations.
 	EdgeUsers = "users"
 	// EdgeEntityTypes holds the string denoting the entity_types edge name in mutations.
@@ -122,6 +126,8 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldName,
 	FieldCurrency,
+	FieldContactMessage,
+	FieldContactDetails,
 }
 
 var (
@@ -181,6 +187,16 @@ func ByName(opts ...sql.OrderTermOption) OrderOption {
 // ByCurrency orders the results by the currency field.
 func ByCurrency(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCurrency, opts...).ToFunc()
+}
+
+// ByContactMessage orders the results by the contact_message field.
+func ByContactMessage(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldContactMessage, opts...).ToFunc()
+}
+
+// ByContactDetails orders the results by the contact_details field.
+func ByContactDetails(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldContactDetails, opts...).ToFunc()
 }
 
 // ByUsersCount orders the results by users count.
