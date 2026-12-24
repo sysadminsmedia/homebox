@@ -27,6 +27,13 @@ jobs:
         run: pnpm install
         working-directory: frontend
 
+      - name: Test label printing WASM
+        run: cargo test --locked
+        working-directory: ptouch-wasm
+
+      - name: Build label printing WASM
+        run: ./ptouch-wasm/build.sh
+
       - name: Run Lint
         run: pnpm run lint:ci
         working-directory: frontend

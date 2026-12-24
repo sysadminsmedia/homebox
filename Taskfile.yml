@@ -111,6 +111,8 @@ tasks:
   go:ci:with-frontend:
       desc: Run backend with frontend in CI mode
       dir: frontend
+      deps:
+        - ptouch:build
       cmds:
         - pnpm install
         - pnpm run build
@@ -182,6 +184,18 @@ tasks:
       # Relative to `dir:` above, not the repo root.
       - "./data/ent/schema/**/*"
 
+  ptouch:build:
+    desc: Builds the label printing WASM the frontend imports
+    dir: ptouch-wasm
+    cmds:
+      - ./build.sh
+
+  ptouch:test:
+    desc: Tests the label printing WASM
+    dir: ptouch-wasm
+    cmds:
+      - cargo test --locked
+
   ui:watch:
     desc: Starts the vitest test runner in watch mode
     dir: frontend
@@ -191,6 +205,8 @@ tasks:
   ui:dev:
     desc: Run frontend development server
     dir: frontend
+    deps:
+      - ptouch:build
     cmds:
       - pnpm dev --no-fork
 
@@ -210,6 +226,8 @@ tasks:
   ui:check:
     desc: Runs type checking
     dir: frontend
+    deps:
+      - ptouch:build
     cmds:
       - pnpm run typecheck
 
@@ -275,6 +293,7 @@ tasks:
       - task: generate
       - task: mcp-apps:build
       - task: mcp-apps:check
+      - task: ptouch:test
       - task: go:all
       - task: ui:check
       - task: ui:fix

@@ -58,9 +58,26 @@ test:backend:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+# Label printing WASM, which the frontend imports
+build:ptouch-wasm:
+  stage: test
+  image: rust:1.100
+  script:
+    - cargo test --locked --manifest-path ptouch-wasm/Cargo.toml
+    - ./ptouch-wasm/build.sh
+  artifacts:
+    paths:
+      - frontend/lib/ptouch/pkg/
+    expire_in: 2 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 # Frontend Lint and Typecheck
 test:frontend:lint:
   stage: test
+  needs:
+    - build:ptouch-wasm
   image: node:22-alpine
   cache:
     key:
@@ -170,6 +187,8 @@ test:frontend:integration:postgresql:
 # E2E Tests (Playwright) - Sharded
 test:e2e:playwright:
   stage: test
+  needs:
+    - build:ptouch-wasm
   image: mcr.microsoft.com/playwright:v1.48.2-jammy
   timeout: 1h
   parallel:

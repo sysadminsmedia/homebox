@@ -9,6 +9,14 @@ RUN npm install -g pnpm@10
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
+# Build the label printing WASM the frontend imports. The output is the same
+# on every architecture, so build it natively.
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/rust:1.100-alpine AS ptouch-wasm-builder
+RUN apk add --no-cache musl-dev
+WORKDIR /src/ptouch-wasm
+COPY ptouch-wasm .
+RUN ./build.sh
+
 # Build Nuxt (frontend) stage
 FROM mirror.gcr.io/library/node:22-alpine AS frontend-builder
 WORKDIR /app
@@ -19,6 +27,7 @@ RUN npm install -g pnpm@10
 # Copy over source files and node_modules from dependencies stage
 COPY frontend . 
 COPY --from=frontend-dependencies /app/node_modules ./node_modules
+COPY --from=ptouch-wasm-builder /src/frontend/lib/ptouch/pkg ./lib/ptouch/pkg
 RUN pnpm build
 
 # Build MCP Apps single-file HTML bundles

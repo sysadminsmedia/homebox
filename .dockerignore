@@ -23,3 +23,5 @@
 **/values.dev.yaml
 README.md
 !Dockerfile.rootless
+**/target
+frontend/lib/ptouch/pkg

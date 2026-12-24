@@ -28,6 +28,9 @@
               typescript
               typescript-language-server
 
+              # label printing WASM; rustup reads ptouch-wasm/rust-toolchain.toml
+              rustup
+
               # backend
               go
               gofumpt

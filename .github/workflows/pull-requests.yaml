@@ -16,6 +16,7 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - 'mcp-apps/**'
+      - 'ptouch-wasm/**'
       - '.github/workflows/partial-backend.yaml'
       - '.github/workflows/partial-frontend.yaml'
       - '.github/workflows/e2e-partial.yaml'
