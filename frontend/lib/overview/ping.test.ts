@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { overrideParts } from "../api/base/urls";
-import { API_CACHE_PATTERN, ping, pingUrl } from "./ping";
+import { API_CACHE_PATTERN } from "./api-cache";
+import { ping, pingUrl } from "./ping";
 
 afterEach(() => overrideParts("http://localhost.com", "/api/v1", "/"));
 
@@ -8,7 +9,10 @@ const clock = () => {
   const times = [1000, 1042.4];
   return () => times.shift()!;
 };
-const respond = (body: unknown, status = 200) => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
+const respond =
+  (body: unknown, status = 200) =>
+  () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 describe("pingUrl", () => {
   test("keeps the sub-path and is never served from the service worker cache", () => {
@@ -26,7 +30,10 @@ describe("pingUrl", () => {
 
 describe("ping", () => {
   test("measures a healthy server", async () => {
-    expect(await ping(respond({ health: true }), clock())).toEqual({ online: true, latencyMs: 42 });
+    expect(await ping(respond({ health: true }), clock())).toEqual({
+      online: true,
+      latencyMs: 42,
+    });
   });
 
   test.each([
@@ -35,6 +42,9 @@ describe("ping", () => {
     ["an unhealthy server", respond({ health: false })],
     ["a page that is not JSON", () => Promise.resolve(new Response("<html>"))],
   ])("%s is unreachable", async (_, fetchFn) => {
-    expect(await ping(fetchFn, clock())).toEqual({ online: false, latencyMs: null });
+    expect(await ping(fetchFn, clock())).toEqual({
+      online: false,
+      latencyMs: null,
+    });
   });
 });

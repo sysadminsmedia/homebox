@@ -12,6 +12,10 @@
   import LocationCard from "~/components/Location/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
   import Table from "~/components/Item/View/Table.vue";
+  import QuickLinks from "~/components/Home/QuickLinks.vue";
+  import ServerStatus from "~/components/Home/ServerStatus.vue";
+  import { Button } from "@/components/ui/button";
+  import { RECENT_MODES, type RecentMode } from "~~/lib/overview/recent";
 
   const { t } = useI18n();
 
@@ -31,7 +35,8 @@
   const tagsStore = useTagStore();
   const tags = computed(() => tagsStore.tags);
 
-  const itemTable = itemsTable(api);
+  const recentMode = ref<RecentMode>("added");
+  const itemTable = itemsTable(api, recentMode);
   const stats = statCardData(api);
 </script>
 
@@ -39,6 +44,8 @@
   <div>
     <BaseContainer class="flex flex-col gap-4">
       <h1 class="sr-only">{{ $t("menu.home") }}</h1>
+      <QuickLinks />
+
       <section>
         <Subtitle> {{ $t("home.quick_statistics") }} </Subtitle>
         <div class="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-6">
@@ -46,8 +53,22 @@
         </div>
       </section>
 
+      <ServerStatus />
+
       <section>
-        <Subtitle> {{ $t("home.recently_added") }} </Subtitle>
+        <Subtitle> {{ $t(`home.recently_${recentMode}`) }} </Subtitle>
+        <div class="mb-3 flex flex-wrap gap-2" role="group" :aria-label="$t('home.recent_switcher')">
+          <Button
+            v-for="mode in RECENT_MODES"
+            :key="mode"
+            size="sm"
+            :variant="recentMode === mode ? 'default' : 'outline'"
+            :aria-pressed="recentMode === mode"
+            @click="recentMode = mode"
+          >
+            {{ $t(`home.recent_mode.${mode}`) }}
+          </Button>
+        </div>
 
         <p v-if="itemTable.items.length === 0" class="ml-2 text-sm">{{ $t("items.no_results") }}</p>
         <BaseCard v-else-if="breakpoints.lg">

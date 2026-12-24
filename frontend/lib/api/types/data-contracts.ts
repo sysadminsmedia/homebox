@@ -1054,7 +1054,6 @@ export interface EntityFieldData {
   name: string;
   numberValue: number;
   textValue: string;
-  timeValue: FieldTime;
   type: string;
 }
 
@@ -1414,10 +1413,6 @@ export interface FederatedCredentialOut {
   name: string;
   subject: string;
   userId: string;
-}
-
-export interface FieldTime {
-  "time.Time": string;
 }
 
 export interface Group {

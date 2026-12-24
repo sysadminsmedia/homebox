@@ -1,11 +1,5 @@
 import { route } from "../api/base/urls";
 
-/**
- * API URLs the service worker caches. The status ping is left out: a cached
- * reply would make an unreachable server look online.
- */
-export const API_CACHE_PATTERN = /\/api\/v\d+(?!\d|\/status\?ping)/;
-
 const TIMEOUT_MS = 10_000;
 
 export type PingResult = { online: boolean; latencyMs: number | null };

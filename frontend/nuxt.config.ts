@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { defineNuxtConfig } from "nuxt/config";
+import { API_CACHE_PATTERN } from "./lib/overview/api-cache.ts";
 
 // Data pdf.js fetches at runtime: fonts and character maps a PDF relies on without
 // embedding, and the decoders for the image formats scanners produce.
@@ -80,7 +81,7 @@ export default defineNuxtConfig({
       cleanupOutdatedCaches: true,
       runtimeCaching: [
         {
-          urlPattern: /\/api\/v\d+/,
+          urlPattern: API_CACHE_PATTERN,
           handler: "NetworkFirst",
           method: "GET",
           options: {
