@@ -178,6 +178,7 @@ export default defineConfig({
                                     items: [
                                         { slug: 'api/authentication' },
                                         { slug: 'api/authentication/workload-identity' },
+                                        { slug: 'api/mcp' },
                                         {
                                             label: 'Getting Started',
                                             items: [{ autogenerate: { directory: 'api/authentication/getting-started' } }],

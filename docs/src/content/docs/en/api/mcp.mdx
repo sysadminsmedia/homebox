@@ -1,0 +1,131 @@
+---
+title: Native MCP Server
+description: Use Homebox's embedded Streamable HTTP MCP server for full end-to-end inventory management.
+---
+
+Homebox embeds a native [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server at `/mcp` (respecting `web.app_base`). An authenticated assistant can manage items, attachments, custom fields, hierarchies, valuations, exports, incremental sync, and reporting over MCP alone without the web UI or a proxy server.
+
+## Authentication & Configuration
+
+- **Endpoint:** `POST /mcp` (Streamable HTTP, stateless JSON responses).
+- **Auth:** `Authorization: Bearer <token>` using a Homebox session token, static API key, workload identity token, or MCP OAuth access token. Attachment-scoped tokens are rejected.
+- **Tenant scoping:** Optional `X-Tenant: <group-uuid>` header; defaults to the user's default group. Every operation enforces group ownership.
+- **Configuration (`mcp:` section in YAML / env):**
+  - `enabled` (default `true`): mount `/mcp`.
+  - `readonly` (default `false`): omit all write and destructive tools.
+  - `max_bulk_action_items` (default `500`): maximum records per bulk tool call.
+  - `body_limit_bytes` (default `146800640` / 140 MiB): accommodates 100 MB raw uploads encoded as base64 (~133.3 MB + framing).
+  - `max_inline_attachment_bytes` (default `20971520` / 20 MiB): inline byte cap for `attachments_get`.
+  - `rate_limit_enabled` (default `false`), `rate_limit_rpm` (default `120`), `rate_limit_burst` (default `30`): optional per-user/IP token-bucket throttle returning structured `rate_limited` errors with `retryAfterSeconds`.
+
+## Valuation Semantics
+
+Consistent with Homebox's data model, **`purchasePrice` and `estimatedMarketValue` represent the whole record** (not per-unit) when `quantity > 1`. `null` (no estimate) is strictly distinguished from `0` (explicitly valued at zero).
+
+## Tool Reference
+
+Every tool advertises MCP 2025-06-18 `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`). Destructive tools are prefixed with `[write] [destructive]`.
+
+### Attachments
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `attachments_list` | read | List item attachments with IDs, filenames, MIME types, sizes, categories, primary status, and thumbnail IDs. |
+| `attachments_get` | read | Fetch metadata and bytes (`mode`: `original` \| `thumbnail` \| `metadata_only`; `encoding`: `mcp` native `ImageContent`/`EmbeddedResource` or `base64` JSON). |
+| `attachments_upload` | write | Upload files via `base64` (or `data:` URI) with optional `expectedSizeBytes`/`expectedSha256` and per-item `blake3` content-hash deduplication (`deduplicate`: default `true`). |
+| `attachments_add_link` | write | Attach an external `http://` or `https://` documentation/receipt link. |
+| `attachments_update` | write | Partially update `title`, `type`, or `primary` without resetting omitted fields. |
+| `attachments_replace` | destructive | Upload replacement bytes (preserving omitted metadata), then delete the old attachment. |
+| `attachments_delete` | destructive | Explicitly delete an individual attachment by ID. |
+
+> For security, `attachments_upload` never reads arbitrary server-local file paths.
+
+### Custom Fields
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `items_custom_fields_list` | read | List typed field definitions, IDs, and values (`text`, `number`, `boolean`, `time`) for an item or aggregated across the group. |
+| `items_custom_fields_set` | write | Partial upsert keyed by field `id` or unambiguous `name` without overwriting unrelated fields. Preserves leading zeros on `text` values; supports `clear: true` or explicit `null` and `ifUpdatedAt` concurrency checks. |
+| `items_custom_fields_remove` | destructive | Remove individual fields by `id` or unambiguous `name`. |
+
+Existing `items_custom_field_names` and `items_custom_field_values` remain available for backward compatibility.
+
+### Export & Incremental Sync
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `inventory_export_csv` | read | Native full inventory CSV export including `HB.id`, asset IDs, quantities, tags, location paths, purchase & market values, archived status, and typed custom fields. |
+| `inventory_query` | read | Paginated JSON with `view` (`summary` \| `full`), `selectFields`, stable ordering (`id` tie-breaker), opaque `cursor`, descendant location/tag filters, `missingFields`, `valuationStatus`, and typed `fieldFilters`. |
+| `inventory_changes` | read | Incremental sync ordered by `(updatedAt ASC, id ASC)`, including archived records and opaque continuation cursor. |
+| `inventory_ids` | read | Lightweight snapshot of `{id, updatedAt, archived, isLocation}` for detecting hard-deleted records. |
+
+### Bulk Operations
+All write bulk tools enforce `max_bulk_action_items`, support `dryRun`, and return per-record statuses (`succeeded`, `skipped`, `conflicts`, `failed`).
+
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `items_batch_get` | read | Fetch multiple items by UUID and/or asset ID. |
+| `items_batch_create` | write | Create multiple items with optional `importRef` idempotency key. |
+| `items_batch_update` | write | Partial update with `ifUpdatedAt` optimistic concurrency, `addTagIds`/`removeTagIds`, and `fieldsUpsert`. |
+| `items_batch_tag` | write | Batch add/remove tags. |
+| `items_batch_move` | write | Batch move items with cycle protection. |
+| `items_batch_set_valuation` | write | Batch set/clear `estimatedMarketValue` (`null` clears; `0` sets zero), date, and justification. |
+
+### Hierarchy & Identity
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `entities_resolve` | read | Resolve by UUID, asset ID, scanned barcode (exact match preserving leading zeros), or exact name; distinguishes `exact`, `ambiguous`, and `not_found`. |
+| `locations_tree` | read | Location tree with optional `includeMetadata: true` (`parentId`, `assetId`, canonical `path`, `directCount`, `subtreeCount`). |
+| `tags_tree` | read | Full hierarchical tag tree with canonical paths and direct/subtree counts. |
+| `entity_templates_list` / `entity_templates_get` | read | Read entity template definitions referenced by `entity_types.defaultTemplateId`. |
+
+### Valuation, Reporting & Item Lifecycle
+| Tool | Mode | Purpose |
+| --- | --- | --- |
+| `reporting_valuation_summary` | read | Aggregate purchase and market values by location hierarchy, tag hierarchy, and entity type with configurable exclusions and zero/null/stale coverage. Overall `totals` never double-counts multi-tag items. |
+| `items_create` / `items_update` | write | Extended with full lifecycle fields (purchase, warranty, sold, valuation, notes, `importRef`, `ifUpdatedAt`). |
+| `items_children_list` | read | List child accessories/components/packaging nested under an item. |
+| `items_split` | write | Split a multi-quantity item into two records (`dryRun`, explicit `copyAttachments` default `false`). |
+| `items_merge` | destructive | Merge source into target (`combineQuantity`, `attachmentMode`: `skip`\|`copy`\|`move`, `mergeCustomFields`, `moveChildren`, `sourceDisposition`: `keep`\|`archive`\|`delete` with explicit `confirmDeleteSource: true`). |
+
+## Example Workflow
+
+```json
+// 1. Discover items missing manufacturer or market valuation
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inventory_query","arguments":{"isLocation":false,"missingFields":["manufacturer","estimatedMarketValue"],"view":"summary"}}}
+
+// 2. Read original photo bytes
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"attachments_get","arguments":{"id":"<attachment-uuid>","mode":"original"}}}
+
+// 3. Upsert custom field preserving leading zeros
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"items_custom_fields_set","arguments":{"itemId":"<item-uuid>","fields":[{"name":"UPC","type":"text","textValue":"00885911456789"}]}}}
+
+// 4. Refresh dashboard without double-counting multi-tag items
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"reporting_valuation_summary","arguments":{"excludeArchived":true,"maxValuationAgeDays":365}}}
+```
+
+## Structured Errors
+
+Tool failures return `isError: true`. Structured errors serialize JSON in `content[0].text`:
+
+```json
+{"code":"conflict","error":"optimistic concurrency conflict: ...","details":{"expectedUpdatedAt":"...","currentUpdatedAt":"..."}}
+```
+
+Common codes: `validation_error`, `not_found`, `ambiguous_match`, `conflict`, `payload_too_large`, `rate_limited` (includes `retryAfterSeconds`).
+
+## Capability Matrix
+
+| Capability | Status | Notes / Limitations |
+| --- | --- | --- |
+| Attachment list / metadata / primary | Implemented | External links report `sizeBytes: null`. |
+| Attachment read (original + thumbnail) | Implemented | Native `ImageContent` / `EmbeddedResource` + `base64` fallback; inline cap defaults to 20 MiB. |
+| Attachment upload (up to 100 MB) + dedup | Implemented | Portable `base64` only (~33% overhead; default body limit is 140 MiB). No arbitrary local file paths. |
+| Attachment update / replace / delete | Implemented | Replace writes new attachment before deleting old. |
+| Typed custom fields (`text`/`number`/`boolean`/`time`) | Implemented | Partial upsert, explicit clear vs unchanged, leading zeros preserved, ambiguous names rejected. |
+| Full CSV export (`HB.id` + typed fields) | Implemented | Uses native `EntityService.ExportCSV`. |
+| Paginated JSON query + filters | Implemented | Cursor pagination, `summary`/`full` views, field selection, descendant filters, `fieldFilters`. |
+| Incremental sync (updates + archived) | Implemented | Ordered by `(updatedAt, id)` with cursor watermark. |
+| Incremental sync (hard deletes) | Snapshot diff | No schema change: pair `inventory_changes` with `inventory_ids` to detect hard deletes. |
+| Bulk get/create/update/tag/move/valuation | Implemented | Per-record results, `dryRun`, `importRef` idempotency, `ifUpdatedAt` concurrency checks. |
+| Hierarchy trees & barcode resolution | Implemented | `locations_tree` (`includeMetadata`), `tags_tree`, `entities_resolve` with cycle prevention. |
+| Valuation reporting (no double-counting) | Implemented | Whole-record semantics; explicit `null` vs `0` vs stale coverage; configurable exclusions. |
+| Split / merge / child links | Implemented | Destructive deletes remain explicit (`confirmDeleteSource: true`). |
+| Auth, tenant isolation, rate limits, annotations | Implemented | Reuses Homebox auth/group scoping; optional token-bucket rate limiter. |
