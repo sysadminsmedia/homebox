@@ -24,11 +24,11 @@ const (
 )
 
 var validAttachmentTypes = map[string]attachment.Type{
-	"photo":      attachment.TypePhoto,
-	"manual":     attachment.TypeManual,
-	"warranty":   attachment.TypeWarranty,
-	"attachment": attachment.TypeAttachment,
-	"receipt":    attachment.TypeReceipt,
+	"photo":           attachment.TypePhoto,
+	"manual":          attachment.TypeManual,
+	"warranty":        attachment.TypeWarranty,
+	attTypeAttachment: attachment.TypeAttachment,
+	"receipt":         attachment.TypeReceipt,
 }
 
 func (e *Env) maxUploadBytes() int64 {
@@ -164,12 +164,12 @@ func readAttachmentBlob(ctx context.Context, env *Env, relPath string, maxBytes 
 func decodeBase64Payload(raw string) ([]byte, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return nil, NewStructuredError("validation_error", "contentBase64 is required")
+		return nil, NewStructuredError(errCodeValidation, "contentBase64 is required")
 	}
 	if strings.HasPrefix(trimmed, "data:") {
 		idx := strings.Index(trimmed, ",")
 		if idx < 0 {
-			return nil, NewStructuredError("validation_error", "invalid data URI in contentBase64")
+			return nil, NewStructuredError(errCodeValidation, "invalid data URI in contentBase64")
 		}
 		trimmed = trimmed[idx+1:]
 	}
@@ -186,7 +186,7 @@ func decodeBase64Payload(raw string) ([]byte, error) {
 	if b, err := base64.RawURLEncoding.DecodeString(trimmed); err == nil {
 		return b, nil
 	}
-	return nil, NewStructuredError("validation_error", "contentBase64 is not valid base64")
+	return nil, NewStructuredError(errCodeValidation, "contentBase64 is not valid base64")
 }
 
 func verifyAttachmentUploadIntegrity(args map[string]any, data []byte, maxBytes int64) error {
@@ -199,7 +199,7 @@ func verifyAttachmentUploadIntegrity(args map[string]any, data []byte, maxBytes 
 	}
 	if expectedSize, ok := getInt(args, "expectedSizeBytes"); ok && expectedSize >= 0 && len(data) != expectedSize {
 		return NewStructuredError(
-			"validation_error",
+			errCodeValidation,
 			fmt.Sprintf("decoded size %d bytes does not match expectedSizeBytes %d", len(data), expectedSize),
 		)
 	}
@@ -208,7 +208,7 @@ func verifyAttachmentUploadIntegrity(args map[string]any, data []byte, maxBytes 
 		got := hex.EncodeToString(sum[:])
 		if !strings.EqualFold(strings.TrimSpace(expectedSHA), got) {
 			return NewStructuredError(
-				"validation_error",
+				errCodeValidation,
 				fmt.Sprintf("sha256 mismatch: expected %s, got %s", strings.TrimSpace(expectedSHA), got),
 			)
 		}
@@ -222,7 +222,7 @@ func parseAttachmentType(raw string) (attachment.Type, error) {
 	}
 	t, ok := validAttachmentTypes[strings.ToLower(strings.TrimSpace(raw))]
 	if !ok {
-		return "", NewStructuredError("validation_error", fmt.Sprintf("invalid attachment type %q (expected photo, manual, warranty, attachment, or receipt)", raw))
+		return "", NewStructuredError(errCodeValidation, fmt.Sprintf("invalid attachment type %q (expected photo, manual, warranty, attachment, or receipt)", raw))
 	}
 	return t, nil
 }
@@ -235,17 +235,17 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":            propSafeID("Item or location UUID"),
+				keyItemID:           propSafeID("Item or location UUID"),
 				"includeThumbnails": propBool("Include internal thumbnail attachment rows (default false)"),
-			}, "itemId"),
+			}, keyItemID),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				entOut, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, itemID)
 				if err != nil {
@@ -266,8 +266,8 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 					list = append(list, buildAttachmentInfo(ctx, env, bucket, itemID, a))
 				}
 				return map[string]any{
-					"itemId":      itemID.String(),
-					"count":       len(list),
+					keyItemID:     itemID.String(),
+					keyCount:      len(list),
 					"attachments": list,
 				}, nil
 			},
@@ -279,7 +279,7 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
 				"id":       propSafeID("Attachment UUID"),
-				"itemId":   propSafeID("Optional item UUID to verify ownership"),
+				keyItemID:  propSafeID("Optional item UUID to verify ownership"),
 				"mode":     propEnum("Retrieval mode: original (default), thumbnail, or metadata_only", "original", "thumbnail", "metadata_only"),
 				"encoding": propEnum("Payload encoding: mcp (default native ImageContent/EmbeddedResource) or base64 (JSON dataBase64 field)", "mcp", "base64"),
 			}, "id"),
@@ -290,25 +290,25 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				}
 				attID, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				var checkItemID uuid.UUID
-				if _, has := getString(args, "itemId"); has {
-					checkItemID, err = requireUUID(args, "itemId")
+				if _, has := getString(args, keyItemID); has {
+					checkItemID, err = requireUUID(args, keyItemID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 				}
 				att, err := env.Services.Entities.AttachmentPath(ctx, sc.GID, attID)
 				if err != nil {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s not found", attID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s not found", attID))
 				}
 				var entityID uuid.UUID
 				if att.Edges.Entity != nil {
 					entityID = att.Edges.Entity.ID
 				}
 				if checkItemID != uuid.Nil && entityID != checkItemID {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s does not belong to item %s", attID, checkItemID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s does not belong to item %s", attID, checkItemID))
 				}
 
 				mode, _ := getString(args, "mode")
@@ -328,8 +328,8 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 
 				if mode == "metadata_only" || meta.IsExternalLink {
 					return map[string]any{
-						"attachment": meta,
-						"mode":       mode,
+						attTypeAttachment: meta,
+						"mode":            mode,
 					}, nil
 				}
 
@@ -343,9 +343,9 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 						mime := normalizeMIME(att.MimeType)
 						if !strings.HasPrefix(mime, "image/") {
 							return map[string]any{
-								"attachment": meta,
-								"mode":       "metadata_only",
-								"note":       "no thumbnail available for non-image attachment",
+								attTypeAttachment: meta,
+								"mode":            "metadata_only",
+								"note":            "no thumbnail available for non-image attachment",
 							}, nil
 						}
 						usedMode = "original"
@@ -361,11 +361,11 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				shaHex := hex.EncodeToString(sum[:])
 
 				val := map[string]any{
-					"attachment": meta,
-					"mode":       usedMode,
-					"mimeType":   mime,
-					"sizeBytes":  len(data),
-					"sha256":     shaHex,
+					attTypeAttachment: meta,
+					"mode":            usedMode,
+					"mimeType":        mime,
+					"sizeBytes":       len(data),
+					"sha256":          shaHex,
 				}
 				if encoding == "base64" {
 					val["dataBase64"] = base64.StdEncoding.EncodeToString(data)
@@ -390,28 +390,28 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":            propSafeID("Item or location UUID"),
+				keyItemID:           propSafeID("Item or location UUID"),
 				"filename":          propStr("Original filename to preserve"),
 				"contentBase64":     propStr("File bytes encoded as base64 (or a data: URI)"),
-				"type":              propEnum("Attachment category (default attachment)", "photo", "manual", "warranty", "attachment", "receipt"),
+				"type":              propEnum("Attachment category (default attachment)", "photo", "manual", "warranty", attTypeAttachment, "receipt"),
 				"primary":           propBool("Set as primary photo (only applies when type=photo)"),
 				"deduplicate":       propBool("Reuse an existing attachment on this item with identical content hash (default true)"),
 				"expectedSizeBytes": propInt("Optional integrity check: exact decoded byte length", intPtr(0), nil),
 				"expectedSha256":    propStr("Optional integrity check: expected lowercase/uppercase hex SHA-256"),
-			}, "itemId", "filename", "contentBase64"),
+			}, keyItemID, "filename", "contentBase64"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				filename, _ := getString(args, "filename")
 				filename = strings.TrimSpace(filename)
 				if filename == "" {
-					return nil, NewStructuredError("validation_error", "filename is required")
+					return nil, NewStructuredError(errCodeValidation, "filename is required")
 				}
 				rawType, _ := getString(args, "type")
 				attType, err := parseAttachmentType(rawType)
@@ -433,7 +433,7 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				}
 				// Verify entity belongs to caller's group.
 				if _, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, itemID); err != nil {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("item %s not found", itemID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("item %s not found", itemID))
 				}
 
 				sum := sha256.Sum256(data)
@@ -451,9 +451,9 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 							defer func() { _ = bucket.Close() }()
 						}
 						return map[string]any{
-							"deduplicated": true,
-							"sha256":       shaHex,
-							"attachment":   buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, existing),
+							"deduplicated":    true,
+							"sha256":          shaHex,
+							attTypeAttachment: buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, existing),
 						}, nil
 					}
 				}
@@ -472,9 +472,9 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 					defer func() { _ = bucket.Close() }()
 				}
 				return map[string]any{
-					"deduplicated": false,
-					"sha256":       shaHex,
-					"attachment":   buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, created),
+					"deduplicated":    false,
+					"sha256":          shaHex,
+					attTypeAttachment: buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, created),
 				}, nil
 			},
 		},
@@ -484,29 +484,29 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       true,
 			Annotations: &ToolAnnotations{OpenWorld: false},
 			InputSchema: schemaObj(map[string]any{
-				"itemId": propSafeID("Item or location UUID"),
-				"url":    propStr("External http:// or https:// URL"),
-				"title":  propStr("Display title for the link"),
-				"type":   propEnum("Attachment category (default attachment)", "photo", "manual", "warranty", "attachment", "receipt"),
-			}, "itemId", "url", "title"),
+				keyItemID: propSafeID("Item or location UUID"),
+				"url":     propStr("External http:// or https:// URL"),
+				"title":   propStr("Display title for the link"),
+				"type":    propEnum("Attachment category (default attachment)", "photo", "manual", "warranty", attTypeAttachment, "receipt"),
+			}, keyItemID, "url", "title"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				rawURL, _ := getString(args, "url")
 				u, err := url.Parse(strings.TrimSpace(rawURL))
 				if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-					return nil, NewStructuredError("validation_error", "url must be a valid http:// or https:// URL")
+					return nil, NewStructuredError(errCodeValidation, "url must be a valid http:// or https:// URL")
 				}
 				title, _ := getString(args, "title")
 				title = strings.TrimSpace(title)
 				if title == "" {
-					return nil, NewStructuredError("validation_error", "title is required")
+					return nil, NewStructuredError(errCodeValidation, "title is required")
 				}
 				rawType, _ := getString(args, "type")
 				attType, err := parseAttachmentType(rawType)
@@ -519,11 +519,11 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				}
 				_ = env.Repos.Entities.TouchUpdatedAt(ctx, sc.GID, itemID)
 				return map[string]any{
-					"itemId":           itemID.String(),
-					"url":              u.String(),
-					"title":            title,
-					"type":             attType.String(),
-					"attachmentCount":  len(entOut.Attachments),
+					keyItemID:         itemID.String(),
+					"url":             u.String(),
+					"title":           title,
+					"type":            attType.String(),
+					"attachmentCount": len(entOut.Attachments),
 				}, nil
 			},
 		},
@@ -533,24 +533,24 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":  propSafeID("Item or location UUID"),
+				keyItemID: propSafeID("Item or location UUID"),
 				"id":      propSafeID("Attachment UUID"),
 				"title":   propStr("New title / filename"),
-				"type":    propEnum("New attachment category", "photo", "manual", "warranty", "attachment", "receipt"),
+				"type":    propEnum("New attachment category", "photo", "manual", "warranty", attTypeAttachment, "receipt"),
 				"primary": propBool("Set primary photo status (only applies when type is photo)"),
-			}, "itemId", "id"),
+			}, keyItemID, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				attID, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				var titlePtr *string
 				if t, ok := getString(args, "title"); ok {
@@ -580,7 +580,7 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 					defer func() { _ = bucket.Close() }()
 				}
 				return map[string]any{
-					"attachment": buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, updated),
+					attTypeAttachment: buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, updated),
 				}, nil
 			},
 		},
@@ -590,34 +590,34 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       true,
 			Annotations: &ToolAnnotations{Destructive: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":            propSafeID("Item or location UUID"),
+				keyItemID:           propSafeID("Item or location UUID"),
 				"id":                propSafeID("Existing attachment UUID to replace"),
 				"contentBase64":     propStr("Replacement file bytes encoded as base64 (or a data: URI)"),
 				"filename":          propStr("Optional new filename (defaults to existing title)"),
-				"type":              propEnum("Optional new attachment category (defaults to existing type)", "photo", "manual", "warranty", "attachment", "receipt"),
+				"type":              propEnum("Optional new attachment category (defaults to existing type)", "photo", "manual", "warranty", attTypeAttachment, "receipt"),
 				"primary":           propBool("Optional new primary photo status (defaults to existing)"),
 				"expectedSizeBytes": propInt("Optional integrity check: exact decoded byte length", intPtr(0), nil),
 				"expectedSha256":    propStr("Optional integrity check: expected hex SHA-256"),
-			}, "itemId", "id", "contentBase64"),
+			}, keyItemID, "id", "contentBase64"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				oldID, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				oldAtt, err := env.Services.Entities.AttachmentPath(ctx, sc.GID, oldID)
 				if err != nil {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s not found", oldID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s not found", oldID))
 				}
 				if oldAtt.Edges.Entity == nil || oldAtt.Edges.Entity.ID != itemID {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s does not belong to item %s", oldID, itemID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s does not belong to item %s", oldID, itemID))
 				}
 
 				rawB64, _ := getString(args, "contentBase64")
@@ -663,9 +663,9 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 					defer func() { _ = bucket.Close() }()
 				}
 				return map[string]any{
-					"replacedId": oldID.String(),
-					"sha256":     hex.EncodeToString(sum[:]),
-					"attachment": buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, newAtt),
+					"replacedId":      oldID.String(),
+					"sha256":          hex.EncodeToString(sum[:]),
+					attTypeAttachment: buildAttachmentInfoFromEnt(ctx, env, bucket, itemID, newAtt),
 				}, nil
 			},
 		},
@@ -675,8 +675,8 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 			Write:       true,
 			Annotations: &ToolAnnotations{Destructive: true},
 			InputSchema: schemaObj(map[string]any{
-				"id":     propSafeID("Attachment UUID"),
-				"itemId": propSafeID("Optional item UUID to verify ownership before deleting"),
+				"id":      propSafeID("Attachment UUID"),
+				keyItemID: propSafeID("Optional item UUID to verify ownership before deleting"),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -685,23 +685,23 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				}
 				attID, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				att, err := env.Services.Entities.AttachmentPath(ctx, sc.GID, attID)
 				if err != nil {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s not found", attID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s not found", attID))
 				}
 				var entityID uuid.UUID
 				if att.Edges.Entity != nil {
 					entityID = att.Edges.Entity.ID
 				}
-				if _, has := getString(args, "itemId"); has {
-					checkItemID, err := requireUUID(args, "itemId")
+				if _, has := getString(args, keyItemID); has {
+					checkItemID, err := requireUUID(args, keyItemID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 					if entityID != checkItemID {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("attachment %s does not belong to item %s", attID, checkItemID))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("attachment %s does not belong to item %s", attID, checkItemID))
 					}
 				}
 				if err := env.Services.Entities.AttachmentDelete(ctx, sc.GID, attID); err != nil {
@@ -710,7 +710,7 @@ func attachmentTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool 
 				if entityID != uuid.Nil {
 					_ = env.Repos.Entities.TouchUpdatedAt(ctx, sc.GID, entityID)
 				}
-				return map[string]any{resDeleted: true, "id": attID.String(), "itemId": entityID.String()}, nil
+				return map[string]any{resDeleted: true, "id": attID.String(), keyItemID: entityID.String()}, nil
 			},
 		},
 	}

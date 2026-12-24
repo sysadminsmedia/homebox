@@ -53,7 +53,7 @@ func parseSpendFilter(args map[string]any) (spendFilter, error) {
 func resolveEffectiveLocation(ent repo.EntityOut, byID map[uuid.UUID]repo.EntityOut) (uuid.UUID, string) {
 	loc := effectiveLocation(byID, ent)
 	if loc == nil {
-		return uuid.Nil, "(none)"
+		return uuid.Nil, labelNone
 	}
 	return loc.ID, loc.Name
 }
@@ -224,7 +224,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					}
 					add(byVendor, vendor, vendor, amt)
 
-					locKey := "(none)"
+					locKey := labelNone
 					if locID != uuid.Nil {
 						locKey = locID.String()
 					}
@@ -305,7 +305,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					hit := false
 					switch dim {
 					case "location":
-						locKey := "(none)"
+						locKey := labelNone
 						if locID != uuid.Nil {
 							locKey = locID.String()
 						}
@@ -348,8 +348,8 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					matched = matched[:limit]
 				}
 				return map[string]any{
-					"items": matched,
-					"total": total,
+					keyItems: matched,
+					keyTotal: total,
 				}, nil
 			},
 		},
@@ -400,27 +400,27 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 
 				exclTagIDs, err := parseUUIDSlice(args, "excludeTagIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				exclLocIDs, err := parseUUIDSlice(args, "excludeLocationIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				exclETIDs, err := parseUUIDSlice(args, "excludeEntityTypeIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				incLocIDs, err := parseUUIDSlice(args, "locationIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				incTagIDs, err := parseUUIDSlice(args, keyTagIDs)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				staleBefore, err := timeArg(args, "staleBefore", time.Time{})
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if staleBefore.IsZero() {
 					if days, ok := getInt(args, "maxValuationAgeDays"); ok && days > 0 {
@@ -525,7 +525,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					return strings.Join(parts, " / ")
 				}
 
-				totals := &valBucket{Key: "total", Label: "All Matched Items (de-duplicated)"}
+				totals := &valBucket{Key: keyTotal, Label: "All Matched Items (de-duplicated)"}
 				byLocation := map[string]*valBucket{}
 				byTag := map[string]*valBucket{}
 				byEntityType := map[string]*valBucket{}
@@ -601,10 +601,10 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 
 					valState := classifyValuation(e, staleBefore)
 					// Count each matched item EXACTLY ONCE in overall totals.
-					addTo(map[string]*valBucket{"total": totals}, "total", totals.Label, "", e, valState)
+					addTo(map[string]*valBucket{keyTotal: totals}, keyTotal, totals.Label, "", e, valState)
 
 					// Entity type bucket
-					etKey, etLabel := "(none)", "(none)"
+					etKey, etLabel := labelNone, labelNone
 					if e.EntityType != nil {
 						etKey = e.EntityType.ID.String()
 						etLabel = e.EntityType.Name
@@ -613,7 +613,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 
 					// Location bucket (with optional ancestor rollup, once per ancestor)
 					if loc == nil {
-						addTo(byLocation, "(none)", "(none)", "", e, valState)
+						addTo(byLocation, labelNone, labelNone, "", e, valState)
 					} else {
 						seenLoc := map[uuid.UUID]bool{}
 						cur := *loc

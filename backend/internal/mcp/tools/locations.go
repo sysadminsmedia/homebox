@@ -9,7 +9,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
-func locationTools(env *Env) []ToolDef {
+func locationTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "locations_list",
@@ -33,9 +33,9 @@ func locationTools(env *Env) []ToolDef {
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"withItems":       propBool("Include items inside locations"),
-				"includeMetadata": propBool("When true, enrich each node with parentId, assetId, canonical path, directCount, and subtreeCount"),
-				"includeArchived": propBool("When includeMetadata is true, include archived items in counts (default false)"),
+				"withItems":        propBool("Include items inside locations"),
+				"includeMetadata":  propBool("When true, enrich each node with parentId, assetId, canonical path, directCount, and subtreeCount"),
+				keyIncludeArchived: propBool("When includeMetadata is true, include archived items in counts (default false)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -51,7 +51,7 @@ func locationTools(env *Env) []ToolDef {
 				if !includeMeta {
 					return tree, nil
 				}
-				includeArchived, _ := getBool(args, "includeArchived")
+				includeArchived, _ := getBool(args, keyIncludeArchived)
 				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
 				if err != nil {
 					return nil, err

@@ -31,28 +31,28 @@ func decodeCursor(raw string) (syncCursor, error) {
 	var c syncCursor
 	b, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
 	if err != nil {
-		return c, NewStructuredError("validation_error", "invalid cursor")
+		return c, NewStructuredError(errCodeValidation, "invalid cursor")
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, NewStructuredError("validation_error", "invalid cursor payload")
+		return c, NewStructuredError(errCodeValidation, "invalid cursor payload")
 	}
 	return c, nil
 }
 
 // checkIfUpdatedAt enforces an optional optimistic concurrency precondition.
 func checkIfUpdatedAt(args map[string]any, actual time.Time) error {
-	raw, ok := getString(args, "ifUpdatedAt")
+	raw, ok := getString(args, keyIfUpdatedAt)
 	if !ok || strings.TrimSpace(raw) == "" {
 		return nil
 	}
 	expected, err := parseFlexibleTime(strings.TrimSpace(raw))
 	if err != nil {
-		return NewStructuredError("validation_error", fmt.Sprintf("ifUpdatedAt: %s", err.Error()))
+		return NewStructuredError(errCodeValidation, fmt.Sprintf("ifUpdatedAt: %s", err.Error()))
 	}
 	// Compare at millisecond precision to avoid false conflicts across SQLite/JSON serialization.
 	if !actual.UTC().Truncate(time.Millisecond).Equal(expected.UTC().Truncate(time.Millisecond)) {
 		return NewStructuredError(
-			"conflict",
+			errCodeConflict,
 			fmt.Sprintf("optimistic concurrency conflict: expected updatedAt %s, current is %s", expected.UTC().Format(time.RFC3339Nano), actual.UTC().Format(time.RFC3339Nano)),
 			map[string]any{
 				"expectedUpdatedAt": expected.UTC().Format(time.RFC3339Nano),
@@ -123,7 +123,7 @@ func isMissingField(e repo.EntityOut, byID map[uuid.UUID]repo.EntityOut, field s
 		return e.EstimatedMarketValueDate.Time().IsZero()
 	case "estimatedmarketvaluejustification":
 		return strings.TrimSpace(e.EstimatedMarketValueJustification) == ""
-	case "manufacturer":
+	case keyManufacturer:
 		return strings.TrimSpace(e.Manufacturer) == ""
 	case "modelnumber", "model":
 		return strings.TrimSpace(e.ModelNumber) == ""
@@ -139,7 +139,7 @@ func isMissingField(e repo.EntityOut, byID map[uuid.UUID]repo.EntityOut, field s
 		return effectiveLocation(byID, e) == nil
 	case "tags":
 		return len(e.Tags) == 0
-	case "notes":
+	case keyNotes:
 		return strings.TrimSpace(e.Notes) == ""
 	case "warrantyexpires":
 		return !e.LifetimeWarranty && e.WarrantyExpires.Time().IsZero()
@@ -207,44 +207,44 @@ func formatEntityView(e repo.EntityOut, byID map[uuid.UUID]repo.EntityOut, view 
 			emvDate = e.EstimatedMarketValueDate.String()
 		}
 		base = map[string]any{
-			"id":                       e.ID.String(),
-			"assetId":                  e.AssetID.String(),
-			"name":                     e.Name,
-			"isLocation":               isLocationEntity(e),
-			"quantity":                 e.Quantity,
-			"archived":                 e.Archived,
-			"insured":                  e.Insured,
-			"purchasePrice":            e.PurchasePrice,
-			"estimatedMarketValue":     e.EstimatedMarketValue,
-			"estimatedMarketValueDate": emvDate,
-			"locationName":             locName,
-			"locationPath":             buildEntityPathString(byID, e),
-			"tagIds":                   tagIDs,
-			"tagNames":                 tagNames,
-			"hasPhoto":                 hasPhoto(e),
-			"attachmentCount":          len(e.Attachments),
-			"customFieldCount":         len(e.Fields),
-			"updatedAt":                e.UpdatedAt.UTC().Format(time.RFC3339Nano),
-			"createdAt":                e.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"id":                        e.ID.String(),
+			"assetId":                   e.AssetID.String(),
+			"name":                      e.Name,
+			keyIsLocation:               isLocationEntity(e),
+			keyQuantity:                 e.Quantity,
+			keyArchived:                 e.Archived,
+			keyInsured:                  e.Insured,
+			keyPurchasePrice:            e.PurchasePrice,
+			keyEstimatedMarketValue:     e.EstimatedMarketValue,
+			keyEstimatedMarketValueDate: emvDate,
+			"locationName":              locName,
+			"locationPath":              buildEntityPathString(byID, e),
+			"tagIds":                    tagIDs,
+			"tagNames":                  tagNames,
+			"hasPhoto":                  hasPhoto(e),
+			"attachmentCount":           len(e.Attachments),
+			"customFieldCount":          len(e.Fields),
+			keyUpdatedAt:                e.UpdatedAt.UTC().Format(time.RFC3339Nano),
+			"createdAt":                 e.CreatedAt.UTC().Format(time.RFC3339Nano),
 		}
 		if locID != uuid.Nil {
-			base["locationId"] = locID.String()
+			base[keyLocationID] = locID.String()
 		}
 		if e.Parent != nil {
 			base["parentId"] = e.Parent.ID.String()
 		}
 		if e.EntityType != nil {
-			base["entityTypeId"] = e.EntityType.ID.String()
+			base[keyEntityTypeID] = e.EntityType.ID.String()
 			base["entityTypeName"] = e.EntityType.Name
 		}
 		if e.Manufacturer != "" {
-			base["manufacturer"] = e.Manufacturer
+			base[keyManufacturer] = e.Manufacturer
 		}
 		if e.ModelNumber != "" {
 			base["modelNumber"] = e.ModelNumber
 		}
 		if e.SerialNumber != "" {
-			base["serialNumber"] = e.SerialNumber
+			base[keySerialNumber] = e.SerialNumber
 		}
 	}
 
@@ -313,7 +313,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
 				"q":                          propStr("Optional free-text search matching name, description, notes, manufacturer, modelNumber, serialNumber, assetId, or custom fields"),
-				"isLocation":                 propBool("Filter by locations (true) or items (false); omit for both"),
+				keyIsLocation:                propBool("Filter by locations (true) or items (false); omit for both"),
 				"parentIds":                  propStrArray("Filter by location/parent UUIDs", 0),
 				"includeDescendantLocations": propBool("Include entities under descendant locations of parentIds (default true)"),
 				keyTagIDs:                    propStrArray("Filter by tag UUIDs", 0),
@@ -321,7 +321,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				"matchAllTags":               propBool("Require all specified tagIds (AND)"),
 				"negateTags":                 propBool("Exclude specified tagIds"),
 				"entityTypeIds":              propStrArray("Filter by entity type UUIDs", 0),
-				"includeArchived":            propBool("Include archived records (default false)"),
+				keyIncludeArchived:           propBool("Include archived records (default false)"),
 				"archivedOnly":               propBool("Return only archived records"),
 				"onlyWithoutPhoto":           propBool("Only entities without a photo"),
 				"onlyWithPhoto":              propBool("Only entities with a photo"),
@@ -332,13 +332,13 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				"staleBefore":                propStr("YYYY-MM-DD cutoff date for valuationStatus=stale"),
 				"maxValuationAgeDays":        propInt("Alternative to staleBefore: number of days before today", intPtr(1), nil),
 				"fieldFilters": map[string]any{
-					"type": "array",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
+					"type": schemaTypeArray,
+					keyItems: map[string]any{
+						"type": schemaTypeObject,
+						schemaKeyProperties: map[string]any{
 							"name":     propStr("Custom field name"),
 							"op":       propEnum("Operator", "eq", "neq", "contains", "missing", "empty", "present", "gt", "gte", "lt", "lte", "between"),
-							"type":     propEnum("Optional type hint", "text", "number", "boolean", "time"),
+							"type":     propEnum("Optional type hint", "text", fieldTypeNumber, fieldTypeBoolean, "time"),
 							"value":    map[string]any{"description": "Comparison value (preserves leading zeros for strings)"},
 							"valueMax": map[string]any{"description": "Upper bound for op=between"},
 						},
@@ -347,7 +347,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				},
 				"view":           propEnum("Response detail level: summary (default, lightweight) or full", "summary", "full"),
 				"selectFields":   propStrArray("Optional whitelist of keys to include per returned record", 0),
-				"sortBy":         propEnum("Sort field (id is always used as deterministic tie-breaker)", "updatedAt", "createdAt", "name", "assetId", "purchasePrice", "estimatedMarketValue", "id"),
+				"sortBy":         propEnum("Sort field (id is always used as deterministic tie-breaker)", keyUpdatedAt, "createdAt", "name", "assetId", keyPurchasePrice, keyEstimatedMarketValue, "id"),
 				"orderDirection": propEnum("Sort direction", "asc", "desc"),
 				"page":           propInt("Page number (1-based)", intPtr(1), nil),
 				"pageSize":       propInt("Records per page (default 50, max 500)", intPtr(1), intPtr(500)),
@@ -364,27 +364,27 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				}
 				parentIDs, err := parseUUIDSlice(args, "parentIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				tagIDs, err := parseUUIDSlice(args, keyTagIDs)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				etIDs, err := parseUUIDSlice(args, "entityTypeIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				updatedAfter, err := timeArg(args, "updatedAfter", time.Time{})
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				updatedBefore, err := timeArg(args, "updatedBefore", time.Time{})
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				staleBefore, err := timeArg(args, "staleBefore", time.Time{})
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if staleBefore.IsZero() {
 					if days, ok := getInt(args, "maxValuationAgeDays"); ok && days > 0 {
@@ -402,11 +402,11 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				}
 				matchAllTags, _ := getBool(args, "matchAllTags")
 				negateTags, _ := getBool(args, "negateTags")
-				includeArchived, _ := getBool(args, "includeArchived")
+				includeArchived, _ := getBool(args, keyIncludeArchived)
 				archivedOnly, _ := getBool(args, "archivedOnly")
 				onlyWithoutPhoto, _ := getBool(args, "onlyWithoutPhoto")
 				onlyWithPhoto, _ := getBool(args, "onlyWithPhoto")
-				isLocPtr := getBoolPtr(args, "isLocation")
+				isLocPtr := getBoolPtr(args, keyIsLocation)
 				searchQ, _ := getString(args, "q")
 				searchLower := strings.ToLower(strings.TrimSpace(searchQ))
 				missingFields := getStringSlice(args, "missingFields")
@@ -589,15 +589,15 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				slices.SortFunc(matched, func(a, b repo.EntityOut) int {
 					var c int
 					switch sortBy {
-					case "updatedAt":
+					case keyUpdatedAt:
 						c = a.UpdatedAt.Compare(b.UpdatedAt)
 					case "createdAt":
 						c = a.CreatedAt.Compare(b.CreatedAt)
 					case "assetId":
 						c = cmp.Compare(a.AssetID, b.AssetID)
-					case "purchasePrice":
+					case keyPurchasePrice:
 						c = cmp.Compare(a.PurchasePrice, b.PurchasePrice)
-					case "estimatedMarketValue":
+					case keyEstimatedMarketValue:
 						av := -1.0
 						bv := -1.0
 						if a.EstimatedMarketValue != nil {
@@ -636,8 +636,8 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					nextCursor = encodeCursor(syncCursor{Offset: end})
 				}
 				return map[string]any{
-					"items":              items,
-					"total":              total,
+					keyItems:             items,
+					keyTotal:             total,
 					"page":               page,
 					"pageSize":           pageSize,
 					"hasMore":            hasMore,
@@ -652,12 +652,12 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"updatedAfter":    propStr("RFC3339 or YYYY-MM-DD lower bound timestamp"),
-				"afterId":         propSafeID("Optional tie-breaker UUID paired with updatedAfter"),
-				"cursor":          propStr("Opaque cursor returned by a previous inventory_changes call"),
-				"limit":           propInt("Max changes to return (default 100, max 500)", intPtr(1), intPtr(500)),
-				"includeArchived": propBool("Include archived records (default true)"),
-				"view":            propEnum("Record detail level: summary (default) or full", "summary", "full"),
+				"updatedAfter":     propStr("RFC3339 or YYYY-MM-DD lower bound timestamp"),
+				"afterId":          propSafeID("Optional tie-breaker UUID paired with updatedAfter"),
+				"cursor":           propStr("Opaque cursor returned by a previous inventory_changes call"),
+				"limit":            propInt("Max changes to return (default 100, max 500)", intPtr(1), intPtr(500)),
+				keyIncludeArchived: propBool("Include archived records (default true)"),
+				"view":             propEnum("Record detail level: summary (default) or full", "summary", "full"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -674,14 +674,14 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					if parsed.UpdatedAt != "" {
 						afterTime, err = parseFlexibleTime(parsed.UpdatedAt)
 						if err != nil {
-							return nil, NewStructuredError("validation_error", "invalid cursor updatedAt")
+							return nil, NewStructuredError(errCodeValidation, "invalid cursor updatedAt")
 						}
 					}
 					afterID = parsed.ID
 				} else {
 					afterTime, err = timeArg(args, "updatedAfter", time.Time{})
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 					afterID, _ = getString(args, "afterId")
 				}
@@ -690,7 +690,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					limit = min(l, 500)
 				}
 				includeArchived := true
-				if b, ok := getBool(args, "includeArchived"); ok {
+				if b, ok := getBool(args, keyIncludeArchived); ok {
 					includeArchived = b
 				}
 				view, _ := getString(args, "view")
@@ -744,14 +744,14 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 						UpdatedAt: last.UpdatedAt.UTC().Format(time.RFC3339Nano),
 						ID:        last.ID.String(),
 					}
-					watermark = map[string]any{"updatedAt": wm.UpdatedAt, "id": wm.ID}
+					watermark = map[string]any{keyUpdatedAt: wm.UpdatedAt, "id": wm.ID}
 					if hasMore {
 						nextCursor = encodeCursor(wm)
 					}
 				}
 				return map[string]any{
 					"changes":         changes,
-					"count":           len(changes),
+					keyCount:          len(changes),
 					"hasMore":         hasMore,
 					"nextCursor":      nextCursor,
 					"watermark":       watermark,
@@ -766,14 +766,14 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"isLocation": propBool("Optional filter for locations (true) or items (false)"),
+				keyIsLocation: propBool("Optional filter for locations (true) or items (false)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				isLocPtr := getBoolPtr(args, "isLocation")
+				isLocPtr := getBoolPtr(args, keyIsLocation)
 				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
 				if err != nil {
 					return nil, err
@@ -800,7 +800,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					return cmp.Compare(a.ID, b.ID)
 				})
 				return map[string]any{
-					"count":    len(rows),
+					keyCount:   len(rows),
 					"entities": rows,
 				}, nil
 			},

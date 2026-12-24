@@ -42,10 +42,10 @@ func toCustomFieldView(f repo.EntityFieldData) customFieldView {
 	case "text":
 		v.Value = f.TextValue
 		v.IsEmpty = strings.TrimSpace(f.TextValue) == ""
-	case "number":
+	case fieldTypeNumber:
 		v.Value = f.NumberValue
 		v.IsEmpty = false
-	case "boolean":
+	case fieldTypeBoolean:
 		v.Value = f.BooleanValue
 		v.IsEmpty = false
 	case "time":
@@ -81,7 +81,7 @@ func applyFieldValueMap(dst *repo.EntityFieldData, raw map[string]any) error {
 			// Preserve leading zeros verbatim for barcodes / box codes.
 			dst.TextValue = s
 		} else {
-			return NewStructuredError("validation_error", fmt.Sprintf("field %q textValue must be a string or null", dst.Name))
+			return NewStructuredError(errCodeValidation, fmt.Sprintf("field %q textValue must be a string or null", dst.Name))
 		}
 	}
 	if _, hasNum := raw["numberValue"]; hasNum {
@@ -90,7 +90,7 @@ func applyFieldValueMap(dst *repo.EntityFieldData, raw map[string]any) error {
 		} else if n, ok := getInt(raw, "numberValue"); ok {
 			dst.NumberValue = n
 		} else {
-			return NewStructuredError("validation_error", fmt.Sprintf("field %q numberValue must be an integer or null", dst.Name))
+			return NewStructuredError(errCodeValidation, fmt.Sprintf("field %q numberValue must be an integer or null", dst.Name))
 		}
 	}
 	if _, hasBool := raw["booleanValue"]; hasBool {
@@ -99,7 +99,7 @@ func applyFieldValueMap(dst *repo.EntityFieldData, raw map[string]any) error {
 		} else if b, ok := getBool(raw, "booleanValue"); ok {
 			dst.BooleanValue = b
 		} else {
-			return NewStructuredError("validation_error", fmt.Sprintf("field %q booleanValue must be a boolean or null", dst.Name))
+			return NewStructuredError(errCodeValidation, fmt.Sprintf("field %q booleanValue must be a boolean or null", dst.Name))
 		}
 	}
 	if _, hasTime := raw["timeValue"]; hasTime {
@@ -111,13 +111,13 @@ func applyFieldValueMap(dst *repo.EntityFieldData, raw map[string]any) error {
 			} else {
 				t, err := parseFlexibleTime(s)
 				if err != nil {
-					return NewStructuredError("validation_error", fmt.Sprintf("field %q timeValue: %s", dst.Name, err.Error()))
+					return NewStructuredError(errCodeValidation, fmt.Sprintf("field %q timeValue: %s", dst.Name, err.Error()))
 				}
 				utc := repo.FieldTime{Time: t.UTC()}
 				dst.TimeValue = &utc
 			}
 		} else {
-			return NewStructuredError("validation_error", fmt.Sprintf("field %q timeValue must be an RFC3339/YYYY-MM-DD string or null", dst.Name))
+			return NewStructuredError(errCodeValidation, fmt.Sprintf("field %q timeValue must be an RFC3339/YYYY-MM-DD string or null", dst.Name))
 		}
 	}
 	return nil
@@ -133,10 +133,11 @@ func applyCustomFieldUpsert(existing []repo.EntityFieldData, ops []map[string]an
 		name = strings.TrimSpace(name)
 
 		targetIdx := -1
-		if hasID && rawID != "" {
+		switch {
+		case hasID && rawID != "":
 			fid, err := uuid.Parse(rawID)
 			if err != nil {
-				return nil, NewStructuredError("validation_error", fmt.Sprintf("fields[%d].id must be a valid UUID", i))
+				return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fields[%d].id must be a valid UUID", i))
 			}
 			for idx := range out {
 				if out[idx].ID == fid {
@@ -145,9 +146,9 @@ func applyCustomFieldUpsert(existing []repo.EntityFieldData, ops []map[string]an
 				}
 			}
 			if targetIdx < 0 {
-				return nil, NewStructuredError("not_found", fmt.Sprintf("custom field id %s not found on item", fid))
+				return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("custom field id %s not found on item", fid))
 			}
-		} else if hasName && name != "" {
+		case hasName && name != "":
 			var matches []int
 			var matchIDs []string
 			for idx := range out {
@@ -166,8 +167,8 @@ func applyCustomFieldUpsert(existing []repo.EntityFieldData, ops []map[string]an
 			if len(matches) == 1 {
 				targetIdx = matches[0]
 			}
-		} else {
-			return nil, NewStructuredError("validation_error", fmt.Sprintf("fields[%d] requires id or name", i))
+		default:
+			return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fields[%d] requires id or name", i))
 		}
 
 		if targetIdx >= 0 {
@@ -187,7 +188,7 @@ func applyCustomFieldUpsert(existing []repo.EntityFieldData, ops []map[string]an
 
 		// Create new field.
 		if name == "" {
-			return nil, NewStructuredError("validation_error", fmt.Sprintf("fields[%d].name is required when creating a new field", i))
+			return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fields[%d].name is required when creating a new field", i))
 		}
 		typ, _ := getString(op, "type")
 		typ = strings.ToLower(strings.TrimSpace(typ))
@@ -221,19 +222,19 @@ func parseFieldFilters(args map[string]any) ([]fieldFilterSpec, error) {
 	}
 	arr, ok := raw.([]any)
 	if !ok {
-		return nil, NewStructuredError("validation_error", "fieldFilters must be an array")
+		return nil, NewStructuredError(errCodeValidation, "fieldFilters must be an array")
 	}
 	out := make([]fieldFilterSpec, 0, len(arr))
 	for i, elem := range arr {
 		m, ok := elem.(map[string]any)
 		if !ok {
-			return nil, NewStructuredError("validation_error", fmt.Sprintf("fieldFilters[%d] must be an object", i))
+			return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fieldFilters[%d] must be an object", i))
 		}
 		name, _ := getString(m, "name")
 		op, _ := getString(m, "op")
 		typ, _ := getString(m, "type")
 		if strings.TrimSpace(name) == "" {
-			return nil, NewStructuredError("validation_error", fmt.Sprintf("fieldFilters[%d].name is required", i))
+			return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fieldFilters[%d].name is required", i))
 		}
 		if op == "" {
 			op = "eq"
@@ -251,9 +252,9 @@ func parseFieldFilters(args map[string]any) ([]fieldFilterSpec, error) {
 
 func fieldAsString(f repo.EntityFieldData) string {
 	switch f.Type {
-	case "number":
+	case fieldTypeNumber:
 		return strconv.Itoa(f.NumberValue)
-	case "boolean":
+	case fieldTypeBoolean:
 		return strconv.FormatBool(f.BooleanValue)
 	case "time":
 		if f.TimeValue != nil && !f.TimeValue.IsZero() {
@@ -267,7 +268,7 @@ func fieldAsString(f repo.EntityFieldData) string {
 
 func fieldAsFloat(f repo.EntityFieldData) (float64, bool) {
 	switch f.Type {
-	case "number":
+	case fieldTypeNumber:
 		return float64(f.NumberValue), true
 	case "text":
 		v, err := strconv.ParseFloat(strings.TrimSpace(f.TextValue), 64)
@@ -310,7 +311,7 @@ func anyAsTime(v any) (time.Time, bool) {
 	return t.UTC(), err == nil
 }
 
-func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool {
+func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool { //nolint:gocyclo // typed operator matrix
 	var matching []repo.EntityFieldData
 	for _, f := range e.Fields {
 		if strings.EqualFold(f.Name, spec.Name) {
@@ -341,23 +342,24 @@ func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool {
 	for _, f := range matching {
 		switch spec.Op {
 		case "eq":
-			if f.Type == "boolean" || spec.Type == "boolean" {
+			switch {
+			case f.Type == fieldTypeBoolean || spec.Type == fieldTypeBoolean:
 				if bv, ok := spec.Value.(bool); ok && f.BooleanValue == bv {
 					return true
 				}
-			} else if f.Type == "number" || spec.Type == "number" {
+			case f.Type == fieldTypeNumber || spec.Type == fieldTypeNumber:
 				if fv, ok1 := fieldAsFloat(f); ok1 {
 					if tv, ok2 := anyAsFloat(spec.Value); ok2 && fv == tv {
 						return true
 					}
 				}
-			} else if f.Type == "time" || spec.Type == "time" {
+			case f.Type == "time" || spec.Type == "time":
 				if ft, ok1 := fieldAsTime(f); ok1 {
 					if tt, ok2 := anyAsTime(spec.Value); ok2 && ft.Equal(tt) {
 						return true
 					}
 				}
-			} else {
+			default:
 				// Exact string comparison preserving leading zeros.
 				target := fmt.Sprint(spec.Value)
 				if spec.Value == nil {
@@ -443,13 +445,13 @@ func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool {
 	return false
 }
 
-func customFieldTools(env *Env) []ToolDef {
+func customFieldTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	fieldOpSchema := map[string]any{
-		"type": "object",
-		"properties": map[string]any{
+		"type": schemaTypeObject,
+		schemaKeyProperties: map[string]any{
 			"id":           propSafeID("Existing custom field UUID (optional; required if name is ambiguous)"),
 			"name":         propStr("Custom field name (required when creating a new field)"),
-			"type":         propEnum("Field type (default text)", "text", "number", "boolean", "time"),
+			"type":         propEnum("Field type (default text)", "text", fieldTypeNumber, fieldTypeBoolean, "time"),
 			"textValue":    propNullableStr("String value (preserves leading zeros); null clears"),
 			"numberValue":  propNullableNum("Integer value; null clears"),
 			"booleanValue": propNullableBool("Boolean value; null clears"),
@@ -465,7 +467,7 @@ func customFieldTools(env *Env) []ToolDef {
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":        propSafeID("Optional item UUID; omit to list group-wide field definitions"),
+				keyItemID:       propSafeID("Optional item UUID; omit to list group-wide field definitions"),
 				"includeValues": propBool("When listing group-wide definitions, include distinct sample values (default false)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -473,10 +475,10 @@ func customFieldTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				if _, hasItem := getString(args, "itemId"); hasItem {
-					itemID, err := requireUUID(args, "itemId")
+				if _, hasItem := getString(args, keyItemID); hasItem {
+					itemID, err := requireUUID(args, keyItemID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 					entOut, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, itemID)
 					if err != nil {
@@ -487,9 +489,9 @@ func customFieldTools(env *Env) []ToolDef {
 						fields = append(fields, toCustomFieldView(f))
 					}
 					return map[string]any{
-						"itemId": itemID.String(),
-						"count":  len(fields),
-						"fields": fields,
+						keyItemID: itemID.String(),
+						keyCount:  len(fields),
+						"fields":  fields,
 					}, nil
 				}
 
@@ -499,13 +501,13 @@ func customFieldTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				type defAgg struct {
-					Name       string          `json:"name"`
-					Types      []string        `json:"types"`
-					UsageCount int             `json:"usageCount"`
-					ItemCount  int             `json:"itemCount"`
-					Values     []string        `json:"values,omitempty"`
-					typeSet    map[string]bool `json:"-"`
-					valSet     map[string]bool `json:"-"`
+					Name       string             `json:"name"`
+					Types      []string           `json:"types"`
+					UsageCount int                `json:"usageCount"`
+					ItemCount  int                `json:"itemCount"`
+					Values     []string           `json:"values,omitempty"`
+					typeSet    map[string]bool    `json:"-"`
+					valSet     map[string]bool    `json:"-"`
 					itemSet    map[uuid.UUID]bool `json:"-"`
 				}
 				aggs := map[string]*defAgg{}
@@ -549,7 +551,7 @@ func customFieldTools(env *Env) []ToolDef {
 				}
 				sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
 				return map[string]any{
-					"count":       len(defs),
+					keyCount:      len(defs),
 					"definitions": defs,
 				}, nil
 			},
@@ -560,21 +562,21 @@ func customFieldTools(env *Env) []ToolDef {
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId": propSafeID("Item or location UUID"),
+				keyItemID: propSafeID("Item or location UUID"),
 				"fields": map[string]any{
-					"type":  "array",
-					"items": fieldOpSchema,
+					"type":   schemaTypeArray,
+					keyItems: fieldOpSchema,
 				},
-				"ifUpdatedAt": propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
-			}, "itemId", "fields"),
+				keyIfUpdatedAt: propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
+			}, keyItemID, "fields"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, itemID)
 				if err != nil {
@@ -585,13 +587,13 @@ func customFieldTools(env *Env) []ToolDef {
 				}
 				rawArr, ok := args["fields"].([]any)
 				if !ok || len(rawArr) == 0 {
-					return nil, NewStructuredError("validation_error", "fields must be a non-empty array")
+					return nil, NewStructuredError(errCodeValidation, "fields must be a non-empty array")
 				}
 				ops := make([]map[string]any, 0, len(rawArr))
 				for i, elem := range rawArr {
 					m, ok := elem.(map[string]any)
 					if !ok {
-						return nil, NewStructuredError("validation_error", fmt.Sprintf("fields[%d] must be an object", i))
+						return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("fields[%d] must be an object", i))
 					}
 					ops = append(ops, m)
 				}
@@ -614,9 +616,9 @@ func customFieldTools(env *Env) []ToolDef {
 					views = append(views, toCustomFieldView(f))
 				}
 				return map[string]any{
-					"itemId":    saved.ID.String(),
-					"updatedAt": saved.UpdatedAt.UTC().Format(time.RFC3339Nano),
-					"fields":    views,
+					keyItemID:    saved.ID.String(),
+					keyUpdatedAt: saved.UpdatedAt.UTC().Format(time.RFC3339Nano),
+					"fields":     views,
 				}, nil
 			},
 		},
@@ -626,27 +628,27 @@ func customFieldTools(env *Env) []ToolDef {
 			Write:       true,
 			Annotations: &ToolAnnotations{Destructive: true},
 			InputSchema: schemaObj(map[string]any{
-				"itemId":      propSafeID("Item or location UUID"),
-				"fieldIds":    propStrArray("Custom field UUIDs to remove", 0),
-				"names":       propStrArray("Unambiguous custom field names to remove", 0),
-				"ifUpdatedAt": propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
-			}, "itemId"),
+				keyItemID:      propSafeID("Item or location UUID"),
+				"fieldIds":     propStrArray("Custom field UUIDs to remove", 0),
+				"names":        propStrArray("Unambiguous custom field names to remove", 0),
+				keyIfUpdatedAt: propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
+			}, keyItemID),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				itemID, err := requireUUID(args, "itemId")
+				itemID, err := requireUUID(args, keyItemID)
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				fieldIDs, err := parseUUIDSlice(args, "fieldIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				names := getStringSlice(args, "names")
 				if len(fieldIDs) == 0 && len(names) == 0 {
-					return nil, NewStructuredError("validation_error", "provide at least one entry in fieldIds or names")
+					return nil, NewStructuredError(errCodeValidation, "provide at least one entry in fieldIds or names")
 				}
 
 				existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, itemID)
@@ -668,7 +670,7 @@ func customFieldTools(env *Env) []ToolDef {
 						}
 					}
 					if !found {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("custom field id %s not found on item", fid))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("custom field id %s not found on item", fid))
 					}
 				}
 				for _, n := range names {
@@ -680,7 +682,7 @@ func customFieldTools(env *Env) []ToolDef {
 						}
 					}
 					if len(matches) == 0 {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("custom field named %q not found on item", n))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("custom field named %q not found on item", n))
 					}
 					if len(matches) > 1 {
 						ids := make([]string, 0, len(matches))
@@ -713,10 +715,10 @@ func customFieldTools(env *Env) []ToolDef {
 				}
 				sort.Strings(removed)
 				return map[string]any{
-					"itemId":     saved.ID.String(),
+					keyItemID:    saved.ID.String(),
 					"removedIds": removed,
 					"remaining":  len(saved.Fields),
-					"updatedAt":  saved.UpdatedAt.UTC().Format(time.RFC3339Nano),
+					keyUpdatedAt: saved.UpdatedAt.UTC().Format(time.RFC3339Nano),
 				}, nil
 			},
 		},

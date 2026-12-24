@@ -85,16 +85,16 @@ func actionTools(env *Env) []ToolDef {
 			Description: "Apply a tag to every item under a root location, including descendant locations and items nested inside items. At most a fixed number of items are tagged per call; if truncated is true, call again.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"locationId": propSafeID("Root location UUID"),
-				"tagId":      propSafeID("Tag UUID to add"),
-				"dryRun":     propBool("When true, report items that would be tagged without modifying them"),
-			}, "locationId", "tagId"),
+				keyLocationID: propSafeID("Root location UUID"),
+				"tagId":       propSafeID("Tag UUID to add"),
+				keyDryRun:     propBool("When true, report items that would be tagged without modifying them"),
+			}, keyLocationID, "tagId"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				rootID, err := requireUUID(args, "locationId")
+				rootID, err := requireUUID(args, keyLocationID)
 				if err != nil {
 					return nil, err
 				}
@@ -102,7 +102,7 @@ func actionTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				maxItems := env.Config.MaxBulkActionItems
 				if maxItems <= 0 {
 					maxItems = 500
@@ -178,8 +178,8 @@ func actionTools(env *Env) []ToolDef {
 					results = append(results, bulkResult{ID: item.ID.String(), Name: item.Name, Status: "tagged"})
 				}
 				return map[string]any{
-					"dryRun":       dryRun,
-					"total":        len(results),
+					keyDryRun:      dryRun,
+					keyTotal:       len(results),
 					"totalMatched": totalMatched,
 					"truncated":    totalMatched > len(results),
 					"results":      results,

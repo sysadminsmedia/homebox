@@ -38,7 +38,7 @@ func summarizeBulkResults(dryRun bool, maxItems int, results []bulkItemResult) m
 			succeeded++
 		case "skipped", "already_exists", "unchanged":
 			skipped++
-		case "conflict":
+		case errCodeConflict:
 			conflicts++
 			failed++
 		default:
@@ -46,9 +46,9 @@ func summarizeBulkResults(dryRun bool, maxItems int, results []bulkItemResult) m
 		}
 	}
 	return map[string]any{
-		"dryRun":    dryRun,
+		keyDryRun:   dryRun,
 		"limit":     maxItems,
-		"total":     len(results),
+		keyTotal:    len(results),
 		"succeeded": succeeded,
 		"skipped":   skipped,
 		"conflicts": conflicts,
@@ -60,9 +60,9 @@ func summarizeBulkResults(dryRun bool, maxItems int, results []bulkItemResult) m
 func errorCodeFrom(err error) (string, bool) {
 	var se *StructuredError
 	if errors.As(err, &se) {
-		return se.Code, se.Code == "conflict"
+		return se.Code, se.Code == errCodeConflict
 	}
-	return "error", false
+	return errCodeError, false
 }
 
 func applyTagDelta(existing []repo.TagSummary, addIDs, removeIDs []uuid.UUID) []uuid.UUID {
@@ -91,7 +91,7 @@ func applyExtendedItemArgs(args map[string]any, existing repo.EntityOut, upd *re
 	clean := make(map[string]any, len(args))
 	for k, v := range args {
 		switch k {
-		case "ifUpdatedAt", "addTagIds", "removeTagIds", "fieldsUpsert":
+		case keyIfUpdatedAt, "addTagIds", "removeTagIds", "fieldsUpsert":
 			continue
 		default:
 			clean[k] = v
@@ -102,21 +102,21 @@ func applyExtendedItemArgs(args map[string]any, existing repo.EntityOut, upd *re
 	}
 
 	// Explicit null on estimatedMarketValue clears it to nil (distinct from 0).
-	if v, has := args["estimatedMarketValue"]; has && v == nil {
+	if v, has := args[keyEstimatedMarketValue]; has && v == nil {
 		upd.EstimatedMarketValue = nil
 	}
 	// Explicit empty string or null clears estimatedMarketValueDate.
-	if v, has := args["estimatedMarketValueDate"]; has && (v == nil || v == "") {
+	if v, has := args[keyEstimatedMarketValueDate]; has && (v == nil || v == "") {
 		upd.EstimatedMarketValueDate = repo.EntityUpdate{}.EstimatedMarketValueDate
 	}
 
 	addTags, err := parseUUIDSlice(args, "addTagIds")
 	if err != nil {
-		return NewStructuredError("validation_error", err.Error())
+		return NewStructuredError(errCodeValidation, err.Error())
 	}
 	removeTags, err := parseUUIDSlice(args, "removeTagIds")
 	if err != nil {
-		return NewStructuredError("validation_error", err.Error())
+		return NewStructuredError(errCodeValidation, err.Error())
 	}
 	if len(addTags) > 0 || len(removeTags) > 0 {
 		if _, hasReplace := args[keyTagIDs]; !hasReplace {
@@ -129,7 +129,7 @@ func applyExtendedItemArgs(args map[string]any, existing repo.EntityOut, upd *re
 		for i, elem := range rawUpserts {
 			m, ok := elem.(map[string]any)
 			if !ok {
-				return NewStructuredError("validation_error", fmt.Sprintf("fieldsUpsert[%d] must be an object", i))
+				return NewStructuredError(errCodeValidation, fmt.Sprintf("fieldsUpsert[%d] must be an object", i))
 			}
 			ops = append(ops, m)
 		}
@@ -164,10 +164,10 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				ids := getStringSlice(args, "ids")
 				assetIDs := getStringSlice(args, "assetIds")
 				if len(ids)+len(assetIDs) == 0 {
-					return nil, NewStructuredError("validation_error", "provide at least one entry in ids or assetIds")
+					return nil, NewStructuredError(errCodeValidation, "provide at least one entry in ids or assetIds")
 				}
 				if len(ids)+len(assetIDs) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(ids)+len(assetIDs), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(ids)+len(assetIDs), maxItems))
 				}
 				view, _ := getString(args, "view")
 				if view == "" {
@@ -191,13 +191,13 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				for _, rawID := range ids {
 					parsed, pErr := uuid.Parse(rawID)
 					if pErr != nil {
-						results = append(results, bulkItemResult{Index: idx, ID: rawID, Status: "error", Code: "validation_error", Error: "invalid UUID"})
+						results = append(results, bulkItemResult{Index: idx, ID: rawID, Status: errCodeError, Code: errCodeValidation, Error: "invalid UUID"})
 						idx++
 						continue
 					}
 					entOut, ok := byID[parsed]
 					if !ok {
-						results = append(results, bulkItemResult{Index: idx, ID: rawID, Status: "error", Code: "not_found", Error: "entity not found"})
+						results = append(results, bulkItemResult{Index: idx, ID: rawID, Status: errCodeError, Code: errCodeNotFound, Error: "entity not found"})
 						idx++
 						continue
 					}
@@ -213,18 +213,18 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				for _, rawAid := range assetIDs {
 					aid, ok := repo.ParseAssetID(rawAid)
 					if !ok {
-						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: "error", Code: "validation_error", Error: "invalid asset ID"})
+						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: errCodeError, Code: errCodeValidation, Error: "invalid asset ID"})
 						idx++
 						continue
 					}
 					matches := byAsset[aid]
 					if len(matches) == 0 {
-						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: "error", Code: "not_found", Error: "asset ID not found"})
+						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: errCodeError, Code: errCodeNotFound, Error: "asset ID not found"})
 						idx++
 						continue
 					}
 					if len(matches) > 1 {
-						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: "error", Code: "ambiguous_match", Error: fmt.Sprintf("multiple (%d) entities share asset ID %s", len(matches), rawAid)})
+						results = append(results, bulkItemResult{Index: idx, AssetID: rawAid, Status: errCodeError, Code: "ambiguous_match", Error: fmt.Sprintf("multiple (%d) entities share asset ID %s", len(matches), rawAid)})
 						idx++
 						continue
 					}
@@ -247,60 +247,60 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"dryRun": propBool("When true, validate and report what would be created without writing"),
-				"items": map[string]any{
-					"type": "array",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"name":                              propStr("Item name (required)"),
-							keyDescription:                      propStr(""),
-							"quantity":                          propNum("Default 1"),
-							keyParentID:                         propSafeID(""),
-							"locationId":                        propSafeID(""),
-							"entityTypeId":                      propSafeID(""),
-							"serialNumber":                      propStr(""),
-							"modelNumber":                       propStr(""),
-							"manufacturer":                      propStr(""),
-							"purchasePrice":                     propNum(""),
-							"purchaseFrom":                      propStr(""),
-							"purchaseDate":                      propStr("YYYY-MM-DD"),
-							"estimatedMarketValue":              propNullableNum("Whole-record value (null clears; 0 is valid)"),
-							"estimatedMarketValueDate":          propStr("YYYY-MM-DD"),
-							"estimatedMarketValueJustification": propStr(""),
-							"notes":                             propStr(""),
-							"insured":                           propBool(""),
-							"archived":                          propBool(""),
-							"lifetimeWarranty":                  propBool(""),
-							"warrantyDetails":                   propStr(""),
-							"warrantyExpires":                   propStr("YYYY-MM-DD"),
-							"importRef":                         propStr("Optional idempotency key; existing record with same importRef is skipped/returned instead of duplicated"),
-							keyTagIDs:                           propStrArray("Tag UUIDs", 0),
+				keyDryRun: propBool("When true, validate and report what would be created without writing"),
+				keyItems: map[string]any{
+					"type": schemaTypeArray,
+					keyItems: map[string]any{
+						"type": schemaTypeObject,
+						schemaKeyProperties: map[string]any{
+							"name":                               propStr("Item name (required)"),
+							keyDescription:                       propStr(""),
+							keyQuantity:                          propNum("Default 1"),
+							keyParentID:                          propSafeID(""),
+							keyLocationID:                        propSafeID(""),
+							keyEntityTypeID:                      propSafeID(""),
+							keySerialNumber:                      propStr(""),
+							"modelNumber":                        propStr(""),
+							keyManufacturer:                      propStr(""),
+							keyPurchasePrice:                     propNum(""),
+							keyPurchaseFrom:                      propStr(""),
+							keyPurchaseDate:                      propStr("YYYY-MM-DD"),
+							keyEstimatedMarketValue:              propNullableNum("Whole-record value (null clears; 0 is valid)"),
+							keyEstimatedMarketValueDate:          propStr("YYYY-MM-DD"),
+							keyEstimatedMarketValueJustification: propStr(""),
+							keyNotes:                             propStr(""),
+							keyInsured:                           propBool(""),
+							keyArchived:                          propBool(""),
+							keyLifetimeWarranty:                  propBool(""),
+							keyWarrantyDetails:                   propStr(""),
+							keyWarrantyExpires:                   propStr("YYYY-MM-DD"),
+							"importRef":                          propStr("Optional idempotency key; existing record with same importRef is skipped/returned instead of duplicated"),
+							keyTagIDs:                            propStrArray("Tag UUIDs", 0),
 						},
 						"required": []string{"name"},
 					},
 				},
-			}, "items"),
+			}, keyItems),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
 				maxItems := env.maxBulkItems()
-				dryRun, _ := getBool(args, "dryRun")
-				rawItems, ok := args["items"].([]any)
+				dryRun, _ := getBool(args, keyDryRun)
+				rawItems, ok := args[keyItems].([]any)
 				if !ok || len(rawItems) == 0 {
-					return nil, NewStructuredError("validation_error", "items must be a non-empty array")
+					return nil, NewStructuredError(errCodeValidation, "items must be a non-empty array")
 				}
 				if len(rawItems) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(rawItems), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(rawItems), maxItems))
 				}
 
 				results := make([]bulkItemResult, 0, len(rawItems))
 				for i, elem := range rawItems {
 					m, ok := elem.(map[string]any)
 					if !ok {
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: "item must be an object"})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: "item must be an object"})
 						continue
 					}
 					if ref, hasRef := getString(m, "importRef"); hasRef && strings.TrimSpace(ref) != "" {
@@ -322,7 +322,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 						var create repo.EntityCreate
 						create.Quantity = 1
 						if err := decodeValid(m, &create); err != nil {
-							results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: err.Error()})
+							results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 							continue
 						}
 						results = append(results, bulkItemResult{Index: i, Status: "would_create"})
@@ -331,7 +331,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					created, cErr := createItemWithFullArgs(sc, env, m)
 					if cErr != nil {
 						code, conf := errorCodeFrom(cErr)
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: code, Conflict: conf, Error: cErr.Error()})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: code, Conflict: conf, Error: cErr.Error()})
 						continue
 					}
 					results = append(results, bulkItemResult{
@@ -350,45 +350,45 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"dryRun": propBool("When true, validate and check conflicts without writing"),
+				keyDryRun: propBool("When true, validate and check conflicts without writing"),
 				"updates": map[string]any{
-					"type": "array",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"id":                                propSafeID("Entity UUID"),
-							"ifUpdatedAt":                       propStr("Optional optimistic concurrency precondition (RFC3339)"),
-							"name":                              propStr(""),
-							keyDescription:                      propStr(""),
-							"quantity":                          propNum(""),
-							"insured":                           propBool(""),
-							"archived":                          propBool(""),
-							"serialNumber":                      propStr(""),
-							"modelNumber":                       propStr(""),
-							"manufacturer":                      propStr(""),
-							"purchasePrice":                     propNum(""),
-							"purchaseFrom":                      propStr(""),
-							"purchaseDate":                      propStr("YYYY-MM-DD"),
-							"estimatedMarketValue":              propNullableNum("Whole-record value (null clears; 0 sets zero)"),
-							"estimatedMarketValueDate":          propNullableStr("YYYY-MM-DD (empty/null clears)"),
-							"estimatedMarketValueJustification": propStr(""),
-							"notes":                             propStr(""),
-							"lifetimeWarranty":                  propBool(""),
-							"warrantyDetails":                   propStr(""),
-							"warrantyExpires":                   propStr("YYYY-MM-DD"),
-							"soldDate":                          propStr("YYYY-MM-DD"),
-							"soldTo":                            propStr(""),
-							"soldPrice":                         propNum(""),
-							"soldNotes":                         propStr(""),
-							keyParentID:                         propSafeID(""),
-							"locationId":                        propSafeID(""),
-							"entityTypeId":                      propSafeID(""),
-							keyTagIDs:                           propStrArray("Replace all tags with this list", 0),
-							"addTagIds":                         propStrArray("Add these tag UUIDs without removing others", 0),
-							"removeTagIds":                      propStrArray("Remove these tag UUIDs without removing others", 0),
+					"type": schemaTypeArray,
+					keyItems: map[string]any{
+						"type": schemaTypeObject,
+						schemaKeyProperties: map[string]any{
+							"id":                                 propSafeID("Entity UUID"),
+							keyIfUpdatedAt:                       propStr("Optional optimistic concurrency precondition (RFC3339)"),
+							"name":                               propStr(""),
+							keyDescription:                       propStr(""),
+							keyQuantity:                          propNum(""),
+							keyInsured:                           propBool(""),
+							keyArchived:                          propBool(""),
+							keySerialNumber:                      propStr(""),
+							"modelNumber":                        propStr(""),
+							keyManufacturer:                      propStr(""),
+							keyPurchasePrice:                     propNum(""),
+							keyPurchaseFrom:                      propStr(""),
+							keyPurchaseDate:                      propStr("YYYY-MM-DD"),
+							keyEstimatedMarketValue:              propNullableNum("Whole-record value (null clears; 0 sets zero)"),
+							keyEstimatedMarketValueDate:          propNullableStr("YYYY-MM-DD (empty/null clears)"),
+							keyEstimatedMarketValueJustification: propStr(""),
+							keyNotes:                             propStr(""),
+							keyLifetimeWarranty:                  propBool(""),
+							keyWarrantyDetails:                   propStr(""),
+							keyWarrantyExpires:                   propStr("YYYY-MM-DD"),
+							"soldDate":                           propStr("YYYY-MM-DD"),
+							"soldTo":                             propStr(""),
+							"soldPrice":                          propNum(""),
+							"soldNotes":                          propStr(""),
+							keyParentID:                          propSafeID(""),
+							keyLocationID:                        propSafeID(""),
+							keyEntityTypeID:                      propSafeID(""),
+							keyTagIDs:                            propStrArray("Replace all tags with this list", 0),
+							"addTagIds":                          propStrArray("Add these tag UUIDs without removing others", 0),
+							"removeTagIds":                       propStrArray("Remove these tag UUIDs without removing others", 0),
 							"fieldsUpsert": map[string]any{
-								"type":  "array",
-								"items": map[string]any{"type": "object"},
+								"type":   schemaTypeArray,
+								keyItems: map[string]any{"type": schemaTypeObject},
 							},
 						},
 						"required": []string{"id"},
@@ -401,44 +401,44 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				maxItems := env.maxBulkItems()
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				rawUpdates, ok := args["updates"].([]any)
 				if !ok || len(rawUpdates) == 0 {
-					return nil, NewStructuredError("validation_error", "updates must be a non-empty array")
+					return nil, NewStructuredError(errCodeValidation, "updates must be a non-empty array")
 				}
 				if len(rawUpdates) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(rawUpdates), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(rawUpdates), maxItems))
 				}
 
 				results := make([]bulkItemResult, 0, len(rawUpdates))
 				for i, elem := range rawUpdates {
 					m, ok := elem.(map[string]any)
 					if !ok {
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: "update must be an object"})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: "update must be an object"})
 						continue
 					}
 					id, err := requireUUID(m, "id")
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 						continue
 					}
 					existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "not_found", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: err.Error()})
 						continue
 					}
 					if err := checkIfUpdatedAt(m, existing.UpdatedAt); err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "conflict", Code: "conflict", Conflict: true, Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeConflict, Code: errCodeConflict, Conflict: true, Error: err.Error()})
 						continue
 					}
 					upd, err := entityUpdateFrom(existing)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					if err := applyExtendedItemArgs(m, existing, &upd); err != nil {
 						code, conf := errorCodeFrom(err)
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: code, Conflict: conf, Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: code, Conflict: conf, Error: err.Error()})
 						continue
 					}
 					if dryRun {
@@ -447,7 +447,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					}
 					saved, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					results = append(results, bulkItemResult{Index: i, ID: saved.ID.String(), AssetID: saved.AssetID.String(), Status: "updated"})
@@ -464,7 +464,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				"ids":          propStrArray("Item UUIDs", 0),
 				"addTagIds":    propStrArray("Tag UUIDs to add", 0),
 				"removeTagIds": propStrArray("Tag UUIDs to remove", 0),
-				"dryRun":       propBool("When true, report changes without writing"),
+				keyDryRun:      propBool("When true, report changes without writing"),
 			}, "ids"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -472,32 +472,32 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				maxItems := env.maxBulkItems()
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				ids, err := parseUUIDSlice(args, "ids")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if len(ids) == 0 {
-					return nil, NewStructuredError("validation_error", "ids must be non-empty")
+					return nil, NewStructuredError(errCodeValidation, "ids must be non-empty")
 				}
 				if len(ids) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(ids), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(ids), maxItems))
 				}
 				addIDs, err := parseUUIDSlice(args, "addTagIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				rmIDs, err := parseUUIDSlice(args, "removeTagIds")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if len(addIDs) == 0 && len(rmIDs) == 0 {
-					return nil, NewStructuredError("validation_error", "provide addTagIds and/or removeTagIds")
+					return nil, NewStructuredError(errCodeValidation, "provide addTagIds and/or removeTagIds")
 				}
 				// Verify all referenced tags belong to caller's group.
 				for _, tid := range append(slices.Clone(addIDs), rmIDs...) {
 					if _, err := env.Repos.Tags.GetOneByGroup(ctx, sc.GID, tid); err != nil {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("tag %s not found in current group", tid))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("tag %s not found in current group", tid))
 					}
 				}
 
@@ -505,7 +505,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				for i, id := range ids {
 					existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "not_found", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: err.Error()})
 						continue
 					}
 					nextTags := applyTagDelta(existing.Tags, addIDs, rmIDs)
@@ -531,7 +531,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 						continue
 					}
 					if err := env.Repos.Entities.Patch(ctx, sc.GID, id, repo.EntityPatch{ID: id, TagIDs: nextTags}); err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "tagged"})
@@ -545,10 +545,10 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"ids":        propStrArray("Entity UUIDs to move", 0),
-				keyParentID:  propSafeID("Target parent location or item UUID"),
-				"locationId": propSafeID("Optional explicit location UUID when parentId is another item"),
-				"dryRun":     propBool("When true, validate moves without writing"),
+				"ids":         propStrArray("Entity UUIDs to move", 0),
+				keyParentID:   propSafeID("Target parent location or item UUID"),
+				keyLocationID: propSafeID("Optional explicit location UUID when parentId is another item"),
+				keyDryRun:     propBool("When true, validate moves without writing"),
 			}, "ids"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -556,43 +556,43 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				maxItems := env.maxBulkItems()
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				ids, err := parseUUIDSlice(args, "ids")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if len(ids) == 0 {
-					return nil, NewStructuredError("validation_error", "ids must be non-empty")
+					return nil, NewStructuredError(errCodeValidation, "ids must be non-empty")
 				}
 				if len(ids) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(ids), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(ids), maxItems))
 				}
 				var parentID, locID uuid.UUID
 				if _, has := getString(args, keyParentID); has {
 					parentID, err = requireUUID(args, keyParentID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 				}
-				if _, has := getString(args, "locationId"); has {
-					locID, err = requireUUID(args, "locationId")
+				if _, has := getString(args, keyLocationID); has {
+					locID, err = requireUUID(args, keyLocationID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 				}
 				if parentID == uuid.Nil && locID == uuid.Nil {
-					return nil, NewStructuredError("validation_error", "provide parentId and/or locationId")
+					return nil, NewStructuredError(errCodeValidation, "provide parentId and/or locationId")
 				}
 
 				results := make([]bulkItemResult, 0, len(ids))
 				for i, id := range ids {
 					existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "not_found", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: err.Error()})
 						continue
 					}
 					if parentID == id {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "validation_error", Error: "cannot move an entity inside itself"})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeValidation, Error: "cannot move an entity inside itself"})
 						continue
 					}
 					if dryRun {
@@ -601,7 +601,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					}
 					upd, err := entityUpdateFrom(existing)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					moveArgs := map[string]any{}
@@ -609,14 +609,14 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 						moveArgs[keyParentID] = parentID.String()
 					}
 					if locID != uuid.Nil {
-						moveArgs["locationId"] = locID.String()
+						moveArgs[keyLocationID] = locID.String()
 					}
 					if err := applyItemUpdate(moveArgs, existing, &upd); err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "validation_error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 						continue
 					}
 					if _, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd); err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "validation_error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 						continue
 					}
 					results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "moved"})
@@ -630,17 +630,17 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       true,
 			Annotations: &ToolAnnotations{Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"dryRun": propBool("When true, validate and check conflicts without writing"),
+				keyDryRun: propBool("When true, validate and check conflicts without writing"),
 				"entries": map[string]any{
-					"type": "array",
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"id":                                propSafeID("Entity UUID"),
-							"ifUpdatedAt":                       propStr("Optional optimistic concurrency precondition (RFC3339)"),
-							"estimatedMarketValue":              propNullableNum("Whole-record value (null clears; 0 sets zero)"),
-							"estimatedMarketValueDate":          propNullableStr("YYYY-MM-DD (empty/null clears)"),
-							"estimatedMarketValueJustification": propStr("Max 1000 chars"),
+					"type": schemaTypeArray,
+					keyItems: map[string]any{
+						"type": schemaTypeObject,
+						schemaKeyProperties: map[string]any{
+							"id":                                 propSafeID("Entity UUID"),
+							keyIfUpdatedAt:                       propStr("Optional optimistic concurrency precondition (RFC3339)"),
+							keyEstimatedMarketValue:              propNullableNum("Whole-record value (null clears; 0 sets zero)"),
+							keyEstimatedMarketValueDate:          propNullableStr("YYYY-MM-DD (empty/null clears)"),
+							keyEstimatedMarketValueJustification: propStr("Max 1000 chars"),
 						},
 						"required": []string{"id"},
 					},
@@ -652,44 +652,44 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				maxItems := env.maxBulkItems()
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				rawEntries, ok := args["entries"].([]any)
 				if !ok || len(rawEntries) == 0 {
-					return nil, NewStructuredError("validation_error", "entries must be a non-empty array")
+					return nil, NewStructuredError(errCodeValidation, "entries must be a non-empty array")
 				}
 				if len(rawEntries) > maxItems {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("batch size %d exceeds max limit %d", len(rawEntries), maxItems))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("batch size %d exceeds max limit %d", len(rawEntries), maxItems))
 				}
 
 				results := make([]bulkItemResult, 0, len(rawEntries))
 				for i, elem := range rawEntries {
 					m, ok := elem.(map[string]any)
 					if !ok {
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: "entry must be an object"})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: "entry must be an object"})
 						continue
 					}
 					id, err := requireUUID(m, "id")
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, Status: "error", Code: "validation_error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 						continue
 					}
 					existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "not_found", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: err.Error()})
 						continue
 					}
 					if err := checkIfUpdatedAt(m, existing.UpdatedAt); err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "conflict", Code: "conflict", Conflict: true, Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeConflict, Code: errCodeConflict, Conflict: true, Error: err.Error()})
 						continue
 					}
 					upd, err := entityUpdateFrom(existing)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					if err := applyExtendedItemArgs(m, existing, &upd); err != nil {
 						code, conf := errorCodeFrom(err)
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: code, Conflict: conf, Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: code, Conflict: conf, Error: err.Error()})
 						continue
 					}
 					if dryRun {
@@ -698,7 +698,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					}
 					saved, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd)
 					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: "error", Code: "error", Error: err.Error()})
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeError, Error: err.Error()})
 						continue
 					}
 					results = append(results, bulkItemResult{Index: i, ID: saved.ID.String(), AssetID: saved.AssetID.String(), Status: "updated"})

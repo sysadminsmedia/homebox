@@ -25,7 +25,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/inventory-explorer.html"},
 			InputSchema: schemaObj(map[string]any{
 				"q":                propStr("Search query text"),
-				"isLocation":       propBool("List locations (true) instead of items. Defaults to items only."),
+				keyIsLocation:      propBool("List locations (true) instead of items. Defaults to items only."),
 				"parentIds":        propStrArray("Filter by parent location UUIDs", 0),
 				keyTagIDs:          propStrArray("Filter by tag UUIDs", 0),
 				"entityTypeIds":    propStrArray("Filter by entity type UUIDs", 0),
@@ -33,7 +33,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				"negateTags":       propBool("Exclude specified tags"),
 				"onlyWithoutPhoto": propBool("Only entities without a photo"),
 				"onlyWithPhoto":    propBool("Only entities with a photo"),
-				"includeArchived":  propBool("Include archived entities"),
+				keyIncludeArchived: propBool("Include archived entities"),
 				"sortBy":           propStr("Sort field"),
 				"orderBy":          propStr("Order field"),
 				"orderDirection":   propStr("asc or desc"),
@@ -46,7 +46,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				q := repo.EntityQuery{
-					IsLocation: getBoolPtr(args, "isLocation"),
+					IsLocation: getBoolPtr(args, keyIsLocation),
 					Page:       1,
 					PageSize:   50,
 				}
@@ -74,7 +74,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if b, ok := getBool(args, "onlyWithPhoto"); ok {
 					q.OnlyWithPhoto = b
 				}
-				if b, ok := getBool(args, "includeArchived"); ok {
+				if b, ok := getBool(args, keyIncludeArchived); ok {
 					q.IncludeArchived = b
 				}
 				if p, ok := getInt(args, "page"); ok && p > 0 {
@@ -147,37 +147,37 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Description: "Create a new item (or entity) in the current group with optional identification, purchase, warranty, valuation (whole-record), sold, and custom field details.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"name":                              propStr(""),
-				keyDescription:                      propStr(""),
-				"quantity":                          propNum("Default 1"),
-				keyParentID:                         propSafeID("Parent location or item UUID"),
-				"locationId":                        propSafeID("Optional explicit location UUID when parentId is another item"),
-				"entityTypeId":                      propSafeID("Optional entity type UUID"),
-				"serialNumber":                      propStr(""),
-				"modelNumber":                       propStr(""),
-				"manufacturer":                      propStr(""),
-				"purchasePrice":                     propNum(""),
-				"purchaseFrom":                      propStr(""),
-				"purchaseDate":                      propStr("YYYY-MM-DD"),
-				"estimatedMarketValue":              propNullableNum("Estimated used-market value for the whole record (null to leave unset; 0 is distinct from null)"),
-				"estimatedMarketValueDate":          propStr("YYYY-MM-DD"),
-				"estimatedMarketValueJustification": propStr("Max 1000 chars"),
-				"notes":                             propStr(""),
-				"insured":                           propBool(""),
-				"archived":                          propBool(""),
-				"lifetimeWarranty":                  propBool(""),
-				"warrantyDetails":                   propStr(""),
-				"warrantyExpires":                   propStr("YYYY-MM-DD"),
-				"notifyWarrantyExpiration":          propBool(""),
-				"soldDate":                          propStr("YYYY-MM-DD"),
-				"soldTo":                            propStr(""),
-				"soldPrice":                         propNum(""),
-				"soldNotes":                         propStr(""),
-				"importRef":                         propStr("Optional stable import/idempotency reference"),
-				keyTagIDs:                           propStrArray("Tag UUIDs", 0),
+				"name":                               propStr(""),
+				keyDescription:                       propStr(""),
+				keyQuantity:                          propNum("Default 1"),
+				keyParentID:                          propSafeID("Parent location or item UUID"),
+				keyLocationID:                        propSafeID("Optional explicit location UUID when parentId is another item"),
+				keyEntityTypeID:                      propSafeID("Optional entity type UUID"),
+				keySerialNumber:                      propStr(""),
+				"modelNumber":                        propStr(""),
+				keyManufacturer:                      propStr(""),
+				keyPurchasePrice:                     propNum(""),
+				keyPurchaseFrom:                      propStr(""),
+				keyPurchaseDate:                      propStr("YYYY-MM-DD"),
+				keyEstimatedMarketValue:              propNullableNum("Estimated used-market value for the whole record (null to leave unset; 0 is distinct from null)"),
+				keyEstimatedMarketValueDate:          propStr("YYYY-MM-DD"),
+				keyEstimatedMarketValueJustification: propStr("Max 1000 chars"),
+				keyNotes:                             propStr(""),
+				keyInsured:                           propBool(""),
+				keyArchived:                          propBool(""),
+				keyLifetimeWarranty:                  propBool(""),
+				keyWarrantyDetails:                   propStr(""),
+				keyWarrantyExpires:                   propStr("YYYY-MM-DD"),
+				"notifyWarrantyExpiration":           propBool(""),
+				"soldDate":                           propStr("YYYY-MM-DD"),
+				"soldTo":                             propStr(""),
+				"soldPrice":                          propNum(""),
+				"soldNotes":                          propStr(""),
+				"importRef":                          propStr("Optional stable import/idempotency reference"),
+				keyTagIDs:                            propStrArray("Tag UUIDs", 0),
 				"fields": map[string]any{
-					"type":  "array",
-					"items": map[string]any{"type": "object"},
+					"type":   schemaTypeArray,
+					keyItems: map[string]any{"type": schemaTypeObject},
 				},
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -193,37 +193,37 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Description: "Update an existing item or entity by UUID. Only provided fields are changed. Supports optional ifUpdatedAt optimistic concurrency precondition. Note: purchasePrice and estimatedMarketValue represent whole-record values.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":                                propSafeID("Entity UUID"),
-				"ifUpdatedAt":                       propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
-				"name":                              propStr(""),
-				keyDescription:                      propStr(""),
-				"quantity":                          propNum(""),
-				"insured":                           propBool(""),
-				"archived":                          propBool(""),
-				"syncChildEntityLocations":          propBool(""),
-				"serialNumber":                      propStr(""),
-				"modelNumber":                       propStr(""),
-				"manufacturer":                      propStr(""),
-				"purchasePrice":                     propNum(""),
-				"purchaseFrom":                      propStr(""),
-				"purchaseDate":                      propStr("YYYY-MM-DD"),
-				"purchaseTime":                      propStr("Deprecated alias for purchaseDate"),
-				"estimatedMarketValue":              propNullableNum("Estimated used-market value for the whole record (null to clear; 0 sets zero)"),
-				"estimatedMarketValueDate":          propStr("YYYY-MM-DD date the used-market value was determined (empty string to clear)"),
-				"estimatedMarketValueJustification": propStr("Justification for the estimated used-market value (max 1000 chars)"),
-				"notes":                             propStr(""),
-				"lifetimeWarranty":                  propBool(""),
-				"warrantyDetails":                   propStr(""),
-				"warrantyExpires":                   propStr("YYYY-MM-DD"),
-				"notifyWarrantyExpiration":          propBool(""),
-				"soldDate":                          propStr("YYYY-MM-DD"),
-				"soldTo":                            propStr(""),
-				"soldPrice":                         propNum(""),
-				"soldNotes":                         propStr(""),
-				keyParentID:                         propSafeID(""),
-				"locationId":                        propSafeID(""),
-				"entityTypeId":                      propSafeID(""),
-				keyTagIDs:                           propStrArray("Tag UUIDs", 0),
+				"id":                                 propSafeID("Entity UUID"),
+				keyIfUpdatedAt:                       propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
+				"name":                               propStr(""),
+				keyDescription:                       propStr(""),
+				keyQuantity:                          propNum(""),
+				keyInsured:                           propBool(""),
+				keyArchived:                          propBool(""),
+				"syncChildEntityLocations":           propBool(""),
+				keySerialNumber:                      propStr(""),
+				"modelNumber":                        propStr(""),
+				keyManufacturer:                      propStr(""),
+				keyPurchasePrice:                     propNum(""),
+				keyPurchaseFrom:                      propStr(""),
+				keyPurchaseDate:                      propStr("YYYY-MM-DD"),
+				"purchaseTime":                       propStr("Deprecated alias for purchaseDate"),
+				keyEstimatedMarketValue:              propNullableNum("Estimated used-market value for the whole record (null to clear; 0 sets zero)"),
+				keyEstimatedMarketValueDate:          propStr("YYYY-MM-DD date the used-market value was determined (empty string to clear)"),
+				keyEstimatedMarketValueJustification: propStr("Justification for the estimated used-market value (max 1000 chars)"),
+				keyNotes:                             propStr(""),
+				keyLifetimeWarranty:                  propBool(""),
+				keyWarrantyDetails:                   propStr(""),
+				keyWarrantyExpires:                   propStr("YYYY-MM-DD"),
+				"notifyWarrantyExpiration":           propBool(""),
+				"soldDate":                           propStr("YYYY-MM-DD"),
+				"soldTo":                             propStr(""),
+				"soldPrice":                          propNum(""),
+				"soldNotes":                          propStr(""),
+				keyParentID:                          propSafeID(""),
+				keyLocationID:                        propSafeID(""),
+				keyEntityTypeID:                      propSafeID(""),
+				keyTagIDs:                            propStrArray("Tag UUIDs", 0),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -246,7 +246,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				clean := maps.Clone(args)
-				delete(clean, "ifUpdatedAt")
+				delete(clean, keyIfUpdatedAt)
 				if err := applyItemUpdate(clean, existing, &upd); err != nil {
 					return nil, err
 				}
@@ -258,12 +258,12 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Description: "Partially update an item's quantity, parent, location, entity type, or tags.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":           propSafeID("Entity UUID"),
-				"quantity":     propNum(""),
-				keyParentID:    propSafeID(""),
-				"locationId":   propSafeID(""),
-				"entityTypeId": propSafeID(""),
-				keyTagIDs:      propStrArray("Tag UUIDs", 0),
+				"id":            propSafeID("Entity UUID"),
+				keyQuantity:     propNum(""),
+				keyParentID:     propSafeID(""),
+				keyLocationID:   propSafeID(""),
+				keyEntityTypeID: propSafeID(""),
+				keyTagIDs:       propStrArray("Tag UUIDs", 0),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -450,8 +450,8 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"id":              propSafeID("Parent item or location UUID"),
-				"includeArchived": propBool("Include archived children (default false)"),
+				"id":               propSafeID("Parent item or location UUID"),
+				keyIncludeArchived: propBool("Include archived children (default false)"),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -460,16 +460,16 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				parentID, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
-				includeArchived, _ := getBool(args, "includeArchived")
+				includeArchived, _ := getBool(args, keyIncludeArchived)
 				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
 				if err != nil {
 					return nil, err
 				}
 				byID := indexEntities(entities)
 				if _, ok := byID[parentID]; !ok {
-					return nil, NewStructuredError("not_found", fmt.Sprintf("entity %s not found", parentID))
+					return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("entity %s not found", parentID))
 				}
 				children := make([]map[string]any, 0)
 				for _, e := range entities {
@@ -483,7 +483,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				return map[string]any{
 					"parentId": parentID.String(),
-					"count":    len(children),
+					keyCount:   len(children),
 					"children": children,
 				}, nil
 			},
@@ -497,14 +497,14 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				"splitQuantity":    propNum("Positive quantity to split off (must be less than current quantity)"),
 				"newName":          propStr("Optional name for the new split item"),
 				keyParentID:        propSafeID("Optional parent location/item UUID for the new item"),
-				"locationId":       propSafeID("Optional explicit location UUID for the new item"),
-				"notes":            propStr("Optional notes for the new item"),
+				keyLocationID:      propSafeID("Optional explicit location UUID for the new item"),
+				keyNotes:           propStr("Optional notes for the new item"),
 				"valueAllocation":  propEnum("How to allocate whole-record monetary totals (default proportional)", "proportional", "keep_on_source", "duplicate"),
 				"copyAttachments":  propBool("Copy attachments to the split item (default false)"),
 				"copyCustomFields": propBool("Copy custom fields to the split item (default true)"),
 				"copyMaintenance":  propBool("Copy maintenance entries to the split item (default false)"),
-				"dryRun":           propBool("When true, preview split quantities without writing"),
-				"ifUpdatedAt":      propStr("Optional optimistic concurrency precondition (RFC3339)"),
+				keyDryRun:          propBool("When true, preview split quantities without writing"),
+				keyIfUpdatedAt:     propStr("Optional optimistic concurrency precondition (RFC3339)"),
 			}, "id", "splitQuantity"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -513,11 +513,11 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				id, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				splitQty, ok := getFloat(args, "splitQuantity")
 				if !ok || splitQty <= 0 {
-					return nil, NewStructuredError("validation_error", "splitQuantity must be a positive number")
+					return nil, NewStructuredError(errCodeValidation, "splitQuantity must be a positive number")
 				}
 				existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
 				if err != nil {
@@ -527,7 +527,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				if splitQty >= existing.Quantity {
-					return nil, NewStructuredError("validation_error", fmt.Sprintf("splitQuantity (%v) must be less than current quantity (%v)", splitQty, existing.Quantity))
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("splitQuantity (%v) must be less than current quantity (%v)", splitQty, existing.Quantity))
 				}
 
 				// Validate destination parent/location BEFORE duplicating so a bad destination never leaves an orphan copy.
@@ -537,21 +537,21 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if _, hasP := getString(args, keyParentID); hasP {
 					pid, err := requireUUID(args, keyParentID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 					if _, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, pid); err != nil {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("parentId %s not found in current group", pid))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("parentId %s not found in current group", pid))
 					}
 					targetParentID = pid
 					hasParent = true
 				}
-				if _, hasL := getString(args, "locationId"); hasL {
-					lid, err := requireUUID(args, "locationId")
+				if _, hasL := getString(args, keyLocationID); hasL {
+					lid, err := requireUUID(args, keyLocationID)
 					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
+						return nil, NewStructuredError(errCodeValidation, err.Error())
 					}
 					if _, err := requireLocation(ctx, env, sc.GID, lid); err != nil {
-						return nil, NewStructuredError("not_found", fmt.Sprintf("locationId %s is not a valid location in current group", lid))
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("locationId %s is not a valid location in current group", lid))
 					}
 					targetLocID = lid
 					hasLoc = true
@@ -587,20 +587,20 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					splitEMV = &b
 				}
 
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				if dryRun {
 					return map[string]any{
-						"dryRun":               true,
-						"sourceId":             existing.ID.String(),
-						"remainingQuantity":    remQty,
-						"splitQuantity":        splitQty,
-						"valueAllocation":      valueAlloc,
-						"sourcePurchasePrice":  srcPurchase,
-						"splitPurchasePrice":   splitPurchase,
-						"sourceMarketValue":    srcEMV,
-						"splitMarketValue":     splitEMV,
-						"sourceSoldPrice":      srcSold,
-						"splitSoldPrice":       splitSold,
+						keyDryRun:             true,
+						"sourceId":            existing.ID.String(),
+						"remainingQuantity":   remQty,
+						"splitQuantity":       splitQty,
+						"valueAllocation":     valueAlloc,
+						"sourcePurchasePrice": srcPurchase,
+						"splitPurchasePrice":  splitPurchase,
+						"sourceMarketValue":   srcEMV,
+						"splitMarketValue":    splitEMV,
+						"sourceSoldPrice":     srcSold,
+						"splitSoldPrice":      splitSold,
 					}, nil
 				}
 				copyAtt, _ := getBool(args, "copyAttachments")
@@ -651,7 +651,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if hasLoc {
 					newUpd.LocationID = targetLocID
 				}
-				if n, ok := getString(args, "notes"); ok {
+				if n, ok := getString(args, keyNotes); ok {
 					newUpd.Notes = n
 				}
 				if err := validate.Check(newUpd); err != nil {
@@ -670,7 +670,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				return map[string]any{
-					"dryRun":          false,
+					keyDryRun:         false,
 					"valueAllocation": valueAlloc,
 					"source":          updatedSrc,
 					"splitRecord":     created,
@@ -686,12 +686,13 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				"sourceId":            propSafeID("Source item UUID to merge from"),
 				"targetId":            propSafeID("Target item UUID to merge into"),
 				"combineQuantity":     propBool("Add source quantity to target quantity (default true)"),
+				"combineValues":       propBool("Add whole-record monetary totals (purchasePrice, estimatedMarketValue, soldPrice) when merging. Defaults to true when combineQuantity is true and sourceDisposition is archive or delete."),
 				"attachmentMode":      propEnum("How to handle source attachments (default skip)", "skip", "copy", "move"),
 				"mergeCustomFields":   propEnum("How to merge custom fields (default keep_target)", "keep_target", "prefer_source", "skip"),
 				"moveChildren":        propBool("Reparent source's child items under target (default true)"),
 				"sourceDisposition":   propEnum("What to do with source after merge (default archive)", "keep", "archive", "delete"),
 				"confirmDeleteSource": propBool("Required true when sourceDisposition is 'delete'"),
-				"dryRun":              propBool("When true, preview merge plan without modifying records"),
+				keyDryRun:             propBool("When true, preview merge plan without modifying records"),
 			}, "sourceId", "targetId"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -700,14 +701,14 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				sourceID, err := requireUUID(args, "sourceId")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				targetID, err := requireUUID(args, "targetId")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				if sourceID == targetID {
-					return nil, NewStructuredError("validation_error", "sourceId and targetId must be different")
+					return nil, NewStructuredError(errCodeValidation, "sourceId and targetId must be different")
 				}
 				disposition, _ := getString(args, "sourceDisposition")
 				if disposition == "" {
@@ -715,9 +716,9 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				confirmDel, _ := getBool(args, "confirmDeleteSource")
 				if disposition == "delete" && !confirmDel {
-					return nil, NewStructuredError("validation_error", "sourceDisposition='delete' requires confirmDeleteSource=true")
+					return nil, NewStructuredError(errCodeValidation, "sourceDisposition='delete' requires confirmDeleteSource=true")
 				}
-				dryRun, _ := getBool(args, "dryRun")
+				dryRun, _ := getBool(args, keyDryRun)
 				combineQty := true
 				if b, ok := getBool(args, "combineQuantity"); ok {
 					combineQty = b
@@ -747,18 +748,47 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if combineQty {
 					nextQty += src.Quantity
 				}
+				combineValues := combineQty && disposition != "keep"
+				if b, ok := getBool(args, "combineValues"); ok {
+					combineValues = b
+				}
+				round2 := func(v float64) float64 {
+					return math.Round(v*100) / 100
+				}
+				nextPurchase := tgt.PurchasePrice
+				nextSold := tgt.SoldPrice
+				nextEMV := tgt.EstimatedMarketValue
+				if combineValues {
+					nextPurchase = round2(tgt.PurchasePrice + src.PurchasePrice)
+					nextSold = round2(tgt.SoldPrice + src.SoldPrice)
+					if tgt.EstimatedMarketValue != nil || src.EstimatedMarketValue != nil {
+						var sum float64
+						if tgt.EstimatedMarketValue != nil {
+							sum += *tgt.EstimatedMarketValue
+						}
+						if src.EstimatedMarketValue != nil {
+							sum += *src.EstimatedMarketValue
+						}
+						sum = round2(sum)
+						nextEMV = &sum
+					}
+				}
 				if dryRun {
 					return map[string]any{
-						"dryRun":            true,
-						"sourceId":          sourceID.String(),
-						"targetId":          targetID.String(),
-						"newTargetQuantity": nextQty,
-						"attachmentMode":    attMode,
-						"mergeCustomFields": fieldMode,
-						"moveChildren":      moveChildren,
-						"sourceDisposition": disposition,
-						"sourceAttachments": len(src.Attachments),
-						"sourceFields":      len(src.Fields),
+						keyDryRun:              true,
+						"sourceId":             sourceID.String(),
+						"targetId":             targetID.String(),
+						"newTargetQuantity":    nextQty,
+						"combineValues":        combineValues,
+						"newTargetPurchase":    nextPurchase,
+						"newTargetMarketValue": nextEMV,
+						"newTargetSoldPrice":   nextSold,
+						"attachmentMode":       attMode,
+						"mergeCustomFields":    fieldMode,
+						"moveChildren":         moveChildren,
+						"sourceDisposition":    disposition,
+						"sourceAttachments":    len(src.Attachments),
+						"sourceFields":         len(src.Fields),
 					}, nil
 				}
 
@@ -768,6 +798,9 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				tgtUpd.Quantity = nextQty
+				tgtUpd.PurchasePrice = nextPurchase
+				tgtUpd.SoldPrice = nextSold
+				tgtUpd.EstimatedMarketValue = nextEMV
 				tagIDs := make([]uuid.UUID, 0, len(src.Tags))
 				for _, t := range src.Tags {
 					tagIDs = append(tagIDs, t.ID)
@@ -888,7 +921,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 
 				return map[string]any{
-					"dryRun":            false,
+					keyDryRun:           false,
 					"target":            updatedTgt,
 					"sourceId":          sourceID.String(),
 					"sourceDisposition": disposition,
@@ -915,9 +948,9 @@ func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) 
 	}
 	// Check if any extended fields beyond EntityCreate were supplied.
 	extendedKeys := []string{
-		"serialNumber", "purchasePrice", "purchaseFrom", "purchaseDate",
-		"estimatedMarketValue", "estimatedMarketValueDate", "estimatedMarketValueJustification",
-		"notes", "insured", "archived", "lifetimeWarranty", "warrantyDetails", "warrantyExpires",
+		keySerialNumber, keyPurchasePrice, keyPurchaseFrom, keyPurchaseDate,
+		keyEstimatedMarketValue, keyEstimatedMarketValueDate, keyEstimatedMarketValueJustification,
+		keyNotes, keyInsured, keyArchived, keyLifetimeWarranty, keyWarrantyDetails, keyWarrantyExpires,
 		"notifyWarrantyExpiration", "soldDate", "soldTo", "soldPrice", "soldNotes",
 	}
 	needsUpdate := false
@@ -989,8 +1022,8 @@ func entityUpdateFrom(existing repo.EntityOut) (repo.EntityUpdate, error) {
 func applyItemUpdate(args map[string]any, existing repo.EntityOut, upd *repo.EntityUpdate) error {
 	args = maps.Clone(args)
 	if alias, ok := args["purchaseTime"]; ok {
-		if _, set := args["purchaseDate"]; !set {
-			args["purchaseDate"] = alias
+		if _, set := args[keyPurchaseDate]; !set {
+			args[keyPurchaseDate] = alias
 		}
 	}
 	// Decoding into a populated slice would merge old elements into new ones.
@@ -1005,7 +1038,7 @@ func applyItemUpdate(args map[string]any, existing repo.EntityOut, upd *repo.Ent
 	upd.ID = existing.ID
 
 	_, hasParent := args[keyParentID]
-	_, hasLocation := args["locationId"]
+	_, hasLocation := args[keyLocationID]
 	switch {
 	case hasParent && !hasLocation && upd.ParentID != oldParent:
 		// A move takes the item with it; an old override would keep it behind.

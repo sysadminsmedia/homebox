@@ -86,12 +86,12 @@ type (
 	}
 
 	EntityFieldData struct {
-		ID           uuid.UUID `json:"id,omitempty"`
-		Type         string    `json:"type"                validate:"entity_field_type"`
-		Name         string    `json:"name"                validate:"required,max_bytes=255"`
-		TextValue    string    `json:"textValue"           validate:"max_bytes=500"`
-		NumberValue  int       `json:"numberValue"`
-		BooleanValue bool      `json:"booleanValue"`
+		ID           uuid.UUID  `json:"id,omitempty"`
+		Type         string     `json:"type"                validate:"entity_field_type"`
+		Name         string     `json:"name"                validate:"required,max_bytes=255"`
+		TextValue    string     `json:"textValue"           validate:"max_bytes=500"`
+		NumberValue  int        `json:"numberValue"`
+		BooleanValue bool       `json:"booleanValue"`
 		TimeValue    *FieldTime `json:"timeValue,omitempty"`
 	}
 
@@ -1540,6 +1540,12 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 			builder.SetNumberValue(field.NumberValue)
 		case "boolean":
 			builder.SetBooleanValue(field.BooleanValue)
+		case "time":
+			if field.TimeValue != nil {
+				builder.SetTimeValue(field.TimeValue.Time)
+			} else {
+				builder.SetTimeValue(time.Time{})
+			}
 		default:
 			builder.SetTextValue(field.TextValue)
 		}
@@ -1980,7 +1986,7 @@ func (r *EntityRepository) WipeInventory(ctx context.Context, gid uuid.UUID, wip
 	return deleted, nil
 }
 
-func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, data EntityUpdate) (EntityOut, error) {
+func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, data EntityUpdate) (EntityOut, error) { //nolint:gocyclo // updates all entity fields, edges, and custom fields
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.UpdateByGroup",
 		trace.WithAttributes(
 			attribute.String("group.id", gid.String()),
@@ -2754,7 +2760,7 @@ func (r *EntityRepository) SetPrimaryPhotos(ctx context.Context, gid uuid.UUID) 
 }
 
 // Duplicate creates a copy of an entity with configurable options for what data to copy.
-func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, options DuplicateOptions) (EntityOut, error) {
+func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, options DuplicateOptions) (EntityOut, error) { //nolint:gocyclo // copies entity, fields, attachments, and maintenance
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.Duplicate",
 		trace.WithAttributes(
 			attribute.String("group.id", gid.String()),
@@ -2888,14 +2894,19 @@ func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, opt
 			trace.WithAttributes(attribute.Int("fields.count", len(originalEntity.Fields))))
 		copied := 0
 		for _, field := range originalEntity.Fields {
-			_, err = tx.EntityField.Create().
+			fb := tx.EntityField.Create().
 				SetEntityID(newEntityID).
 				SetType(entityfield.Type(field.Type)).
 				SetName(field.Name).
 				SetTextValue(field.TextValue).
 				SetNumberValue(field.NumberValue).
-				SetBooleanValue(field.BooleanValue).
-				Save(fieldsCtx)
+				SetBooleanValue(field.BooleanValue)
+			if field.TimeValue != nil {
+				fb.SetTimeValue(field.TimeValue.Time)
+			} else if entityfield.Type(field.Type) == entityfield.TypeTime {
+				fb.SetTimeValue(time.Time{})
+			}
+			_, err = fb.Save(fieldsCtx)
 			if err != nil {
 				recordSpanError(fieldsSpan, err)
 				log.Warn().Err(err).Str("field_name", field.Name).Msg("failed to copy custom field during duplication")

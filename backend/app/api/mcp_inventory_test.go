@@ -19,6 +19,18 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
 
+const (
+	testKeyItemID        = "itemId"
+	testKeyFilename      = "filename"
+	testKeyContentBase64 = "contentBase64"
+	testKeyFields        = "fields"
+	testFieldWatts       = "Watts"
+	testKeyEMV           = "estimatedMarketValue"
+	testKeyPurchasePrice = "purchasePrice"
+	testKeyEMVDate       = "estimatedMarketValueDate"
+	testKeyImportRef     = "importRef"
+)
+
 func (o *mcpOwner) callRaw(token, name string, args map[string]any) (int, map[string]any) {
 	o.t.Helper()
 	if args == nil {
@@ -77,13 +89,13 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 	// Upload photo
 	var up1 map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_upload", map[string]any{
-		"itemId":            itemID,
-		"filename":          "camera.png",
-		"type":              "photo",
-		"primary":           true,
-		"contentBase64":     base64.StdEncoding.EncodeToString(pngBytes),
-		"expectedSizeBytes": len(pngBytes),
-		"expectedSha256":    sha256Hex(pngBytes),
+		testKeyItemID:        itemID,
+		testKeyFilename:      "camera.png",
+		"type":               "photo",
+		"primary":            true,
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(pngBytes),
+		"expectedSizeBytes":  len(pngBytes),
+		"expectedSha256":     sha256Hex(pngBytes),
 	})), &up1))
 	assert.Equal(t, false, up1["deduplicated"])
 	att1 := up1["attachment"].(map[string]any)
@@ -95,10 +107,10 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 	// Retry same upload -> deduplicated!
 	var upDup map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_upload", map[string]any{
-		"itemId":        itemID,
-		"filename":      "camera-retry.png",
-		"type":          "photo",
-		"contentBase64": base64.StdEncoding.EncodeToString(pngBytes),
+		testKeyItemID:        itemID,
+		testKeyFilename:      "camera-retry.png",
+		"type":               "photo",
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(pngBytes),
 	})), &upDup))
 	assert.Equal(t, true, upDup["deduplicated"])
 	assert.Equal(t, att1ID, upDup["attachment"].(map[string]any)["id"])
@@ -106,20 +118,20 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 	// Upload PDF receipt
 	var upPDF map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_upload", map[string]any{
-		"itemId":        itemID,
-		"filename":      "receipt.pdf",
-		"type":          "receipt",
-		"contentBase64": base64.StdEncoding.EncodeToString(pdfBytes),
+		testKeyItemID:        itemID,
+		testKeyFilename:      "receipt.pdf",
+		"type":               "receipt",
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(pdfBytes),
 	})), &upPDF))
 	pdfID := upPDF["attachment"].(map[string]any)["id"].(string)
 
 	// List attachments (2 total: photo + receipt)
 	var listRes map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_list", map[string]any{"itemId": itemID})), &listRes))
-	assert.Equal(t, float64(2), listRes["count"])
+	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_list", map[string]any{testKeyItemID: itemID})), &listRes))
+	assert.InDelta(t, float64(2), listRes["count"], 0)
 
 	// Get original image as native MCP ImageContent
-	code, rawImgResp := o.callRaw(o.token, "attachments_get", map[string]any{"id": att1ID, "itemId": itemID})
+	code, rawImgResp := o.callRaw(o.token, "attachments_get", map[string]any{"id": att1ID, testKeyItemID: itemID})
 	require.Equal(t, 200, code)
 	imgContent := rawImgResp["result"].(map[string]any)["content"].([]any)
 	require.GreaterOrEqual(t, len(imgContent), 2)
@@ -141,19 +153,19 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 
 	// External link: reject non-http(s), accept https
 	errText, isErr := o.callAs(o.token, "attachments_add_link", map[string]any{
-		"itemId": itemID, "url": "file:///etc/passwd", "title": "Bad",
+		testKeyItemID: itemID, "url": "file:///etc/passwd", "title": "Bad",
 	})
 	assert.True(t, isErr)
 	assert.Contains(t, errText, "validation_error")
 
 	o.ok("attachments_add_link", map[string]any{
-		"itemId": itemID, "url": "https://example.com/manual.pdf", "title": "Online Manual", "type": "manual",
+		testKeyItemID: itemID, "url": "https://example.com/manual.pdf", "title": "Online Manual", "type": "manual",
 	})
 
 	// Update metadata partially without losing title
 	var updAtt map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_update", map[string]any{
-		"itemId": itemID, "id": pdfID, "title": "Store Receipt.pdf",
+		testKeyItemID: itemID, "id": pdfID, "title": "Store Receipt.pdf",
 	})), &updAtt))
 	assert.Equal(t, "Store Receipt.pdf", updAtt["attachment"].(map[string]any)["title"])
 	assert.Equal(t, "receipt", updAtt["attachment"].(map[string]any)["type"])
@@ -162,16 +174,16 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 	newPDFBytes := makeTestPDF("receipt-002-revised")
 	var repRes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_replace", map[string]any{
-		"itemId":        itemID,
-		"id":            pdfID,
-		"contentBase64": base64.StdEncoding.EncodeToString(newPDFBytes),
+		testKeyItemID:        itemID,
+		"id":                 pdfID,
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(newPDFBytes),
 	})), &repRes))
 	newPDFID := repRes["attachment"].(map[string]any)["id"].(string)
 	assert.NotEqual(t, pdfID, newPDFID)
 	assert.Equal(t, "Store Receipt.pdf", repRes["attachment"].(map[string]any)["title"])
 
 	// Cross-tenant access denied!
-	_, isErr = o.callAs(otherTok.Raw, "attachments_list", map[string]any{"itemId": itemID})
+	_, isErr = o.callAs(otherTok.Raw, "attachments_list", map[string]any{testKeyItemID: itemID})
 	assert.True(t, isErr)
 	_, isErr = o.callAs(otherTok.Raw, "attachments_get", map[string]any{"id": att1ID})
 	assert.True(t, isErr)
@@ -180,7 +192,7 @@ func TestMCP_AttachmentsEndToEnd(t *testing.T) {
 
 	// Explicit delete works for owner
 	var delRes map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_delete", map[string]any{"id": newPDFID, "itemId": itemID})), &delRes))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_delete", map[string]any{"id": newPDFID, testKeyItemID: itemID})), &delRes))
 	assert.Equal(t, true, delRes["deleted"])
 }
 
@@ -194,70 +206,70 @@ func TestMCP_CustomFieldsTypedAndLeadingZeros(t *testing.T) {
 	// Set text (with leading zeros), number, boolean, and time fields.
 	var setRes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_set", map[string]any{
-		"itemId": itemID,
-		"fields": []map[string]any{
+		testKeyItemID: itemID,
+		testKeyFields: []map[string]any{
 			{"name": "Box Code", "type": "text", "textValue": "00042"},
-			{"name": "Watts", "type": "number", "numberValue": 65},
+			{"name": testFieldWatts, "type": "number", "numberValue": 65},
 			{"name": "Fragile", "type": "boolean", "booleanValue": true},
 			{"name": "Inspected At", "type": "time", "timeValue": "2025-05-01T12:00:00Z"},
 		},
 	})), &setRes))
 	updatedAt := setRes["updatedAt"].(string)
-	assert.Len(t, setRes["fields"].([]any), 4)
+	assert.Len(t, setRes[testKeyFields].([]any), 4)
 
 	// Verify round trip preserves leading zeros and time value.
 	var listRes map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{"itemId": itemID})), &listRes))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{testKeyItemID: itemID})), &listRes))
 	byName := map[string]map[string]any{}
-	for _, raw := range listRes["fields"].([]any) {
+	for _, raw := range listRes[testKeyFields].([]any) {
 		f := raw.(map[string]any)
 		byName[f["name"].(string)] = f
 	}
 	assert.Equal(t, "00042", byName["Box Code"]["value"])
-	assert.Equal(t, float64(65), byName["Watts"]["value"])
+	assert.InDelta(t, float64(65), byName[testFieldWatts]["value"], 0)
 	assert.Equal(t, true, byName["Fragile"]["value"])
 	assert.Equal(t, "2025-05-01T12:00:00Z", byName["Inspected At"]["value"])
 
 	// Partial update of Watts leaves Box Code, Fragile, and Inspected At intact.
 	var partialRes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_set", map[string]any{
-		"itemId":      itemID,
+		testKeyItemID: itemID,
 		"ifUpdatedAt": updatedAt,
-		"fields":      []map[string]any{{"name": "Watts", "numberValue": 100}},
+		testKeyFields: []map[string]any{{"name": testFieldWatts, "numberValue": 100}},
 	})), &partialRes))
-	assert.Len(t, partialRes["fields"].([]any), 4)
+	assert.Len(t, partialRes[testKeyFields].([]any), 4)
 
 	// Stale ifUpdatedAt returns structured conflict error.
 	errText, isErr := o.callAs(o.token, "items_custom_fields_set", map[string]any{
-		"itemId":      itemID,
+		testKeyItemID: itemID,
 		"ifUpdatedAt": "2020-01-01T00:00:00Z",
-		"fields":      []map[string]any{{"name": "Watts", "numberValue": 120}},
+		testKeyFields: []map[string]any{{"name": testFieldWatts, "numberValue": 120}},
 	})
 	assert.True(t, isErr)
 	assert.Contains(t, errText, "conflict")
 
 	// Clear Box Code AND Inspected At (time field) distinctly from leaving them unchanged.
 	o.ok("items_custom_fields_set", map[string]any{
-		"itemId": itemID,
-		"fields": []map[string]any{
+		testKeyItemID: itemID,
+		testKeyFields: []map[string]any{
 			{"name": "Box Code", "clear": true},
 			{"name": "Inspected At", "clear": true},
 		},
 	})
 	var afterClear map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{"itemId": itemID})), &afterClear))
-	for _, raw := range afterClear["fields"].([]any) {
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{testKeyItemID: itemID})), &afterClear))
+	for _, raw := range afterClear[testKeyFields].([]any) {
 		f := raw.(map[string]any)
 		if f["name"] == "Box Code" {
-			assert.Equal(t, "", f["value"])
+			assert.Empty(t, f["value"])
 			assert.Equal(t, true, f["isEmpty"])
 		}
 		if f["name"] == "Inspected At" {
 			assert.Nil(t, f["value"])
 			assert.Equal(t, true, f["isEmpty"])
 		}
-		if f["name"] == "Watts" {
-			assert.Equal(t, float64(100), f["value"])
+		if f["name"] == testFieldWatts {
+			assert.InDelta(t, float64(100), f["value"], 0)
 		}
 	}
 
@@ -266,16 +278,16 @@ func TestMCP_CustomFieldsTypedAndLeadingZeros(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(o.ok("inventory_query", map[string]any{
 		"fieldFilters": []map[string]any{
 			{"name": "Box Code", "op": "empty"},
-			{"name": "Watts", "op": "between", "type": "number", "value": 80, "valueMax": 120},
+			{"name": testFieldWatts, "op": "between", "type": "number", "value": 80, "valueMax": 120},
 		},
 	})), &qRes))
-	assert.Equal(t, float64(1), qRes["total"])
+	assert.InDelta(t, float64(1), qRes["total"], 0)
 
 	// Remove Fragile field only.
-	o.ok("items_custom_fields_remove", map[string]any{"itemId": itemID, "names": []string{"Fragile"}})
+	o.ok("items_custom_fields_remove", map[string]any{testKeyItemID: itemID, "names": []string{"Fragile"}})
 	var afterRm map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{"itemId": itemID})), &afterRm))
-	assert.Equal(t, float64(3), afterRm["count"])
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{testKeyItemID: itemID})), &afterRm))
+	assert.InDelta(t, float64(3), afterRm["count"], 0)
 }
 
 func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
@@ -285,45 +297,45 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 	var house, office map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("locations_create", map[string]any{"name": "House"})), &house))
 	houseID := house["id"].(string)
-	require.NoError(t, json.Unmarshal([]byte(o.ok("locations_create", map[string]any{"name": "Office", "parentId": houseID})), &office))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("locations_create", map[string]any{"name": "Office", keyParentID: houseID})), &office))
 	officeID := office["id"].(string)
 
 	// Cycle prevention on locations_update
-	_, isErr := o.callAs(o.token, "locations_update", map[string]any{"id": houseID, "parentId": officeID})
+	_, isErr := o.callAs(o.token, "locations_update", map[string]any{"id": houseID, keyParentID: officeID})
 	assert.True(t, isErr)
 
 	// Tags: Work -> Hardware, Personal
 	var workTag, hwTag, personalTag map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("tags_create", map[string]any{"name": "Work"})), &workTag))
 	workTagID := workTag["id"].(string)
-	require.NoError(t, json.Unmarshal([]byte(o.ok("tags_create", map[string]any{"name": "Hardware", "parentId": workTagID})), &hwTag))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("tags_create", map[string]any{"name": "Hardware", keyParentID: workTagID})), &hwTag))
 	hwTagID := hwTag["id"].(string)
 	require.NoError(t, json.Unmarshal([]byte(o.ok("tags_create", map[string]any{"name": "Personal"})), &personalTag))
 	personalTagID := personalTag["id"].(string)
 
 	// Cycle prevention on tags_update
-	_, isErr = o.callAs(o.token, "tags_update", map[string]any{"id": workTagID, "parentId": hwTagID})
+	_, isErr = o.callAs(o.token, "tags_update", map[string]any{"id": workTagID, keyParentID: hwTagID})
 	assert.True(t, isErr)
 
 	// Batch create with idempotency key (importRef)
 	var bc1 map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_batch_create", map[string]any{
 		"items": []map[string]any{
-			{"name": "Laptop", "parentId": officeID, "purchasePrice": 1500, "estimatedMarketValue": 900, "estimatedMarketValueDate": time.Now().UTC().Format("2006-01-02"), "tagIds": []string{hwTagID, personalTagID}, "importRef": "seed-laptop", "serialNumber": "00123ABC"},
-			{"name": "Cable Pack", "quantity": 5, "parentId": officeID, "purchasePrice": 50, "estimatedMarketValue": 0, "estimatedMarketValueDate": "2020-01-01", "tagIds": []string{hwTagID}, "importRef": "seed-cables"},
-			{"name": "Old Lamp", "parentId": houseID, "purchasePrice": 40, "archived": true, "importRef": "seed-lamp"},
+			{"name": "Laptop", keyParentID: officeID, testKeyPurchasePrice: 1500, testKeyEMV: 900, testKeyEMVDate: time.Now().UTC().Format("2006-01-02"), "tagIds": []string{hwTagID, personalTagID}, testKeyImportRef: "seed-laptop", "serialNumber": "00123ABC"},
+			{"name": "Cable Pack", "quantity": 5, keyParentID: officeID, testKeyPurchasePrice: 50, testKeyEMV: 0, testKeyEMVDate: "2020-01-01", "tagIds": []string{hwTagID}, testKeyImportRef: "seed-cables"},
+			{"name": "Old Lamp", keyParentID: houseID, testKeyPurchasePrice: 40, "archived": true, testKeyImportRef: "seed-lamp"},
 		},
 	})), &bc1))
-	assert.Equal(t, float64(3), bc1["succeeded"])
+	assert.InDelta(t, float64(3), bc1["succeeded"], 0)
 
 	// Re-run batch create -> already_exists (idempotent!)
 	var bc2 map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_batch_create", map[string]any{
 		"items": []map[string]any{
-			{"name": "Laptop", "importRef": "seed-laptop"},
+			{"name": "Laptop", testKeyImportRef: "seed-laptop"},
 		},
 	})), &bc2))
-	assert.Equal(t, float64(1), bc2["skipped"])
+	assert.InDelta(t, float64(1), bc2["skipped"], 0)
 
 	results := bc1["results"].([]any)
 	laptopID := results[0].(map[string]any)["id"].(string)
@@ -348,7 +360,7 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 		}
 	}
 	require.NotNil(t, houseNode, "House node not found in locations_tree")
-	assert.Equal(t, float64(2), houseNode["subtreeCount"])
+	assert.InDelta(t, float64(2), houseNode["subtreeCount"], 0)
 
 	var tagTree map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("tags_tree", nil)), &tagTree))
@@ -367,25 +379,25 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 		"maxValuationAgeDays": 365,
 	})), &valSum))
 	totals := valSum["totals"].(map[string]any)
-	assert.Equal(t, float64(2), totals["itemCount"])
-	assert.Equal(t, float64(1550), totals["purchaseTotal"])
-	assert.Equal(t, float64(900), totals["marketValueTotal"])
-	assert.Equal(t, float64(1), totals["valuedCount"])
-	assert.Equal(t, float64(1), totals["staleCount"])
+	assert.InDelta(t, float64(2), totals["itemCount"], 0)
+	assert.InDelta(t, float64(1550), totals["purchaseTotal"], 0)
+	assert.InDelta(t, float64(900), totals["marketValueTotal"], 0)
+	assert.InDelta(t, float64(1), totals["valuedCount"], 0)
+	assert.InDelta(t, float64(1), totals["staleCount"], 0)
 
 	// Split Cable Pack with nonexistent parentId must fail cleanly without leaving a duplicate.
 	_, isErr = o.callAs(o.token, "items_split", map[string]any{
 		"id":            cableID,
 		"splitQuantity": 2,
-		"parentId":      "00000000-0000-0000-0000-000000000099",
+		keyParentID:     "00000000-0000-0000-0000-000000000099",
 	})
 	assert.True(t, isErr)
 
 	// Invalid extended create args must fail before inserting a partial item.
 	_, isErr = o.callAs(o.token, "items_create", map[string]any{
-		"name":         "Should Not Persist",
-		"purchaseDate": "not-a-date",
-		"importRef":    "bad-extended-ref",
+		"name":           "Should Not Persist",
+		"purchaseDate":   "not-a-date",
+		testKeyImportRef: "bad-extended-ref",
 	})
 	assert.True(t, isErr)
 
@@ -396,18 +408,18 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 		"splitQuantity": 2,
 		"newName":       "Spare Cables",
 	})), &splitRes))
-	assert.Equal(t, float64(3), splitRes["source"].(map[string]any)["quantity"])
-	assert.Equal(t, float64(30), splitRes["source"].(map[string]any)["purchasePrice"])
+	assert.InDelta(t, float64(3), splitRes["source"].(map[string]any)["quantity"], 0)
+	assert.InDelta(t, float64(30), splitRes["source"].(map[string]any)[testKeyPurchasePrice], 0)
 	splitID := splitRes["splitRecord"].(map[string]any)["id"].(string)
-	assert.Equal(t, float64(2), splitRes["splitRecord"].(map[string]any)["quantity"])
-	assert.Equal(t, float64(20), splitRes["splitRecord"].(map[string]any)["purchasePrice"])
+	assert.InDelta(t, float64(2), splitRes["splitRecord"].(map[string]any)["quantity"], 0)
+	assert.InDelta(t, float64(20), splitRes["splitRecord"].(map[string]any)[testKeyPurchasePrice], 0)
 
 	// Attach external link to split item and verify merge with attachmentMode='move' transfers it.
 	o.ok("attachments_add_link", map[string]any{
-		"itemId": splitID,
-		"url":    "https://example.com/cables-spec",
-		"title":  "Cable Spec",
-		"type":   "manual",
+		testKeyItemID: splitID,
+		"url":         "https://example.com/cables-spec",
+		"title":       "Cable Spec",
+		"type":        "manual",
 	})
 
 	// Merge Spare Cables back into Cable Pack (delete requires confirmDeleteSource=true)
@@ -420,8 +432,9 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_merge", map[string]any{
 		"sourceId": splitID, "targetId": cableID, "attachmentMode": "move", "sourceDisposition": "delete", "confirmDeleteSource": true,
 	})), &mergeRes))
-	assert.Equal(t, float64(5), mergeRes["target"].(map[string]any)["quantity"])
-	assert.Equal(t, float64(1), mergeRes["copiedAttachments"])
+	assert.InDelta(t, float64(5), mergeRes["target"].(map[string]any)["quantity"], 0)
+	assert.InDelta(t, float64(50), mergeRes["target"].(map[string]any)[testKeyPurchasePrice], 0)
+	assert.InDelta(t, float64(1), mergeRes["copiedAttachments"], 0)
 
 	// Incremental sync includes archived items + snapshot IDs
 	var chgRes map[string]any
@@ -461,24 +474,24 @@ func TestMCP_FullInventoryAssistantWorkflow(t *testing.T) {
 	itemID := intake["id"].(string)
 	origPhoto := makeTestPNG(t, color.RGBA{R: 12, G: 120, B: 200, A: 255})
 	o.ok("attachments_upload", map[string]any{
-		"itemId":        itemID,
-		"filename":      "intake-photo.png",
-		"type":          "photo",
-		"primary":       true,
-		"contentBase64": base64.StdEncoding.EncodeToString(origPhoto),
+		testKeyItemID:        itemID,
+		testKeyFilename:      "intake-photo.png",
+		"type":               "photo",
+		"primary":            true,
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(origPhoto),
 	})
 
 	// 1. Discover new items missing manufacturer & valuation.
 	var discovered map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("inventory_query", map[string]any{
 		"isLocation":    false,
-		"missingFields": []string{"manufacturer", "estimatedMarketValue"},
+		"missingFields": []string{"manufacturer", testKeyEMV},
 	})), &discovered))
-	require.Equal(t, float64(1), discovered["total"])
+	require.InDelta(t, float64(1), discovered["total"], 0)
 
 	// 2. Read original photo bytes.
 	var attList map[string]any
-	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_list", map[string]any{"itemId": itemID})), &attList))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("attachments_list", map[string]any{testKeyItemID: itemID})), &attList))
 	photoID := attList["attachments"].([]any)[0].(map[string]any)["id"].(string)
 	code, rawPhotoResp := o.callRaw(o.token, "attachments_get", map[string]any{"id": photoID, "mode": "original"})
 	require.Equal(t, 200, code)
@@ -499,20 +512,20 @@ func TestMCP_FullInventoryAssistantWorkflow(t *testing.T) {
 		"manufacturer":                      "DeWalt",
 		"modelNumber":                       "DCD777",
 		"serialNumber":                      "000987654",
-		"purchasePrice":                     199.99,
+		testKeyPurchasePrice:                199.99,
 		"purchaseFrom":                      "Hardware Store",
 		"purchaseDate":                      "2024-06-15",
 		"warrantyDetails":                   "3-year limited",
 		"warrantyExpires":                   "2027-06-15",
-		"parentId":                          loc["id"].(string),
+		keyParentID:                         loc["id"].(string),
 		"tagIds":                            []string{tag["id"].(string)},
-		"estimatedMarketValue":              125.00,
-		"estimatedMarketValueDate":          today,
+		testKeyEMV:                          125.00,
+		testKeyEMVDate:                      today,
 		"estimatedMarketValueJustification": "Comparable used listings",
 	})
 	o.ok("items_custom_fields_set", map[string]any{
-		"itemId": itemID,
-		"fields": []map[string]any{
+		testKeyItemID: itemID,
+		testKeyFields: []map[string]any{
 			{"name": "UPC", "type": "text", "textValue": "00885911456789"},
 			{"name": "Voltage", "type": "number", "numberValue": 20},
 		},
@@ -522,22 +535,22 @@ func TestMCP_FullInventoryAssistantWorkflow(t *testing.T) {
 	receiptPDF := makeTestPDF("dewalt-receipt")
 	manualPDF := makeTestPDF("dewalt-manual")
 	o.ok("attachments_upload", map[string]any{
-		"itemId": itemID, "filename": "receipt.pdf", "type": "receipt",
-		"contentBase64": base64.StdEncoding.EncodeToString(receiptPDF),
+		testKeyItemID: itemID, testKeyFilename: "receipt.pdf", "type": "receipt",
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(receiptPDF),
 	})
 	o.ok("attachments_upload", map[string]any{
-		"itemId": itemID, "filename": "manual.pdf", "type": "manual",
-		"contentBase64": base64.StdEncoding.EncodeToString(manualPDF),
+		testKeyItemID: itemID, testKeyFilename: "manual.pdf", "type": "manual",
+		testKeyContentBase64: base64.StdEncoding.EncodeToString(manualPDF),
 	})
 
 	// 5. Refresh complete dashboard via query, CSV export, and valuation report.
 	var dash map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("inventory_query", map[string]any{"isLocation": false, "view": "summary"})), &dash))
-	require.Equal(t, float64(1), dash["total"])
+	require.InDelta(t, float64(1), dash["total"], 0)
 	row := dash["items"].([]any)[0].(map[string]any)
 	assert.Equal(t, "DeWalt Cordless Drill", row["name"])
-	assert.Equal(t, float64(3), row["attachmentCount"])
-	assert.Equal(t, float64(2), row["customFieldCount"])
+	assert.InDelta(t, float64(3), row["attachmentCount"], 0)
+	assert.InDelta(t, float64(2), row["customFieldCount"], 0)
 
 	var csvOut map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("inventory_export_csv", nil)), &csvOut))
@@ -546,5 +559,5 @@ func TestMCP_FullInventoryAssistantWorkflow(t *testing.T) {
 
 	var valOut map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("reporting_valuation_summary", nil)), &valOut))
-	assert.Equal(t, float64(125), valOut["totals"].(map[string]any)["marketValueTotal"])
+	assert.InDelta(t, float64(125), valOut["totals"].(map[string]any)["marketValueTotal"], 0)
 }

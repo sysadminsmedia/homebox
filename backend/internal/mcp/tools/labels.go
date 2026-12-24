@@ -104,7 +104,7 @@ func labelTools(env *Env) []ToolDef {
 				return ToolContentResult{
 					Value: map[string]any{
 						"filename": filename,
-						"count":    len(entries),
+						keyCount:   len(entries),
 						"notFound": notFound,
 					},
 					Binaries: []BinaryContent{

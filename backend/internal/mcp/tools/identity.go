@@ -30,7 +30,7 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 				"identifier":    propStr("UUID, asset ID (e.g. '000-001'), scanned barcode, or exact name"),
 				"kind":          propEnum("Lookup mode (default auto)", "auto", "uuid", "assetId", "barcode", "exactName"),
 				"caseSensitive": propBool("Case-sensitive match for exactName/barcode (default false for name, true for barcode)"),
-				"isLocation":    propBool("Optional filter to restrict matches to locations (true) or items (false)"),
+				keyIsLocation:   propBool("Optional filter to restrict matches to locations (true) or items (false)"),
 			}, "identifier"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -40,13 +40,13 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 				raw, _ := getString(args, "identifier")
 				raw = strings.TrimSpace(raw)
 				if raw == "" {
-					return nil, NewStructuredError("validation_error", "identifier is required")
+					return nil, NewStructuredError(errCodeValidation, "identifier is required")
 				}
 				kind, _ := getString(args, "kind")
 				if kind == "" {
 					kind = "auto"
 				}
-				isLocPtr := getBoolPtr(args, "isLocation")
+				isLocPtr := getBoolPtr(args, keyIsLocation)
 
 				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
 				if err != nil {
@@ -143,7 +143,7 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 				switch len(views) {
 				case 0:
 					return map[string]any{
-						"status":     "not_found",
+						"status":     errCodeNotFound,
 						"identifier": raw,
 						"candidates": []any{},
 					}, nil
@@ -160,7 +160,7 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 						"status":     "ambiguous",
 						"identifier": raw,
 						"matchedBy":  matchedBy,
-						"count":      len(views),
+						keyCount:     len(views),
 						"candidates": views,
 					}, nil
 				}
@@ -172,14 +172,14 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"includeArchived": propBool("Include archived items in counts (default false)"),
+				keyIncludeArchived: propBool("Include archived items in counts (default false)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				includeArchived, _ := getBool(args, "includeArchived")
+				includeArchived, _ := getBool(args, keyIncludeArchived)
 				tags, err := env.Repos.Tags.GetAll(ctx, sc.GID)
 				if err != nil {
 					return nil, err
@@ -274,8 +274,8 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 					tree = append(tree, build(r, "", map[uuid.UUID]bool{}))
 				}
 				return map[string]any{
-					"count": len(tags),
-					"tree":  tree,
+					keyCount: len(tags),
+					"tree":   tree,
 				}, nil
 			},
 		},
@@ -308,7 +308,7 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 				}
 				id, err := requireUUID(args, "id")
 				if err != nil {
-					return nil, NewStructuredError("validation_error", err.Error())
+					return nil, NewStructuredError(errCodeValidation, err.Error())
 				}
 				return env.Repos.EntityTemplates.GetOne(ctx, sc.GID, id)
 			},
