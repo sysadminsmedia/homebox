@@ -93,8 +93,11 @@
       </span>
     </div>
 
-    <!-- tabindex lets keyboard users scroll the pages -->
-    <div ref="scroller" tabindex="0" class="min-h-0 flex-1 overflow-auto rounded bg-muted [scrollbar-gutter:stable]">
+    <!--
+      tabindex lets keyboard users scroll the pages. The vertical scrollbar is always there so
+      that pages arriving does not narrow them, which would draw them all a second time.
+    -->
+    <div ref="scroller" tabindex="0" class="min-h-0 flex-1 overflow-x-auto overflow-y-scroll rounded bg-muted">
       <p v-if="failure" role="alert" class="p-6 text-center">
         {{ $t(`components.item.pdf_viewer.${failure}`) }}
       </p>
@@ -110,6 +113,7 @@
           :document="pdf"
           :page-number="page"
           :width="pageWidth"
+          :scroller="scroller"
           :fallback-ratio="firstPageRatio"
         />
       </div>

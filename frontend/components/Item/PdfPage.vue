@@ -12,6 +12,8 @@
     width: number;
     /** height / width assumed until this page has been read. */
     fallbackRatio: number;
+    /** The element the pages scroll inside. */
+    scroller: HTMLElement | null;
   }>();
 
   const holder = ref<HTMLDivElement | null>(null);
@@ -80,8 +82,9 @@
     entries => {
       visible.value = entries.at(-1)?.isIntersecting ?? false;
     },
-    // Render a little ahead of the scroll position.
-    { rootMargin: "500px" }
+    // Render a little ahead of the scroll position. The margin only reaches past the
+    // scroller's edges when the scroller itself is the root.
+    { root: () => props.scroller, rootMargin: "500px" }
   );
 
   watch(

@@ -161,16 +161,57 @@ test.describe("PDF attachment viewer", () => {
 
       await expect(dialog.getByText("3 pages", { exact: true })).toBeVisible();
 
-      // Zooming re-renders the page at the larger size.
-      const before = (await canvas.boundingBox())!.width;
+      // Zooming re-renders the page at the larger size. The canvas is replaced when that
+      // happens, so measure the page holding it.
+      const holder = dialog.getByTestId("pdf-page").first();
+      const before = (await holder.boundingBox())!.width;
       await dialog.getByRole("button", { name: "Zoom in" }).click();
-      await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(before);
+      await expect.poll(async () => (await holder.boundingBox())!.width).toBeGreaterThan(before);
       await expect.poll(() => canvas.evaluate(hasInk)).toBe(true);
 
       await dialog.getByRole("button", { name: "Close" }).click();
       await expect(dialog).toBeHidden();
     });
   }
+
+  // A page is redrawn whenever its width changes, so it must not change while opening.
+  // Browsers without `scrollbar-gutter` used to shrink it once the scrollbar appeared.
+  test("lays pages out at their final width straight away", async ({ page, request }) => {
+    const fixture = await seed(request);
+    await upload(request, fixture.token, fixture.itemId, "manual.pdf", makePdf(3));
+
+    await login(page, fixture);
+    await page.goto(`/item/${fixture.itemId}`);
+    await page.evaluate(() => {
+      const widths = new Set<string>();
+      Object.assign(window, { widths });
+      new MutationObserver(() => {
+        const first = document.querySelector<HTMLElement>("[data-testid=pdf-page]");
+        if (first) widths.add(first.style.width);
+      }).observe(document.body, { attributes: true, childList: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "View PDF" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "manual.pdf" });
+    await expect.poll(() => dialog.locator("canvas").first().evaluate(hasInk)).toBe(true);
+    const widths = await page.evaluate(() => [...(window as unknown as { widths: Set<string> }).widths]);
+    expect(widths).toHaveLength(1);
+  });
+
+  test("draws the next page before it is scrolled to", async ({ page, request }) => {
+    const fixture = await seed(request);
+    await upload(request, fixture.token, fixture.itemId, "manual.pdf", makePdf(3));
+
+    await login(page, fixture);
+    await page.goto(`/item/${fixture.itemId}`);
+    await page.getByRole("button", { name: "View PDF" }).click();
+
+    // At half size the second page starts just below the fold.
+    const dialog = page.getByRole("dialog", { name: "manual.pdf" });
+    await dialog.getByRole("button", { name: "Zoom out" }).click();
+    await dialog.getByRole("button", { name: "Zoom out" }).click();
+    await expect(dialog.getByTestId("pdf-page").nth(1).locator("canvas")).toBeAttached();
+  });
 
   test("deletes the attachment from the viewer", async ({ page, request }) => {
     const fixture = await seed(request);
