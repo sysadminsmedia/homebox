@@ -24,6 +24,8 @@ import (
 	_ "github.com/sysadminsmedia/homebox/backend/pkgs/cgofreesqlite"
 )
 
+const fakeEmbedModel = "fake-v1"
+
 type fakeEmbedProvider struct {
 	mu           sync.Mutex
 	name         string
@@ -104,7 +106,7 @@ func TestEmbeddingEngine_ReindexHashCacheAndCascade(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -175,7 +177,7 @@ func TestEmbeddingEngine_TieredHybridRankingAndQueryCache(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -249,7 +251,7 @@ func TestEmbeddingEngine_CircuitBreakerFallback(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -296,7 +298,7 @@ func TestEmbeddingEngine_ConcurrentRankAndReindex(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -361,7 +363,7 @@ func TestEmbeddingEngine_IncludesFullLocationPath(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
