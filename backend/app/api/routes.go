@@ -208,6 +208,7 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 
 		r.Get("/value", chain.ToHandlerFunc(v1Ctrl.HandleValueReport(), userMW...))
 		r.Post("/value/history", chain.ToHandlerFunc(v1Ctrl.HandleValueHistoryImport(), userMW...))
+		r.Delete("/value/history/{date}", chain.ToHandlerFunc(v1Ctrl.HandleValueHistoryDelete(), userMW...))
 
 		// Action endpoints
 		r.Post("/actions/ensure-asset-ids", chain.ToHandlerFunc(v1Ctrl.HandleEnsureAssetID(), userMW...))

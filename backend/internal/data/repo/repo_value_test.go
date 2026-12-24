@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 )
 
 // valueFixture is a collection of its own, so totals are not shared.
@@ -181,4 +182,27 @@ func TestValueRecordMonthly(t *testing.T) {
 	h = f.history()
 	require.Len(t, h, 3)
 	assert.InDelta(t, 2, h[2].Total, 0.001)
+}
+
+func TestValueReport_StaleLocationOverrideFallsBack(t *testing.T) {
+	ctx := context.Background()
+	f, other := newValueFixture(t), newValueFixture(t)
+
+	attic := f.location("attic", uuid.Nil)
+	product := f.create("product", f.itemType, attic, uuid.Nil)
+	part := f.create("part", f.itemType, product, f.location("basement", uuid.Nil))
+	foreign := f.create("foreign", f.itemType, attic, uuid.Nil)
+
+	// An override whose target stopped being a location, and one that points
+	// into another collection.
+	target, err := tClient.Entity.Query().Where(entity.ID(part)).QueryLocation().Only(ctx)
+	require.NoError(t, err)
+	require.NoError(t, tClient.Entity.UpdateOneID(target.ID).SetEntityTypeID(f.itemType).Exec(ctx))
+	require.NoError(t, tClient.Entity.UpdateOneID(foreign).SetLocationID(other.location("theirs", uuid.Nil)).Exec(ctx))
+
+	_, items := f.report()
+	for _, name := range []string{"part", "foreign"} {
+		require.NotNil(t, items[name].LocationID, name)
+		assert.Equal(t, attic, *items[name].LocationID, name)
+	}
 }

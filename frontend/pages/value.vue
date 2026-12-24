@@ -41,14 +41,23 @@
   const money = shallowRef<(value: number) => string>(value => String(value));
 
   async function load() {
-    const { data, error } = await api.value.get();
-    failed.value = !!error;
-    if (!error) report.value = data;
+    try {
+      const { data, error } = await api.value.get();
+      failed.value = !!error;
+      if (!error) report.value = data;
+    } catch {
+      // The request itself rejects when the server cannot be reached.
+      failed.value = true;
+    }
   }
 
-  onMounted(async () => {
-    money.value = await useFormatCurrency();
-    await load();
+  onMounted(() => {
+    // Not awaited together: a failure to format must not stop the report.
+    useFormatCurrency().then(
+      format => (money.value = format),
+      () => {}
+    );
+    load();
   });
 
   // A bulk revaluation sends many events; one reload after them is enough.
@@ -171,6 +180,7 @@
           <h2 class="mb-3 text-lg font-medium">{{ $t("value.inventory") }}</h2>
           <p v-if="report.items.length === 0" class="text-sm">{{ $t("value.empty") }}</p>
           <template v-else>
+            <p v-if="all?.valued === 0" class="mb-3 text-sm">{{ $t("value.no_estimates") }}</p>
             <div class="mb-3 flex flex-wrap items-center gap-2">
               <Input v-model="filters.q" type="search" class="w-full sm:w-56" :placeholder="$t('value.search')" />
               <Select v-model="filters.scope">
@@ -239,7 +249,7 @@
           </template>
         </section>
 
-        <section class="grid gap-4 lg:grid-cols-2">
+        <section v-if="report.items.length > 0" class="grid gap-4 lg:grid-cols-2">
           <ValueBreakdown
             :title="$t('value.by_location')"
             :hint="$t('value.location_hint')"

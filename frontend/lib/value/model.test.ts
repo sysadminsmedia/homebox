@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { ValueItem, ValueReport } from "../api/types/data-contracts";
 import {
   type Filters,
+  barWidth,
   buildIndex,
   filterItems,
   groupByLocation,
@@ -194,4 +195,24 @@ test("treeOptions lists each node under its parent, by name", () => {
     ["y", { id: "y", name: "Y", parentId: "x" }],
   ]);
   expect(treeOptions(cycle)).toHaveLength(2);
+});
+
+test.each(["=", "+", "-", "@", " =", "\n+", "\t-", "\r\n@", "\t", "\r"])(
+  "toCsv neutralizes %j in item, location and tag names",
+  start => {
+    const name = `${start}1`;
+    const nasty = buildIndex({
+      history: [],
+      locations: [{ id: "l", name }],
+      tags: [tag("t", name)],
+      items: [item("i", 1, { name, locationId: "l", tagIds: ["t"] })],
+    });
+    const csv = toCsv(nasty, nasty.items, "https://host");
+    expect(csv.split(`"'${name}"`)).toHaveLength(4);
+  }
+);
+
+test("barWidth is a share of the largest group, never negative", () => {
+  expect(barWidth(5, 10)).toBe("50%");
+  expect(barWidth(-5, 10)).toBe("0%");
 });

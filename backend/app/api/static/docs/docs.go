@@ -4026,8 +4026,36 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/repo.ValueSnapshot"
+                            "$ref": "#/definitions/repo.ValueSnapshotImport"
                         }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/value/history/{date}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Removes the history point for a date.",
+                "tags": [
+                    "Value"
+                ],
+                "summary": "Delete Valuation History Point",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Date (YYYY-MM-DD)",
+                        "name": "date",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -8160,8 +8188,28 @@ const docTemplate = `{
         },
         "repo.ValueSnapshot": {
             "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "household": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "itemCount": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "number"
+                }
+            }
+        },
+        "repo.ValueSnapshotImport": {
+            "type": "object",
             "required": [
-                "date"
+                "date",
+                "itemCount",
+                "total"
             ],
             "properties": {
                 "date": {

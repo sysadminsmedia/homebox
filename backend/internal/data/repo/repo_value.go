@@ -49,10 +49,19 @@ type (
 
 	// ValueSnapshot is one point of the valuation history.
 	ValueSnapshot struct {
+		Date      string   `json:"date"`
+		Total     float64  `json:"total"`
+		Household *float64 `json:"household" extensions:"x-nullable"`
+		ItemCount int      `json:"itemCount"`
+	}
+
+	// ValueSnapshotImport is a history point sent by a client. The figures are
+	// pointers so that a missing one is rejected instead of being saved as 0.
+	ValueSnapshotImport struct {
 		Date      string   `json:"date"      validate:"required,datetime=2006-01-02"`
-		Total     float64  `json:"total"     validate:"gte=0"`
+		Total     *float64 `json:"total"     validate:"required,gte=0"`
 		Household *float64 `json:"household" validate:"omitempty,gte=0"              extensions:"x-nullable"`
-		ItemCount int      `json:"itemCount" validate:"gte=0"`
+		ItemCount *int     `json:"itemCount" validate:"required,gte=0"`
 	}
 
 	ValueReport struct {
@@ -166,10 +175,13 @@ func (r *ValueRepository) inventory(ctx context.Context, gid uuid.UUID) (ValueRe
 			AsOf:     types.DateFromDBTime(e.EstimatedMarketValueDate),
 			TagIDs:   make([]uuid.UUID, 0, len(e.Edges.Tag)),
 		}
+		// As in EntityRepository.Tree, an override only counts while its target
+		// is still a location in this collection.
+		item.LocationID = ancestorLocation(e)
 		if l := e.Edges.Location; l != nil {
-			item.LocationID = &l.ID
-		} else {
-			item.LocationID = ancestorLocation(e)
+			if target, ok := byID[l.ID]; ok && isLocation(target) {
+				item.LocationID = &target.ID
+			}
 		}
 		for _, t := range e.Edges.Tag {
 			item.TagIDs = append(item.TagIDs, t.ID)
@@ -250,6 +262,15 @@ func (r *ValueRepository) ImportSnapshot(ctx context.Context, gid uuid.UUID, s V
 		}
 		return update.Exec(ctx)
 	})
+}
+
+// DeleteSnapshot removes the history point on a date and reports whether there
+// was one.
+func (r *ValueRepository) DeleteSnapshot(ctx context.Context, gid uuid.UUID, date string) (bool, error) {
+	n, err := r.db.ValueSnapshot.Delete().
+		Where(valuesnapshot.GroupID(gid), valuesnapshot.Date(date)).
+		Exec(ctx)
+	return n > 0, err
 }
 
 // RecordMonthly keeps one automatic history point per month up to date. A

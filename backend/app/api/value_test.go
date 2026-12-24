@@ -20,6 +20,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 )
 
+const testDate = "2026-01-01"
+
 func (o *mcpOwner) rest(method, path, token string, body any) *httptest.ResponseRecorder {
 	o.t.Helper()
 	raw, err := json.Marshal(body)
@@ -55,7 +57,7 @@ func TestValueReportAPI(t *testing.T) {
 
 	other, err := o.a.repos.Groups.GroupCreate(ctx, "other", uuid.Nil)
 	require.NoError(t, err)
-	require.NoError(t, o.a.repos.Value.ImportSnapshot(ctx, other.ID, repo.ValueSnapshot{Date: "2026-01-01", Total: 9}))
+	require.NoError(t, o.a.repos.Value.ImportSnapshot(ctx, other.ID, repo.ValueSnapshot{Date: testDate, Total: 9}))
 
 	got := o.valueReport()
 	require.Len(t, got.Items, 1)
@@ -78,18 +80,47 @@ func TestValueHistoryImportAPI(t *testing.T) {
 		"date format":    point("01/02/2026", 1),
 		"impossible day": point("2026-02-30", 1),
 		"no date":        point("", 1),
-		"negative total": point("2026-01-01", -1),
+		"negative total": point(testDate, -1),
+		"no total":       {"date": testDate, "itemCount": 1},
+		"null total":     {"date": testDate, "total": nil, "itemCount": 1},
+		"no item count":  {"date": testDate, "total": 1},
+		"future date":    point(time.Now().AddDate(0, 0, 3).Format(time.DateOnly), 1),
 	} {
 		code := post(bad)
 		assert.True(t, code >= 400 && code < 500, "%s: got %d", name, code)
 	}
 
-	require.Equal(t, http.StatusNoContent, post(point("2026-01-01", 1)))
-	require.Equal(t, http.StatusNoContent, post(point("2026-01-01", 2)))
+	require.Equal(t, http.StatusNoContent, post(point(testDate, 1)))
+	require.Equal(t, http.StatusNoContent, post(point(testDate, 2)))
 
 	history := o.valueReport().History
 	require.Len(t, history, 1)
 	assert.InDelta(t, 2, history[0].Total, 0.001)
+}
+
+func TestValueHistoryDeleteAPI(t *testing.T) {
+	ctx := context.Background()
+	o := newMCPOwner(t)
+	other, err := o.a.repos.Groups.GroupCreate(ctx, "other", uuid.Nil)
+	require.NoError(t, err)
+	for _, date := range []string{testDate, "2026-02-01"} {
+		require.NoError(t, o.a.repos.Value.ImportSnapshot(ctx, other.ID, repo.ValueSnapshot{Date: date, Total: 9}))
+	}
+	require.Equal(t, http.StatusNoContent, o.rest(http.MethodPost, "/value/history", o.token,
+		map[string]any{"date": testDate, "total": 0, "itemCount": 0}).Code, "explicit zeros are values")
+	remove := func(date, token string) int {
+		return o.rest(http.MethodDelete, "/value/history/"+date, token, nil).Code
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, remove(testDate, ""))
+	assert.Equal(t, http.StatusNotFound, remove("2026-02-01", o.token), "another collection's point")
+	require.Len(t, o.valueReport().History, 1)
+	require.Equal(t, http.StatusNoContent, remove(testDate, o.token))
+	assert.Empty(t, o.valueReport().History)
+
+	theirs, err := o.a.repos.Value.Report(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Len(t, theirs.History, 2)
 }
 
 func TestValueSnapshotsTask(t *testing.T) {

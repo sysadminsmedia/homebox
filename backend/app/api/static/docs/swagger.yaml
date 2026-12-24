@@ -2882,6 +2882,18 @@ definitions:
       date:
         type: string
       household:
+        type: number
+        x-nullable: true
+      itemCount:
+        type: integer
+      total:
+        type: number
+    type: object
+  repo.ValueSnapshotImport:
+    properties:
+      date:
+        type: string
+      household:
         minimum: 0
         type: number
         x-nullable: true
@@ -2893,6 +2905,8 @@ definitions:
         type: number
     required:
     - date
+    - itemCount
+    - total
     type: object
   repo.ValueTag:
     properties:
@@ -5829,13 +5843,30 @@ paths:
         name: payload
         required: true
         schema:
-          $ref: '#/definitions/repo.ValueSnapshot'
+          $ref: '#/definitions/repo.ValueSnapshotImport'
       responses:
         "204":
           description: No Content
       security:
       - Bearer: []
       summary: Import Valuation History Point
+      tags:
+      - Value
+  /v1/value/history/{date}:
+    delete:
+      description: Removes the history point for a date.
+      parameters:
+      - description: Date (YYYY-MM-DD)
+        in: path
+        name: date
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete Valuation History Point
       tags:
       - Value
 schemes:

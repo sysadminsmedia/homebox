@@ -1631,6 +1631,7 @@
         "load_failed": "Could not load the value report.",
         "location_hint": "Totals include every sublocation. Select a row to drill down.",
         "next": "Next",
+        "no_estimates": "No market value estimates yet.",
         "no_location": "No location",
         "no_match": "No matching items.",
         "page_of": "Page {page} of {pages}",

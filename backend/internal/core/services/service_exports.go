@@ -103,6 +103,8 @@ type tableSpec struct {
 	// mergeKey is a column that is unique within a group: an imported row
 	// whose value the group already has is skipped.
 	mergeKey string
+	// beforeMerge adjusts a merged row against what the group already has.
+	beforeMerge func(ctx context.Context, db sqlQuerier, dialect string, gid uuid.UUID, row map[string]any) error
 }
 
 // exportTables defines the export/import schema. Order matters: imports run
@@ -209,12 +211,13 @@ var exportTables = []tableSpec{
 	},
 	{
 		// Valuation history cannot be rebuilt, so an import only ever adds to it.
-		name:       "value_snapshots",
-		scope:      "group_id = ?",
-		pkCol:      "id",
-		groupCols:  []string{"group_id"},
-		keepOnWipe: true,
-		mergeKey:   "date",
+		name:        "value_snapshots",
+		scope:       "group_id = ?",
+		pkCol:       "id",
+		groupCols:   []string{"group_id"},
+		keepOnWipe:  true,
+		mergeKey:    "date",
+		beforeMerge: demoteSecondAutomaticPoint,
 	},
 }
 
@@ -898,7 +901,7 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		return fmt.Errorf("wipe before import: %w", err)
 	}
 
-	idMap, err := s.replayImportRows(ctx, tx, zr, gid, userID, mf.GroupID)
+	idMap, kept, err := s.replayImportRows(ctx, tx, zr, gid, userID, mf.GroupID)
 	if err != nil {
 		return err
 	}
@@ -927,6 +930,9 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		// disk; on retry the same content hashes will write to the same paths.
 		if werr := wipeGroup(ctx, s.db.Sql(), s.dialect, gid); werr != nil {
 			log.Err(werr).Stringer("gid", gid).Msg("import job: blob restore failed and rollback wipe also failed; group left in partially imported state")
+		}
+		if derr := deleteKeptRows(ctx, s.db.Sql(), s.dialect, kept); derr != nil {
+			log.Err(derr).Stringer("gid", gid).Msg("import job: could not remove the rows merged by the failed import")
 		}
 		return fmt.Errorf("restore attachments: %w", err)
 	}
@@ -1231,16 +1237,62 @@ func valueToBool(v any) (bool, error) {
 	}
 }
 
+// keptRow is a row an import added to a table that wipeGroup leaves alone.
+type keptRow struct {
+	table, pkCol, id string
+}
+
 // insertImportRow inserts one archive row, skipping it when spec merges and the
-// group already has one with the same mergeKey value.
-func insertImportRow(ctx context.Context, db sqlExecQuerier, dialect string, spec tableSpec, gid uuid.UUID, row map[string]any) error {
+// group already has one with the same mergeKey value. It reports whether the
+// row was inserted.
+func insertImportRow(ctx context.Context, db sqlExecQuerier, dialect string, spec tableSpec, gid uuid.UUID, row map[string]any) (bool, error) {
 	if spec.mergeKey != "" {
 		exists, err := rowExists(ctx, db, dialect, spec, gid, row[spec.mergeKey])
 		if err != nil || exists {
-			return err
+			return false, err
 		}
 	}
-	return insertRow(ctx, db, dialect, spec.name, row)
+	if spec.beforeMerge != nil {
+		if err := spec.beforeMerge(ctx, db, dialect, gid, row); err != nil {
+			return false, err
+		}
+	}
+	return true, insertRow(ctx, db, dialect, spec.name, row)
+}
+
+// demoteSecondAutomaticPoint makes an imported automatic history point a fixed
+// one when the group already has an automatic point that month. The daily task
+// updates only one, so a second would be left looking live.
+func demoteSecondAutomaticPoint(ctx context.Context, db sqlQuerier, dialect string, gid uuid.UUID, row map[string]any) error {
+	date, _ := row["date"].(string)
+	if row["automatic"] != true || len(date) < len("2006-01") {
+		return nil
+	}
+	q := "SELECT 1 FROM value_snapshots WHERE group_id = " + placeholder(dialect, 1) +
+		" AND automatic = " + placeholder(dialect, 2) +
+		" AND date LIKE " + placeholder(dialect, 3)
+	rows, err := db.QueryContext(ctx, q, gid.String(), true, date[:len("2006-01")]+"-%")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	if rows.Next() {
+		row["automatic"] = false
+	}
+	return rows.Err()
+}
+
+// deleteKeptRows undoes the merged rows of an import that failed after commit.
+func deleteKeptRows(ctx context.Context, db sqlExecer, dialect string, rows []keptRow) error {
+	for _, r := range rows {
+		// Table and column names come from exportTables, never from the archive.
+		q := "DELETE FROM " + quoteIdent(dialect, r.table) +
+			" WHERE " + quoteIdent(dialect, r.pkCol) + " = " + placeholder(dialect, 1)
+		if _, err := db.ExecContext(ctx, q, r.id); err != nil {
+			return fmt.Errorf("delete from %s: %w", r.table, err)
+		}
+	}
+	return nil
 }
 
 // rowExists reports whether the group already has a row in spec's table with
@@ -1395,7 +1447,7 @@ func enforceZipUncompressedLimit(zr *zip.Reader, uploadSize int64) error {
 // first INSERT can succeed before the referenced row exists. Returns
 // idMap[table][oldID]=newID so the post-commit blob restore can resolve
 // attachment file names back to the just-inserted rows.
-func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zip.Reader, gid, userID, srcGroupID uuid.UUID) (map[string]map[string]string, error) {
+func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zip.Reader, gid, userID, srcGroupID uuid.UUID) (map[string]map[string]string, []keptRow, error) {
 	idMap := make(map[string]map[string]string)
 	rememberID := func(table, oldID, newID string) {
 		if _, ok := idMap[table]; !ok {
@@ -1452,11 +1504,12 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 		table, col, newID, oldFKValue, targetTable string
 	}
 	var deferred []deferredUpdate
+	var kept []keptRow
 
 	for _, spec := range exportTables {
 		rows, err := readTableJSON(zr, spec.name+".json")
 		if err != nil {
-			return nil, fmt.Errorf("read %s.json: %w", spec.name, err)
+			return nil, nil, fmt.Errorf("read %s.json: %w", spec.name, err)
 		}
 		if len(rows) == 0 {
 			continue
@@ -1465,23 +1518,23 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 		// whole file and an inventory can carry tens of thousands of entities.
 		boolCols, err := boolColumns(ctx, tx, s.dialect, spec.name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		dbFKCols, err := fkColumns(ctx, tx, s.dialect, spec.name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		knownFKCols := specFKCols(spec)
 		for _, row := range rows {
 			if err := rejectUnmappedFKColumns(row, spec.name, dbFKCols, knownFKCols); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if err := coerceBoolColumns(row, boolCols); err != nil {
-				return nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 			newID, err := remapImportRow(row, spec, gid, userID, srcGroupID, remapFK, rememberID)
 			if err != nil {
-				return nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 			for col, target := range spec.deferCols {
 				if v, ok := row[col]; ok && v != nil && v != "" {
@@ -1497,8 +1550,12 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 					row[col] = nil
 				}
 			}
-			if err := insertImportRow(ctx, tx, s.dialect, spec, gid, row); err != nil {
-				return nil, fmt.Errorf("insert %s: %w", spec.name, err)
+			inserted, err := insertImportRow(ctx, tx, s.dialect, spec, gid, row)
+			if err != nil {
+				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
+			}
+			if inserted && spec.keepOnWipe {
+				kept = append(kept, keptRow{table: spec.name, pkCol: spec.pkCol, id: newID})
 			}
 		}
 	}
@@ -1507,16 +1564,16 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 	for _, d := range deferred {
 		newFK, err := remapFK(d.targetTable, d.oldFKValue)
 		if err != nil {
-			return nil, fmt.Errorf("deferred update %s.%s: %w", d.table, d.col, err)
+			return nil, nil, fmt.Errorf("deferred update %s.%s: %w", d.table, d.col, err)
 		}
 		q := fmt.Sprintf("UPDATE %s SET %s = %s WHERE id = %s",
 			d.table, d.col, placeholder(s.dialect, 1), placeholder(s.dialect, 2))
 		if _, err := tx.ExecContext(ctx, q, newFK, d.newID); err != nil {
-			return nil, fmt.Errorf("deferred update %s.%s: %w", d.table, d.col, err)
+			return nil, nil, fmt.Errorf("deferred update %s.%s: %w", d.table, d.col, err)
 		}
 	}
 
-	return idMap, nil
+	return idMap, kept, nil
 }
 
 // remapImportRow rewrites a single row in place: regenerates its PK, swaps

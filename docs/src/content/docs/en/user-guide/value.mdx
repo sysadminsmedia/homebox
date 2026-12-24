@@ -23,7 +23,7 @@ Items under that tag, or any tag below it, count as vehicles.
 
 Homebox records one point per month and keeps it up to date until the month ends.
 
-You can add earlier points with `POST /api/v1/value/history`, using an [API key](/en/api/):
+You can add earlier points with `POST /api/v1/value/history`, using an [API key](/en/api/authentication/):
 
 ```sh
 curl -X POST "$HOMEBOX_URL/api/v1/value/history" \
@@ -32,7 +32,14 @@ curl -X POST "$HOMEBOX_URL/api/v1/value/history" \
   -d '{"date": "2026-01-01", "total": 1000, "household": 800, "itemCount": 50}'
 ```
 
-`household` is optional. Posting a date again replaces that point. Add an `X-Tenant` header with the collection's ID
-if it is not your default collection.
+`date`, `total` and `itemCount` are required, `household` is optional, and the date cannot be in the future. Posting a
+date again replaces that point. Add an `X-Tenant` header with the collection's ID if it is not your default collection.
+
+To remove a point you added by mistake, use `DELETE /api/v1/value/history/{date}`:
+
+```sh
+curl -X DELETE "$HOMEBOX_URL/api/v1/value/history/2026-01-01" \
+  -H "Authorization: Bearer $HOMEBOX_API_KEY"
+```
 
 Importing a collection backup adds the history it contains and never removes any.

@@ -182,9 +182,11 @@ export function groupByTag(index: Index, items: ValueItem[], tagId: string): Val
   return byValue(groups);
 }
 
-// The same trigger characters as the backend's csv_formula.go: a spreadsheet
-// would run a cell starting with one of these.
-const neutralize = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+// A spreadsheet would run a cell starting with one of these, and some of them
+// skip leading whitespace first.
+const neutralize = (text: string) => (/^[\t\r\n ]*[=+\-@]|^[\t\r]/.test(text) ? `'${text}` : text);
+
+export const barWidth = (value: number, max: number) => `${Math.max(0, (value / max) * 100)}%`;
 
 export function toCsv(index: Index, items: ValueItem[], baseUrl: string): string {
   const base = baseUrl.replace(/\/+$/, "");

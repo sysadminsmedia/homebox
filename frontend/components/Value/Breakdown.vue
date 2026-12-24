@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
   import { Button } from "@/components/ui/button";
-  import type { ValueGroup } from "~~/lib/value/model";
+  import { type ValueGroup, barWidth } from "~~/lib/value/model";
 
   const props = defineProps<{
     title: string;
@@ -58,7 +58,7 @@
         >
           <div
             class="h-full rounded-full bg-primary"
-            :style="{ width: `${(group.value / max) * 100}%`, backgroundColor: group.color || undefined }"
+            :style="{ width: barWidth(group.value, max), backgroundColor: group.color || undefined }"
           />
         </div>
         <span class="text-right text-sm font-medium tabular-nums">{{ money(group.value) }}</span>

@@ -1780,6 +1780,13 @@ export interface ValueReport {
 
 export interface ValueSnapshot {
   date: Date | string;
+  household?: number | null;
+  itemCount: number;
+  total: number;
+}
+
+export interface ValueSnapshotImport {
+  date: Date | string;
   /** @min 0 */
   household?: number | null;
   /** @min 0 */

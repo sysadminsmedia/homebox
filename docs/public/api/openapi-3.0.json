@@ -4287,13 +4287,43 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/repo.ValueSnapshot"
+                                "$ref": "#/components/schemas/repo.ValueSnapshotImport"
                             }
                         }
                     },
                     "description": "History point",
                     "required": true
                 },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/value/history/{date}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Removes the history point for a date.",
+                "tags": [
+                    "Value"
+                ],
+                "summary": "Delete Valuation History Point",
+                "parameters": [
+                    {
+                        "description": "Date (YYYY-MM-DD)",
+                        "name": "date",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "204": {
                         "description": "No Content"
@@ -8451,8 +8481,28 @@
             },
             "repo.ValueSnapshot": {
                 "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string"
+                    },
+                    "household": {
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "itemCount": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "number"
+                    }
+                }
+            },
+            "repo.ValueSnapshotImport": {
+                "type": "object",
                 "required": [
-                    "date"
+                    "date",
+                    "itemCount",
+                    "total"
                 ],
                 "properties": {
                     "date": {

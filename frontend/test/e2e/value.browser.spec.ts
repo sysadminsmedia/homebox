@@ -71,3 +71,28 @@ test("the Value page totals items and follows the vehicle checkbox", async ({ pa
   await expect(card(page, "vehicles")).toContainText("4,321");
   await expect(card(page, "household")).not.toContainText("4,321");
 });
+
+test("the Value page explains a collection with no estimates", async ({ page }) => {
+  await registerAndLogin(page);
+  await page.goto("/value");
+  await expect(page.getByText("No items yet.")).toBeVisible();
+  await expect(page.getByText("No matching items.")).toBeHidden();
+
+  const created = await page.request.post("/api/v1/entities", {
+    data: { name: "Unpriced", description: "", quantity: 1 },
+  });
+  expect(created.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByText("No market value estimates yet.")).toBeVisible();
+});
+
+test("the Value page offers a retry when the server cannot be reached", async ({ page }) => {
+  await registerAndLogin(page);
+  await page.route("**/api/v1/value", route => route.abort());
+  await page.goto("/value");
+  await expect(page.getByRole("alert")).toContainText("Could not load the value report.");
+
+  await page.unroute("**/api/v1/value");
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("No items yet.")).toBeVisible();
+});
