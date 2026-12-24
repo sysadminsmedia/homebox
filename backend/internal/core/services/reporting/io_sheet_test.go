@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/types"
 )
 
 // Repeated fixture column headers used across header-parse test cases.
@@ -289,4 +290,65 @@ func Test_determineSeparator(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSheet_EstimatedMarketValueRoundTrip(t *testing.T) {
+	pos := 425.50
+	zero := 0.0
+	items := []repo.EntityOut{
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:                 "Positive",
+				PurchasePrice:        1000,
+				EstimatedMarketValue: &pos,
+			},
+			EstimatedMarketValueDate:          types.DateFromString("2026-12-01"),
+			EstimatedMarketValueJustification: "Completed eBay sales",
+		},
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:                 "Zero",
+				PurchasePrice:        500,
+				EstimatedMarketValue: &zero,
+			},
+			EstimatedMarketValueDate:          types.DateFromString("2026-12-02"),
+			EstimatedMarketValueJustification: "Obsolete",
+		},
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:          "Unset",
+				PurchasePrice: 200,
+			},
+		},
+	}
+
+	sheet := &IOSheet{}
+	require.NoError(t, sheet.ReadItems(t.Context(), items, uuid.Nil, nil, "https://homebox.example"))
+	out, err := sheet.CSV()
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	writer := csv.NewWriter(&buf)
+	require.NoError(t, writer.WriteAll(out))
+
+	imported := &IOSheet{}
+	require.NoError(t, imported.Read(&buf))
+	require.Len(t, imported.Rows, 3)
+
+	// Positive
+	require.NotNil(t, imported.Rows[0].EstimatedMarketValue)
+	assert.InDelta(t, 425.50, *imported.Rows[0].EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-12-01", imported.Rows[0].EstimatedMarketValueDate.String())
+	assert.Equal(t, "Completed eBay sales", imported.Rows[0].EstimatedMarketValueJustification)
+
+	// Zero
+	require.NotNil(t, imported.Rows[1].EstimatedMarketValue)
+	assert.Equal(t, 0.0, *imported.Rows[1].EstimatedMarketValue)
+	assert.Equal(t, "2026-12-02", imported.Rows[1].EstimatedMarketValueDate.String())
+	assert.Equal(t, "Obsolete", imported.Rows[1].EstimatedMarketValueJustification)
+
+	// Unset (must remain nil, not 0)
+	assert.Nil(t, imported.Rows[2].EstimatedMarketValue)
+	assert.True(t, imported.Rows[2].EstimatedMarketValueDate.Time().IsZero())
+	assert.Empty(t, imported.Rows[2].EstimatedMarketValueJustification)
 }
