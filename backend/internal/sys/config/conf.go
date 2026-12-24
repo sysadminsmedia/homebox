@@ -84,6 +84,10 @@ type MCPConf struct {
 	RateLimitEnabled         bool   `yaml:"rate_limit_enabled"          conf:"default:false"`
 	RateLimitRPM             int    `yaml:"rate_limit_rpm"              conf:"default:120"`
 	RateLimitBurst           int    `yaml:"rate_limit_burst"            conf:"default:30"`
+	CodemodeTimeoutSeconds   int    `yaml:"codemode_timeout_seconds"    conf:"default:30"`
+	CodemodeMaxCalls         int    `yaml:"codemode_max_calls"          conf:"default:100"`
+	CodemodeMaxLogBytes      int    `yaml:"codemode_max_log_bytes"      conf:"default:65536"`
+	CodemodeMaxResultBytes   int    `yaml:"codemode_max_result_bytes"   conf:"default:1048576"`
 }
 
 // Validate checks MCPConf values. PublicURL, when provided, must be an HTTPS
@@ -107,6 +111,18 @@ func (c MCPConf) Validate() error {
 	}
 	if c.RateLimitEnabled && (c.RateLimitRPM <= 0 || c.RateLimitBurst <= 0) {
 		return errors.New("mcp.rate_limit_rpm and mcp.rate_limit_burst must be positive when rate_limit_enabled is true")
+	}
+	if c.CodemodeTimeoutSeconds <= 0 {
+		return errors.New("mcp.codemode_timeout_seconds must be a positive integer")
+	}
+	if c.CodemodeMaxCalls <= 0 {
+		return errors.New("mcp.codemode_max_calls must be a positive integer")
+	}
+	if c.CodemodeMaxLogBytes <= 0 {
+		return errors.New("mcp.codemode_max_log_bytes must be a positive integer")
+	}
+	if c.CodemodeMaxResultBytes <= 0 {
+		return errors.New("mcp.codemode_max_result_bytes must be a positive integer")
 	}
 	if raw := strings.TrimSpace(c.PublicURL); raw != "" {
 		u, err := url.Parse(raw)

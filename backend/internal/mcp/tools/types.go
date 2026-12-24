@@ -94,6 +94,10 @@ type Config struct {
 	MaxBulkActionItems       int
 	MaxUploadBytes           int64
 	MaxInlineAttachmentBytes int64
+	CodemodeTimeoutSeconds   int
+	CodemodeMaxCalls         int
+	CodemodeMaxLogBytes      int
+	CodemodeMaxResultBytes   int
 	AllowRegistration        bool
 	AllowLocalLogin          bool
 	Demo                     bool

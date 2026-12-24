@@ -250,16 +250,13 @@
 
           <footer v-if="status" class="bottom-0 w-full pb-4 text-center">
             <p class="text-center text-sm">
-              <span
-                v-html="
-                  DOMPurify.sanitize(
-                    $t('global.footer.version_link', {
-                      version: status.build.version.replace(/^v/, ''),
-                      build: status.build.commit,
-                    })
-                  )
-                "
-              />
+              <a
+                :href="`https://github.com/piperswe/homebox-slop/commit/${encodeURIComponent(status.build.commit)}`"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ $t("global.build", { build: status.build.commit }) }}
+              </a>
               ~
               <span v-html="DOMPurify.sanitize($t('global.footer.api_link'))" />
             </p>

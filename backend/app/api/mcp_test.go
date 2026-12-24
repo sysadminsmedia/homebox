@@ -34,12 +34,16 @@ func newMCPTestRouter(t *testing.T, tune ...func(*config.Config)) (*app, *chi.Mu
 			APIKeyPepper: "test-api-key-pepper-32-bytes-long-minimum",
 		},
 		MCP: config.MCPConf{
-			Enabled:            true,
-			AppsEnabled:        true,
-			Readonly:           false,
-			LabelBrandingText:  "Homebox",
-			MaxBulkActionItems: 500,
-			BodyLimitBytes:     10 * 1024 * 1024,
+			Enabled:                true,
+			AppsEnabled:            true,
+			Readonly:               false,
+			LabelBrandingText:      "Homebox",
+			MaxBulkActionItems:     500,
+			BodyLimitBytes:         10 * 1024 * 1024,
+			CodemodeTimeoutSeconds: 30,
+			CodemodeMaxCalls:       100,
+			CodemodeMaxLogBytes:    65536,
+			CodemodeMaxResultBytes: 1024 * 1024,
 		},
 	}
 

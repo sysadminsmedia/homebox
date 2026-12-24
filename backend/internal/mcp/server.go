@@ -194,7 +194,8 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 
 	hasAnyApp := len(availableApps) > 0
 
-	for _, t := range tools.ActiveTools(env) {
+	activeTools := tools.ActiveTools(env)
+	for _, t := range activeTools {
 		tool := t
 		// If no MCP App bundles are embedded in this binary, omit app-only tools cleanly.
 		if tool.UI.IsAppOnly() && !hasAnyApp {
@@ -246,6 +247,21 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 			}
 		}
 		server.AddTool(sdkTool, toolHandler(env, tool))
+	}
+
+	for _, t := range codemodeTools(env, activeTools) {
+		tool := t
+		desc := tool.Description
+		if tool.Write {
+			desc = "[write] " + desc
+		}
+		server.AddTool(&sdkmcp.Tool{
+			Name:        tool.Name,
+			Title:       tool.Name,
+			Description: desc,
+			InputSchema: tool.InputSchema,
+			Annotations: codemodeAnnotations(tool.Write),
+		}, toolHandler(env, tool))
 	}
 
 	return server
