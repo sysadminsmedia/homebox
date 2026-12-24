@@ -803,7 +803,7 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelTemplatePrintButton :id="item.id" type="item" />
+              <LabelTemplatePrintButton :id="item.id" type="item" :name="item.name" />
               <PageQRCode />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />

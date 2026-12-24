@@ -2,6 +2,7 @@
   import { useI18n } from "vue-i18n";
   import MdiPlus from "~icons/mdi/plus";
   import MdiPrinter from "~icons/mdi/printer";
+  import MdiPrinterPos from "~icons/mdi/printer-pos";
   import MdiUpload from "~icons/mdi/upload";
   import { toast } from "@/components/ui/sonner";
   import { Button } from "@/components/ui/button";
@@ -101,6 +102,8 @@
     }
   }
 
+  const { count: queuedLabels } = useLabelQueue({ pinned: true });
+
   const sharedCount = computed(() => (templates.value ?? []).filter(tpl => tpl.isShared).length);
 </script>
 
@@ -114,6 +117,12 @@
         </p>
       </div>
       <div class="flex gap-2">
+        <Button variant="outline" as-child>
+          <NuxtLink to="/label-templates/queue">
+            <MdiPrinterPos class="mr-2" />
+            {{ $t("pages.label_templates.queue.open", { count: queuedLabels }) }}
+          </NuxtLink>
+        </Button>
         <Button variant="outline" as-child>
           <NuxtLink to="/label-templates/batch">
             <MdiPrinter class="mr-2" />

@@ -48,7 +48,7 @@ export function useLabelTemplate(id: MaybeRefOrGetter<string>) {
 export function useLabelPresets() {
   const api = useUserApi();
 
-  const { data, pending, error } = useAsyncData("label-presets", async () => {
+  const { data, pending, refresh, error } = useAsyncData("label-presets", async () => {
     const { data, error } = await api.labelTemplates.getPresets();
     if (error) {
       throw new Error("Failed to load label presets");
@@ -59,6 +59,7 @@ export function useLabelPresets() {
   return {
     presets: data,
     pending,
+    refresh,
     error,
   };
 }
@@ -178,7 +179,7 @@ export interface PresetInfo {
  * the raw preset key stored on a template.
  */
 export function useLabelPresetLookup() {
-  const { presets, pending } = useLabelPresets();
+  const { presets, pending, refresh, error } = useLabelPresets();
 
   const byKey = computed(() => {
     const map = new Map<string, PresetInfo>();
@@ -210,5 +211,5 @@ export function useLabelPresetLookup() {
     return [p.brand, p.name].filter(Boolean).join(" ");
   }
 
-  return { presets, pending, find, title };
+  return { presets, pending, refresh, error, find, title };
 }

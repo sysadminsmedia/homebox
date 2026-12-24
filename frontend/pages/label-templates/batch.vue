@@ -9,6 +9,8 @@
   import MdiLoading from "~icons/mdi/loading";
   import MdiPrinter from "~icons/mdi/printer";
   import MdiDownload from "~icons/mdi/download";
+  import MdiPlaylistPlus from "~icons/mdi/playlist-plus";
+  import { usbSupported } from "~/lib/ptouch/usb";
   import MdiDesktopClassic from "~icons/mdi/desktop-classic";
   import MdiDrag from "~icons/mdi/drag";
   import MdiArrowLeft from "~icons/mdi/arrow-left";
@@ -115,6 +117,10 @@
       selectedIds.value = [...selectedIds.value, ...results.value.filter(r => !current.has(r.id)).map(r => r.id)];
     }
   }
+
+  // A selection outlives the search that found it, so keep the names too.
+  const names = new Map<string, string>();
+  watch(results, list => list.forEach(row => names.set(row.id, row.name)));
 
   const orderOf = (id: string) => selectedIds.value.indexOf(id) + 1;
   const totalLabels = computed(() => selectedIds.value.reduce((sum, id) => sum + getQuantity(id), 0));
@@ -265,6 +271,21 @@
   const isWorking = ref(false);
   const isBusy = computed(() => isWorking.value);
   const canGo = computed(() => !!selectedTemplateId.value && selectedIds.value.length > 0 && !isBusy.value);
+
+  const queueLabels = useQueueLabels();
+  const canQueue = computed(() => !!preset.value?.tapeMm && usbSupported());
+
+  function addToQueue() {
+    queueLabels(
+      selectedIds.value.map(id => ({
+        templateId: selectedTemplateId.value,
+        kind: kind.value === "locations" ? "location" : "item",
+        entityId: id,
+        name: names.get(id) ?? id,
+        copies: getQuantity(id),
+      }))
+    );
+  }
 
   const summary = computed(() => {
     const base = t("pages.label_templates.batch.summary", {
@@ -587,6 +608,10 @@
       <div class="flex gap-2">
         <Button variant="outline" :disabled="selectedIds.length === 0" @click="selectedIds = []">
           {{ $t("pages.label_templates.batch.clear_selection") }}
+        </Button>
+        <Button v-if="canQueue" variant="outline" :disabled="!canGo" @click="addToQueue">
+          <MdiPlaylistPlus class="mr-2 size-4" />
+          {{ $t("components.label_template.queue.add") }}
         </Button>
         <Button :disabled="!canGo" @click="go">
           <MdiLoading v-if="isBusy" class="mr-2 size-4 animate-spin" />

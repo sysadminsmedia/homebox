@@ -166,7 +166,11 @@
               : $t("components.label_template.print_dialog.download_png")
           }}
         </Button>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <Button v-if="tapeMm && ptouch.supported" variant="outline" :disabled="isBusy" @click="handleAddToQueue">
+            <MdiPlaylistPlus class="mr-2 size-4" />
+            {{ $t("components.label_template.queue.add") }}
+          </Button>
           <Button type="button" variant="outline" @click="handleCancel">
             {{ $t("global.cancel") }}
           </Button>
@@ -185,6 +189,7 @@
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import MdiDownload from "~icons/mdi/download";
+  import MdiPlaylistPlus from "~icons/mdi/playlist-plus";
   import MdiPrinter from "~icons/mdi/printer";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDesktopClassic from "~icons/mdi/desktop-classic";
@@ -212,6 +217,8 @@
   const { printLabels, printLocationLabels } = useDirectPrint();
   const { labelPrinting } = useServerLabelPrinting();
   const ptouch = usePtouch();
+  const queueLabels = useQueueLabels();
+  const ptouchMessage = usePtouchMessage();
 
   const mode = ref<PrintMode>("item");
   const itemIds = ref<string[]>([]);
@@ -257,7 +264,8 @@
   // Resolve display names for the entities being printed
   async function loadNames(ids: string[]) {
     const missing = ids.filter(id => !names.value[id]);
-    await Promise.all(
+    // A name that cannot be fetched falls back to the id; it must not stop anything.
+    await Promise.allSettled(
       missing.map(async id => {
         const { data } = await api.items.get(id);
         if (data?.name) names.value[id] = data.name;
@@ -421,27 +429,6 @@
   const ptouchProgress = ref("");
   let ptouchAbort: AbortController | undefined;
 
-  function ptouchMessage(error: unknown, needed: number): string {
-    if (!(error instanceof PtouchError)) return t("components.label_template.toast.print_failed");
-    const key = "components.label_template.ptouch_error";
-    switch (error.kind) {
-      case "wrong_tape":
-        // Found on connecting, we know what is loaded; later, the printer's own words say it.
-        if (error.loadedMm === undefined) return error.message;
-        return error.loadedMm === 0
-          ? t(`${key}.no_tape`, { needed })
-          : t(`${key}.wrong_tape`, { loaded: error.loadedMm, needed });
-      case "printer":
-        return t(`${key}.printer`, { detail: error.message });
-      case "unconfirmed":
-        return t(`${key}.unconfirmed`);
-      case "unexpected_model":
-        return t(`${key}.unexpected_model`);
-      default:
-        return t(`${key}.unreachable`);
-    }
-  }
-
   async function handlePtouchPrint() {
     const needed = tapeMm.value;
     if (!needed) return;
@@ -494,6 +481,17 @@
       ptouchProgress.value = "";
       ptouchAbort = undefined;
     }
+  }
+
+  async function handleAddToQueue() {
+    // Fixed now: the dialog can be reused while the names load.
+    const templateId = selectedTemplateId.value;
+    const kind = mode.value;
+    const picked = currentIds.value.map(id => ({ id, copies: getQuantity(id) }));
+    if (!templateId || !picked.length) return;
+    closeDialog(DialogID.PrintLabelTemplate);
+    await loadNames(picked.map(p => p.id));
+    queueLabels(picked.map(({ id, copies }) => ({ templateId, kind, entityId: id, name: nameFor(id), copies })));
   }
 
   function handleCancel() {
