@@ -1,0 +1,34 @@
+---
+title: Contact Details for Finders
+---
+
+## Overview
+
+If an item carrying a Homebox QR code goes missing, whoever scans the code lands on your login screen. You can show them a message and your contact details there, so they can return it.
+
+## Setting it up
+
+1. Open **Collection → Settings**. Only the collection owner can change these fields.
+2. Under **Contact details for finders**, fill in **Message**, **Contact details**, or both.
+3. Select **Update Group**.
+
+Leave both empty to show nothing.
+
+:::caution
+Anyone who can reach your login page can read what you enter here. Share only what you are happy for a stranger to see.
+:::
+
+## Which details are shown
+
+- If your instance has only one collection, its details are always shown.
+- Otherwise, a link to an item or location shows the details of the collection that owns it.
+- A link to an asset ID, such as `/a/000-001`, shows details only if that asset ID exists in exactly one collection.
+- In all other cases nothing is shown.
+
+Text is shown as written: links are not clickable and formatting is not applied.
+
+## Things to know
+
+- The finder must be able to reach your Homebox instance. If it is only available on your home network, the QR code will not open for them.
+- With OIDC auto-redirect enabled, the redirect is skipped whenever there are details to show, so you select the sign-in button yourself.
+- Demo instances never show contact details.
