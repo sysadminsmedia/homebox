@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 20%;
+    --primary: 139 16% 39%;
+    --primary-foreground: 139 100% 89%;
+    --secondary: 77 8% 17%;
+    --secondary-foreground: 76 18% 83%;
+    --accent: 97 37% 93%;
+    --accent-foreground: 97 31% 19%;
+    --muted: 0 0% 94%;
+    --muted-foreground: 0 0% 38%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 20%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --input: 0 0% 81%;
+    --border: 0 0% 86%;
+    --ring: 139 16% 43%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 220 15% 11%;
+    --foreground: 220 14% 92%;
+    --primary: 139 24% 52%;
+    --primary-foreground: 139 60% 9%;
+    --secondary: 220 14% 20%;
+    --secondary-foreground: 220 14% 90%;
+    --accent: 220 14% 18%;
+    --accent-foreground: 220 14% 92%;
+    --muted: 220 14% 16%;
+    --muted-foreground: 220 10% 68%;
+    --card: 220 15% 13%;
+    --card-foreground: 220 14% 92%;
+    --destructive: 0 65% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --input: 220 14% 24%;
+    --border: 220 14% 22%;
+    --ring: 139 24% 52%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    margin: 0;
+    padding: 0;
+  }
+}
