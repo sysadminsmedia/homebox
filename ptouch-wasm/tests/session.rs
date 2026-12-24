@@ -178,6 +178,10 @@ fn job_matches_ptouch_core() {
             ..Default::default()
         },
     );
+    // Plus the command that turns on the printer's reports, which the
+    // PT-D610BT does not send over USB without it.
+    let mut expected = expected;
+    expected.insert(1, vec![0x1b, 0x69, 0x21, 0x00]);
     assert_eq!(chunks, expected);
     // No shorter silence limit than the whole job's, which started at 1 s.
     assert_eq!(

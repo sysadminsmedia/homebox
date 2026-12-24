@@ -312,7 +312,7 @@ impl Session {
                 ),
             );
         }
-        let job = protocol::build_print_job(
+        let mut job = protocol::build_print_job(
             &label.lines,
             ptouch_core::pt_d610bt_flags(),
             &JobOptions {
@@ -320,6 +320,9 @@ impl Session {
                 ..JobOptions::default()
             },
         );
+        // Without this the PT-D610BT sends nothing over USB after a job, not
+        // even "printing completed". ptouch-core only sends it for other models.
+        job.insert(1, protocol::cmd_auto_status_notification(true));
         self.job_started = true;
         let mut rest: VecDeque<_> = job.into();
         let first = rest.pop_front().unwrap_or_default();

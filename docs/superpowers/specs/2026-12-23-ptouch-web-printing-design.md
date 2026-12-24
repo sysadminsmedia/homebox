@@ -110,7 +110,10 @@ The sequence follows the USB path of `session.rs` for this printer:
    `0x7c` and no error is reported.
 3. Check the loaded tape matches the template's tape.
 4. Send the job from `protocol::build_print_job` (media width from the status,
-   cut after each label).
+   cut after each label), with automatic status notification switched on
+   (`1B 69 21 00`). Without it the printer sends nothing over USB after a job:
+   a capture on 2026-12-24 saw no packet in 60 s, and with it "printing
+   completed" arrived after 4.5 s.
 5. Read status packets until the printer reports printing completed. A phase
    change alone does not count. Give up after 10 minutes.
 
