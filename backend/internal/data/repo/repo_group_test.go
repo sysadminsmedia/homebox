@@ -133,7 +133,7 @@ func Test_Group_StatsUseEstimatedMarketValue(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Laptop: purchase 1000, estimated 600, qty 2 -> effective 600 (1200 in totalItemPrice)
+	// Laptop: purchase 1000, estimated 600, qty 2 -> effective 600 (whole record)
 	estLaptop := 600.0
 	_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
 		ID:                   item1.ID,
@@ -173,18 +173,18 @@ func Test_Group_StatsUseEstimatedMarketValue(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Group total: (600 * 2) + (400 * 1) + (0 * 1) = 1600
+	// Group total: 600 + 400 + 0 = 1000, matching the other aggregates below
 	stats, err := tRepos.Groups.StatsGroup(ctx, g.ID)
 	require.NoError(t, err)
-	assert.InDelta(t, 1600.0, stats.TotalItemPrice, 0.01)
+	assert.InDelta(t, 1000.0, stats.TotalItemPrice, 0.01)
 
-	// Location stats (sum of unit effective values): 600 + 400 + 0 = 1000
+	// Location stats (sum of whole-record effective values): 600 + 400 + 0 = 1000
 	locStats, err := tRepos.Groups.StatsLocationsByPurchasePrice(ctx, g.ID)
 	require.NoError(t, err)
 	require.Len(t, locStats, 1)
 	assert.InDelta(t, 1000.0, locStats[0].Total, 0.01)
 
-	// Tag stats (sum of unit effective values): 600 + 400 + 0 = 1000
+	// Tag stats (sum of whole-record effective values): 600 + 400 + 0 = 1000
 	tagStats, err := tRepos.Groups.StatsTagsByPurchasePrice(ctx, g.ID)
 	require.NoError(t, err)
 	require.Len(t, tagStats, 1)
