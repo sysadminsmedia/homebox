@@ -5,8 +5,6 @@ import (
 	"math"
 	"sort"
 	"time"
-
-	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
 
 func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
@@ -48,16 +46,13 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				if n, ok := getInt(args, "topN"); ok && n > 0 {
 					topN = n
 				}
-				var start, end time.Time
-				if s, ok := getString(args, "startDate"); ok && s != "" {
-					if t, err := parseFlexibleTime(s); err == nil {
-						start = t
-					}
+				start, err := timeArg(args, "startDate", time.Time{})
+				if err != nil {
+					return nil, err
 				}
-				if s, ok := getString(args, "endDate"); ok && s != "" {
-					if t, err := parseFlexibleTime(s); err == nil {
-						end = t
-					}
+				end, err := timeArg(args, "endDate", time.Time{})
+				if err != nil {
+					return nil, err
 				}
 				locIDs, err := parseUUIDSlice(args, "locationIds")
 				if err != nil {
@@ -116,11 +111,14 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				var total float64
 				var matched int
 
+				byID := indexEntities(entities)
+
 				for _, e := range entities {
 					if e.EntityType != nil && e.EntityType.IsLocation {
 						continue
 					}
-					if len(locFilter) > 0 && (e.Location == nil || !locFilter[e.Location.ID.String()]) {
+					location := effectiveLocation(byID, e)
+					if len(locFilter) > 0 && (location == nil || !locFilter[location.ID.String()]) {
 						continue
 					}
 					if len(tagFilter) > 0 {
@@ -153,8 +151,8 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					add(byVendor, vendor, vendor, amt)
 
 					locKey, locLabel := "(none)", "(none)"
-					if e.Location != nil {
-						locKey, locLabel = e.Location.ID.String(), e.Location.Name
+					if location != nil {
+						locKey, locLabel = location.ID.String(), location.Name
 					}
 					add(byLocation, locKey, locLabel, amt)
 
@@ -181,6 +179,3 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 		},
 	}
 }
-
-// Keep unused import check clean if repo types change.
-var _ = repo.EntityOut{}

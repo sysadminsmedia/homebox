@@ -123,6 +123,12 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_OTEL_ENABLE_DATABASE_TRACING       | true                                                                                           | emit spans for database operations                                                                                                                                                        |
 | HBOX_OTEL_ENABLE_HTTP_TRACING           | true                                                                                           | emit spans for HTTP requests                                                                                                                                                              |
 | HBOX_OTEL_PROXY_ENABLED                 | true                                                                                           | enable the in-process telemetry proxy endpoint that forwards frontend trace data to the configured exporter                                                                               |
+| HBOX_MCP_ENABLED                        | true                                                                                           | serve the built-in [MCP server](#mcp-server) at `/mcp`; on by default, set to `false` to disable it                                                                                       |
+| HBOX_MCP_READONLY                       | false                                                                                          | expose only MCP tools that do not modify data                                                                                                                                             |
+| HBOX_MCP_PUBLIC_URL                     |                                                                                                | public origin of this instance for MCP and its OAuth flow, e.g. `https://homebox.example.com`; HTTPS (or HTTP on localhost / 127.0.0.1), with no path                                     |
+| HBOX_MCP_LABEL_BRANDING_TEXT            | Homebox                                                                                        | branding text printed on label sheets generated through MCP                                                                                                                               |
+| HBOX_MCP_MAX_BULK_ACTION_ITEMS          | 500                                                                                            | maximum number of items a single MCP bulk action processes                                                                                                                                |
+| HBOX_MCP_BODY_LIMIT_BYTES               | 10485760                                                                                       | maximum size in bytes of an MCP request body                                                                                                                                              |
 
 ### Discogs attribution
 
@@ -179,6 +185,12 @@ OPTIONS
       --mailer-password                     <string>
       --mailer-port                         <int>
       --mailer-username                     <string>
+      --mcp-body-limit-bytes                <int>       (default: 10485760)
+      --mcp-enabled                         <bool>      (default: true)
+      --mcp-label-branding-text             <string>    (default: Homebox)
+      --mcp-max-bulk-action-items           <int>       (default: 500)
+      --mcp-public-url                      <string>
+      --mcp-readonly                        <bool>      (default: false)
       --mode                                <string>    (default: development)
       --notifier-allow-nets                 <string>
       --notifier-block-nets                 <string>
@@ -245,6 +257,27 @@ OPTIONS
 
     </TabItem>
 </Tabs>
+
+### MCP server
+
+Homebox includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so that AI assistants can work with
+your inventory. It is **enabled by default** and served at `/mcp` (below `HBOX_WEB_APP_BASE` if you set one), using the
+streamable HTTP transport. Set `HBOX_MCP_ENABLED=false` to turn it off, or `HBOX_MCP_READONLY=true` to keep it to
+read-only tools.
+
+Every request has to be authenticated as a Homebox user, and tools act with that user's permissions. Clients can either:
+
+- sign in with OAuth: clients that support it discover the authorization server from `/mcp`, register themselves, and
+  open a browser where you sign in and approve access, or
+- send `Authorization: Bearer <token>` with a session token, an API key, or a workload identity token.
+
+Tools use your default collection. Send an `X-Tenant` header containing a collection ID to use another one.
+
+OAuth tokens are protected with a key derived from `HBOX_AUTH_API_KEY_PEPPER`, so changing the pepper signs out every
+connected client.
+
+Behind a reverse proxy, set `HBOX_MCP_PUBLIC_URL` (or `HBOX_OPTIONS_HOSTNAME`) to the address clients use. Alternatively,
+if your proxy sets the `X-Forwarded-*` headers itself, `HBOX_OPTIONS_TRUST_PROXY=true` lets Homebox work it out.
 
 ### Reading values from files
 

@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
@@ -37,7 +39,7 @@ func entityTypeTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				var in repo.EntityTypeCreate
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(args, &in); err != nil {
 					return nil, err
 				}
 				return env.Repos.EntityTypes.Create(ctx, sc.GID, in)
@@ -45,15 +47,15 @@ func entityTypeTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "entity_types_update",
-			Description: "Update an existing entity type by ID.",
+			Description: "Update an existing entity type by ID. Only provided fields are changed.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"id":                propSafeID(""),
 				"name":              propStr(""),
 				"isLocation":        propBool(""),
 				"icon":              propStr(""),
-				"defaultTemplateId": propSafeID(""),
-			}, "id", "name"),
+				"defaultTemplateId": propNullableID("Template UUID; null removes the default template"),
+			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
@@ -63,8 +65,21 @@ func entityTypeTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				var upd repo.EntityTypeUpdate
-				if err := decodeInto(args, &upd); err != nil {
+				types, err := env.Repos.EntityTypes.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				i := slices.IndexFunc(types, func(t repo.EntityTypeSummary) bool { return t.ID == id })
+				if i < 0 {
+					return nil, fmt.Errorf("entity type %s not found", id)
+				}
+				upd := repo.EntityTypeUpdate{
+					Name:              types[i].Name,
+					IsLocation:        types[i].IsLocation,
+					Icon:              types[i].Icon,
+					DefaultTemplateID: types[i].DefaultTemplateID,
+				}
+				if err := decodeValid(args, &upd); err != nil {
 					return nil, err
 				}
 				upd.ID = id

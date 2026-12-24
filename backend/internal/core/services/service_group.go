@@ -89,6 +89,22 @@ func (svc *GroupService) DeleteGroup(ctx Context) error {
 	return svc.seedCreatedGroups(ctx, created)
 }
 
+// EnsureCanDeleteGroup refuses a user-initiated delete of the only group the
+// acting user belongs to. It is separate from DeleteGroup, which handles
+// orphaned members itself, and is called by the REST and MCP entry points.
+func (svc *GroupService) EnsureCanDeleteGroup(ctx Context) error {
+	currentUser, err := svc.repos.Users.GetOneID(ctx.Context, ctx.UID)
+	if err != nil {
+		return err
+	}
+
+	if len(currentUser.GroupIDs) <= 1 {
+		return validate.NewRequestError(errors.New("cannot delete the only group you are a member of"), http.StatusBadRequest)
+	}
+
+	return nil
+}
+
 // seedCreatedGroups gives collections created for orphaned members the same
 // default entity types a user-created collection gets.
 func (svc *GroupService) seedCreatedGroups(ctx Context, groupIDs []uuid.UUID) error {
@@ -127,6 +143,20 @@ func (svc *GroupService) RemoveMember(ctx Context, userID uuid.UUID) error {
 
 	if userID == uuid.Nil {
 		return errors.New("user ID cannot be empty")
+	}
+
+	// Safeguard: prevent user from removing themselves
+	if userID == ctx.UID {
+		return validate.NewRequestError(errors.New("cannot remove yourself from the group"), http.StatusBadRequest)
+	}
+
+	// Safeguard: prevent removing the last member
+	members, err := svc.repos.Users.GetUsersByGroupID(ctx.Context, ctx.GID)
+	if err != nil {
+		return err
+	}
+	if len(members) <= 1 {
+		return validate.NewRequestError(errors.New("cannot remove the last member from the group"), http.StatusBadRequest)
 	}
 
 	// The repository reassigns the removed user's default group in the same

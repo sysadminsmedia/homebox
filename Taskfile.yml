@@ -252,7 +252,8 @@ tasks:
       - task: go:ci:with-frontend
       - pnpm exec playwright install-deps
       - pnpm exec playwright install
-      - sleep 30
+      # Wait for the server; compiling it takes longer when the Go cache is cold
+      - curl -fsS -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:7745/api/v1/status
       - TEST_SHUTDOWN_API_SERVER=true E2E_BASE_URL=http://localhost:7745 pnpm exec playwright test -c ./test/playwright.config.ts {{ .CLI_ARGS }}
 
   pr:

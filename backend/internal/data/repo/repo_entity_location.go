@@ -20,7 +20,10 @@ import (
 // non-location entity. NULL means inherit from the parent chain, so an item in a
 // location is still just parent=<location>, and the two never both claim one.
 
-const locationField = "locationId"
+const (
+	parentField   = "parentId"
+	locationField = "locationId"
+)
 
 // resolveLocationOverride normalizes a (parent, location) pair. Returns what to
 // persist; a uuid.Nil override means clear it. subjectID is Nil on create.
@@ -85,6 +88,97 @@ func resolveLocationOverride(
 	}
 
 	return parentID, locationID, nil
+}
+
+// resolveMove is resolveLocationOverride for an entity that already exists, and
+// so could be moved inside something it contains.
+func resolveMove(
+	ctx context.Context,
+	c *ent.EntityClient,
+	gid, subjectID, parentID, locationID uuid.UUID,
+) (parent, override uuid.UUID, err error) {
+	parent, override, err = resolveLocationOverride(ctx, c, gid, subjectID, parentID, locationID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if err := assertNoPlacementLoop(ctx, c, gid, subjectID, parent, override); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return parent, override, nil
+}
+
+// assertNoPlacementLoop rejects a parent or location that already sits, at any
+// depth, inside the entity being moved. Such a loop has no root, so everything
+// in it would drop out of the location tree. A Nil ID is skipped.
+//
+// A placement that isn't changing is skipped too: inventories saved before this
+// check may contain loops, and their entities must stay editable.
+func assertNoPlacementLoop(
+	ctx context.Context,
+	c *ent.EntityClient,
+	gid, subjectID, parentID, locationID uuid.UUID,
+) error {
+	subject, err := c.Query().
+		Where(entity.ID(subjectID), entity.HasGroupWith(group.ID(gid))).
+		WithParent().
+		WithLocation().
+		Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil // nothing to move; the caller's scoped write matches no rows
+	}
+	if err != nil {
+		return err
+	}
+
+	check := func(field string, targetID uuid.UUID, current *ent.Entity) error {
+		if targetID == uuid.Nil || (current != nil && current.ID == targetID) {
+			return nil
+		}
+		inside, err := isPlacedInside(ctx, c, gid, targetID, subjectID)
+		if err != nil {
+			return err
+		}
+		if inside {
+			return validate.NewFieldErrors(
+				validate.NewFieldError(field, "an entity cannot be placed inside itself or something it contains"),
+			)
+		}
+		return nil
+	}
+
+	if err := check(parentField, parentID, subject.Edges.Parent); err != nil {
+		return err
+	}
+	return check(locationField, locationID, subject.Edges.Location)
+}
+
+// isPlacedInside reports whether id is containerID or sits inside it, following
+// both the parent and the location override of everything on the way up.
+func isPlacedInside(ctx context.Context, c *ent.EntityClient, gid, id, containerID uuid.UUID) (bool, error) {
+	seen := map[uuid.UUID]bool{id: true}
+	for level := []uuid.UUID{id}; len(level) > 0; {
+		if seen[containerID] {
+			return true, nil
+		}
+		entities, err := c.Query().
+			Where(entity.IDIn(level...), entity.HasGroupWith(group.ID(gid))).
+			WithParent().
+			WithLocation().
+			All(ctx)
+		if err != nil {
+			return false, err
+		}
+		level = nil
+		for _, e := range entities {
+			for _, up := range []*ent.Entity{e.Edges.Parent, e.Edges.Location} {
+				if up != nil && !seen[up.ID] {
+					seen[up.ID] = true
+					level = append(level, up.ID)
+				}
+			}
+		}
+	}
+	return false, nil
 }
 
 // resolveEntityLocation returns e's override if set, else the nearest location

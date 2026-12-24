@@ -161,20 +161,14 @@ func (ctrl *V1Controller) HandleGroupDelete() errchain.HandlerFunc {
 	fn := func(r *http.Request) (any, error) {
 		auth := services.NewContext(r.Context())
 
-		// Get the current user to check their groups
-		currentUser, err := ctrl.repo.Users.GetOneID(auth, auth.UID)
-		if err != nil {
-			return nil, err
-		}
-
 		// Safeguard: prevent deleting if this is the user's only group
-		if len(currentUser.GroupIDs) <= 1 {
-			return nil, validate.NewRequestError(errors.New("cannot delete the only group you are a member of"), http.StatusBadRequest)
+		if err := ctrl.svc.Group.EnsureCanDeleteGroup(auth); err != nil {
+			return nil, err
 		}
 
 		// DeleteGroup reassigns every member's default group (the caller's
 		// included) in the same transaction as the delete.
-		err = ctrl.svc.Group.DeleteGroup(auth)
+		err := ctrl.svc.Group.DeleteGroup(auth)
 		return nil, err
 	}
 
@@ -228,21 +222,7 @@ func (ctrl *V1Controller) HandleGroupMemberRemove() errchain.HandlerFunc {
 	fn := func(r *http.Request, userID uuid.UUID) (any, error) {
 		auth := services.NewContext(r.Context())
 
-		// Safeguard: prevent user from removing themselves
-		if userID == auth.UID {
-			return nil, validate.NewRequestError(errors.New("cannot remove yourself from the group"), http.StatusBadRequest)
-		}
-
-		// Safeguard: prevent removing the last member
-		members, err := ctrl.repo.Users.GetUsersByGroupID(auth, auth.GID)
-		if err != nil {
-			return nil, err
-		}
-		if len(members) <= 1 {
-			return nil, validate.NewRequestError(errors.New("cannot remove the last member from the group"), http.StatusBadRequest)
-		}
-
-		err = ctrl.svc.Group.RemoveMember(auth, userID)
+		err := ctrl.svc.Group.RemoveMember(auth, userID)
 		return nil, err
 	}
 

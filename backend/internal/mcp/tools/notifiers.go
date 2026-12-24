@@ -2,7 +2,11 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
@@ -39,7 +43,10 @@ func notifierTools(env *Env) []ToolDef {
 				}
 				var in repo.NotifierCreate
 				in.IsActive = true
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(args, &in); err != nil {
+					return nil, err
+				}
+				if err := validate.ValidateNotifierURL(in.URL, env.Config.NotifierConfig); err != nil {
 					return nil, err
 				}
 				return env.Repos.Notifiers.Create(ctx, sc.GID, sc.UID, in)
@@ -47,14 +54,14 @@ func notifierTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "notifiers_update",
-			Description: "Update an existing notifier by ID.",
+			Description: "Update an existing notifier by ID. Only provided fields are changed.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"id":       propSafeID(""),
 				"name":     propStr(""),
 				"url":      propStr("Optional new Shoutrrr URL"),
 				"isActive": propBool(""),
-			}, "id", "name"),
+			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
@@ -64,9 +71,23 @@ func notifierTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				var upd repo.NotifierUpdate
-				if err := decodeInto(args, &upd); err != nil {
+				notifiers, err := env.Repos.Notifiers.GetByUser(ctx, sc.UID, sc.GID)
+				if err != nil {
 					return nil, err
+				}
+				i := slices.IndexFunc(notifiers, func(n repo.NotifierOut) bool { return n.ID == id })
+				if i < 0 {
+					return nil, fmt.Errorf("notifier %s not found", id)
+				}
+				// A nil URL leaves the stored one unchanged.
+				upd := repo.NotifierUpdate{Name: notifiers[i].Name, IsActive: notifiers[i].IsActive}
+				if err := decodeValid(args, &upd); err != nil {
+					return nil, err
+				}
+				if upd.URL != nil {
+					if err := validate.ValidateNotifierURL(*upd.URL, env.Config.NotifierConfig); err != nil {
+						return nil, err
+					}
 				}
 				return env.Repos.Notifiers.Update(ctx, sc.UID, id, upd)
 			},
@@ -108,8 +129,18 @@ func notifierTools(env *Env) []ToolDef {
 				if rawURL == "" {
 					return nil, fmt.Errorf("url is required")
 				}
-				if err := validate.SendNotifierMessage(rawURL, "Homebox MCP test notification", env.Config.NotifierConfig); err != nil {
+				if attempt := env.Config.NotifierTestAttempt; attempt != nil {
+					if err := attempt(ctx); err != nil {
+						return nil, err
+					}
+				}
+				if err := validate.ValidateNotifierURL(rawURL, env.Config.NotifierConfig); err != nil {
 					return nil, err
+				}
+				if err := validate.SendNotifierMessage(rawURL, "Homebox MCP test notification", env.Config.NotifierConfig); err != nil {
+					// The delivery error can quote the URL and its credentials.
+					log.Debug().Msg("MCP notifier test failed")
+					return nil, errors.New("failed to send test notification")
 				}
 				return map[string]any{"sent": true}, nil
 			},

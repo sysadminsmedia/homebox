@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/rs/zerolog/log"
 	v1 "github.com/sysadminsmedia/homebox/backend/app/api/handlers/v1"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/tools"
@@ -25,15 +28,48 @@ func (h homeboxOAuthAuthenticator) Login(ctx context.Context, email, password st
 	if err != nil {
 		return "", err
 	}
+	// The session just created is the grant's own. Drop the unused attachment
+	// token and let the session outlive the refresh token.
+	if err := h.app.repos.AuthTokens.DeleteToken(ctx, hasher.HashToken(detail.AttachmentToken)); err != nil {
+		log.Warn().Err(err).Msg("failed to delete unused MCP attachment token")
+	}
+	if _, err := h.RenewSession(ctx, detail.Raw); err != nil {
+		return "", err
+	}
 	return detail.Raw, nil
+}
+
+func (h homeboxOAuthAuthenticator) NewGrantSession(ctx context.Context, cookieToken string) (string, error) {
+	usr, err := h.app.services.User.GetSelf(ctx, cookieToken)
+	if err != nil {
+		return "", err
+	}
+	token := hasher.GenerateToken()
+	_, err = h.app.repos.AuthTokens.CreateToken(ctx, repo.UserAuthTokenCreate{
+		UserID:    usr.ID,
+		TokenHash: token.Hash,
+		ExpiresAt: time.Now().Add(oauth.GrantSessionTTL),
+	}, authroles.RoleUser)
+	if err != nil {
+		return "", err
+	}
+	return token.Raw, nil
+}
+
+func (h homeboxOAuthAuthenticator) RenewSession(ctx context.Context, token string) (bool, error) {
+	_, ok, err := h.app.userSession(ctx, token)
+	if err != nil || !ok {
+		return false, err
+	}
+	return h.app.repos.AuthTokens.ExtendToken(ctx, hasher.HashToken(token), time.Now().Add(oauth.GrantSessionTTL))
 }
 
 func (h homeboxOAuthAuthenticator) SessionFromRequest(ctx context.Context, cookieToken string) (*oauth.SessionUser, bool) {
 	if cookieToken == "" {
 		return nil, false
 	}
-	usr, err := h.app.services.User.GetSelf(ctx, cookieToken)
-	if err != nil {
+	usr, ok, err := h.app.userSession(ctx, cookieToken)
+	if err != nil || !ok {
 		return nil, false
 	}
 	return &oauth.SessionUser{
@@ -42,14 +78,35 @@ func (h homeboxOAuthAuthenticator) SessionFromRequest(ctx context.Context, cooki
 	}, true
 }
 
+// userSession resolves a full session token. It reports false for unknown or
+// expired tokens and for attachment-scoped ones, which travel in URLs and a
+// script-readable cookie and must grant nothing beyond reading attachments.
+func (a *app) userSession(ctx context.Context, rawToken string) (repo.UserOut, bool, error) {
+	usr, err := a.services.User.GetSelf(ctx, rawToken)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			err = nil
+		}
+		return repo.UserOut{}, false, err
+	}
+	roles, err := a.repos.AuthTokens.GetRoles(ctx, rawToken)
+	if err != nil {
+		return repo.UserOut{}, false, err
+	}
+	if !roles.Contains(authroles.RoleUser.String()) {
+		return repo.UserOut{}, false, nil
+	}
+	return usr, true, nil
+}
+
 func (a *app) verifyMCPToken(ctx context.Context, rawToken string) (*mcp.AuthResult, error) {
 	// 1. Session token
-	usr, err := a.services.User.GetSelf(ctx, rawToken)
-	if err == nil {
-		return &mcp.AuthResult{User: &usr}, nil
-	}
-	if !ent.IsNotFound(err) {
+	usr, ok, err := a.userSession(ctx, rawToken)
+	if err != nil {
 		return nil, err
+	}
+	if ok {
+		return &mcp.AuthResult{User: &usr}, nil
 	}
 
 	// 2. Workload identity federation token
@@ -134,8 +191,10 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 			}
 			return cookies.Token
 		},
-		Auth:     homeboxOAuthAuthenticator{app: a},
-		Provider: provider,
+		ClientIP:     a.mcpClientIP,
+		ReserveLogin: a.mcpReserveLogin,
+		Auth:         homeboxOAuthAuthenticator{app: a},
+		Provider:     provider,
 	})
 
 	env := &tools.Env{
@@ -148,7 +207,12 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 			LabelBrandingText:  a.conf.MCP.LabelBrandingText,
 			MaxBulkActionItems: a.conf.MCP.MaxBulkActionItems,
 			AllowRegistration:  a.conf.Options.AllowRegistration,
+			AllowLocalLogin:    a.conf.Options.AllowLocalLogin,
+			Demo:               a.conf.Demo,
 			NotifierConfig:     &a.conf.Notifier,
+
+			RegisterAttempt:     a.mcpRegisterAttempt,
+			NotifierTestAttempt: a.mcpNotifierTestAttempt,
 		},
 	}
 
@@ -159,7 +223,59 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		AppBase:        base,
 		BodyLimitBytes: a.conf.MCP.BodyLimitBytes,
 		BaseURL:        a.mcpBaseURL,
+		IsSecure:       a.mcpIsSecure,
 	})
 
-	r.Handle(oauth.ResourcePath(base), handler)
+	r.Handle(oauth.ResourcePath(base), http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		ctx := context.WithValue(req.Context(), mcpClientIPKey{}, a.mcpClientIP(req))
+		handler.ServeHTTP(w, req.WithContext(ctx))
+	}))
+}
+
+type mcpClientIPKey struct{}
+
+func (a *app) mcpClientIP(r *http.Request) string {
+	return extractClientIP(r, a.conf.Options.TrustProxy)
+}
+
+// mcpReserveLogin counts an MCP sign-in against the same budget as the REST
+// login route. The attempt is recorded as a failure up front, so concurrent
+// guesses cannot all pass, and cleared again on success.
+func (a *app) mcpReserveLogin(r *http.Request) (func(bool), time.Duration, bool) {
+	limiter := a.authLimiter
+	if limiter == nil || !limiter.cfg.Enabled {
+		return func(bool) {}, 0, true
+	}
+	key := a.mcpClientIP(r) + "|" + strings.TrimRight(a.conf.Web.AppBase, "/") + prefix + "/v1/users/login"
+	now := limiter.nowFn()
+	if retryAfter, allowed := limiter.reserve(key, now); !allowed {
+		return nil, retryAfter, false
+	}
+	return func(success bool) {
+		if success {
+			limiter.record(key, now, true)
+		}
+	}, 0, true
+}
+
+func (a *app) mcpRegisterAttempt(ctx context.Context) error {
+	if a.registerLimiter == nil || !a.conf.Auth.RateLimit.Enabled {
+		return nil
+	}
+	ip, _ := ctx.Value(mcpClientIPKey{}).(string)
+	if !a.registerLimiter.allow(ip) {
+		return errors.New("rate limit exceeded")
+	}
+	return nil
+}
+
+func (a *app) mcpNotifierTestAttempt(ctx context.Context) error {
+	if a.notifierTestLimiter == nil {
+		return nil
+	}
+	ip, _ := ctx.Value(mcpClientIPKey{}).(string)
+	if !a.notifierTestLimiter.allow(ip) {
+		return errors.New("rate limit exceeded")
+	}
+	return nil
 }

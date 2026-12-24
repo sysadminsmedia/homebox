@@ -145,6 +145,24 @@ func (r *TokenRepository) CreateToken(ctx context.Context, createToken UserAuthT
 	}, nil
 }
 
+// ExtendToken moves the expiry of a live token, reporting false when it has
+// expired or been revoked. It never creates or revives a token.
+func (r *TokenRepository) ExtendToken(ctx context.Context, token []byte, expiresAt time.Time) (bool, error) {
+	ctx, span := entityTracer().Start(ctx, "repo.TokenRepository.ExtendToken",
+		trace.WithAttributes(attribute.Int("token.hash.length", len(token))))
+	defer span.End()
+
+	updated, err := r.db.AuthTokens.Update().
+		Where(authtokens.Token(token), authtokens.ExpiresAtGTE(time.Now())).
+		SetExpiresAt(expiresAt).
+		Save(ctx)
+	if err != nil {
+		recordSpanError(span, err)
+		return false, err
+	}
+	return updated > 0, nil
+}
+
 // DeleteAllByUser revokes every session token for the given user. Called after
 // a password reset so any session held by the attacker (or by the user on a
 // shared device) is killed at the same moment the password changes.

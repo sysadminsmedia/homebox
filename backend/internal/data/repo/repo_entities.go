@@ -1243,6 +1243,7 @@ func (r *EntityRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]EntityO
 		Where(entity.HasGroupWith(group.ID(gid))).
 		WithTag().
 		WithParent().
+		WithLocation().
 		WithEntityType().
 		WithFields().
 		All(ctx))
@@ -1946,7 +1947,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	}
 
 	// parentID may come back rewritten; see repo_entity_location.go.
-	parentID, locationOverride, err := resolveLocationOverride(ctx, r.db.Entity, gid, data.ID, data.ParentID, data.LocationID)
+	parentID, locationOverride, err := resolveMove(ctx, r.db.Entity, gid, data.ID, data.ParentID, data.LocationID)
 	if err != nil {
 		recordSpanError(span, err)
 		return EntityOut{}, err
@@ -2331,7 +2332,7 @@ func (r *EntityRepository) Patch(ctx context.Context, gid, id uuid.UUID, data En
 			}
 		}
 
-		resolvedParent, override, err := resolveLocationOverride(ctx, tx.Entity, gid, id, parentID, data.LocationID)
+		resolvedParent, override, err := resolveMove(ctx, tx.Entity, gid, id, parentID, data.LocationID)
 		if err != nil {
 			recordSpanError(span, err)
 			return err
@@ -2346,6 +2347,10 @@ func (r *EntityRepository) Patch(ctx context.Context, gid, id uuid.UUID, data En
 		}
 
 	case data.ParentID != uuid.Nil:
+		if err := assertNoPlacementLoop(ctx, tx.Entity, gid, id, data.ParentID, uuid.Nil); err != nil {
+			recordSpanError(span, err)
+			return err
+		}
 		q.SetParentID(data.ParentID)
 
 		// Moving under a location makes any override redundant, and leaving it
@@ -3048,6 +3053,7 @@ func (r *EntityRepository) CreateContainer(ctx context.Context, gid uuid.UUID, d
 	q := r.db.Entity.Create().
 		SetName(data.Name).
 		SetDescription(data.Description).
+		SetAssetID(int64(data.AssetID)).
 		SetGroupID(gid)
 
 	if data.ParentID != uuid.Nil {
@@ -3111,6 +3117,11 @@ func (r *EntityRepository) UpdateContainer(ctx context.Context, gid, id uuid.UUI
 			return EntityOut{}, wrapped
 		}
 		validateSpan.End()
+
+		if err := assertNoPlacementLoop(ctx, r.db.Entity, gid, id, data.ParentID, uuid.Nil); err != nil {
+			recordSpanError(span, err)
+			return EntityOut{}, err
+		}
 	}
 
 	q := r.db.Entity.Update().

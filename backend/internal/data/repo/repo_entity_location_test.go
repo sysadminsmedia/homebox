@@ -611,3 +611,80 @@ func TestEntityLocation_GetOneByGroupChildItemCount(t *testing.T) {
 	assert.InDelta(t, 7, counts[withItems.ID], 0)
 	assert.InDelta(t, 0, counts[empty.ID], 0)
 }
+
+func TestEntityLocation_RejectsPlacementLoops(t *testing.T) {
+	ctx := context.Background()
+	f := newLocationFixture(t, "loc-placement-loops")
+
+	create := func(name string, parent uuid.UUID) uuid.UUID {
+		out, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{Name: name, EntityTypeID: f.itemType, ParentID: parent})
+		require.NoError(t, err)
+		return out.ID
+	}
+	rejects := func(t *testing.T, field string, err error) {
+		t.Helper()
+		var fields validate.FieldErrors
+		require.ErrorAs(t, err, &fields)
+		require.Len(t, fields, 1)
+		assert.Equal(t, field, fields[0].Field)
+	}
+	update := func(id, parent, location uuid.UUID) error {
+		_, err := tRepos.Entities.UpdateByGroup(ctx, f.gid, EntityUpdate{ID: id, Name: "x", Quantity: 1, ParentID: parent, LocationID: location})
+		return err
+	}
+
+	box := create("Box", f.attic.ID)
+	bag := create("Bag", box)
+	pouch := create("Pouch", bag)
+
+	t.Run("parent", func(t *testing.T) {
+		rejects(t, parentField, update(box, box, uuid.Nil))
+		rejects(t, parentField, update(box, pouch, uuid.Nil))
+		rejects(t, parentField, tRepos.Entities.Patch(ctx, f.gid, box, EntityPatch{ParentID: pouch}))
+		_, err := tRepos.Entities.UpdateContainer(ctx, f.gid, f.attic.ID, EntityUpdate{Name: "Attic", ParentID: f.attic.ID})
+		rejects(t, parentField, err)
+	})
+
+	t.Run("location override", func(t *testing.T) {
+		// A location kept inside the box can't also be where the box's parent,
+		// or the box itself, is stored.
+		require.NoError(t, update(f.basement.ID, pouch, uuid.Nil))
+		rejects(t, locationField, update(bag, box, f.basement.ID))
+		rejects(t, locationField, tRepos.Entities.Patch(ctx, f.gid, bag, EntityPatch{LocationID: f.basement.ID}))
+		require.NoError(t, update(f.basement.ID, uuid.Nil, uuid.Nil))
+
+		// The same loop closed from the other side.
+		require.NoError(t, update(bag, box, f.basement.ID))
+		rejects(t, parentField, update(f.basement.ID, pouch, uuid.Nil))
+	})
+
+	t.Run("ordinary moves", func(t *testing.T) {
+		require.NoError(t, update(pouch, box, uuid.Nil))
+		require.NoError(t, update(bag, pouch, uuid.Nil))
+		require.NoError(t, tRepos.Entities.Patch(ctx, f.gid, box, EntityPatch{ParentID: f.basement.ID}))
+	})
+}
+
+// Loops saved before they were rejected must not block editing or repair.
+func TestEntityLocation_ExistingLoopStaysEditable(t *testing.T) {
+	ctx := context.Background()
+	f := newLocationFixture(t, "loc-existing-loop")
+
+	var ids []uuid.UUID
+	for _, name := range []string{"One", "Two", "Three"} {
+		out, err := tRepos.Entities.Create(ctx, f.gid, EntityCreate{Name: name, EntityTypeID: f.itemType, ParentID: f.attic.ID})
+		require.NoError(t, err)
+		ids = append(ids, out.ID)
+	}
+	one, two, three := ids[0], ids[1], ids[2]
+	require.NoError(t, tClient.Entity.UpdateOneID(one).SetParentID(two).Exec(ctx))
+	require.NoError(t, tClient.Entity.UpdateOneID(two).SetParentID(one).Exec(ctx))
+
+	update := func(id, parent uuid.UUID) error {
+		_, err := tRepos.Entities.UpdateByGroup(ctx, f.gid, EntityUpdate{ID: id, Name: "Renamed", Quantity: 1, ParentID: parent})
+		return err
+	}
+	require.NoError(t, update(one, two), "an unchanged parent is not re-checked")
+	require.NoError(t, update(three, one), "the walk ends when it meets someone else's loop")
+	require.NoError(t, update(one, f.attic.ID), "moving out repairs the loop")
+}
