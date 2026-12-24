@@ -6,6 +6,7 @@
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
   import MdiLoading from "~icons/mdi/loading";
   import FormTextField from "~/components/Form/TextField.vue";
+  import FormTextArea from "~/components/Form/TextArea.vue";
   import type { CurrenciesCurrency, Group } from "~~/lib/api/types/data-contracts";
   import { fmtCurrencyAsync } from "~/composables/utils";
 
@@ -29,6 +30,8 @@
   const name = ref("");
   const currencyCode = ref("USD");
   const currencyExample = ref("$1,000.00");
+  const contactMessage = ref("");
+  const contactDetails = ref("");
 
   const loadSettings = async () => {
     if (!selectedCollection.value) {
@@ -60,6 +63,8 @@
       group.value = res.data;
       name.value = res.data.name;
       currencyCode.value = res.data.currency;
+      contactMessage.value = res.data.contactMessage;
+      contactDetails.value = res.data.contactDetails;
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       error.value = msg;
@@ -101,6 +106,8 @@
         {
           name: name.value,
           currency: currencyCode.value,
+          contactMessage: contactMessage.value,
+          contactDetails: contactDetails.value,
         },
         selectedCollection.value.id
       );
@@ -154,6 +161,23 @@
             </SelectContent>
           </Select>
           <p class="m-2 text-sm">{{ $t("profile.example") }}: {{ currencyExample }}</p>
+        </div>
+
+        <div class="space-y-2">
+          <h3 class="font-medium">{{ $t("collection.contact.title") }}</h3>
+          <p class="text-sm text-muted-foreground">{{ $t("collection.contact.description") }}</p>
+          <FormTextArea
+            v-model="contactMessage"
+            :label="$t('collection.contact.message')"
+            :placeholder="$t('collection.contact.message_placeholder')"
+            :max-length="1000"
+          />
+          <FormTextArea
+            v-model="contactDetails"
+            :label="$t('collection.contact.details')"
+            :placeholder="$t('collection.contact.details_placeholder')"
+            :max-length="500"
+          />
         </div>
 
         <div class="mt-4">
