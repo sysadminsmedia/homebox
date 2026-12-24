@@ -15,12 +15,15 @@
   } from "@/components/ui/dropdown-menu";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
+  import { usbSupported } from "~/lib/ptouch/usb";
 
   const props = withDefaults(
     defineProps<{
       /** What the label is for */
       type: "item" | "location";
       id: string;
+      /** Shown in the print queue */
+      name: string;
       variant?: "default" | "outline";
     }>(),
     { variant: "default" }
@@ -35,7 +38,18 @@
 
   const busy = ref(false);
 
+  const queueLabels = useQueueLabels();
+  const { find: findPreset } = useLabelPresetLookup();
+
   const defaultTemplate = computed(() => templates.value?.find(tpl => tpl.id === defaultTemplateId.value) ?? null);
+
+  const canQueue = computed(() => !!findPreset(defaultTemplate.value?.preset)?.tapeMm && usbSupported());
+
+  function addToQueue() {
+    queueLabels([
+      { templateId: defaultTemplate.value!.id, kind: props.type, entityId: props.id, name: props.name, copies: 1 },
+    ]);
+  }
 
   function openChooser() {
     openDialog(DialogID.PrintLabelTemplate, {
@@ -132,6 +146,9 @@
           </DropdownMenuLabel>
           <DropdownMenuItem @click="openChooser">
             {{ $t("components.label_template.print_button.choose") }}
+          </DropdownMenuItem>
+          <DropdownMenuItem v-if="canQueue" @click="addToQueue">
+            {{ $t("components.label_template.queue.add") }}
           </DropdownMenuItem>
           <DropdownMenuItem @click="downloadPng">
             {{ $t("components.label_template.print_button.download_png") }}

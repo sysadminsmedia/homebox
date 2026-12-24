@@ -833,6 +833,11 @@
                 "unreachable": "Couldn't reach the printer. Check that it is on and connected to this computer with a USB cable, and that no other app is using it.",
                 "cancelled": "Stopped after {printed} of {total} labels.",
                 "count": "{printed} of {total} labels printed."
+            },
+            "queue": {
+                "add": "Add to queue",
+                "added": "Labels added to the print queue: {count}",
+                "view": "View queue"
             }
         }
     },

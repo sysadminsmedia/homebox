@@ -166,7 +166,11 @@
               : $t("components.label_template.print_dialog.download_png")
           }}
         </Button>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <Button v-if="tapeMm && ptouch.supported" variant="outline" :disabled="isBusy" @click="handleAddToQueue">
+            <MdiPlaylistPlus class="mr-2 size-4" />
+            {{ $t("components.label_template.queue.add") }}
+          </Button>
           <Button type="button" variant="outline" @click="handleCancel">
             {{ $t("global.cancel") }}
           </Button>
@@ -185,6 +189,7 @@
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
   import MdiDownload from "~icons/mdi/download";
+  import MdiPlaylistPlus from "~icons/mdi/playlist-plus";
   import MdiPrinter from "~icons/mdi/printer";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDesktopClassic from "~icons/mdi/desktop-classic";
@@ -212,6 +217,7 @@
   const { printLabels, printLocationLabels } = useDirectPrint();
   const { labelPrinting } = useServerLabelPrinting();
   const ptouch = usePtouch();
+  const queueLabels = useQueueLabels();
   const ptouchMessage = usePtouchMessage();
 
   const mode = ref<PrintMode>("item");
@@ -474,6 +480,17 @@
       ptouchProgress.value = "";
       ptouchAbort = undefined;
     }
+  }
+
+  async function handleAddToQueue() {
+    // Fixed now: the dialog can be reused while the names load.
+    const templateId = selectedTemplateId.value;
+    const kind = mode.value;
+    const picked = currentIds.value.map(id => ({ id, copies: getQuantity(id) }));
+    if (!templateId || !picked.length) return;
+    closeDialog(DialogID.PrintLabelTemplate);
+    await loadNames(picked.map(p => p.id));
+    queueLabels(picked.map(({ id, copies }) => ({ templateId, kind, entityId: id, name: nameFor(id), copies })));
   }
 
   function handleCancel() {
