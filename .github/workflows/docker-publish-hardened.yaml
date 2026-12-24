@@ -144,7 +144,11 @@ jobs:
           IMAGE: ${{ steps.prep.outputs.image }}
         run: |
           set -euo pipefail
+          sources=()
+          for digest in *; do
+            sources+=("${IMAGE}@sha256:${digest}")
+          done
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '%s@sha256:%s ' "$IMAGE" *)
+            "${sources[@]}"
           docker buildx imagetools inspect "${IMAGE}:latest-hardened" || true
