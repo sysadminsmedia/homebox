@@ -33,7 +33,8 @@
   /** Without both, every entry would look unprintable. */
   const loaded = computed(() => !!templates.value && !!presets.value);
   const templateFor = (id: string) => templates.value?.find(tpl => tpl.id === id);
-  const grouped = computed(() => groupByWidth(queue.entries.value, id => findPreset(templateFor(id)?.preset)?.tapeMm));
+  const tapeMmFor = (id: string) => findPreset(templateFor(id)?.preset)?.tapeMm;
+  const grouped = computed(() => groupByWidth(queue.entries.value, tapeMmFor));
 
   const loadFailed = computed(() => !loaded.value && !!(templatesError.value || presetsError.value));
   const retry = () => Promise.all([refreshTemplates(), refreshPresets()]);
@@ -117,15 +118,14 @@
   }
 
   async function printQueue() {
-    const { groups } = grouped.value;
-    if (running.value || !groups.length) return;
+    if (running.value || !grouped.value.groups.length) return;
     // Before the first await, so that leaving or cancelling can stop the run.
     running.value = true;
     failed.value = undefined;
     abort = new AbortController();
     const { signal } = abort;
     const lockName = queue.key.value!;
-    const { consume } = queue.bind();
+    const bound = queue.bind();
     try {
       try {
         // First, while the click still counts as a user gesture.
@@ -136,7 +136,8 @@
       // One run per queue: a second tab would print the same labels again.
       await navigator.locks.request(lockName, { ifAvailable: true }, async lock => {
         if (!lock) toast.error(t("pages.label_templates.queue.busy_elsewhere"));
-        else await printGroups(groups, signal, consume);
+        // Read only now: another tab may have printed some of it while we waited.
+        else await printGroups(groupByWidth(bound.read(), tapeMmFor).groups, signal, bound.consume);
       });
     } finally {
       running.value = false;
@@ -145,7 +146,7 @@
   }
 
   async function printGroups(groups: WidthGroup[], signal: AbortSignal, consume: (id: string) => void) {
-    let width = groups[0]!.tapeMm;
+    let width = groups[0]?.tapeMm ?? 0;
     try {
       const outcome = await runQueue({
         groups,

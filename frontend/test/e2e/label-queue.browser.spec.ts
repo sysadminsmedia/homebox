@@ -9,6 +9,9 @@ declare global {
     /** Hold back the completion report for this page, counting from 1, until released. */
     holdPage?: number;
     releasePage?: () => void;
+    /** Hold back the device lookup until released. */
+    holdLookup?: boolean;
+    releaseLookup?: () => void;
   }
 }
 
@@ -88,7 +91,13 @@ function installPrinter() {
 
   Object.defineProperty(navigator, "usb", {
     configurable: true,
-    value: { getDevices: async () => [device], requestDevice: async () => device },
+    value: {
+      async getDevices() {
+        if (window.holdLookup) await new Promise<void>(resolve => (window.releaseLookup = resolve));
+        return [device];
+      },
+      requestDevice: async () => device,
+    },
   });
 }
 
@@ -343,4 +352,24 @@ test("offers to retry when the templates cannot be loaded", async ({ page }) => 
   await page.unroute("**/api/v1/label-templates");
   await retry.click();
   await expect(page.getByText(entries[0]!.name)).toBeVisible();
+});
+
+test("does not reprint what another tab printed while the printer was being found", async ({ page }) => {
+  const { entries } = await seed(page, [2, 1]);
+  await page.evaluate(() => (window.holdLookup = true));
+  await printButton(page).click();
+  await page.waitForFunction(() => !!window.releaseLookup);
+
+  // Another tab prints the first entry. No storage event reaches the tab that wrote it.
+  await page.evaluate(id => {
+    const key = Object.keys(localStorage).find(k => k.startsWith("homebox/label-queue/"))!;
+    const left = (JSON.parse(localStorage.getItem(key)!) as { entityId: string }[]).filter(e => e.entityId !== id);
+    localStorage.setItem(key, JSON.stringify(left));
+    window.holdLookup = false;
+    window.releaseLookup!();
+  }, entries[0]!.entityId);
+
+  await expect(page.getByText("The queue is empty.")).toBeVisible();
+  // One job of one label: the lead page and that label.
+  expect((await printer(page)).ends).toEqual([0x0c, 0x1a]);
 });

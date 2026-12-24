@@ -74,10 +74,14 @@ export function useLabelQueue() {
     setCopies: (id: string, copies: number) => update(currentKey(), queue => setCopies(queue, id, copies)),
     remove: (id: string) => update(currentKey(), queue => queue.filter(e => e.id !== id)),
     clear: () => update(currentKey(), () => []),
-    /** For a print run: keeps removing from the queue it started on. */
+    /** For a print run: keeps to the queue it started on. */
     bind() {
       const at = currentKey();
-      return { consume: (id: string) => update(at, queue => consumeCopy(queue, id)) };
+      return {
+        /** Read afresh, so a change not yet announced to this tab counts. */
+        read: () => (at ? read(at) : []),
+        consume: (id: string) => update(at, queue => consumeCopy(queue, id)),
+      };
     },
   };
 }
