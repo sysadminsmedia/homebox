@@ -6511,6 +6511,11 @@ const docTemplate = `{
         "repo.EntityPatch": {
             "type": "object",
             "properties": {
+                "archived": {
+                    "type": "boolean",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "entityTypeId": {
                     "type": "string",
                     "x-nullable": true,

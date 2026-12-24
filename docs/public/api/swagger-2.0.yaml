@@ -1692,6 +1692,10 @@ definitions:
     type: object
   repo.EntityPatch:
     properties:
+      archived:
+        type: boolean
+        x-nullable: true
+        x-omitempty: true
       entityTypeId:
         type: string
         x-nullable: true
