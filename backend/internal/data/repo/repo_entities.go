@@ -998,16 +998,17 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 		qb = qb.Where(entity.Not(entity.HasParent()))
 	}
 
-	if q.OnlyArchived {
+	switch {
+	case q.OnlyArchived:
 		qb = qb.Where(entity.Archived(true))
-	} else if q.IncludeArchived {
+	case q.IncludeArchived:
 		qb = qb.Where(
 			entity.Or(
 				entity.Archived(true),
 				entity.Archived(false),
 			),
 		)
-	} else {
+	default:
 		qb = qb.Where(entity.Archived(false))
 	}
 
