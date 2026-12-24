@@ -5,12 +5,38 @@ import { expect, test } from "@playwright/test";
 // test has to.
 test.use({ serviceWorkers: "block" });
 
+// Signs in through the API and writes the session into the cookie jar. The login
+// form's cookies carry Domain=localhost, which WebKit on Linux rejects
+// (https://bugs.webkit.org/show_bug.cgi?id=160368), so the next full page load
+// would land on the login screen. The form itself is covered by
+// login.browser.spec.ts.
 async function login(page: Page, email: string, password: string) {
-  await page.goto("/");
-  await page.fill("input[type='text']", email);
-  await page.fill("input[type='password']", password);
-  await page.click("button[type='submit']");
+  const response = await page.request.post("/api/v1/users/login", {
+    data: { username: email, password, stayLoggedIn: false },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { token, attachmentToken } = await response.json();
+  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3000").origin;
+  const cookie = (name: string, value: string, httpOnly: boolean) => ({
+    name,
+    value,
+    url: origin,
+    httpOnly,
+    sameSite: "Lax" as const,
+  });
+  await page
+    .context()
+    .addCookies([
+      cookie("hb.auth.token", String(token).replace(/^Bearer /, ""), true),
+      cookie("hb.auth.remember", "false", true),
+      cookie("hb.auth.session", "true", false),
+      cookie("hb.auth.attachment_token", attachmentToken, false),
+    ]);
+  await page.goto("/home");
   await expect(page).toHaveURL("/home");
+  // WebKit re-renders the layout while the home page loads, which detaches the
+  // sidebar links.
+  await page.waitForLoadState("networkidle");
 }
 
 // A new user has a collection of its own, so parallel browser runs do not add to
