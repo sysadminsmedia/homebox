@@ -1,0 +1,48 @@
+name: Docker Build
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  # The same images and platforms the publish workflows build on main, built
+  # without pushing so that a broken Dockerfile shows up on the pull request.
+  build:
+    name: "${{ matrix.image.file }} (${{ matrix.target.platform }})"
+    runs-on: ${{ matrix.target.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - file: Dockerfile
+            cache-suffix: ""
+          - file: Dockerfile.rootless
+            cache-suffix: "-rootless"
+          - file: Dockerfile.hardened
+            cache-suffix: "-hardened"
+        target:
+          - platform: linux/amd64
+            cache-scope: linux-amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            cache-scope: linux-arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+
+      - name: Build image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          file: ./${{ matrix.image.file }}
+          platforms: ${{ matrix.target.platform }}
+          push: false
+          # Read main's cache only: writing from pull requests would evict it.
+          cache-from: type=gha,scope=${{ matrix.target.cache-scope }}${{ matrix.image.cache-suffix }}

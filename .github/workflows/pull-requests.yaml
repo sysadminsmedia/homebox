@@ -17,6 +17,9 @@ on:
       - 'frontend/**'
       - 'mcp-apps/**'
       - 'ptouch-wasm/**'
+      - 'Dockerfile*'
+      - '.dockerignore'
+      - '.github/workflows/partial-docker.yaml'
       - '.github/workflows/partial-backend.yaml'
       - '.github/workflows/partial-frontend.yaml'
       - '.github/workflows/e2e-partial.yaml'
@@ -34,3 +37,7 @@ jobs:
   e2e-tests:
     name: "End-to-End Playwright Tests"
     uses: ./.github/workflows/e2e-partial.yaml
+
+  docker-builds:
+    name: "Docker Images"
+    uses: ./.github/workflows/partial-docker.yaml
