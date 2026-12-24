@@ -425,11 +425,16 @@
 
   const estimatedMarketValueDetails = computed<Details>(() => {
     const v: Details = [
-      {
-        name: "items.estimated_market_value",
-        text: item.value?.estimatedMarketValue != null ? String(item.value.estimatedMarketValue) : "",
-        type: "currency",
-      },
+      item.value?.estimatedMarketValue != null
+        ? {
+            name: "items.estimated_market_value",
+            text: String(item.value.estimatedMarketValue),
+            type: "currency",
+          }
+        : {
+            name: "items.estimated_market_value",
+            text: "",
+          },
       {
         name: "items.estimated_market_value_date",
         text: item.value?.estimatedMarketValueDate || "",

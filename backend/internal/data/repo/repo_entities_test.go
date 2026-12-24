@@ -462,6 +462,45 @@ func TestEntityRepository_EstimatedMarketValue_ZeroVsNilAndDuplicate(t *testing.
 	assert.Empty(t, cleared.EstimatedMarketValueJustification)
 }
 
+func TestEntityRepository_SortByEstimatedMarketValue_NullsLast(t *testing.T) {
+	ctx := context.Background()
+	g, err := tRepos.Groups.GroupCreate(ctx, "sort-market-val", uuid.Nil)
+	require.NoError(t, err)
+
+	mk := func(name string, est *float64) {
+		e, err := tRepos.Entities.Create(ctx, g.ID, EntityCreate{Name: name, Quantity: 1})
+		require.NoError(t, err)
+		_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
+			ID:                   e.ID,
+			Name:                 name,
+			Quantity:             1,
+			EntityTypeID:         e.EntityType.ID,
+			EstimatedMarketValue: est,
+		})
+		require.NoError(t, err)
+	}
+
+	zero := 0.0
+	high := 500.0
+	mk("Unset", nil)
+	mk("High", &high)
+	mk("Zero", &zero)
+
+	asc, err := tRepos.Entities.QueryByGroup(ctx, g.ID, EntityQuery{OrderBy: "estimatedMarketValue", OrderDirection: "asc", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, asc.Items, 3)
+	assert.Equal(t, "Zero", asc.Items[0].Name)
+	assert.Equal(t, "High", asc.Items[1].Name)
+	assert.Equal(t, "Unset", asc.Items[2].Name)
+
+	desc, err := tRepos.Entities.QueryByGroup(ctx, g.ID, EntityQuery{OrderBy: "estimatedMarketValue", OrderDirection: "desc", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, desc.Items, 3)
+	assert.Equal(t, "High", desc.Items[0].Name)
+	assert.Equal(t, "Zero", desc.Items[1].Name)
+	assert.Equal(t, "Unset", desc.Items[2].Name)
+}
+
 func TestEntityRepository_Update_WithFractionalQuantity(t *testing.T) {
 	e := useEntities(t, 1)[0]
 

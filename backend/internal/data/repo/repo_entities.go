@@ -136,14 +136,14 @@ type (
 		// Extras
 		Notes string `json:"notes"`
 		// Edges
-		TagIDs        []uuid.UUID       `json:"tagIds"`
-		Fields        []EntityFieldData `json:"fields"        validate:"dive"`
-		AssetID       AssetID           `json:"assetId"       swaggertype:"string"`
-		Quantity             float64   `json:"quantity"`
-		PurchasePrice        float64   `json:"purchasePrice"        extensions:"x-nullable,x-omitempty"`
-		EstimatedMarketValue *float64  `json:"estimatedMarketValue" extensions:"x-nullable,x-omitempty"`
-		SoldPrice            float64   `json:"soldPrice"            extensions:"x-nullable,x-omitempty"`
-		ParentID      uuid.UUID         `json:"parentId"      extensions:"x-nullable,x-omitempty"`
+		TagIDs               []uuid.UUID       `json:"tagIds"`
+		Fields               []EntityFieldData `json:"fields"        validate:"dive"`
+		AssetID              AssetID           `json:"assetId"       swaggertype:"string"`
+		Quantity             float64           `json:"quantity"`
+		PurchasePrice        float64           `json:"purchasePrice"        extensions:"x-nullable,x-omitempty"`
+		EstimatedMarketValue *float64          `json:"estimatedMarketValue" extensions:"x-nullable,x-omitempty"`
+		SoldPrice            float64           `json:"soldPrice"            extensions:"x-nullable,x-omitempty"`
+		ParentID             uuid.UUID         `json:"parentId"      extensions:"x-nullable,x-omitempty"`
 		// Only needed when ParentID is another item and this lives elsewhere (#1688).
 		// Otherwise ParentID carries the location. See resolveLocationOverride.
 		LocationID               uuid.UUID `json:"locationId"               extensions:"x-nullable,x-omitempty"`
@@ -296,14 +296,14 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 	}
 
 	return EntitySummary{
-		ID:            e.ID,
-		AssetID:       AssetID(e.AssetID),
-		Name:          e.Name,
-		Description:   e.Description,
-		ImportRef:     e.ImportRef,
-		Quantity:      e.Quantity,
-		CreatedAt:     e.CreatedAt,
-		UpdatedAt:     e.UpdatedAt,
+		ID:                   e.ID,
+		AssetID:              AssetID(e.AssetID),
+		Name:                 e.Name,
+		Description:          e.Description,
+		ImportRef:            e.ImportRef,
+		Quantity:             e.Quantity,
+		CreatedAt:            e.CreatedAt,
+		UpdatedAt:            e.UpdatedAt,
 		Archived:             e.Archived,
 		PurchasePrice:        e.PurchasePrice,
 		EstimatedMarketValue: e.EstimatedMarketValue,
@@ -865,7 +865,11 @@ func applyEntityOrder(qb *ent.EntityQuery, gid uuid.UUID, q EntityQuery) (*ent.E
 	case "purchasePrice":
 		orderBy = entity.FieldPurchasePrice
 	case "estimatedMarketValue":
-		orderBy = entity.FieldEstimatedMarketValue
+		opts := []sql.OrderTermOption{sql.OrderNullsLast()}
+		if q.OrderDirection == "desc" {
+			opts = append(opts, sql.OrderDesc())
+		}
+		return qb.Order(entity.ByEstimatedMarketValue(opts...), ent.Asc(entity.FieldID)), entity.FieldEstimatedMarketValue
 	case "location":
 		// Sort by the name of the nearest location ancestor.
 		return qb.Order(orderByLocation(gid, q.OrderDirection == "desc")), "location"

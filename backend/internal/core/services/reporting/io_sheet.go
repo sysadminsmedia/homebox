@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -162,10 +163,14 @@ func (s *IOSheet) Read(data io.Reader) error {
 			case reflect.TypeOf(float64(0)):
 				v = parseFloat(val)
 			case reflect.TypeOf((*float64)(nil)):
-				if strings.TrimSpace(val) == "" {
+				trimmed := strings.TrimSpace(val)
+				if trimmed == "" {
 					v = (*float64)(nil)
 				} else {
-					parsed := parseFloat(val)
+					parsed, err := strconv.ParseFloat(trimmed, 64)
+					if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+						return fmt.Errorf("invalid number %q for %s", val, primaryCSVTag(tag))
+					}
 					v = &parsed
 				}
 

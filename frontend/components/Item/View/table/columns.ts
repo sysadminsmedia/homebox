@@ -143,7 +143,8 @@ export function makeColumns({
     },
     {
       id: "estimatedMarketValue",
-      accessorKey: "estimatedMarketValue",
+      accessorFn: row => row.estimatedMarketValue ?? undefined,
+      sortUndefined: "last",
       header: ({ column }) =>
         h(
           Button,
@@ -154,7 +155,7 @@ export function makeColumns({
           () => sortable(column, "items.estimated_market_value")
         ),
       cell: ({ row }) => {
-        const val = row.getValue("estimatedMarketValue") as number | null | undefined;
+        const val = row.getValue("estimatedMarketValue") as number | undefined;
         return h("div", { class: "text-center" }, val != null ? h(Currency, { amount: Number(val) }) : "—");
       },
     },

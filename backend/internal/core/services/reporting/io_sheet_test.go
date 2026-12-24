@@ -352,3 +352,44 @@ func TestSheet_EstimatedMarketValueRoundTrip(t *testing.T) {
 	assert.True(t, imported.Rows[2].EstimatedMarketValueDate.Time().IsZero())
 	assert.Empty(t, imported.Rows[2].EstimatedMarketValueJustification)
 }
+
+func TestSheet_EstimatedMarketValueInvalidNumber(t *testing.T) {
+	for _, bad := range []string{"$450", "1,200", "N/A", "NaN", "Inf", "-Inf"} {
+		t.Run(bad, func(t *testing.T) {
+			data := []byte("HB.name,HB.estimated_market_value\nWidget,\"" + bad + "\"\n")
+			sheet := &IOSheet{}
+			err := sheet.Read(bytes.NewReader(data))
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestBillOfMaterialsCSV_EstimatedMarketValue(t *testing.T) {
+	pos := 600.0
+	zero := 0.0
+	entities := []repo.EntityOut{
+		{EntitySummary: repo.EntitySummary{Name: "Positive", Quantity: 2, PurchasePrice: 1000, EstimatedMarketValue: &pos}},
+		{EntitySummary: repo.EntitySummary{Name: "Zero", Quantity: 1, PurchasePrice: 800, EstimatedMarketValue: &zero}},
+		{EntitySummary: repo.EntitySummary{Name: "Unset", Quantity: 3, PurchasePrice: 100}},
+	}
+
+	raw, err := BillOfMaterialsCSV(entities)
+	require.NoError(t, err)
+
+	records, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, records, 4)
+	assert.Equal(t, []string{"Name", "Description", "Manufacturer", "Serial Number", "Model Number", "Quantity", "Price", "Estimated Market Value", "Total Price"}, records[0])
+	// Positive: Price=1000, Estimated=600, Total=1200
+	assert.Equal(t, "1000", records[1][6])
+	assert.Equal(t, "600", records[1][7])
+	assert.Equal(t, "1200", records[1][8])
+	// Zero: Price=800, Estimated=0, Total=0
+	assert.Equal(t, "800", records[2][6])
+	assert.Equal(t, "0", records[2][7])
+	assert.Equal(t, "0", records[2][8])
+	// Unset: Price=100, Estimated="", Total=300
+	assert.Equal(t, "100", records[3][6])
+	assert.Equal(t, "", records[3][7])
+	assert.Equal(t, "300", records[3][8])
+}
