@@ -908,6 +908,9 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 						return nil, fmt.Errorf("delete moved attachment %s from source: %w", srcAttID, dErr)
 					}
 				}
+				if len(movedSrcAttIDs) > 0 && disposition == "keep" {
+					_ = env.Repos.Entities.TouchUpdatedAt(ctx, sc.GID, sourceID)
+				}
 
 				// Reparent direct children if requested.
 				movedChildren := 0
@@ -961,20 +964,18 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 	}
 }
 
-// createItemWithFullArgs creates an item via EntityService.Create and then
-// applies any extended fields (serial, purchase, warranty, valuation, sold, etc.)
-// that EntityCreate does not carry directly. Extended arguments are validated
-// BEFORE insertion so invalid values never leave behind partial records.
-func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) (repo.EntityOut, error) {
+// validateCreateItemWithFullArgs validates both EntityCreate fields and any
+// extended fields (serial, purchase, warranty, valuation, sold, etc.) before
+// inserting into the database. Reused by items_batch_create dry runs.
+func validateCreateItemWithFullArgs(args map[string]any) (repo.EntityCreate, bool, error) {
 	var in repo.EntityCreate
 	in.Quantity = 1
 	if err := decodeValid(args, &in); err != nil {
-		return repo.EntityOut{}, err
+		return repo.EntityCreate{}, false, err
 	}
 	if ref, ok := getString(args, "importRef"); ok && strings.TrimSpace(ref) != "" {
 		in.ImportRef = strings.TrimSpace(ref)
 	}
-	// Check if any extended fields beyond EntityCreate were supplied.
 	extendedKeys := []string{
 		keySerialNumber, keyPurchasePrice, keyPurchaseFrom, keyPurchaseDate,
 		keyEstimatedMarketValue, keyEstimatedMarketValueDate, keyEstimatedMarketValueJustification,
@@ -989,12 +990,23 @@ func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) 
 		}
 	}
 	if needsUpdate {
-		// Pre-validate extended fields before inserting into DB.
 		dummy := repo.EntityOut{EntitySummary: repo.EntitySummary{Name: in.Name, Quantity: in.Quantity}}
 		preUpd := repo.EntityUpdate{Name: in.Name, Quantity: in.Quantity}
 		if err := applyItemUpdate(args, dummy, &preUpd); err != nil {
-			return repo.EntityOut{}, err
+			return repo.EntityCreate{}, false, err
 		}
+	}
+	return in, needsUpdate, nil
+}
+
+// createItemWithFullArgs creates an item via EntityService.Create and then
+// applies any extended fields (serial, purchase, warranty, valuation, sold, etc.)
+// that EntityCreate does not carry directly. Extended arguments are validated
+// BEFORE insertion so invalid values never leave behind partial records.
+func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) (repo.EntityOut, error) {
+	in, needsUpdate, err := validateCreateItemWithFullArgs(args)
+	if err != nil {
+		return repo.EntityOut{}, err
 	}
 	created, err := env.Services.Entities.Create(sc, in)
 	if err != nil {

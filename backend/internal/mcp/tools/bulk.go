@@ -319,9 +319,7 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 						}
 					}
 					if dryRun {
-						var create repo.EntityCreate
-						create.Quantity = 1
-						if err := decodeValid(m, &create); err != nil {
+						if _, _, err := validateCreateItemWithFullArgs(m); err != nil {
 							results = append(results, bulkItemResult{Index: i, Status: errCodeError, Code: errCodeValidation, Error: err.Error()})
 							continue
 						}
