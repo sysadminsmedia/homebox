@@ -236,10 +236,13 @@ func TestMCP_CustomFieldsTypedAndLeadingZeros(t *testing.T) {
 	assert.True(t, isErr)
 	assert.Contains(t, errText, "conflict")
 
-	// Clear Box Code distinctly from leaving it unchanged.
+	// Clear Box Code AND Inspected At (time field) distinctly from leaving them unchanged.
 	o.ok("items_custom_fields_set", map[string]any{
 		"itemId": itemID,
-		"fields": []map[string]any{{"name": "Box Code", "clear": true}},
+		"fields": []map[string]any{
+			{"name": "Box Code", "clear": true},
+			{"name": "Inspected At", "clear": true},
+		},
 	})
 	var afterClear map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_custom_fields_list", map[string]any{"itemId": itemID})), &afterClear))
@@ -247,6 +250,10 @@ func TestMCP_CustomFieldsTypedAndLeadingZeros(t *testing.T) {
 		f := raw.(map[string]any)
 		if f["name"] == "Box Code" {
 			assert.Equal(t, "", f["value"])
+			assert.Equal(t, true, f["isEmpty"])
+		}
+		if f["name"] == "Inspected At" {
+			assert.Nil(t, f["value"])
 			assert.Equal(t, true, f["isEmpty"])
 		}
 		if f["name"] == "Watts" {
@@ -366,7 +373,23 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 	assert.Equal(t, float64(1), totals["valuedCount"])
 	assert.Equal(t, float64(1), totals["staleCount"])
 
-	// Split Cable Pack (qty 5 -> 3 + 2)
+	// Split Cable Pack with nonexistent parentId must fail cleanly without leaving a duplicate.
+	_, isErr = o.callAs(o.token, "items_split", map[string]any{
+		"id":            cableID,
+		"splitQuantity": 2,
+		"parentId":      "00000000-0000-0000-0000-000000000099",
+	})
+	assert.True(t, isErr)
+
+	// Invalid extended create args must fail before inserting a partial item.
+	_, isErr = o.callAs(o.token, "items_create", map[string]any{
+		"name":         "Should Not Persist",
+		"purchaseDate": "not-a-date",
+		"importRef":    "bad-extended-ref",
+	})
+	assert.True(t, isErr)
+
+	// Split Cable Pack (qty 5 -> 3 + 2); monetary total (50) is allocated proportionally (30 + 20).
 	var splitRes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_split", map[string]any{
 		"id":            cableID,
@@ -374,8 +397,18 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 		"newName":       "Spare Cables",
 	})), &splitRes))
 	assert.Equal(t, float64(3), splitRes["source"].(map[string]any)["quantity"])
+	assert.Equal(t, float64(30), splitRes["source"].(map[string]any)["purchasePrice"])
 	splitID := splitRes["splitRecord"].(map[string]any)["id"].(string)
 	assert.Equal(t, float64(2), splitRes["splitRecord"].(map[string]any)["quantity"])
+	assert.Equal(t, float64(20), splitRes["splitRecord"].(map[string]any)["purchasePrice"])
+
+	// Attach external link to split item and verify merge with attachmentMode='move' transfers it.
+	o.ok("attachments_add_link", map[string]any{
+		"itemId": splitID,
+		"url":    "https://example.com/cables-spec",
+		"title":  "Cable Spec",
+		"type":   "manual",
+	})
 
 	// Merge Spare Cables back into Cable Pack (delete requires confirmDeleteSource=true)
 	_, isErr = o.callAs(o.token, "items_merge", map[string]any{
@@ -385,9 +418,10 @@ func TestMCP_ExportSyncBulkHierarchyValuationLifecycle(t *testing.T) {
 
 	var mergeRes map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("items_merge", map[string]any{
-		"sourceId": splitID, "targetId": cableID, "sourceDisposition": "delete", "confirmDeleteSource": true,
+		"sourceId": splitID, "targetId": cableID, "attachmentMode": "move", "sourceDisposition": "delete", "confirmDeleteSource": true,
 	})), &mergeRes))
 	assert.Equal(t, float64(5), mergeRes["target"].(map[string]any)["quantity"])
+	assert.Equal(t, float64(1), mergeRes["copiedAttachments"])
 
 	// Incremental sync includes archived items + snapshot IDs
 	var chgRes map[string]any

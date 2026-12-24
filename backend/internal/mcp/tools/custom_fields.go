@@ -33,7 +33,10 @@ func toCustomFieldView(f repo.EntityFieldData) customFieldView {
 		TextValue:    f.TextValue,
 		NumberValue:  f.NumberValue,
 		BooleanValue: f.BooleanValue,
-		TimeValue:    f.TimeValue,
+	}
+	if f.TimeValue != nil && !f.TimeValue.IsZero() {
+		t := f.TimeValue.UTC()
+		v.TimeValue = &t
 	}
 	switch f.Type {
 	case "text":
@@ -110,7 +113,7 @@ func applyFieldValueMap(dst *repo.EntityFieldData, raw map[string]any) error {
 				if err != nil {
 					return NewStructuredError("validation_error", fmt.Sprintf("field %q timeValue: %s", dst.Name, err.Error()))
 				}
-				utc := t.UTC()
+				utc := repo.FieldTime{Time: t.UTC()}
 				dst.TimeValue = &utc
 			}
 		} else {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"strings"
 
 	"github.com/google/uuid"
@@ -489,7 +490,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 		},
 		{
 			Name:        "items_split",
-			Description: "Safely split a multi-quantity item into two records: decrements the original's quantity and creates a new record with splitQuantity. Attachment copying is explicit (default false).",
+			Description: "Safely split a multi-quantity item into two records: decrements the original's quantity and creates a new record with splitQuantity. Whole-record monetary values (purchasePrice, estimatedMarketValue, soldPrice) are allocated proportionally by default so totals are never doubled. Attachment copying is explicit (default false).",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"id":               propSafeID("Source item UUID"),
@@ -498,6 +499,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				keyParentID:        propSafeID("Optional parent location/item UUID for the new item"),
 				"locationId":       propSafeID("Optional explicit location UUID for the new item"),
 				"notes":            propStr("Optional notes for the new item"),
+				"valueAllocation":  propEnum("How to allocate whole-record monetary totals (default proportional)", "proportional", "keep_on_source", "duplicate"),
 				"copyAttachments":  propBool("Copy attachments to the split item (default false)"),
 				"copyCustomFields": propBool("Copy custom fields to the split item (default true)"),
 				"copyMaintenance":  propBool("Copy maintenance entries to the split item (default false)"),
@@ -527,14 +529,78 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if splitQty >= existing.Quantity {
 					return nil, NewStructuredError("validation_error", fmt.Sprintf("splitQuantity (%v) must be less than current quantity (%v)", splitQty, existing.Quantity))
 				}
+
+				// Validate destination parent/location BEFORE duplicating so a bad destination never leaves an orphan copy.
+				var targetParentID, targetLocID uuid.UUID
+				hasParent := false
+				hasLoc := false
+				if _, hasP := getString(args, keyParentID); hasP {
+					pid, err := requireUUID(args, keyParentID)
+					if err != nil {
+						return nil, NewStructuredError("validation_error", err.Error())
+					}
+					if _, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, pid); err != nil {
+						return nil, NewStructuredError("not_found", fmt.Sprintf("parentId %s not found in current group", pid))
+					}
+					targetParentID = pid
+					hasParent = true
+				}
+				if _, hasL := getString(args, "locationId"); hasL {
+					lid, err := requireUUID(args, "locationId")
+					if err != nil {
+						return nil, NewStructuredError("validation_error", err.Error())
+					}
+					if _, err := requireLocation(ctx, env, sc.GID, lid); err != nil {
+						return nil, NewStructuredError("not_found", fmt.Sprintf("locationId %s is not a valid location in current group", lid))
+					}
+					targetLocID = lid
+					hasLoc = true
+				}
+
+				valueAlloc, _ := getString(args, "valueAllocation")
+				if valueAlloc == "" {
+					valueAlloc = "proportional"
+				}
 				remQty := existing.Quantity - splitQty
+				ratio := splitQty / existing.Quantity
+
+				round2 := func(v float64) float64 {
+					return math.Round(v*100) / 100
+				}
+				allocMoney := func(total float64) (srcVal, splitVal float64) {
+					switch valueAlloc {
+					case "keep_on_source":
+						return total, 0
+					case "duplicate":
+						return total, total
+					default:
+						sv := round2(total * ratio)
+						return round2(total - sv), sv
+					}
+				}
+				srcPurchase, splitPurchase := allocMoney(existing.PurchasePrice)
+				srcSold, splitSold := allocMoney(existing.SoldPrice)
+				var srcEMV, splitEMV *float64
+				if existing.EstimatedMarketValue != nil {
+					a, b := allocMoney(*existing.EstimatedMarketValue)
+					srcEMV = &a
+					splitEMV = &b
+				}
+
 				dryRun, _ := getBool(args, "dryRun")
 				if dryRun {
 					return map[string]any{
-						"dryRun":            true,
-						"sourceId":          existing.ID.String(),
-						"remainingQuantity": remQty,
-						"splitQuantity":     splitQty,
+						"dryRun":               true,
+						"sourceId":             existing.ID.String(),
+						"remainingQuantity":    remQty,
+						"splitQuantity":        splitQty,
+						"valueAllocation":      valueAlloc,
+						"sourcePurchasePrice":  srcPurchase,
+						"splitPurchasePrice":   splitPurchase,
+						"sourceMarketValue":    srcEMV,
+						"splitMarketValue":     splitEMV,
+						"sourceSoldPrice":      srcSold,
+						"splitSoldPrice":       splitSold,
 					}, nil
 				}
 				copyAtt, _ := getBool(args, "copyAttachments")
@@ -543,6 +609,19 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					copyFields = b
 				}
 				copyMaint, _ := getBool(args, "copyMaintenance")
+
+				// Pre-validate update payloads before creating the duplicate.
+				srcUpd, err := entityUpdateFrom(existing)
+				if err != nil {
+					return nil, err
+				}
+				srcUpd.Quantity = remQty
+				srcUpd.PurchasePrice = srcPurchase
+				srcUpd.EstimatedMarketValue = srcEMV
+				srcUpd.SoldPrice = srcSold
+				if err := validate.Check(srcUpd); err != nil {
+					return nil, err
+				}
 
 				created, err := env.Services.Entities.Duplicate(sc, sc.GID, id, repo.DuplicateOptions{
 					CopyAttachments:  copyAtt,
@@ -554,49 +633,47 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				newUpd, err := entityUpdateFrom(created)
 				if err != nil {
+					_ = env.Repos.Entities.DeleteByGroup(ctx, sc.GID, created.ID)
 					return nil, err
 				}
 				newUpd.Quantity = splitQty
+				newUpd.PurchasePrice = splitPurchase
+				newUpd.EstimatedMarketValue = splitEMV
+				newUpd.SoldPrice = splitSold
 				if nn, ok := getString(args, "newName"); ok && strings.TrimSpace(nn) != "" {
 					newUpd.Name = strings.TrimSpace(nn)
 				} else {
 					newUpd.Name = existing.Name
 				}
-				if _, hasP := getString(args, keyParentID); hasP {
-					pid, err := requireUUID(args, keyParentID)
-					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
-					}
-					newUpd.ParentID = pid
+				if hasParent {
+					newUpd.ParentID = targetParentID
 				}
-				if _, hasL := getString(args, "locationId"); hasL {
-					lid, err := requireUUID(args, "locationId")
-					if err != nil {
-						return nil, NewStructuredError("validation_error", err.Error())
-					}
-					newUpd.LocationID = lid
+				if hasLoc {
+					newUpd.LocationID = targetLocID
 				}
 				if n, ok := getString(args, "notes"); ok {
 					newUpd.Notes = n
 				}
+				if err := validate.Check(newUpd); err != nil {
+					_ = env.Repos.Entities.DeleteByGroup(ctx, sc.GID, created.ID)
+					return nil, err
+				}
 				created, err = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, newUpd)
 				if err != nil {
+					_ = env.Repos.Entities.DeleteByGroup(ctx, sc.GID, created.ID)
 					return nil, err
 				}
 
-				srcUpd, err := entityUpdateFrom(existing)
-				if err != nil {
-					return nil, err
-				}
-				srcUpd.Quantity = remQty
 				updatedSrc, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, srcUpd)
 				if err != nil {
+					_ = env.Repos.Entities.DeleteByGroup(ctx, sc.GID, created.ID)
 					return nil, err
 				}
 				return map[string]any{
-					"dryRun":      false,
-					"source":      updatedSrc,
-					"splitRecord": created,
+					"dryRun":          false,
+					"valueAllocation": valueAlloc,
+					"source":          updatedSrc,
+					"splitRecord":     created,
 				}, nil
 			},
 		},
@@ -722,30 +799,59 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 
-				// Handle attachments explicitly.
+				// Handle attachments explicitly (including external links).
+				// On move, only delete the source attachment after confirming the
+				// target copy exists or was created successfully.
 				copiedAtts := 0
 				if attMode == "copy" || attMode == "move" {
 					for _, a := range src.Attachments {
-						if a.Type == attachment.TypeThumbnail.String() || isExternalAttachmentMIME(a.MimeType) {
+						if a.Type == attachment.TypeThumbnail.String() {
+							continue
+						}
+						attType, err := parseAttachmentType(a.Type)
+						if err != nil {
+							return nil, fmt.Errorf("merge attachment %s: %w", a.ID, err)
+						}
+						if isExternalAttachmentMIME(a.MimeType) {
+							existingLink, lErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, a.Path)
+							if lErr != nil {
+								return nil, fmt.Errorf("check existing external link %s: %w", a.ID, lErr)
+							}
+							if existingLink == nil {
+								if _, cErr := env.Repos.Attachments.CreateExternalLink(ctx, targetID, a.Path, a.Title, a.MimeType, attType); cErr != nil {
+									return nil, fmt.Errorf("copy external link %s to target: %w", a.ID, cErr)
+								}
+								copiedAtts++
+							}
+							if attMode == "move" {
+								if dErr := env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID); dErr != nil {
+									return nil, fmt.Errorf("delete moved external link %s from source: %w", a.ID, dErr)
+								}
+							}
 							continue
 						}
 						data, rErr := readAttachmentBlob(ctx, env, a.Path, env.maxUploadBytes())
 						if rErr != nil {
-							continue
+							return nil, fmt.Errorf("read attachment %s for merge: %w", a.ID, rErr)
 						}
 						relPath, _ := env.Repos.Attachments.ComputeContentPath(sc.GID, data)
-						existingAtt, _ := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, relPath)
+						existingAtt, fErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, relPath)
+						if fErr != nil {
+							return nil, fmt.Errorf("check existing attachment %s on target: %w", a.ID, fErr)
+						}
 						if existingAtt == nil {
-							attType, _ := parseAttachmentType(a.Type)
 							if _, cErr := env.Repos.Attachments.Create(ctx, targetID, repo.ItemCreateAttachment{
 								Title:   a.Title,
 								Content: bytes.NewReader(data),
-							}, attType, false); cErr == nil {
-								copiedAtts++
+							}, attType, false); cErr != nil {
+								return nil, fmt.Errorf("copy attachment %s to target: %w", a.ID, cErr)
 							}
+							copiedAtts++
 						}
 						if attMode == "move" {
-							_ = env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID)
+							if dErr := env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID); dErr != nil {
+								return nil, fmt.Errorf("delete moved attachment %s from source: %w", a.ID, dErr)
+							}
 						}
 					}
 				}
@@ -796,7 +902,8 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 
 // createItemWithFullArgs creates an item via EntityService.Create and then
 // applies any extended fields (serial, purchase, warranty, valuation, sold, etc.)
-// that EntityCreate does not carry directly.
+// that EntityCreate does not carry directly. Extended arguments are validated
+// BEFORE insertion so invalid values never leave behind partial records.
 func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) (repo.EntityOut, error) {
 	var in repo.EntityCreate
 	in.Quantity = 1
@@ -805,10 +912,6 @@ func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) 
 	}
 	if ref, ok := getString(args, "importRef"); ok && strings.TrimSpace(ref) != "" {
 		in.ImportRef = strings.TrimSpace(ref)
-	}
-	created, err := env.Services.Entities.Create(sc, in)
-	if err != nil {
-		return repo.EntityOut{}, err
 	}
 	// Check if any extended fields beyond EntityCreate were supplied.
 	extendedKeys := []string{
@@ -824,17 +927,36 @@ func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) 
 			break
 		}
 	}
+	if needsUpdate {
+		// Pre-validate extended fields before inserting into DB.
+		dummy := repo.EntityOut{EntitySummary: repo.EntitySummary{Name: in.Name, Quantity: in.Quantity}}
+		preUpd := repo.EntityUpdate{Name: in.Name, Quantity: in.Quantity}
+		if err := applyItemUpdate(args, dummy, &preUpd); err != nil {
+			return repo.EntityOut{}, err
+		}
+	}
+	created, err := env.Services.Entities.Create(sc, in)
+	if err != nil {
+		return repo.EntityOut{}, err
+	}
 	if !needsUpdate {
 		return created, nil
 	}
 	upd, err := entityUpdateFrom(created)
 	if err != nil {
-		return created, err
+		_ = env.Repos.Entities.DeleteByGroup(sc.Context, sc.GID, created.ID)
+		return repo.EntityOut{}, err
 	}
 	if err := applyItemUpdate(args, created, &upd); err != nil {
-		return created, err
+		_ = env.Repos.Entities.DeleteByGroup(sc.Context, sc.GID, created.ID)
+		return repo.EntityOut{}, err
 	}
-	return env.Repos.Entities.UpdateByGroup(sc.Context, sc.GID, upd)
+	updated, err := env.Repos.Entities.UpdateByGroup(sc.Context, sc.GID, upd)
+	if err != nil {
+		_ = env.Repos.Entities.DeleteByGroup(sc.Context, sc.GID, created.ID)
+		return repo.EntityOut{}, err
+	}
+	return updated, nil
 }
 
 // entityUpdateFrom round-trips an entity into an update that changes nothing, so

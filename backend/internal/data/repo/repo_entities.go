@@ -86,13 +86,13 @@ type (
 	}
 
 	EntityFieldData struct {
-		ID           uuid.UUID  `json:"id,omitempty"`
-		Type         string     `json:"type"                validate:"entity_field_type"`
-		Name         string     `json:"name"                validate:"required,max_bytes=255"`
-		TextValue    string     `json:"textValue"           validate:"max_bytes=500"`
-		NumberValue  int        `json:"numberValue"`
-		BooleanValue bool       `json:"booleanValue"`
-		TimeValue    *time.Time `json:"timeValue,omitempty"`
+		ID           uuid.UUID `json:"id,omitempty"`
+		Type         string    `json:"type"                validate:"entity_field_type"`
+		Name         string    `json:"name"                validate:"required,max_bytes=255"`
+		TextValue    string    `json:"textValue"           validate:"max_bytes=500"`
+		NumberValue  int       `json:"numberValue"`
+		BooleanValue bool      `json:"booleanValue"`
+		TimeValue    *FieldTime `json:"timeValue,omitempty"`
 	}
 
 	EntityCreate struct {
@@ -331,6 +331,40 @@ var (
 	mapEntitiesOutErr = mapTEachErrFunc(mapEntityOut)
 )
 
+// FieldTime is a JSON-friendly timestamp for EntityFieldData that accepts
+// null, empty string (""), YYYY-MM-DD, RFC3339, or RFC3339Nano without failing
+// legacy clients that send "" for unused timeValue fields.
+type FieldTime struct {
+	time.Time
+}
+
+func (ft *FieldTime) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "null" || s == `""` {
+		ft.Time = time.Time{}
+		return nil
+	}
+	unquoted := strings.Trim(s, `"`)
+	if unquoted == "" {
+		ft.Time = time.Time{}
+		return nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, unquoted); err == nil {
+			ft.Time = t.UTC()
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid timeValue %q", unquoted)
+}
+
+func (ft FieldTime) MarshalJSON() ([]byte, error) {
+	if ft.IsZero() {
+		return []byte("null"), nil
+	}
+	return []byte(`"` + ft.UTC().Format(time.RFC3339) + `"`), nil
+}
+
 func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 	return lo.Map(fields, func(f *ent.EntityField, _ int) EntityFieldData {
 		d := EntityFieldData{
@@ -342,7 +376,7 @@ func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 			BooleanValue: f.BooleanValue,
 		}
 		if f.Type == entityfield.TypeTime && !f.TimeValue.IsZero() {
-			t := f.TimeValue.UTC()
+			t := FieldTime{Time: f.TimeValue.UTC()}
 			d.TimeValue = &t
 		}
 		return d
@@ -2162,7 +2196,9 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 				SetNumberValue(f.NumberValue).
 				SetBooleanValue(f.BooleanValue)
 			if f.TimeValue != nil {
-				create.SetTimeValue(*f.TimeValue)
+				create.SetTimeValue(f.TimeValue.Time)
+			} else if entityfield.Type(f.Type) == entityfield.TypeTime {
+				create.SetTimeValue(time.Time{})
 			}
 			_, err = create.Save(fieldsCtx)
 			if err != nil {
@@ -2186,7 +2222,9 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 			SetNumberValue(f.NumberValue).
 			SetBooleanValue(f.BooleanValue)
 		if f.TimeValue != nil {
-			opt.SetTimeValue(*f.TimeValue)
+			opt.SetTimeValue(f.TimeValue.Time)
+		} else if entityfield.Type(f.Type) == entityfield.TypeTime {
+			opt.SetTimeValue(time.Time{})
 		}
 
 		_, err = opt.Save(fieldsCtx)
