@@ -1,6 +1,6 @@
 module github.com/sysadminsmedia/homebox/backend
 
-go 1.27.0
+go 1.27.5
 
 require (
 	chainguard.dev/go-oidctest v0.4.0
