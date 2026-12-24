@@ -32,6 +32,7 @@
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
+  import ItemPdfDialog from "~/components/Item/PdfDialog.vue";
   import LocationCard from "~/components/Location/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
 
@@ -119,6 +120,10 @@
       return acc;
     }, [] as Photo[]);
   });
+
+  function removeAttachment(attachmentId: string) {
+    location.value!.attachments = location.value!.attachments.filter(a => a.id !== attachmentId);
+  }
 
   function openImageDialog(img: Photo, entityId: string) {
     openDialog(DialogID.ItemImage, {
@@ -220,6 +225,7 @@
 <template>
   <div>
     <ItemImageDialog />
+    <ItemPdfDialog />
 
     <div v-if="location">
       <!-- set page title -->
@@ -329,21 +335,25 @@
             v-if="nonPhotoAttachments.attachments.length > 0"
             :attachments="nonPhotoAttachments.attachments"
             :item-id="location.id"
+            @deleted="removeAttachment"
           />
           <ItemAttachmentsList
             v-if="nonPhotoAttachments.warranty.length > 0"
             :attachments="nonPhotoAttachments.warranty"
             :item-id="location.id"
+            @deleted="removeAttachment"
           />
           <ItemAttachmentsList
             v-if="nonPhotoAttachments.manuals.length > 0"
             :attachments="nonPhotoAttachments.manuals"
             :item-id="location.id"
+            @deleted="removeAttachment"
           />
           <ItemAttachmentsList
             v-if="nonPhotoAttachments.receipts.length > 0"
             :attachments="nonPhotoAttachments.receipts"
             :item-id="location.id"
+            @deleted="removeAttachment"
           />
         </div>
       </BaseCard>

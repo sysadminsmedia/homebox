@@ -265,6 +265,14 @@
                 "open_new_tab": "Open in new tab"
             },
             "no_description": "No description",
+            "pdf_viewer": {
+                "description": "Pages of the attached PDF",
+                "load_failed": "This PDF could not be displayed. You can still download it.",
+                "page_count": "{count, plural, one {# page} other {# pages}}",
+                "password_protected": "This PDF is password protected. Download it to open it.",
+                "zoom_in": "Zoom in",
+                "zoom_out": "Zoom out"
+            },
             "product_import": {
                 "barcode": "Product's barcode",
                 "db_source": "DB source",
@@ -999,7 +1007,8 @@
                 "title": "Attachment Edit"
             },
             "open_link": "Open link in a new tab",
-            "view_image": "View Image"
+            "view_image": "View Image",
+            "view_pdf": "View PDF"
         },
         "edit_details": "Edit Details",
         "field": "Field",
