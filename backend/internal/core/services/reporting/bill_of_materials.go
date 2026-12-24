@@ -23,7 +23,9 @@ type BillOfMaterialsEntry struct {
 }
 
 // BillOfMaterialsCSV returns a byte slice of the Bill of Materials for a given GID in CSV format
-// See BillOfMaterialsEntry for the format of the output
+// See BillOfMaterialsEntry for the format of the output.
+// Price, Estimated Market Value and Total Price are whole-record amounts, so
+// none of them is scaled by Quantity.
 func BillOfMaterialsCSV(entities []repo.EntityOut) ([]byte, error) {
 	return gocsv.MarshalBytes(new(lo.Map(entities, func(entity repo.EntityOut, _ int) BillOfMaterialsEntry {
 		effectiveValue := entity.PurchasePrice
@@ -40,7 +42,7 @@ func BillOfMaterialsCSV(entities []repo.EntityOut) ([]byte, error) {
 			Quantity:             entity.Quantity,
 			Price:                entity.PurchasePrice,
 			EstimatedMarketValue: entity.EstimatedMarketValue,
-			TotalPrice:           effectiveValue * entity.Quantity,
+			TotalPrice:           effectiveValue,
 		}
 	})))
 }

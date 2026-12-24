@@ -380,16 +380,16 @@ func TestBillOfMaterialsCSV_EstimatedMarketValue(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, records, 4)
 	assert.Equal(t, []string{"Name", "Description", "Manufacturer", "Serial Number", "Model Number", "Quantity", "Price", "Estimated Market Value", "Total Price"}, records[0])
-	// Positive: Price=1000, Estimated=600, Total=1200
+	// Positive: Price=1000, Estimated=600, Total=600 (not scaled by Quantity=2)
 	assert.Equal(t, "1000", records[1][6])
 	assert.Equal(t, "600", records[1][7])
-	assert.Equal(t, "1200", records[1][8])
+	assert.Equal(t, "600", records[1][8])
 	// Zero: Price=800, Estimated=0, Total=0
 	assert.Equal(t, "800", records[2][6])
 	assert.Equal(t, "0", records[2][7])
 	assert.Equal(t, "0", records[2][8])
-	// Unset: Price=100, Estimated="", Total=300
+	// Unset: Price=100, Estimated="", Total=100 (not scaled by Quantity=3)
 	assert.Equal(t, "100", records[3][6])
 	assert.Empty(t, records[3][7])
-	assert.Equal(t, "300", records[3][8])
+	assert.Equal(t, "100", records[3][8])
 }

@@ -225,7 +225,7 @@ All `GET /v1/entities` responses (both items and locations) return a consistent 
 }
 ```
 
-`totalPrice` is the sum of `purchasePrice * quantity` for non-sold items in the result set.
+`totalPrice` is the sum of each non-sold item's `estimatedMarketValue`, or its `purchasePrice` when there is no estimate, in the result set. Both are whole-record amounts and are not multiplied by `quantity`.
 
 ## WebSocket Events
 
