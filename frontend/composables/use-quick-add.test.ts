@@ -23,9 +23,11 @@ function fakeApi() {
       create: vi.fn(async () => ok({ id: "follow" }, 201)),
     },
     items: {
-      create: vi.fn<(...args: unknown[]) => Promise<ReturnType<typeof ok>>>(async () => ok({ id: `item-${++created}` }, 201)),
+      create: vi.fn<(...args: unknown[]) => Promise<ReturnType<typeof ok>>>(async () =>
+        ok({ id: `item-${++created}` }, 201)
+      ),
       getLocation: vi.fn(async () => ok({ id: "loc" })),
-      attachments: { add: vi.fn(async (..._: unknown[]) => ok({}, 201)) },
+      attachments: { add: vi.fn<(...args: unknown[]) => Promise<ReturnType<typeof ok>>>(async () => ok({}, 201)) },
     },
   };
 }
