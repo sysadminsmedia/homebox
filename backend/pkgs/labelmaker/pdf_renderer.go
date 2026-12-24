@@ -76,6 +76,9 @@ func getPageDimensions(opts PDFRenderOptions) (width, height float64) {
 
 // RenderToPDFWithSheetLayout renders labels to PDF using Avery-style sheet layout if available
 func (r *TemplateRenderer) RenderToPDFWithSheetLayout(template *TemplateData, items []*EntityData, opts PDFRenderOptions, sheetLayout *SheetLayout) ([]byte, error) {
+	if sheetLayout == nil && template != nil && IsAutoLength(template.CanvasData) {
+		return r.renderTapePDF(template, items)
+	}
 	if sheetLayout != nil {
 		return r.renderPDFWithSheetLayout(template, items, opts, sheetLayout)
 	}

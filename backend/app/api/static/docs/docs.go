@@ -311,7 +311,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "field to order by; valid values: name, createdAt, updatedAt, assetId, purchasePrice, estimatedMarketValue, location, quantity, insured, archived",
+                        "description": "field to order by; valid values: relevance, name, createdAt, updatedAt, assetId, purchasePrice, estimatedMarketValue, location, quantity, insured, archived",
                         "name": "orderBy",
                         "in": "query"
                     },
@@ -5827,6 +5827,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/labelmaker.SheetLayout"
                         }
                     ]
+                },
+                "tapeMm": {
+                    "description": "TapeMM is the cassette width for tape presets, where Height is the\nprintable height and Width the minimum label length. Zero otherwise.",
+                    "type": "integer"
                 },
                 "twoColor": {
                     "description": "Whether this supports two-color printing (black/red)",
