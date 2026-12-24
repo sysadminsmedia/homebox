@@ -67,6 +67,46 @@ type Config struct {
 	Auth       AuthConfig     `yaml:"auth"`
 	Notifier   NotifierConf   `yaml:"notifier"`
 	Search     SearchConf     `yaml:"search"`
+	MCP        MCPConf        `yaml:"mcp"`
+}
+
+// MCPConf configures the embedded Model Context Protocol (MCP) server mounted
+// at /mcp (respecting Web.AppBase).
+type MCPConf struct {
+	Enabled            bool   `yaml:"enabled"              conf:"default:true"`
+	Readonly           bool   `yaml:"readonly"             conf:"default:false"`
+	PublicURL          string `yaml:"public_url"`
+	LabelBrandingText  string `yaml:"label_branding_text"  conf:"default:Homebox"`
+	MaxBulkActionItems int    `yaml:"max_bulk_action_items" conf:"default:500"`
+	BodyLimitBytes     int64  `yaml:"body_limit_bytes"     conf:"default:10485760"`
+}
+
+// Validate checks MCPConf values. PublicURL, when provided, must be an HTTPS
+// origin (or HTTP localhost / 127.0.0.1 for local development) with no path,
+// query, or fragment.
+func (c MCPConf) Validate() error {
+	if c.MaxBulkActionItems <= 0 {
+		return errors.New("mcp.max_bulk_action_items must be a positive integer")
+	}
+	if c.BodyLimitBytes <= 0 {
+		return errors.New("mcp.body_limit_bytes must be a positive integer")
+	}
+	if raw := strings.TrimSpace(c.PublicURL); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("mcp.public_url must be an HTTPS origin with no path, got: %q", raw)
+		}
+		hostname := u.Hostname()
+		local := u.Scheme == "http" && (hostname == "localhost" || hostname == "127.0.0.1")
+		if u.Scheme != "https" && !local {
+			return fmt.Errorf("mcp.public_url must use https (or http for localhost/127.0.0.1), got: %q", raw)
+		}
+		origin := u.Scheme + "://" + u.Host
+		if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (raw != origin && raw != origin+"/") {
+			return fmt.Errorf("mcp.public_url must be an origin with no path, query, or fragment, got: %q", raw)
+		}
+	}
+	return nil
 }
 
 // SearchConf selects and configures the free-text search engine. The default
@@ -400,6 +440,10 @@ func New(buildstr string, description string) (*Config, error) {
 
 	if err := cfg.Auth.WorkloadIdentity.Validate(); err != nil {
 		return &cfg, fmt.Errorf("invalid workload identity config: %w", err)
+	}
+
+	if err := cfg.MCP.Validate(); err != nil {
+		return &cfg, fmt.Errorf("invalid mcp config: %w", err)
 	}
 
 	cfg.Web.AppBase, err = normalizePath(cfg.Web.AppBase)

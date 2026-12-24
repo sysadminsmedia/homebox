@@ -664,6 +664,10 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
+		if c, err := r.Cookie("homebox_mcp_oauth_req"); err == nil && c.Value != "" {
+			http.Redirect(w, r, strings.TrimRight(ctrl.config.Web.AppBase, "/")+"/mcp/oauth/oidc/complete", http.StatusFound)
+			return nil
+		}
 		http.Redirect(w, r, ctrl.config.Web.AppBase+"home", http.StatusFound)
 		return nil
 	}

@@ -326,6 +326,8 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		r.NotFound(http.NotFound)
 	})
 
+	a.mountMCPRoutes(r)
+
 	r.NotFound(chain.ToHandlerFunc(notFoundHandler(public, base)))
 }
 
