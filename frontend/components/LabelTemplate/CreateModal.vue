@@ -1,6 +1,7 @@
 <template>
   <BaseModal :dialog-id="DialogID.CreateLabelTemplate" :title="$t('components.label_template.create_modal.title')">
-    <form class="flex flex-col gap-4" @submit.prevent="handleSubmit">
+    <!-- Converted units rarely land on the inputs' step, so native validation is off. -->
+    <form class="flex flex-col gap-4" novalidate @submit.prevent="handleSubmit">
       <div class="space-y-2">
         <Label for="name">{{ $t("components.label_template.form.name") }}</Label>
         <Input id="name" v-model="form.name" :placeholder="$t('components.label_template.form.name_placeholder')" />
@@ -106,6 +107,7 @@
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="150">{{ $t("components.label_template.form.dpi_option", { dpi: 150 }) }}</SelectItem>
+            <SelectItem value="180">{{ $t("components.label_template.form.dpi_option", { dpi: 180 }) }}</SelectItem>
             <SelectItem value="203">{{ $t("components.label_template.form.dpi_option", { dpi: 203 }) }}</SelectItem>
             <SelectItem value="300">{{
               $t("components.label_template.form.dpi_recommended", { dpi: 300 })

@@ -2,7 +2,7 @@
   {
     "key": "asset_tag",
     "preset": "brother_tze_12mm",
-    "width": 30,
+    "width": 35,
     "height": 10.8,
     "dpi": 180,
     "canvasData": {
@@ -57,7 +57,7 @@
           "originY": "top",
           "left": 46.97,
           "top": 3.24,
-          "width": 74.71,
+          "width": 84,
           "height": 16.91,
           "text": "Homebox",
           "fontSize": 14.97,
@@ -69,7 +69,7 @@
             "autofit": false,
             "wrap": true,
             "maxFontSize": 14.97,
-            "fixedWidth": 74.71,
+            "fixedWidth": 84,
             "fixedHeight": null
           }
         },
@@ -80,7 +80,7 @@
           "originY": "top",
           "left": 46.97,
           "top": 21.37,
-          "width": 74.71,
+          "width": 84,
           "height": 16.91,
           "text": "{{asset_id}}",
           "fontSize": 14.97,
@@ -92,7 +92,7 @@
             "autofit": false,
             "wrap": true,
             "maxFontSize": 14.97,
-            "fixedWidth": 74.71,
+            "fixedWidth": 84,
             "fixedHeight": null
           }
         }
@@ -192,9 +192,9 @@
           "originX": "left",
           "originY": "top",
           "left": 6.97,
-          "top": 0.04,
-          "width": 68.31,
-          "height": 68.31,
+          "top": 0,
+          "width": 68,
+          "height": 68,
           "data": {
             "type": "barcode",
             "format": "qr",
@@ -205,10 +205,10 @@
               "type": "Rect",
               "originX": "left",
               "originY": "top",
-              "left": -34.155,
-              "top": -34.155,
-              "width": 68.31,
-              "height": 68.31,
+              "left": -34,
+              "top": -34,
+              "width": 68,
+              "height": 68,
               "fill": "#f0f0f0",
               "strokeWidth": 0
             },
