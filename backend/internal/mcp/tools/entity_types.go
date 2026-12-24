@@ -105,7 +105,7 @@ func entityTypeTools(env *Env) []ToolDef {
 				if err := env.Repos.EntityTypes.Delete(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 	}

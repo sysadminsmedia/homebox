@@ -68,6 +68,14 @@ type Config struct {
 }
 
 // Env holds the shared Homebox services and repositories passed to tool handlers.
+const (
+	keyDescription = "description"
+	keyParentID    = "parentId"
+	keyTagIDs      = "tagIds"
+	resUpdated     = "updated"
+	resDeleted     = "deleted"
+)
+
 type Env struct {
 	Services *services.AllServices
 	Repos    *repo.AllRepos
@@ -100,7 +108,7 @@ func schemaObj(props map[string]any, required ...string) map[string]any {
 func propStr(desc string) map[string]any {
 	p := map[string]any{"type": "string"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -112,7 +120,7 @@ func propSafeID(desc string) map[string]any {
 		"pattern":   `^[A-Za-z0-9-]+$`,
 	}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -133,7 +141,7 @@ func isNull(args map[string]any, key string) bool {
 func propNum(desc string) map[string]any {
 	p := map[string]any{"type": "number"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -141,7 +149,7 @@ func propNum(desc string) map[string]any {
 func propInt(desc string, minVal, maxVal *int) map[string]any {
 	p := map[string]any{"type": "integer"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	if minVal != nil {
 		p["minimum"] = *minVal
@@ -155,7 +163,7 @@ func propInt(desc string, minVal, maxVal *int) map[string]any {
 func propBool(desc string) map[string]any {
 	p := map[string]any{"type": "boolean"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -166,7 +174,7 @@ func propStrArray(desc string, maxItems int) map[string]any {
 		"items": map[string]any{"type": "string"},
 	}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	if maxItems > 0 {
 		p["maxItems"] = maxItems

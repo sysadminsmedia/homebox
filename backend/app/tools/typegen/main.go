@@ -59,6 +59,7 @@ func main() {
 		NewReDate("updatedAt"),
 		NewReDate("soldDate"),
 		NewReDate("purchaseDate"),
+		NewReDate("estimatedMarketValueDate"),
 		NewReDate("warrantyExpires"),
 		NewReDate("expiresAt"),
 		NewReDate("date"),

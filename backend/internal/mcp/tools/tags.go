@@ -46,11 +46,11 @@ func tagTools(env *Env) []ToolDef {
 			Description: "Create a new tag in the current group.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"name":        propStr(""),
-				"description": propStr(""),
-				"color":       propStr("Hex color like #ff0000"),
-				"icon":        propStr(""),
-				"parentId":    propSafeID("Optional parent tag UUID"),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				"color":        propStr("Hex color like #ff0000"),
+				"icon":         propStr(""),
+				keyParentID:    propSafeID("Optional parent tag UUID"),
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -69,12 +69,12 @@ func tagTools(env *Env) []ToolDef {
 			Description: "Update an existing tag by ID.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":          propSafeID(""),
-				"name":        propStr(""),
-				"description": propStr(""),
-				"color":       propStr(""),
-				"icon":        propStr(""),
-				"parentId":    propNullableID("Parent tag UUID; null clears the parent"),
+				"id":           propSafeID(""),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				"color":        propStr(""),
+				"icon":         propStr(""),
+				keyParentID:    propNullableID("Parent tag UUID; null clears the parent"),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -101,7 +101,7 @@ func tagTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				upd.ID = id
-				if isNull(args, "parentId") {
+				if isNull(args, keyParentID) {
 					upd.ParentID = uuid.Nil
 				}
 				return env.Repos.Tags.UpdateByGroup(ctx, sc.GID, upd)
@@ -126,7 +126,7 @@ func tagTools(env *Env) []ToolDef {
 				if err := env.Repos.Tags.DeleteByGroup(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 	}

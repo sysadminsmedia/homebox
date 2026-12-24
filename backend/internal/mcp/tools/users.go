@@ -66,7 +66,7 @@ func userTools(env *Env) []ToolDef {
 				if err := env.Services.User.DeleteSelf(ctx, sc.UID); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": sc.UID.String()}, nil
+				return map[string]any{resDeleted: true, "id": sc.UID.String()}, nil
 			},
 		},
 		{
@@ -93,7 +93,7 @@ func userTools(env *Env) []ToolDef {
 				if !env.Services.User.ChangePassword(sc, current, next) {
 					return nil, errors.New("failed to change password: verify current password and password requirements")
 				}
-				return map[string]any{"updated": true}, nil
+				return map[string]any{resUpdated: true}, nil
 			},
 		},
 		{

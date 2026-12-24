@@ -67,9 +67,9 @@ func locationTools(env *Env) []ToolDef {
 			Description: "Create a new location/container.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"name":        propStr(""),
-				"description": propStr(""),
-				"parentId":    propSafeID("Optional parent location UUID"),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				keyParentID:    propSafeID("Optional parent location UUID"),
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -88,10 +88,10 @@ func locationTools(env *Env) []ToolDef {
 			Description: "Update an existing location/container by UUID. Only provided fields are changed.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":          propSafeID("Location UUID"),
-				"name":        propStr(""),
-				"description": propStr(""),
-				"parentId":    propNullableID("Parent location UUID; null moves to the top level"),
+				"id":           propSafeID("Location UUID"),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				keyParentID:    propNullableID("Parent location UUID; null moves to the top level"),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -114,7 +114,7 @@ func locationTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				upd.ID = id
-				if isNull(args, "parentId") {
+				if isNull(args, keyParentID) {
 					upd.ParentID = uuid.Nil
 				}
 				if err := validate.Check(upd); err != nil {
@@ -146,7 +146,7 @@ func locationTools(env *Env) []ToolDef {
 				if err := env.Repos.Entities.DeleteByGroup(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 	}

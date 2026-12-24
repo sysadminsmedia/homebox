@@ -8,7 +8,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
 
-func groupTools(env *Env) []ToolDef {
+func groupTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "group_get",
@@ -101,7 +101,7 @@ func groupTools(env *Env) []ToolDef {
 				if err := env.Services.Group.DeleteGroup(sc); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": sc.GID.String()}, nil
+				return map[string]any{resDeleted: true, "id": sc.GID.String()}, nil
 			},
 		},
 		{
@@ -119,7 +119,7 @@ func groupTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "group_statistics_locations",
-			Description: "Get purchase price totals grouped by location.",
+			Description: "Get total item value grouped by location (uses estimatedMarketValue when present, otherwise purchasePrice).",
 			Write:       false,
 			InputSchema: schemaObj(nil),
 			Handler: func(ctx context.Context, _ map[string]any) (any, error) {
@@ -132,7 +132,7 @@ func groupTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "group_statistics_tags",
-			Description: "Get purchase price totals grouped by tag.",
+			Description: "Get total item value grouped by tag (uses estimatedMarketValue when present, otherwise purchasePrice).",
 			Write:       false,
 			InputSchema: schemaObj(nil),
 			Handler: func(ctx context.Context, _ map[string]any) (any, error) {
@@ -145,7 +145,7 @@ func groupTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "group_statistics_purchase_price",
-			Description: "Get purchase price over time statistics.",
+			Description: "Get item value over time statistics (uses estimatedMarketValue when present, otherwise purchasePrice).",
 			Write:       false,
 			InputSchema: schemaObj(map[string]any{
 				"start": propStr("Optional RFC3339 or YYYY-MM-DD start date"),
@@ -253,7 +253,7 @@ func groupTools(env *Env) []ToolDef {
 				if err := env.Services.Group.DeleteInvitation(sc, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 		{

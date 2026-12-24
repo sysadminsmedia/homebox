@@ -26,7 +26,7 @@ func actionTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"updated": count}, nil
+				return map[string]any{resUpdated: count}, nil
 			},
 		},
 		{
@@ -43,7 +43,7 @@ func actionTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"updated": count}, nil
+				return map[string]any{resUpdated: count}, nil
 			},
 		},
 		{
@@ -60,7 +60,7 @@ func actionTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"updated": count}, nil
+				return map[string]any{resUpdated: count}, nil
 			},
 		},
 		{
@@ -77,7 +77,7 @@ func actionTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"updated": count}, nil
+				return map[string]any{resUpdated: count}, nil
 			},
 		},
 		{
@@ -167,7 +167,7 @@ func actionTools(env *Env) []ToolDef {
 						results = append(results, bulkResult{ID: item.ID.String(), Name: item.Name, Status: "would-tag"})
 						continue
 					}
-					newTags := append(existingTagIDs, tagID)
+					newTags := append(slices.Clone(existingTagIDs), tagID)
 					if err := env.Repos.Entities.Patch(ctx, sc.GID, item.ID, repo.EntityPatch{
 						ID:     item.ID,
 						TagIDs: newTags,

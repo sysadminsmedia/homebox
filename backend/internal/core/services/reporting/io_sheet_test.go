@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/types"
 )
 
 // Repeated fixture column headers used across header-parse test cases.
@@ -289,4 +290,106 @@ func Test_determineSeparator(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSheet_EstimatedMarketValueRoundTrip(t *testing.T) {
+	pos := 425.50
+	zero := 0.0
+	items := []repo.EntityOut{
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:                 "Positive",
+				PurchasePrice:        1000,
+				EstimatedMarketValue: &pos,
+			},
+			EstimatedMarketValueDate:          types.DateFromString("2026-12-01"),
+			EstimatedMarketValueJustification: "Completed eBay sales",
+		},
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:                 "Zero",
+				PurchasePrice:        500,
+				EstimatedMarketValue: &zero,
+			},
+			EstimatedMarketValueDate:          types.DateFromString("2026-12-02"),
+			EstimatedMarketValueJustification: "Obsolete",
+		},
+		{
+			EntitySummary: repo.EntitySummary{
+				Name:          "Unset",
+				PurchasePrice: 200,
+			},
+		},
+	}
+
+	sheet := &IOSheet{}
+	require.NoError(t, sheet.ReadItems(t.Context(), items, uuid.Nil, nil, "https://homebox.example"))
+	out, err := sheet.CSV()
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	writer := csv.NewWriter(&buf)
+	require.NoError(t, writer.WriteAll(out))
+
+	imported := &IOSheet{}
+	require.NoError(t, imported.Read(&buf))
+	require.Len(t, imported.Rows, 3)
+
+	// Positive
+	require.NotNil(t, imported.Rows[0].EstimatedMarketValue)
+	assert.InDelta(t, 425.50, *imported.Rows[0].EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-12-01", imported.Rows[0].EstimatedMarketValueDate.String())
+	assert.Equal(t, "Completed eBay sales", imported.Rows[0].EstimatedMarketValueJustification)
+
+	// Zero
+	require.NotNil(t, imported.Rows[1].EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *imported.Rows[1].EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-12-02", imported.Rows[1].EstimatedMarketValueDate.String())
+	assert.Equal(t, "Obsolete", imported.Rows[1].EstimatedMarketValueJustification)
+
+	// Unset (must remain nil, not 0)
+	assert.Nil(t, imported.Rows[2].EstimatedMarketValue)
+	assert.True(t, imported.Rows[2].EstimatedMarketValueDate.Time().IsZero())
+	assert.Empty(t, imported.Rows[2].EstimatedMarketValueJustification)
+}
+
+func TestSheet_EstimatedMarketValueInvalidNumber(t *testing.T) {
+	for _, bad := range []string{"$450", "1,200", "N/A", "NaN", "Inf", "-Inf"} {
+		t.Run(bad, func(t *testing.T) {
+			data := []byte("HB.name,HB.estimated_market_value\nWidget,\"" + bad + "\"\n")
+			sheet := &IOSheet{}
+			err := sheet.Read(bytes.NewReader(data))
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestBillOfMaterialsCSV_EstimatedMarketValue(t *testing.T) {
+	pos := 600.0
+	zero := 0.0
+	entities := []repo.EntityOut{
+		{EntitySummary: repo.EntitySummary{Name: "Positive", Quantity: 2, PurchasePrice: 1000, EstimatedMarketValue: &pos}},
+		{EntitySummary: repo.EntitySummary{Name: "Zero", Quantity: 1, PurchasePrice: 800, EstimatedMarketValue: &zero}},
+		{EntitySummary: repo.EntitySummary{Name: "Unset", Quantity: 3, PurchasePrice: 100}},
+	}
+
+	raw, err := BillOfMaterialsCSV(entities)
+	require.NoError(t, err)
+
+	records, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, records, 4)
+	assert.Equal(t, []string{"Name", "Description", "Manufacturer", "Serial Number", "Model Number", "Quantity", "Price", "Estimated Market Value", "Total Price"}, records[0])
+	// Positive: Price=1000, Estimated=600, Total=1200
+	assert.Equal(t, "1000", records[1][6])
+	assert.Equal(t, "600", records[1][7])
+	assert.Equal(t, "1200", records[1][8])
+	// Zero: Price=800, Estimated=0, Total=0
+	assert.Equal(t, "800", records[2][6])
+	assert.Equal(t, "0", records[2][7])
+	assert.Equal(t, "0", records[2][8])
+	// Unset: Price=100, Estimated="", Total=300
+	assert.Equal(t, "100", records[3][6])
+	assert.Empty(t, records[3][7])
+	assert.Equal(t, "300", records[3][8])
 }

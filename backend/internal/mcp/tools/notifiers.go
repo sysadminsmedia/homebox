@@ -111,7 +111,7 @@ func notifierTools(env *Env) []ToolDef {
 				if err := env.Repos.Notifiers.Delete(ctx, sc.UID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 		{

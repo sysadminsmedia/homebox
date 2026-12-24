@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func reportingTools(env *Env) []ToolDef {
+func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "reporting_bill_of_materials",
@@ -34,7 +34,7 @@ func reportingTools(env *Env) []ToolDef {
 				"startDate":   propStr("Optional YYYY-MM-DD start date"),
 				"endDate":     propStr("Optional YYYY-MM-DD end date"),
 				"locationIds": propStrArray("Optional location UUID filters", 0),
-				"tagIds":      propStrArray("Optional tag UUID filters", 0),
+				keyTagIDs:     propStrArray("Optional tag UUID filters", 0),
 				"topN":        propInt("Max buckets per category (default 20)", intPtr(1), intPtr(100)),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -58,7 +58,7 @@ func reportingTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				tagIDs, err := parseUUIDSlice(args, "tagIds")
+				tagIDs, err := parseUUIDSlice(args, keyTagIDs)
 				if err != nil {
 					return nil, err
 				}

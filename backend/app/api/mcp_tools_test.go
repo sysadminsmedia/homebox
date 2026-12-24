@@ -316,6 +316,29 @@ func TestMCPItemsUpdateKeepsDetails(t *testing.T) {
 	assert.Equal(t, "red", got.Fields[0].TextValue)
 }
 
+func TestMCPItemsUpdateMarketValue(t *testing.T) {
+	o := newMCPOwner(t)
+	id := o.item("Drill", o.location("Garage", uuid.Nil))
+
+	o.ok("items_update", map[string]any{
+		"id": id, "estimatedMarketValue": 40, "estimatedMarketValueDate": "2026-05-01",
+		"estimatedMarketValueJustification": "recent sales",
+	})
+	// An update that does not mention the value leaves it alone.
+	o.ok("items_update", map[string]any{"id": id, "insured": true})
+	got := o.entity(id)
+	require.NotNil(t, got.EstimatedMarketValue)
+	assert.InDelta(t, 40, *got.EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-05-01", got.EstimatedMarketValueDate.String())
+	assert.Equal(t, "recent sales", got.EstimatedMarketValueJustification)
+
+	o.ok("items_update", map[string]any{"id": id, "estimatedMarketValue": nil, "estimatedMarketValueDate": ""})
+	got = o.entity(id)
+	assert.Nil(t, got.EstimatedMarketValue)
+	assert.True(t, got.EstimatedMarketValueDate.Time().IsZero())
+	assert.Equal(t, "recent sales", got.EstimatedMarketValueJustification)
+}
+
 func TestMCPToolsMatchRESTSafeguards(t *testing.T) {
 	t.Run("demo mode", func(t *testing.T) {
 		o := newMCPOwner(t, func(c *config.Config) { c.Demo = true })

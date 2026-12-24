@@ -313,6 +313,48 @@ func (_c *EntityCreate) SetNillablePurchasePrice(v *float64) *EntityCreate {
 	return _c
 }
 
+// SetEstimatedMarketValue sets the "estimated_market_value" field.
+func (_c *EntityCreate) SetEstimatedMarketValue(v float64) *EntityCreate {
+	_c.mutation.SetEstimatedMarketValue(v)
+	return _c
+}
+
+// SetNillableEstimatedMarketValue sets the "estimated_market_value" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableEstimatedMarketValue(v *float64) *EntityCreate {
+	if v != nil {
+		_c.SetEstimatedMarketValue(*v)
+	}
+	return _c
+}
+
+// SetEstimatedMarketValueDate sets the "estimated_market_value_date" field.
+func (_c *EntityCreate) SetEstimatedMarketValueDate(v time.Time) *EntityCreate {
+	_c.mutation.SetEstimatedMarketValueDate(v)
+	return _c
+}
+
+// SetNillableEstimatedMarketValueDate sets the "estimated_market_value_date" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableEstimatedMarketValueDate(v *time.Time) *EntityCreate {
+	if v != nil {
+		_c.SetEstimatedMarketValueDate(*v)
+	}
+	return _c
+}
+
+// SetEstimatedMarketValueJustification sets the "estimated_market_value_justification" field.
+func (_c *EntityCreate) SetEstimatedMarketValueJustification(v string) *EntityCreate {
+	_c.mutation.SetEstimatedMarketValueJustification(v)
+	return _c
+}
+
+// SetNillableEstimatedMarketValueJustification sets the "estimated_market_value_justification" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableEstimatedMarketValueJustification(v *string) *EntityCreate {
+	if v != nil {
+		_c.SetEstimatedMarketValueJustification(*v)
+	}
+	return _c
+}
+
 // SetSoldDate sets the "sold_date" field.
 func (_c *EntityCreate) SetSoldDate(v time.Time) *EntityCreate {
 	_c.mutation.SetSoldDate(v)
@@ -693,6 +735,11 @@ func (_c *EntityCreate) check() error {
 	if _, ok := _c.mutation.PurchasePrice(); !ok {
 		return &ValidationError{Name: "purchase_price", err: errors.New(`ent: missing required field "Entity.purchase_price"`)}
 	}
+	if v, ok := _c.mutation.EstimatedMarketValueJustification(); ok {
+		if err := entity.EstimatedMarketValueJustificationValidator(v); err != nil {
+			return &ValidationError{Name: "estimated_market_value_justification", err: fmt.Errorf(`ent: validator failed for field "Entity.estimated_market_value_justification": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.SoldPrice(); !ok {
 		return &ValidationError{Name: "sold_price", err: errors.New(`ent: missing required field "Entity.sold_price"`)}
 	}
@@ -825,6 +872,18 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.PurchasePrice(); ok {
 		_spec.SetField(entity.FieldPurchasePrice, field.TypeFloat64, value)
 		_node.PurchasePrice = value
+	}
+	if value, ok := _c.mutation.EstimatedMarketValue(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValue, field.TypeFloat64, value)
+		_node.EstimatedMarketValue = &value
+	}
+	if value, ok := _c.mutation.EstimatedMarketValueDate(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueDate, field.TypeTime, value)
+		_node.EstimatedMarketValueDate = value
+	}
+	if value, ok := _c.mutation.EstimatedMarketValueJustification(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueJustification, field.TypeString, value)
+		_node.EstimatedMarketValueJustification = value
 	}
 	if value, ok := _c.mutation.SoldDate(); ok {
 		_spec.SetField(entity.FieldSoldDate, field.TypeTime, value)

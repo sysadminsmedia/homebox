@@ -161,6 +161,21 @@ func PurchasePrice(v float64) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldPurchasePrice, v))
 }
 
+// EstimatedMarketValue applies equality check predicate on the "estimated_market_value" field. It's identical to EstimatedMarketValueEQ.
+func EstimatedMarketValue(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueDate applies equality check predicate on the "estimated_market_value_date" field. It's identical to EstimatedMarketValueDateEQ.
+func EstimatedMarketValueDate(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueJustification applies equality check predicate on the "estimated_market_value_justification" field. It's identical to EstimatedMarketValueJustificationEQ.
+func EstimatedMarketValueJustification(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValueJustification, v))
+}
+
 // SoldDate applies equality check predicate on the "sold_date" field. It's identical to SoldDateEQ.
 func SoldDate(v time.Time) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldSoldDate, v))
@@ -1194,6 +1209,181 @@ func PurchasePriceLT(v float64) predicate.Entity {
 // PurchasePriceLTE applies the LTE predicate on the "purchase_price" field.
 func PurchasePriceLTE(v float64) predicate.Entity {
 	return predicate.Entity(sql.FieldLTE(FieldPurchasePrice, v))
+}
+
+// EstimatedMarketValueEQ applies the EQ predicate on the "estimated_market_value" field.
+func EstimatedMarketValueEQ(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueNEQ applies the NEQ predicate on the "estimated_market_value" field.
+func EstimatedMarketValueNEQ(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueIn applies the In predicate on the "estimated_market_value" field.
+func EstimatedMarketValueIn(vs ...float64) predicate.Entity {
+	return predicate.Entity(sql.FieldIn(FieldEstimatedMarketValue, vs...))
+}
+
+// EstimatedMarketValueNotIn applies the NotIn predicate on the "estimated_market_value" field.
+func EstimatedMarketValueNotIn(vs ...float64) predicate.Entity {
+	return predicate.Entity(sql.FieldNotIn(FieldEstimatedMarketValue, vs...))
+}
+
+// EstimatedMarketValueGT applies the GT predicate on the "estimated_market_value" field.
+func EstimatedMarketValueGT(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldGT(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueGTE applies the GTE predicate on the "estimated_market_value" field.
+func EstimatedMarketValueGTE(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldGTE(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueLT applies the LT predicate on the "estimated_market_value" field.
+func EstimatedMarketValueLT(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldLT(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueLTE applies the LTE predicate on the "estimated_market_value" field.
+func EstimatedMarketValueLTE(v float64) predicate.Entity {
+	return predicate.Entity(sql.FieldLTE(FieldEstimatedMarketValue, v))
+}
+
+// EstimatedMarketValueIsNil applies the IsNil predicate on the "estimated_market_value" field.
+func EstimatedMarketValueIsNil() predicate.Entity {
+	return predicate.Entity(sql.FieldIsNull(FieldEstimatedMarketValue))
+}
+
+// EstimatedMarketValueNotNil applies the NotNil predicate on the "estimated_market_value" field.
+func EstimatedMarketValueNotNil() predicate.Entity {
+	return predicate.Entity(sql.FieldNotNull(FieldEstimatedMarketValue))
+}
+
+// EstimatedMarketValueDateEQ applies the EQ predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateEQ(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateNEQ applies the NEQ predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateNEQ(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateIn applies the In predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateIn(vs ...time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldIn(FieldEstimatedMarketValueDate, vs...))
+}
+
+// EstimatedMarketValueDateNotIn applies the NotIn predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateNotIn(vs ...time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldNotIn(FieldEstimatedMarketValueDate, vs...))
+}
+
+// EstimatedMarketValueDateGT applies the GT predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateGT(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldGT(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateGTE applies the GTE predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateGTE(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldGTE(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateLT applies the LT predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateLT(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldLT(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateLTE applies the LTE predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateLTE(v time.Time) predicate.Entity {
+	return predicate.Entity(sql.FieldLTE(FieldEstimatedMarketValueDate, v))
+}
+
+// EstimatedMarketValueDateIsNil applies the IsNil predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateIsNil() predicate.Entity {
+	return predicate.Entity(sql.FieldIsNull(FieldEstimatedMarketValueDate))
+}
+
+// EstimatedMarketValueDateNotNil applies the NotNil predicate on the "estimated_market_value_date" field.
+func EstimatedMarketValueDateNotNil() predicate.Entity {
+	return predicate.Entity(sql.FieldNotNull(FieldEstimatedMarketValueDate))
+}
+
+// EstimatedMarketValueJustificationEQ applies the EQ predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationEQ(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationNEQ applies the NEQ predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationNEQ(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationIn applies the In predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationIn(vs ...string) predicate.Entity {
+	return predicate.Entity(sql.FieldIn(FieldEstimatedMarketValueJustification, vs...))
+}
+
+// EstimatedMarketValueJustificationNotIn applies the NotIn predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationNotIn(vs ...string) predicate.Entity {
+	return predicate.Entity(sql.FieldNotIn(FieldEstimatedMarketValueJustification, vs...))
+}
+
+// EstimatedMarketValueJustificationGT applies the GT predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationGT(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldGT(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationGTE applies the GTE predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationGTE(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldGTE(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationLT applies the LT predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationLT(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldLT(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationLTE applies the LTE predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationLTE(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldLTE(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationContains applies the Contains predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationContains(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldContains(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationHasPrefix applies the HasPrefix predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationHasPrefix(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldHasPrefix(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationHasSuffix applies the HasSuffix predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationHasSuffix(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldHasSuffix(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationIsNil applies the IsNil predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationIsNil() predicate.Entity {
+	return predicate.Entity(sql.FieldIsNull(FieldEstimatedMarketValueJustification))
+}
+
+// EstimatedMarketValueJustificationNotNil applies the NotNil predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationNotNil() predicate.Entity {
+	return predicate.Entity(sql.FieldNotNull(FieldEstimatedMarketValueJustification))
+}
+
+// EstimatedMarketValueJustificationEqualFold applies the EqualFold predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationEqualFold(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldEqualFold(FieldEstimatedMarketValueJustification, v))
+}
+
+// EstimatedMarketValueJustificationContainsFold applies the ContainsFold predicate on the "estimated_market_value_justification" field.
+func EstimatedMarketValueJustificationContainsFold(v string) predicate.Entity {
+	return predicate.Entity(sql.FieldContainsFold(FieldEstimatedMarketValueJustification, v))
 }
 
 // SoldDateEQ applies the EQ predicate on the "sold_date" field.
