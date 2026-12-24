@@ -1,12 +1,16 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/attachment"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
@@ -139,60 +143,82 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 		},
 		{
 			Name:        "items_create",
-			Description: "Create a new item (or entity) in the current group.",
+			Description: "Create a new item (or entity) in the current group with optional identification, purchase, warranty, valuation (whole-record), sold, and custom field details.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"name":         propStr(""),
-				keyDescription: propStr(""),
-				"quantity":     propNum(""),
-				keyParentID:    propSafeID("Parent location or item UUID"),
-				"locationId":   propSafeID("Optional explicit location UUID when parentId is another item"),
-				"entityTypeId": propSafeID("Optional entity type UUID"),
-				"modelNumber":  propStr(""),
-				"manufacturer": propStr(""),
-				keyTagIDs:      propStrArray("Tag UUIDs", 0),
+				"name":                              propStr(""),
+				keyDescription:                      propStr(""),
+				"quantity":                          propNum("Default 1"),
+				keyParentID:                         propSafeID("Parent location or item UUID"),
+				"locationId":                        propSafeID("Optional explicit location UUID when parentId is another item"),
+				"entityTypeId":                      propSafeID("Optional entity type UUID"),
+				"serialNumber":                      propStr(""),
+				"modelNumber":                       propStr(""),
+				"manufacturer":                      propStr(""),
+				"purchasePrice":                     propNum(""),
+				"purchaseFrom":                      propStr(""),
+				"purchaseDate":                      propStr("YYYY-MM-DD"),
+				"estimatedMarketValue":              propNullableNum("Estimated used-market value for the whole record (null to leave unset; 0 is distinct from null)"),
+				"estimatedMarketValueDate":          propStr("YYYY-MM-DD"),
+				"estimatedMarketValueJustification": propStr("Max 1000 chars"),
+				"notes":                             propStr(""),
+				"insured":                           propBool(""),
+				"archived":                          propBool(""),
+				"lifetimeWarranty":                  propBool(""),
+				"warrantyDetails":                   propStr(""),
+				"warrantyExpires":                   propStr("YYYY-MM-DD"),
+				"notifyWarrantyExpiration":          propBool(""),
+				"soldDate":                          propStr("YYYY-MM-DD"),
+				"soldTo":                            propStr(""),
+				"soldPrice":                         propNum(""),
+				"soldNotes":                         propStr(""),
+				"importRef":                         propStr("Optional stable import/idempotency reference"),
+				keyTagIDs:                           propStrArray("Tag UUIDs", 0),
+				"fields": map[string]any{
+					"type":  "array",
+					"items": map[string]any{"type": "object"},
+				},
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
 					return nil, err
 				}
-				var in repo.EntityCreate
-				in.Quantity = 1
-				if err := decodeValid(args, &in); err != nil {
-					return nil, err
-				}
-				return env.Services.Entities.Create(sc, in)
+				return createItemWithFullArgs(sc, env, args)
 			},
 		},
 		{
 			Name:        "items_update",
-			Description: "Update an existing item or entity by UUID. Only provided fields are changed.",
+			Description: "Update an existing item or entity by UUID. Only provided fields are changed. Supports optional ifUpdatedAt optimistic concurrency precondition. Note: purchasePrice and estimatedMarketValue represent whole-record values.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":            propSafeID("Entity UUID"),
-				"name":          propStr(""),
-				keyDescription:  propStr(""),
-				"quantity":      propNum(""),
-				"insured":       propBool(""),
-				"archived":      propBool(""),
-				"serialNumber":  propStr(""),
-				"modelNumber":   propStr(""),
-				"manufacturer":  propStr(""),
-				"purchasePrice": propNum(""),
-				"purchaseFrom":  propStr(""),
-				"purchaseDate":  propStr("YYYY-MM-DD"),
-				"purchaseTime":  propStr("Deprecated alias for purchaseDate"),
-				"estimatedMarketValue": map[string]any{
-					"type":         []string{"number", "null"},
-					keyDescription: "Estimated used-market value (null to clear)",
-				},
+				"id":                                propSafeID("Entity UUID"),
+				"ifUpdatedAt":                       propStr("Optional optimistic concurrency precondition (RFC3339 updatedAt from prior read)"),
+				"name":                              propStr(""),
+				keyDescription:                      propStr(""),
+				"quantity":                          propNum(""),
+				"insured":                           propBool(""),
+				"archived":                          propBool(""),
+				"syncChildEntityLocations":          propBool(""),
+				"serialNumber":                      propStr(""),
+				"modelNumber":                       propStr(""),
+				"manufacturer":                      propStr(""),
+				"purchasePrice":                     propNum(""),
+				"purchaseFrom":                      propStr(""),
+				"purchaseDate":                      propStr("YYYY-MM-DD"),
+				"purchaseTime":                      propStr("Deprecated alias for purchaseDate"),
+				"estimatedMarketValue":              propNullableNum("Estimated used-market value for the whole record (null to clear; 0 sets zero)"),
 				"estimatedMarketValueDate":          propStr("YYYY-MM-DD date the used-market value was determined (empty string to clear)"),
 				"estimatedMarketValueJustification": propStr("Justification for the estimated used-market value (max 1000 chars)"),
 				"notes":                             propStr(""),
 				"lifetimeWarranty":                  propBool(""),
 				"warrantyDetails":                   propStr(""),
-				"warrantyExpires":                   propStr(""),
+				"warrantyExpires":                   propStr("YYYY-MM-DD"),
+				"notifyWarrantyExpiration":          propBool(""),
+				"soldDate":                          propStr("YYYY-MM-DD"),
+				"soldTo":                            propStr(""),
+				"soldPrice":                         propNum(""),
+				"soldNotes":                         propStr(""),
 				keyParentID:                         propSafeID(""),
 				"locationId":                        propSafeID(""),
 				"entityTypeId":                      propSafeID(""),
@@ -211,11 +237,16 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
+				if err := checkIfUpdatedAt(args, existing.UpdatedAt); err != nil {
+					return nil, err
+				}
 				upd, err := entityUpdateFrom(existing)
 				if err != nil {
 					return nil, err
 				}
-				if err := applyItemUpdate(args, existing, &upd); err != nil {
+				clean := maps.Clone(args)
+				delete(clean, "ifUpdatedAt")
+				if err := applyItemUpdate(clean, existing, &upd); err != nil {
 					return nil, err
 				}
 				return env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd)
@@ -257,6 +288,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Name:        "items_delete",
 			Description: "Delete an item or entity by UUID.",
 			Write:       true,
+			Annotations: &ToolAnnotations{Destructive: true},
 			InputSchema: schemaObj(map[string]any{
 				"id": propSafeID("Entity UUID"),
 			}, "id"),
@@ -411,7 +443,398 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
+		{
+			Name:        "items_children_list",
+			Description: "List related child items/accessories/components/packaging nested under a parent item or location.",
+			Write:       false,
+			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
+			InputSchema: schemaObj(map[string]any{
+				"id":              propSafeID("Parent item or location UUID"),
+				"includeArchived": propBool("Include archived children (default false)"),
+			}, "id"),
+			Handler: func(ctx context.Context, args map[string]any) (any, error) {
+				sc, err := authContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				parentID, err := requireUUID(args, "id")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				includeArchived, _ := getBool(args, "includeArchived")
+				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				byID := indexEntities(entities)
+				if _, ok := byID[parentID]; !ok {
+					return nil, NewStructuredError("not_found", fmt.Sprintf("entity %s not found", parentID))
+				}
+				children := make([]map[string]any, 0)
+				for _, e := range entities {
+					if e.Parent == nil || e.Parent.ID != parentID {
+						continue
+					}
+					if !includeArchived && e.Archived {
+						continue
+					}
+					children = append(children, formatEntityView(e, byID, "summary", nil))
+				}
+				return map[string]any{
+					"parentId": parentID.String(),
+					"count":    len(children),
+					"children": children,
+				}, nil
+			},
+		},
+		{
+			Name:        "items_split",
+			Description: "Safely split a multi-quantity item into two records: decrements the original's quantity and creates a new record with splitQuantity. Attachment copying is explicit (default false).",
+			Write:       true,
+			InputSchema: schemaObj(map[string]any{
+				"id":               propSafeID("Source item UUID"),
+				"splitQuantity":    propNum("Positive quantity to split off (must be less than current quantity)"),
+				"newName":          propStr("Optional name for the new split item"),
+				keyParentID:        propSafeID("Optional parent location/item UUID for the new item"),
+				"locationId":       propSafeID("Optional explicit location UUID for the new item"),
+				"notes":            propStr("Optional notes for the new item"),
+				"copyAttachments":  propBool("Copy attachments to the split item (default false)"),
+				"copyCustomFields": propBool("Copy custom fields to the split item (default true)"),
+				"copyMaintenance":  propBool("Copy maintenance entries to the split item (default false)"),
+				"dryRun":           propBool("When true, preview split quantities without writing"),
+				"ifUpdatedAt":      propStr("Optional optimistic concurrency precondition (RFC3339)"),
+			}, "id", "splitQuantity"),
+			Handler: func(ctx context.Context, args map[string]any) (any, error) {
+				sc, err := authContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				id, err := requireUUID(args, "id")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				splitQty, ok := getFloat(args, "splitQuantity")
+				if !ok || splitQty <= 0 {
+					return nil, NewStructuredError("validation_error", "splitQuantity must be a positive number")
+				}
+				existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
+				if err != nil {
+					return nil, err
+				}
+				if err := checkIfUpdatedAt(args, existing.UpdatedAt); err != nil {
+					return nil, err
+				}
+				if splitQty >= existing.Quantity {
+					return nil, NewStructuredError("validation_error", fmt.Sprintf("splitQuantity (%v) must be less than current quantity (%v)", splitQty, existing.Quantity))
+				}
+				remQty := existing.Quantity - splitQty
+				dryRun, _ := getBool(args, "dryRun")
+				if dryRun {
+					return map[string]any{
+						"dryRun":            true,
+						"sourceId":          existing.ID.String(),
+						"remainingQuantity": remQty,
+						"splitQuantity":     splitQty,
+					}, nil
+				}
+				copyAtt, _ := getBool(args, "copyAttachments")
+				copyFields := true
+				if b, ok := getBool(args, "copyCustomFields"); ok {
+					copyFields = b
+				}
+				copyMaint, _ := getBool(args, "copyMaintenance")
+
+				created, err := env.Services.Entities.Duplicate(sc, sc.GID, id, repo.DuplicateOptions{
+					CopyAttachments:  copyAtt,
+					CopyCustomFields: copyFields,
+					CopyMaintenance:  copyMaint,
+				})
+				if err != nil {
+					return nil, err
+				}
+				newUpd, err := entityUpdateFrom(created)
+				if err != nil {
+					return nil, err
+				}
+				newUpd.Quantity = splitQty
+				if nn, ok := getString(args, "newName"); ok && strings.TrimSpace(nn) != "" {
+					newUpd.Name = strings.TrimSpace(nn)
+				} else {
+					newUpd.Name = existing.Name
+				}
+				if _, hasP := getString(args, keyParentID); hasP {
+					pid, err := requireUUID(args, keyParentID)
+					if err != nil {
+						return nil, NewStructuredError("validation_error", err.Error())
+					}
+					newUpd.ParentID = pid
+				}
+				if _, hasL := getString(args, "locationId"); hasL {
+					lid, err := requireUUID(args, "locationId")
+					if err != nil {
+						return nil, NewStructuredError("validation_error", err.Error())
+					}
+					newUpd.LocationID = lid
+				}
+				if n, ok := getString(args, "notes"); ok {
+					newUpd.Notes = n
+				}
+				created, err = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, newUpd)
+				if err != nil {
+					return nil, err
+				}
+
+				srcUpd, err := entityUpdateFrom(existing)
+				if err != nil {
+					return nil, err
+				}
+				srcUpd.Quantity = remQty
+				updatedSrc, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, srcUpd)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{
+					"dryRun":      false,
+					"source":      updatedSrc,
+					"splitRecord": created,
+				}, nil
+			},
+		},
+		{
+			Name:        "items_merge",
+			Description: "Safely merge a source item into a target item with explicit quantity, tag, custom field, attachment, child, and source-disposition controls. Deleting the source requires sourceDisposition='delete' AND confirmDeleteSource=true.",
+			Write:       true,
+			Annotations: &ToolAnnotations{Destructive: true},
+			InputSchema: schemaObj(map[string]any{
+				"sourceId":            propSafeID("Source item UUID to merge from"),
+				"targetId":            propSafeID("Target item UUID to merge into"),
+				"combineQuantity":     propBool("Add source quantity to target quantity (default true)"),
+				"attachmentMode":      propEnum("How to handle source attachments (default skip)", "skip", "copy", "move"),
+				"mergeCustomFields":   propEnum("How to merge custom fields (default keep_target)", "keep_target", "prefer_source", "skip"),
+				"moveChildren":        propBool("Reparent source's child items under target (default true)"),
+				"sourceDisposition":   propEnum("What to do with source after merge (default archive)", "keep", "archive", "delete"),
+				"confirmDeleteSource": propBool("Required true when sourceDisposition is 'delete'"),
+				"dryRun":              propBool("When true, preview merge plan without modifying records"),
+			}, "sourceId", "targetId"),
+			Handler: func(ctx context.Context, args map[string]any) (any, error) {
+				sc, err := authContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				sourceID, err := requireUUID(args, "sourceId")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				targetID, err := requireUUID(args, "targetId")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				if sourceID == targetID {
+					return nil, NewStructuredError("validation_error", "sourceId and targetId must be different")
+				}
+				disposition, _ := getString(args, "sourceDisposition")
+				if disposition == "" {
+					disposition = "archive"
+				}
+				confirmDel, _ := getBool(args, "confirmDeleteSource")
+				if disposition == "delete" && !confirmDel {
+					return nil, NewStructuredError("validation_error", "sourceDisposition='delete' requires confirmDeleteSource=true")
+				}
+				dryRun, _ := getBool(args, "dryRun")
+				combineQty := true
+				if b, ok := getBool(args, "combineQuantity"); ok {
+					combineQty = b
+				}
+				attMode, _ := getString(args, "attachmentMode")
+				if attMode == "" {
+					attMode = "skip"
+				}
+				fieldMode, _ := getString(args, "mergeCustomFields")
+				if fieldMode == "" {
+					fieldMode = "keep_target"
+				}
+				moveChildren := true
+				if b, ok := getBool(args, "moveChildren"); ok {
+					moveChildren = b
+				}
+
+				src, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, sourceID)
+				if err != nil {
+					return nil, err
+				}
+				tgt, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, targetID)
+				if err != nil {
+					return nil, err
+				}
+				nextQty := tgt.Quantity
+				if combineQty {
+					nextQty += src.Quantity
+				}
+				if dryRun {
+					return map[string]any{
+						"dryRun":            true,
+						"sourceId":          sourceID.String(),
+						"targetId":          targetID.String(),
+						"newTargetQuantity": nextQty,
+						"attachmentMode":    attMode,
+						"mergeCustomFields": fieldMode,
+						"moveChildren":      moveChildren,
+						"sourceDisposition": disposition,
+						"sourceAttachments": len(src.Attachments),
+						"sourceFields":      len(src.Fields),
+					}, nil
+				}
+
+				// Merge tags (union) and custom fields onto target.
+				tgtUpd, err := entityUpdateFrom(tgt)
+				if err != nil {
+					return nil, err
+				}
+				tgtUpd.Quantity = nextQty
+				tagIDs := make([]uuid.UUID, 0, len(src.Tags))
+				for _, t := range src.Tags {
+					tagIDs = append(tagIDs, t.ID)
+				}
+				tgtUpd.TagIDs = applyTagDelta(tgt.Tags, tagIDs, nil)
+
+				if fieldMode != "skip" && len(src.Fields) > 0 {
+					byName := map[string]int{}
+					for i, f := range tgtUpd.Fields {
+						byName[strings.ToLower(f.Name)] = i
+					}
+					for _, sf := range src.Fields {
+						k := strings.ToLower(sf.Name)
+						if idx, exists := byName[k]; exists {
+							if fieldMode == "prefer_source" {
+								cp := sf
+								cp.ID = tgtUpd.Fields[idx].ID
+								tgtUpd.Fields[idx] = cp
+							}
+						} else {
+							cp := sf
+							cp.ID = uuid.Nil
+							tgtUpd.Fields = append(tgtUpd.Fields, cp)
+						}
+					}
+				}
+				updatedTgt, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, tgtUpd)
+				if err != nil {
+					return nil, err
+				}
+
+				// Handle attachments explicitly.
+				copiedAtts := 0
+				if attMode == "copy" || attMode == "move" {
+					for _, a := range src.Attachments {
+						if a.Type == attachment.TypeThumbnail.String() || isExternalAttachmentMIME(a.MimeType) {
+							continue
+						}
+						data, rErr := readAttachmentBlob(ctx, env, a.Path, env.maxUploadBytes())
+						if rErr != nil {
+							continue
+						}
+						relPath, _ := env.Repos.Attachments.ComputeContentPath(sc.GID, data)
+						existingAtt, _ := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, relPath)
+						if existingAtt == nil {
+							attType, _ := parseAttachmentType(a.Type)
+							if _, cErr := env.Repos.Attachments.Create(ctx, targetID, repo.ItemCreateAttachment{
+								Title:   a.Title,
+								Content: bytes.NewReader(data),
+							}, attType, false); cErr == nil {
+								copiedAtts++
+							}
+						}
+						if attMode == "move" {
+							_ = env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID)
+						}
+					}
+				}
+
+				// Reparent direct children if requested.
+				movedChildren := 0
+				if moveChildren {
+					all, _ := env.Repos.Entities.GetAll(ctx, sc.GID)
+					for _, ch := range all {
+						if ch.Parent != nil && ch.Parent.ID == sourceID {
+							chUpd, uErr := entityUpdateFrom(ch)
+							if uErr != nil {
+								continue
+							}
+							chUpd.ParentID = targetID
+							if _, sErr := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, chUpd); sErr == nil {
+								movedChildren++
+							}
+						}
+					}
+				}
+
+				switch disposition {
+				case "archive":
+					srcUpd, uErr := entityUpdateFrom(src)
+					if uErr == nil {
+						srcUpd.Archived = true
+						_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, srcUpd)
+					}
+				case "delete":
+					if err := env.Repos.Entities.DeleteByGroup(ctx, sc.GID, sourceID); err != nil {
+						return nil, err
+					}
+				}
+
+				return map[string]any{
+					"dryRun":            false,
+					"target":            updatedTgt,
+					"sourceId":          sourceID.String(),
+					"sourceDisposition": disposition,
+					"copiedAttachments": copiedAtts,
+					"movedChildren":     movedChildren,
+				}, nil
+			},
+		},
 	}
+}
+
+// createItemWithFullArgs creates an item via EntityService.Create and then
+// applies any extended fields (serial, purchase, warranty, valuation, sold, etc.)
+// that EntityCreate does not carry directly.
+func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) (repo.EntityOut, error) {
+	var in repo.EntityCreate
+	in.Quantity = 1
+	if err := decodeValid(args, &in); err != nil {
+		return repo.EntityOut{}, err
+	}
+	if ref, ok := getString(args, "importRef"); ok && strings.TrimSpace(ref) != "" {
+		in.ImportRef = strings.TrimSpace(ref)
+	}
+	created, err := env.Services.Entities.Create(sc, in)
+	if err != nil {
+		return repo.EntityOut{}, err
+	}
+	// Check if any extended fields beyond EntityCreate were supplied.
+	extendedKeys := []string{
+		"serialNumber", "purchasePrice", "purchaseFrom", "purchaseDate",
+		"estimatedMarketValue", "estimatedMarketValueDate", "estimatedMarketValueJustification",
+		"notes", "insured", "archived", "lifetimeWarranty", "warrantyDetails", "warrantyExpires",
+		"notifyWarrantyExpiration", "soldDate", "soldTo", "soldPrice", "soldNotes",
+	}
+	needsUpdate := false
+	for _, k := range extendedKeys {
+		if _, has := args[k]; has {
+			needsUpdate = true
+			break
+		}
+	}
+	if !needsUpdate {
+		return created, nil
+	}
+	upd, err := entityUpdateFrom(created)
+	if err != nil {
+		return created, err
+	}
+	if err := applyItemUpdate(args, created, &upd); err != nil {
+		return created, err
+	}
+	return env.Repos.Entities.UpdateByGroup(sc.Context, sc.GID, upd)
 }
 
 // entityUpdateFrom round-trips an entity into an update that changes nothing, so

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -349,6 +350,334 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				return map[string]any{
 					"items": matched,
 					"total": total,
+				}, nil
+			},
+		},
+		{
+			Name:        "reporting_valuation_summary",
+			Description: "Aggregate purchase price and estimated market value by location hierarchy, tag hierarchy, and entity type with configurable exclusions and zero-vs-null-vs-stale coverage metrics. Overall totals never double-count items with multiple tags. Note: purchasePrice and estimatedMarketValue represent whole-record values, not per-unit.",
+			Write:       false,
+			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
+			InputSchema: schemaObj(map[string]any{
+				"excludeArchived":            propBool("Exclude archived items (default true)"),
+				"excludeTagIds":              propStrArray("Exclude items having any of these tag UUIDs (e.g. employer-owned, vehicles)", 0),
+				"excludeDescendantTags":      propBool("Expand excludeTagIds to descendant tags (default true)"),
+				"excludeLocationIds":         propStrArray("Exclude items in these location UUIDs", 0),
+				"excludeDescendantLocations": propBool("Expand excludeLocationIds to descendant locations (default true)"),
+				"excludeEntityTypeIds":       propStrArray("Exclude items with these entity type UUIDs", 0),
+				"locationIds":                propStrArray("Optional include-only location UUID filters", 0),
+				keyTagIDs:                    propStrArray("Optional include-only tag UUID filters", 0),
+				"rollupLocations":            propBool("Include ancestor location rollup totals (default true)"),
+				"rollupTags":                 propBool("Include ancestor tag rollup totals (default true)"),
+				"staleBefore":                propStr("YYYY-MM-DD cutoff date for stale estimatedMarketValueDate"),
+				"maxValuationAgeDays":        propInt("Alternative to staleBefore: days before today", intPtr(1), nil),
+			}),
+			Handler: func(ctx context.Context, args map[string]any) (any, error) {
+				sc, err := authContext(ctx)
+				if err != nil {
+					return nil, err
+				}
+				excludeArchived := true
+				if b, ok := getBool(args, "excludeArchived"); ok {
+					excludeArchived = b
+				}
+				excludeDescTags := true
+				if b, ok := getBool(args, "excludeDescendantTags"); ok {
+					excludeDescTags = b
+				}
+				excludeDescLocs := true
+				if b, ok := getBool(args, "excludeDescendantLocations"); ok {
+					excludeDescLocs = b
+				}
+				rollupLocs := true
+				if b, ok := getBool(args, "rollupLocations"); ok {
+					rollupLocs = b
+				}
+				rollupTags := true
+				if b, ok := getBool(args, "rollupTags"); ok {
+					rollupTags = b
+				}
+
+				exclTagIDs, err := parseUUIDSlice(args, "excludeTagIds")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				exclLocIDs, err := parseUUIDSlice(args, "excludeLocationIds")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				exclETIDs, err := parseUUIDSlice(args, "excludeEntityTypeIds")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				incLocIDs, err := parseUUIDSlice(args, "locationIds")
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				incTagIDs, err := parseUUIDSlice(args, keyTagIDs)
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				staleBefore, err := timeArg(args, "staleBefore", time.Time{})
+				if err != nil {
+					return nil, NewStructuredError("validation_error", err.Error())
+				}
+				if staleBefore.IsZero() {
+					if days, ok := getInt(args, "maxValuationAgeDays"); ok && days > 0 {
+						staleBefore = time.Now().UTC().AddDate(0, 0, -days)
+					}
+				}
+
+				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				tags, err := env.Repos.Tags.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				byID := indexEntities(entities)
+				tagByID := make(map[uuid.UUID]repo.TagSummary, len(tags))
+				for _, t := range tags {
+					tagByID[t.ID] = t
+				}
+
+				exclTagSet := descendantTagSet(tags, exclTagIDs, excludeDescTags)
+				incTagSet := descendantTagSet(tags, incTagIDs, true)
+				exclETSet := make(map[uuid.UUID]bool, len(exclETIDs))
+				for _, id := range exclETIDs {
+					exclETSet[id] = true
+				}
+				exclLocSet := make(map[uuid.UUID]bool, len(exclLocIDs))
+				for _, id := range exclLocIDs {
+					exclLocSet[id] = true
+				}
+				incLocSet := make(map[uuid.UUID]bool, len(incLocIDs))
+				for _, id := range incLocIDs {
+					incLocSet[id] = true
+				}
+
+				type valBucket struct {
+					Key              string  `json:"key"`
+					Label            string  `json:"label"`
+					Path             string  `json:"path,omitempty"`
+					ItemCount        int     `json:"itemCount"`
+					TotalQuantity    float64 `json:"totalQuantity"`
+					PurchaseTotal    float64 `json:"purchaseTotal"`
+					MarketValueTotal float64 `json:"marketValueTotal"`
+					ValuedCount      int     `json:"valuedCount"`
+					ZeroValuedCount  int     `json:"zeroValuedCount"`
+					MissingCount     int     `json:"missingCount"`
+					StaleCount       int     `json:"staleCount"`
+				}
+				addTo := func(m map[string]*valBucket, key, label, path string, e repo.EntityOut, valState string) {
+					b, ok := m[key]
+					if !ok {
+						b = &valBucket{Key: key, Label: label, Path: path}
+						m[key] = b
+					}
+					b.ItemCount++
+					b.TotalQuantity += e.Quantity
+					b.PurchaseTotal += e.PurchasePrice
+					if e.EstimatedMarketValue != nil {
+						b.MarketValueTotal += *e.EstimatedMarketValue
+					}
+					switch valState {
+					case "missing":
+						b.MissingCount++
+					case "zero":
+						b.ZeroValuedCount++
+					case "stale":
+						b.StaleCount++
+					default:
+						b.ValuedCount++
+					}
+				}
+				finalize := func(m map[string]*valBucket) []valBucket {
+					list := make([]valBucket, 0, len(m))
+					for _, b := range m {
+						b.PurchaseTotal = math.Round(b.PurchaseTotal*100) / 100
+						b.MarketValueTotal = math.Round(b.MarketValueTotal*100) / 100
+						list = append(list, *b)
+					}
+					sort.Slice(list, func(i, j int) bool {
+						if list[i].MarketValueTotal != list[j].MarketValueTotal {
+							return list[i].MarketValueTotal > list[j].MarketValueTotal
+						}
+						return list[i].PurchaseTotal > list[j].PurchaseTotal
+					})
+					return list
+				}
+
+				tagPath := func(t repo.TagSummary) string {
+					parts := []string{t.Name}
+					seen := map[uuid.UUID]bool{t.ID: true}
+					cur := t
+					for cur.ParentID != uuid.Nil && !seen[cur.ParentID] {
+						parent, ok := tagByID[cur.ParentID]
+						if !ok {
+							break
+						}
+						parts = append([]string{parent.Name}, parts...)
+						seen[cur.ParentID] = true
+						cur = parent
+					}
+					return strings.Join(parts, " / ")
+				}
+
+				totals := &valBucket{Key: "total", Label: "All Matched Items (de-duplicated)"}
+				byLocation := map[string]*valBucket{}
+				byTag := map[string]*valBucket{}
+				byEntityType := map[string]*valBucket{}
+				excludedCount := 0
+
+				for _, e := range entities {
+					if isLocationEntity(e) {
+						continue
+					}
+					if excludeArchived && e.Archived {
+						excludedCount++
+						continue
+					}
+					if len(exclETSet) > 0 && e.EntityType != nil && exclETSet[e.EntityType.ID] {
+						excludedCount++
+						continue
+					}
+					loc := effectiveLocation(byID, e)
+					if len(exclLocIDs) > 0 {
+						hit := false
+						if excludeDescLocs {
+							for _, lid := range exclLocIDs {
+								if isUnder(byID, e, lid) {
+									hit = true
+									break
+								}
+							}
+						} else if loc != nil && exclLocSet[loc.ID] {
+							hit = true
+						}
+						if hit {
+							excludedCount++
+							continue
+						}
+					}
+					if len(exclTagSet) > 0 {
+						hit := false
+						for _, t := range e.Tags {
+							if exclTagSet[t.ID] {
+								hit = true
+								break
+							}
+						}
+						if hit {
+							excludedCount++
+							continue
+						}
+					}
+					if len(incLocIDs) > 0 {
+						hit := false
+						for _, lid := range incLocIDs {
+							if isUnder(byID, e, lid) || (loc != nil && incLocSet[loc.ID]) {
+								hit = true
+								break
+							}
+						}
+						if !hit {
+							continue
+						}
+					}
+					if len(incTagSet) > 0 {
+						hit := false
+						for _, t := range e.Tags {
+							if incTagSet[t.ID] {
+								hit = true
+								break
+							}
+						}
+						if !hit {
+							continue
+						}
+					}
+
+					valState := classifyValuation(e, staleBefore)
+					// Count each matched item EXACTLY ONCE in overall totals.
+					addTo(map[string]*valBucket{"total": totals}, "total", totals.Label, "", e, valState)
+
+					// Entity type bucket
+					etKey, etLabel := "(none)", "(none)"
+					if e.EntityType != nil {
+						etKey = e.EntityType.ID.String()
+						etLabel = e.EntityType.Name
+					}
+					addTo(byEntityType, etKey, etLabel, "", e, valState)
+
+					// Location bucket (with optional ancestor rollup, once per ancestor)
+					if loc == nil {
+						addTo(byLocation, "(none)", "(none)", "", e, valState)
+					} else {
+						seenLoc := map[uuid.UUID]bool{}
+						cur := *loc
+						for !seenLoc[cur.ID] {
+							seenLoc[cur.ID] = true
+							path := buildEntityPathString(byID, cur)
+							if path != "" {
+								path = path + " / " + cur.Name
+							} else {
+								path = cur.Name
+							}
+							addTo(byLocation, cur.ID.String(), cur.Name, path, e, valState)
+							if !rollupLocs || cur.Parent == nil {
+								break
+							}
+							parent, ok := byID[cur.Parent.ID]
+							if !ok || !isLocationEntity(parent) {
+								break
+							}
+							cur = parent
+						}
+					}
+
+					// Tag buckets (de-duplicated per tag per item, even when rolling up)
+					if len(e.Tags) == 0 {
+						addTo(byTag, "(untagged)", "(untagged)", "", e, valState)
+					} else {
+						seenTag := map[uuid.UUID]bool{}
+						for _, ts := range e.Tags {
+							cur, ok := tagByID[ts.ID]
+							if !ok {
+								if !seenTag[ts.ID] {
+									seenTag[ts.ID] = true
+									addTo(byTag, ts.ID.String(), ts.Name, ts.Name, e, valState)
+								}
+								continue
+							}
+							for !seenTag[cur.ID] {
+								seenTag[cur.ID] = true
+								addTo(byTag, cur.ID.String(), cur.Name, tagPath(cur), e, valState)
+								if !rollupTags || cur.ParentID == uuid.Nil {
+									break
+								}
+								parent, pOK := tagByID[cur.ParentID]
+								if !pOK {
+									break
+								}
+								cur = parent
+							}
+						}
+					}
+				}
+
+				totals.PurchaseTotal = math.Round(totals.PurchaseTotal*100) / 100
+				totals.MarketValueTotal = math.Round(totals.MarketValueTotal*100) / 100
+
+				return map[string]any{
+					"valuationSemantics": "whole_record",
+					"multiTagNote":       "totals counts each matched item exactly once; byTag buckets may overlap when items have multiple tags.",
+					"excludedCount":      excludedCount,
+					"totals":             totals,
+					"byLocation":         finalize(byLocation),
+					"byTag":              finalize(byTag),
+					"byEntityType":       finalize(byEntityType),
 				}, nil
 			},
 		},
