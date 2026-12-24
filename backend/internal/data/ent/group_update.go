@@ -72,6 +72,46 @@ func (_u *GroupUpdate) SetNillableCurrency(v *string) *GroupUpdate {
 	return _u
 }
 
+// SetContactMessage sets the "contact_message" field.
+func (_u *GroupUpdate) SetContactMessage(v string) *GroupUpdate {
+	_u.mutation.SetContactMessage(v)
+	return _u
+}
+
+// SetNillableContactMessage sets the "contact_message" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableContactMessage(v *string) *GroupUpdate {
+	if v != nil {
+		_u.SetContactMessage(*v)
+	}
+	return _u
+}
+
+// ClearContactMessage clears the value of the "contact_message" field.
+func (_u *GroupUpdate) ClearContactMessage() *GroupUpdate {
+	_u.mutation.ClearContactMessage()
+	return _u
+}
+
+// SetContactDetails sets the "contact_details" field.
+func (_u *GroupUpdate) SetContactDetails(v string) *GroupUpdate {
+	_u.mutation.SetContactDetails(v)
+	return _u
+}
+
+// SetNillableContactDetails sets the "contact_details" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableContactDetails(v *string) *GroupUpdate {
+	if v != nil {
+		_u.SetContactDetails(*v)
+	}
+	return _u
+}
+
+// ClearContactDetails clears the value of the "contact_details" field.
+func (_u *GroupUpdate) ClearContactDetails() *GroupUpdate {
+	_u.mutation.ClearContactDetails()
+	return _u
+}
+
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_u *GroupUpdate) AddUserIDs(ids ...uuid.UUID) *GroupUpdate {
 	_u.mutation.AddUserIDs(ids...)
@@ -467,6 +507,18 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ContactMessage(); ok {
+		_spec.SetField(group.FieldContactMessage, field.TypeString, value)
+	}
+	if _u.mutation.ContactMessageCleared() {
+		_spec.ClearField(group.FieldContactMessage, field.TypeString)
+	}
+	if value, ok := _u.mutation.ContactDetails(); ok {
+		_spec.SetField(group.FieldContactDetails, field.TypeString, value)
+	}
+	if _u.mutation.ContactDetailsCleared() {
+		_spec.ClearField(group.FieldContactDetails, field.TypeString)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -939,6 +991,46 @@ func (_u *GroupUpdateOne) SetNillableCurrency(v *string) *GroupUpdateOne {
 	return _u
 }
 
+// SetContactMessage sets the "contact_message" field.
+func (_u *GroupUpdateOne) SetContactMessage(v string) *GroupUpdateOne {
+	_u.mutation.SetContactMessage(v)
+	return _u
+}
+
+// SetNillableContactMessage sets the "contact_message" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableContactMessage(v *string) *GroupUpdateOne {
+	if v != nil {
+		_u.SetContactMessage(*v)
+	}
+	return _u
+}
+
+// ClearContactMessage clears the value of the "contact_message" field.
+func (_u *GroupUpdateOne) ClearContactMessage() *GroupUpdateOne {
+	_u.mutation.ClearContactMessage()
+	return _u
+}
+
+// SetContactDetails sets the "contact_details" field.
+func (_u *GroupUpdateOne) SetContactDetails(v string) *GroupUpdateOne {
+	_u.mutation.SetContactDetails(v)
+	return _u
+}
+
+// SetNillableContactDetails sets the "contact_details" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableContactDetails(v *string) *GroupUpdateOne {
+	if v != nil {
+		_u.SetContactDetails(*v)
+	}
+	return _u
+}
+
+// ClearContactDetails clears the value of the "contact_details" field.
+func (_u *GroupUpdateOne) ClearContactDetails() *GroupUpdateOne {
+	_u.mutation.ClearContactDetails()
+	return _u
+}
+
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_u *GroupUpdateOne) AddUserIDs(ids ...uuid.UUID) *GroupUpdateOne {
 	_u.mutation.AddUserIDs(ids...)
@@ -1364,6 +1456,18 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.Currency(); ok {
 		_spec.SetField(group.FieldCurrency, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ContactMessage(); ok {
+		_spec.SetField(group.FieldContactMessage, field.TypeString, value)
+	}
+	if _u.mutation.ContactMessageCleared() {
+		_spec.ClearField(group.FieldContactMessage, field.TypeString)
+	}
+	if value, ok := _u.mutation.ContactDetails(); ok {
+		_spec.SetField(group.FieldContactDetails, field.TypeString, value)
+	}
+	if _u.mutation.ContactDetailsCleared() {
+		_spec.ClearField(group.FieldContactDetails, field.TypeString)
 	}
 	if _u.mutation.UsersCleared() {
 		edge := &sqlgraph.EdgeSpec{

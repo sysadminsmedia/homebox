@@ -11506,6 +11506,8 @@ type GroupMutation struct {
 	updated_at               *time.Time
 	name                     *string
 	currency                 *string
+	contact_message          *string
+	contact_details          *string
 	clearedFields            map[string]struct{}
 	users                    map[uuid.UUID]struct{}
 	removedusers             map[uuid.UUID]struct{}
@@ -11785,6 +11787,104 @@ func (m *GroupMutation) OldCurrency(ctx context.Context) (v string, err error) {
 // ResetCurrency resets all changes to the "currency" field.
 func (m *GroupMutation) ResetCurrency() {
 	m.currency = nil
+}
+
+// SetContactMessage sets the "contact_message" field.
+func (m *GroupMutation) SetContactMessage(s string) {
+	m.contact_message = &s
+}
+
+// ContactMessage returns the value of the "contact_message" field in the mutation.
+func (m *GroupMutation) ContactMessage() (r string, exists bool) {
+	v := m.contact_message
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldContactMessage returns the old "contact_message" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldContactMessage(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldContactMessage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldContactMessage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldContactMessage: %w", err)
+	}
+	return oldValue.ContactMessage, nil
+}
+
+// ClearContactMessage clears the value of the "contact_message" field.
+func (m *GroupMutation) ClearContactMessage() {
+	m.contact_message = nil
+	m.clearedFields[group.FieldContactMessage] = struct{}{}
+}
+
+// ContactMessageCleared returns if the "contact_message" field was cleared in this mutation.
+func (m *GroupMutation) ContactMessageCleared() bool {
+	_, ok := m.clearedFields[group.FieldContactMessage]
+	return ok
+}
+
+// ResetContactMessage resets all changes to the "contact_message" field.
+func (m *GroupMutation) ResetContactMessage() {
+	m.contact_message = nil
+	delete(m.clearedFields, group.FieldContactMessage)
+}
+
+// SetContactDetails sets the "contact_details" field.
+func (m *GroupMutation) SetContactDetails(s string) {
+	m.contact_details = &s
+}
+
+// ContactDetails returns the value of the "contact_details" field in the mutation.
+func (m *GroupMutation) ContactDetails() (r string, exists bool) {
+	v := m.contact_details
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldContactDetails returns the old "contact_details" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldContactDetails(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldContactDetails is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldContactDetails requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldContactDetails: %w", err)
+	}
+	return oldValue.ContactDetails, nil
+}
+
+// ClearContactDetails clears the value of the "contact_details" field.
+func (m *GroupMutation) ClearContactDetails() {
+	m.contact_details = nil
+	m.clearedFields[group.FieldContactDetails] = struct{}{}
+}
+
+// ContactDetailsCleared returns if the "contact_details" field was cleared in this mutation.
+func (m *GroupMutation) ContactDetailsCleared() bool {
+	_, ok := m.clearedFields[group.FieldContactDetails]
+	return ok
+}
+
+// ResetContactDetails resets all changes to the "contact_details" field.
+func (m *GroupMutation) ResetContactDetails() {
+	m.contact_details = nil
+	delete(m.clearedFields, group.FieldContactDetails)
 }
 
 // AddUserIDs adds the "users" edge to the User entity by ids.
@@ -12307,7 +12407,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 6)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -12319,6 +12419,12 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.currency != nil {
 		fields = append(fields, group.FieldCurrency)
+	}
+	if m.contact_message != nil {
+		fields = append(fields, group.FieldContactMessage)
+	}
+	if m.contact_details != nil {
+		fields = append(fields, group.FieldContactDetails)
 	}
 	return fields
 }
@@ -12336,6 +12442,10 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.Name()
 	case group.FieldCurrency:
 		return m.Currency()
+	case group.FieldContactMessage:
+		return m.ContactMessage()
+	case group.FieldContactDetails:
+		return m.ContactDetails()
 	}
 	return nil, false
 }
@@ -12353,6 +12463,10 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldName(ctx)
 	case group.FieldCurrency:
 		return m.OldCurrency(ctx)
+	case group.FieldContactMessage:
+		return m.OldContactMessage(ctx)
+	case group.FieldContactDetails:
+		return m.OldContactDetails(ctx)
 	}
 	return nil, fmt.Errorf("unknown Group field %s", name)
 }
@@ -12390,6 +12504,20 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCurrency(v)
 		return nil
+	case group.FieldContactMessage:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetContactMessage(v)
+		return nil
+	case group.FieldContactDetails:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetContactDetails(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
 }
@@ -12419,7 +12547,14 @@ func (m *GroupMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *GroupMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(group.FieldContactMessage) {
+		fields = append(fields, group.FieldContactMessage)
+	}
+	if m.FieldCleared(group.FieldContactDetails) {
+		fields = append(fields, group.FieldContactDetails)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -12432,6 +12567,14 @@ func (m *GroupMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *GroupMutation) ClearField(name string) error {
+	switch name {
+	case group.FieldContactMessage:
+		m.ClearContactMessage()
+		return nil
+	case group.FieldContactDetails:
+		m.ClearContactDetails()
+		return nil
+	}
 	return fmt.Errorf("unknown Group nullable field %s", name)
 }
 
@@ -12450,6 +12593,12 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldCurrency:
 		m.ResetCurrency()
+		return nil
+	case group.FieldContactMessage:
+		m.ResetContactMessage()
+		return nil
+	case group.FieldContactDetails:
+		m.ResetContactDetails()
 		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)

@@ -625,6 +625,15 @@ func (a *app) mwRegisterRateLimit(next errchain.Handler) errchain.Handler {
 	return a.registerLimiter.middleware(next)
 }
 
+// mwPublicContactRateLimit caps the unauthenticated contact lookup, and is
+// turned off together with the auth limits.
+func (a *app) mwPublicContactRateLimit(next errchain.Handler) errchain.Handler {
+	if a.publicContactLimiter == nil || !a.conf.Auth.RateLimit.Enabled {
+		return next
+	}
+	return a.publicContactLimiter.middleware(next)
+}
+
 // shouldAllow checks if the client should be allowed to authenticate based on the configured rate limit.
 func (l *authRateLimiter) shouldAllow(key string, now time.Time) (time.Duration, bool) {
 	l.mu.Lock()

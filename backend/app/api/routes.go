@@ -108,6 +108,8 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 
 		r.Get("/currencies", chain.ToHandlerFunc(v1Ctrl.HandleCurrency()))
 
+		r.Get("/public/contact", chain.ToHandlerFunc(v1Ctrl.HandlePublicContact(), a.mwPublicContactRateLimit))
+
 		providers := []v1.AuthProvider{
 			providers.NewLocalProvider(a.services.User),
 		}
