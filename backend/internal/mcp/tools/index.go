@@ -14,20 +14,22 @@ func AllTools(env *Env) []ToolDef {
 	all = append(all, reportingTools(env)...)
 	all = append(all, labelTools(env)...)
 	all = append(all, miscTools(env)...)
+	all = append(all, appHelperTools(env)...)
 	return all
 }
 
-// ActiveTools returns the tools enabled under the current Readonly setting.
+// ActiveTools returns the tools enabled under the current Readonly and AppsEnabled settings.
 func ActiveTools(env *Env) []ToolDef {
 	all := AllTools(env)
-	if !env.Config.Readonly {
-		return all
-	}
 	out := make([]ToolDef, 0, len(all))
 	for _, t := range all {
-		if !t.Write {
-			out = append(out, t)
+		if env.Config.Readonly && t.Write {
+			continue
 		}
+		if !env.Config.AppsEnabled && t.UI.IsAppOnly() {
+			continue
+		}
+		out = append(out, t)
 	}
 	return out
 }

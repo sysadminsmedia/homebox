@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/mcp/apps"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/tools"
 )
@@ -101,12 +102,63 @@ func binaryToBlocks(bin tools.BinaryContent) []sdkmcp.Content {
 	}}
 }
 
-// BuildServer creates an MCP server instance registered with all active tools.
+// resultToStructured extracts structuredContent from a tool result when it
+// represents structured JSON data (objects, arrays, or ToolContentResult.Value).
+func resultToStructured(result any) any {
+	if result == nil {
+		return nil
+	}
+	switch v := result.(type) {
+	case string, tools.BinaryContent, *tools.BinaryContent:
+		return nil
+	case tools.ToolContentResult:
+		return resultToStructured(v.Value)
+	case *tools.ToolContentResult:
+		if v == nil {
+			return nil
+		}
+		return resultToStructured(v.Value)
+	default:
+		return v
+	}
+}
+
+// BuildServer creates an MCP server instance registered with all active tools
+// and (when AppsEnabled) MCP App UI resources.
 func BuildServer(env *tools.Env) *sdkmcp.Server {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    ServerName,
 		Version: ServerVersion,
 	}, nil)
+
+	if env.Config.AppsEnabled {
+		for _, app := range apps.Registry() {
+			res := app
+			server.AddResource(&sdkmcp.Resource{
+				URI:         res.URI,
+				Name:        res.Name,
+				Title:       res.Title,
+				Description: res.Description,
+				MIMEType:    apps.MIMEType,
+				Meta:        sdkmcp.Meta(apps.DefaultCSPMeta(res.PrefersBorder)),
+			}, func(_ context.Context, req *sdkmcp.ReadResourceRequest) (*sdkmcp.ReadResourceResult, error) {
+				html, err := apps.ReadHTML(res.File)
+				if err != nil {
+					return nil, err
+				}
+				return &sdkmcp.ReadResourceResult{
+					Contents: []*sdkmcp.ResourceContents{
+						{
+							URI:      req.Params.URI,
+							MIMEType: apps.MIMEType,
+							Text:     html,
+							Meta:     sdkmcp.Meta(apps.DefaultCSPMeta(res.PrefersBorder)),
+						},
+					},
+				}, nil
+			})
+		}
+	}
 
 	for _, t := range tools.ActiveTools(env) {
 		tool := t
@@ -114,12 +166,26 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 		if tool.Write {
 			desc = "[write] " + desc
 		}
-		server.AddTool(&sdkmcp.Tool{
-			Name:        tool.Name,
-			Title:       tool.Name,
-			Description: desc,
-			InputSchema: tool.InputSchema,
-		}, func(ctx context.Context, req *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
+		sdkTool := &sdkmcp.Tool{
+			Name:         tool.Name,
+			Title:        tool.Name,
+			Description:  desc,
+			InputSchema:  tool.InputSchema,
+			OutputSchema: tool.OutputSchema,
+		}
+		if env.Config.AppsEnabled && tool.UI != nil {
+			uiMeta := map[string]any{}
+			if tool.UI.ResourceURI != "" {
+				uiMeta["resourceUri"] = tool.UI.ResourceURI
+			}
+			if len(tool.UI.Visibility) > 0 {
+				uiMeta["visibility"] = tool.UI.Visibility
+			}
+			if len(uiMeta) > 0 {
+				sdkTool.Meta = sdkmcp.Meta{"ui": uiMeta}
+			}
+		}
+		server.AddTool(sdkTool, func(ctx context.Context, req *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
 			started := time.Now()
 			args := make(map[string]any)
 			if req != nil && req.Params != nil && len(req.Params.Arguments) > 0 {
@@ -153,7 +219,8 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 				Dur("duration", time.Since(started)).
 				Msg("MCP tool call completed")
 			return &sdkmcp.CallToolResult{
-				Content: ResultToContent(result),
+				Content:           ResultToContent(result),
+				StructuredContent: resultToStructured(result),
 			}, nil
 		})
 	}

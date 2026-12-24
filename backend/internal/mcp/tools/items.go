@@ -15,6 +15,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Name:        "items_list",
 			Description: "List or search items (and optionally locations) in the current group.",
 			Write:       false,
+			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/inventory-explorer.html"},
 			InputSchema: schemaObj(map[string]any{
 				"q":                propStr("Search query text"),
 				"isLocation":       propBool("Filter by location (true) or item (false). Omit for all."),

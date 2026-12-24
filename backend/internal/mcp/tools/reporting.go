@@ -32,6 +32,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Name:        "reporting_spend_summary",
 			Description: "Summarize purchase spend by vendor, location, tag, and month.",
 			Write:       false,
+			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/spend-dashboard.html"},
 			InputSchema: schemaObj(map[string]any{
 				"startDate":   propStr("Optional YYYY-MM-DD start date"),
 				"endDate":     propStr("Optional YYYY-MM-DD end date"),
