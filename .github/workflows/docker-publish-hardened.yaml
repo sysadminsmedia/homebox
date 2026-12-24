@@ -1,47 +1,27 @@
 name: Docker publish hardened
 
 on:
-  schedule:
-    - cron: '00 0 * * *'
   push:
-    branches: [ "main" ]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'Dockerfile.hardened'
-      - '.dockerignore'
-      - '.github/workflows/docker-publish-hardened.yaml'
-    tags: [ 'v*.*.*' ]
-  pull_request:
-    branches: [ "main" ]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - 'Dockerfile.hardened'
-      - '.dockerignore'
-      - '.github/workflows/docker-publish-hardened.yaml'
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
-  contents: read        # Access to repository contents
-  packages: write       # Write access for pushing to GHCR
-  id-token: write       # Required for OIDC authentication (if used)
-  attestations: write   # Required for signing and attestation (if needed)
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-hardened-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
-  DOCKERHUB_REPO: sysadminsmedia/homebox
-  GHCR_REPO: ghcr.io/${{ github.repository }}
+  GHCR_REGISTRY: ghcr.io
 
 jobs:
   build:
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - platform: linux/amd64
@@ -50,95 +30,58 @@ jobs:
             runner: ubuntu-24.04-arm
 
     steps:
-      - name: Enable Debug Logs
-        run: echo "##[debug]Enabling debug logging"
-        env:
-          ACTIONS_RUNNER_DEBUG: true
-          ACTIONS_STEP_DEBUG: true
-
       - name: Checkout repository
         uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
 
-      - name: Prepare
+      - name: Prepare metadata
+        id: prep
         run: |
-          echo "BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
-          platform=${{ matrix.platform }}
-          echo "PLATFORM_PAIR=${platform//\//-}" >> $GITHUB_ENV
-          branch=${{ github.event.pull_request.number || github.ref_name }}
-          echo "BRANCH=${branch//\//-}" >> $GITHUB_ENV
-          echo "DOCKERNAMES=${{ env.DOCKERHUB_REPO }},${{ env.GHCR_REPO }}" >> $GITHUB_ENV
-          if [[ "${{ github.event_name }}" != "schedule" ]] && [[ "${{ github.ref }}" != refs/tags/* ]]; then
-            echo "DOCKERNAMES=${{ env.GHCR_REPO }}" >> $GITHUB_ENV
-          fi
+          platform="${{ matrix.platform }}"
+          echo "platform_pair=${platform//\//-}" >> "$GITHUB_OUTPUT"
+          image="${{ env.GHCR_REGISTRY }}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+          echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@c1e51972afc2121e065aed6d45c65596fe445f3f
         with:
-          images: |
-            name=${{ env.DOCKERHUB_REPO }},enable=${{ github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') }}
-            name=${{ env.GHCR_REPO }}
+          images: ${{ steps.prep.outputs.image }}
           tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=schedule,pattern=nightly
+            type=sha
           flavor: |
             suffix=-hardened,onlatest=true
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
-        if: (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/'))
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Login to GHCR
         uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
         with:
-          registry: ghcr.io
+          registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392
-        with:
-          image: ghcr.io/sysadminsmedia/binfmt:latest
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
-        with:
-          driver-opts: |
-            image=ghcr.io/sysadminsmedia/buildkit:master
 
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
-          context: . # Explicitly specify the build context
-          file: ./Dockerfile.hardened # Explicitly specify the Dockerfile
+          context: .
+          file: ./Dockerfile.hardened
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,"name=${{ env.DOCKERNAMES }}",push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
-          cache-from: type=registry,ref=ghcr.io/sysadminsmedia/devcache:${{ env.PLATFORM_PAIR }}-${{ env.BRANCH }}-hardened
-          cache-to: type=registry,ref=ghcr.io/sysadminsmedia/devcache:${{ env.PLATFORM_PAIR }}-${{ env.BRANCH }}-hardened,mode=max,ignore-error=true
+          outputs: type=image,"name=${{ steps.prep.outputs.image }}",push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ steps.prep.outputs.platform_pair }}-hardened
+          cache-to: type=gha,mode=max,scope=${{ steps.prep.outputs.platform_pair }}-hardened
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
-            BUILD_TIME=${{ env.BUILD_TIME }}
+            BUILD_TIME=${{ steps.prep.outputs.build_time }}
           provenance: mode=max
           sbom: true
           annotations: ${{ steps.meta.outputs.annotations }}
-
-      - name: Attest platform-specific images
-        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8
-        if: github.event_name != 'pull_request'
-        with:
-          subject-name: ${{ env.GHCR_REPO }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
 
       - name: Export digest
         run: |
@@ -149,24 +92,23 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: digests-${{ env.PLATFORM_PAIR }}
+          name: digests-${{ steps.prep.outputs.platform_pair }}
           path: /tmp/digests/*
           if-no-files-found: error
           retention-days: 1
 
   merge:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
     needs:
       - build
 
     steps:
+      - name: Prepare metadata
+        id: prep
+        run: |
+          image="${{ env.GHCR_REGISTRY }}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+
       - name: Download digests
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -174,102 +116,35 @@ jobs:
           pattern: digests-*
           merge-multiple: true
 
-      - name: Login to Docker Hub
-        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
-        if: (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/'))
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
       - name: Login to GHCR
         uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
         with:
-          registry: ghcr.io
+          registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
-        with:
-          driver-opts: |
-            image=ghcr.io/sysadminsmedia/buildkit:master
 
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@c1e51972afc2121e065aed6d45c65596fe445f3f
         with:
-          images: |
-            name=${{ env.DOCKERHUB_REPO }},enable=${{ github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/') }}
-            name=${{ env.GHCR_REPO }}
+          images: ${{ steps.prep.outputs.image }}
           tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-            type=schedule,pattern=nightly
+            type=sha
           flavor: |
             suffix=-hardened,onlatest=true
 
-      - name: Create manifest list and push GHCR
-        id: push-ghcr
+      - name: Create manifest list and push to GHCR
         working-directory: /tmp/digests
+        env:
+          IMAGE: ${{ steps.prep.outputs.image }}
         run: |
           set -euo pipefail
-          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.GHCR_REPO }}@sha256:%s ' *)
-          tag=$(jq -r --arg repo "${{ env.GHCR_REPO }}" \
-            '[.tags[] | select(ascii_downcase | startswith(($repo | ascii_downcase) + ":"))][0] // ""' \
-            <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          if [ -z "$tag" ]; then
-            echo "No ${{ env.GHCR_REPO }} tag found in DOCKER_METADATA_OUTPUT_JSON:"
-            echo "$DOCKER_METADATA_OUTPUT_JSON"
-            exit 1
-          fi
-          digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
-          if [ -z "$digest" ]; then
-            echo "Could not resolve a manifest digest for $tag"
-            exit 1
-          fi
-          echo "Attesting $tag@$digest"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-
-      - name: Attest GHCR images
-        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8
-        if: github.event_name != 'pull_request'
-        with:
-          subject-name: ${{ env.GHCR_REPO }}
-          subject-digest: ${{ steps.push-ghcr.outputs.digest }}
-          push-to-registry: true
-
-      - name: Create manifest list and push Dockerhub
-        id: push-dockerhub
-        working-directory: /tmp/digests
-        if: (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/'))
-        run: |
-          set -euo pipefail
-          docker buildx imagetools create $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf '${{ env.DOCKERHUB_REPO }}@sha256:%s ' *)
-          tag=$(jq -r --arg repo "${{ env.DOCKERHUB_REPO }}" \
-            '[.tags[] | select(ascii_downcase | startswith(($repo | ascii_downcase) + ":"))][0] // ""' \
-            <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          if [ -z "$tag" ]; then
-            echo "No ${{ env.DOCKERHUB_REPO }} tag found in DOCKER_METADATA_OUTPUT_JSON:"
-            echo "$DOCKER_METADATA_OUTPUT_JSON"
-            exit 1
-          fi
-          digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
-          if [ -z "$digest" ]; then
-            echo "Could not resolve a manifest digest for $tag"
-            exit 1
-          fi
-          echo "Attesting $tag@$digest"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-
-      - name: Attest Dockerhub images
-        uses: actions/attest-build-provenance@00014ed6ed5efc5b1ab7f7f34a39eb55d41aa4f8
-        if: (github.event_name == 'schedule' || startsWith(github.ref, 'refs/tags/'))
-        with:
-          subject-name: docker.io/${{ env.DOCKERHUB_REPO }}
-          subject-digest: ${{ steps.push-dockerhub.outputs.digest }}
-          push-to-registry: true
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '%s@sha256:%s ' "$IMAGE" *)
+          docker buildx imagetools inspect "${IMAGE}:latest-hardened" || true
