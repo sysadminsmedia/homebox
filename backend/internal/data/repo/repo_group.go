@@ -36,6 +36,9 @@ func NewGroupRepository(db *ent.Client, attachments *AttachmentRepo) *GroupRepos
 			CreatedAt: g.CreatedAt,
 			UpdatedAt: g.UpdatedAt,
 			Currency:  strings.ToUpper(g.Currency),
+
+			ContactMessage: g.ContactMessage,
+			ContactDetails: g.ContactDetails,
 		}
 	}
 
@@ -63,11 +66,19 @@ type (
 		CreatedAt time.Time `json:"createdAt,omitempty"`
 		UpdatedAt time.Time `json:"updatedAt,omitempty"`
 		Currency  string    `json:"currency,omitempty"`
+
+		ContactMessage string `json:"contactMessage"`
+		ContactDetails string `json:"contactDetails"`
 	}
 
 	GroupUpdate struct {
 		Name     string `json:"name"`
 		Currency string `json:"currency"`
+
+		// Nil leaves the stored value alone, so callers that only know about
+		// name and currency do not erase it.
+		ContactMessage *string `json:"contactMessage,omitempty" validate:"omitempty,max=1000" extensions:"x-nullable,x-omitempty"`
+		ContactDetails *string `json:"contactDetails,omitempty" validate:"omitempty,max=500"  extensions:"x-nullable,x-omitempty"`
 	}
 
 	GroupInvitationCreate struct {
@@ -325,10 +336,18 @@ func (r *GroupRepository) GroupCreate(ctx context.Context, name string, userID u
 }
 
 func (r *GroupRepository) GroupUpdate(ctx context.Context, id uuid.UUID, data GroupUpdate) (Group, error) {
-	entity, err := r.db.Group.UpdateOneID(id).
+	q := r.db.Group.UpdateOneID(id).
 		SetName(data.Name).
-		SetCurrency(strings.ToLower(data.Currency)).
-		Save(ctx)
+		SetCurrency(strings.ToLower(data.Currency))
+
+	if data.ContactMessage != nil {
+		q.SetContactMessage(strings.TrimSpace(*data.ContactMessage))
+	}
+	if data.ContactDetails != nil {
+		q.SetContactDetails(strings.TrimSpace(*data.ContactDetails))
+	}
+
+	entity, err := q.Save(ctx)
 
 	return r.groupMapper.MapErr(entity, err)
 }

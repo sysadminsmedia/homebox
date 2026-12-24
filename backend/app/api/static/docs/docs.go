@@ -2732,6 +2732,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/public/contact": {
+            "get": {
+                "description": "Contact details to show on the login screen to someone who followed a link to an item. No authentication.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Base"
+                ],
+                "summary": "Public contact details",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Item or location ID from the link",
+                        "name": "entity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Asset ID from the link",
+                        "name": "assetId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.PublicContact"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/qrcode": {
             "get": {
                 "security": [
@@ -5004,6 +5038,14 @@ const docTemplate = `{
         "ent.Group": {
             "type": "object",
             "properties": {
+                "contact_details": {
+                    "description": "ContactDetails holds the value of the \"contact_details\" field.",
+                    "type": "string"
+                },
+                "contact_message": {
+                    "description": "ContactMessage holds the value of the \"contact_message\" field.",
+                    "type": "string"
+                },
                 "created_at": {
                     "description": "CreatedAt holds the value of the \"created_at\" field.",
                     "type": "string"
@@ -7218,6 +7260,12 @@ const docTemplate = `{
         "repo.Group": {
             "type": "object",
             "properties": {
+                "contactDetails": {
+                    "type": "string"
+                },
+                "contactMessage": {
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -7278,6 +7326,19 @@ const docTemplate = `{
         "repo.GroupUpdate": {
             "type": "object",
             "properties": {
+                "contactDetails": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "contactMessage": {
+                    "description": "Nil leaves the stored value alone, so callers that only know about\nname and currency do not erase it.",
+                    "type": "string",
+                    "maxLength": 1000,
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "currency": {
                     "type": "string"
                 },
@@ -7777,6 +7838,17 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "repo.PublicContact": {
+            "type": "object",
+            "properties": {
+                "details": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
                 }
             }
         },

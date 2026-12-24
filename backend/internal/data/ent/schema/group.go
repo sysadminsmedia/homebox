@@ -29,6 +29,12 @@ func (Group) Fields() []ent.Field {
 			NotEmpty(),
 		field.String("currency").
 			Default("usd"),
+		// Shown to logged-out visitors on the login screen, so that whoever
+		// finds a labelled item can return it. Empty means nothing is shown.
+		field.String("contact_message").
+			Optional(),
+		field.String("contact_details").
+			Optional(),
 	}
 }
 

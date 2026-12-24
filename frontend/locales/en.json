@@ -1,5 +1,13 @@
 {
     "collection": {
+        "contact": {
+            "description": "Shown on the login screen so that whoever finds a labelled item can return it. Anyone who can reach the login page can read this.",
+            "details": "Contact details",
+            "details_placeholder": "Email address, phone number…",
+            "message": "Message",
+            "message_placeholder": "Thanks for scanning! This belongs to me, and I'd love to have it back.",
+            "title": "Contact details for finders"
+        },
         "copy_invite": "Copy Invite Link",
         "create_invite": "Create Invite",
         "delete_collection": "Delete Collection",
@@ -909,6 +917,7 @@
         "disabled_registration": "Registration Disabled",
         "dont_join_group": "Don't want to join a group?",
         "forgot_password": "Forgot your password?",
+        "found_item": "Found this item?",
         "forgot_password_check_email": "If that email is associated with an account, a reset link is on its way. The link expires in one hour.",
         "forgot_password_send": "Send reset link",
         "forgot_password_subtitle": "Enter the email for your account and we'll send you a link to reset your password.",

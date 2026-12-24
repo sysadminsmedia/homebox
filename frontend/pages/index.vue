@@ -18,8 +18,10 @@
   import FormTextField from "~/components/Form/TextField.vue";
   import FormPassword from "~/components/Form/Password.vue";
   import FormCheckbox from "~/components/Form/Checkbox.vue";
+  import FoundItemCard from "~/components/App/FoundItemCard.vue";
   import PasswordScore from "~/components/global/PasswordScore.vue";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
+  import { contactTarget } from "~/lib/contact-target";
 
   const { t } = useI18n();
 
@@ -72,12 +74,29 @@
       email.value = "demo@example.com";
       loginPassword.value = "demodemo";
     }
+  });
 
-    // Auto-redirect to OIDC if autoRedirect is enabled, but not if there's an OIDC initialization error
+  // Where the visitor was headed before being sent here, e.g. from a QR code on a label.
+  const redirectTo = useState<string | null>("authRedirect");
+
+  // Contact details for whoever found a labelled item. Null if the lookup failed.
+  const { data: contact, status: contactStatus } = useAsyncData(async () => {
+    const { data, error } = await api.contact(contactTarget(redirectTo.value));
+    return error ? null : data;
+  });
+
+  const hasContact = computed(() => Boolean(contact.value?.message || contact.value?.details));
+
+  // Auto-redirect to OIDC if autoRedirect is enabled, but not if there's an OIDC initialization error,
+  // and not if there are contact details, which a finder would never see on the identity provider.
+  watch([status, contactStatus], ([status, contactStatus]) => {
+    const contactSettled = contactStatus === "success" || contactStatus === "error";
     if (
       status?.oidc?.enabled &&
       status?.oidc?.initialized &&
       status?.oidc?.autoRedirect &&
+      contactSettled &&
+      !hasContact.value &&
       !oidcError.value &&
       !shownErrorMessage.value
     ) {
@@ -197,7 +216,6 @@
 
   const loading = ref(false);
   const loginPassword = ref("");
-  const redirectTo = useState("authRedirect");
 
   async function login() {
     loading.value = true;
@@ -335,6 +353,7 @@
       </header>
       <div class="grid min-h-[50vh] p-6 sm:place-items-center">
         <div>
+          <FoundItemCard v-if="contact && hasContact" :contact="contact" />
           <Transition name="slide-fade">
             <form v-if="registerForm" id="register-form" name="register" method="post" @submit.prevent="registerUser">
               <Card class="md:w-[500px]">

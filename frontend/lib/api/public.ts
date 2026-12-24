@@ -1,8 +1,10 @@
 import { BaseAPI, route } from "./base";
+import type { ContactTarget } from "../contact-target";
 import type {
   APISummary,
   ForgotPasswordRequest,
   LoginForm,
+  PublicContact,
   ResetPasswordRequest,
   TokenResponse,
   UserRegistration,
@@ -18,6 +20,10 @@ export type StatusResult = {
 export class PublicApi extends BaseAPI {
   public status() {
     return this.http.get<APISummary>({ url: route("/status") });
+  }
+
+  public contact(target: ContactTarget) {
+    return this.http.get<PublicContact>({ url: route("/public/contact", target) });
   }
 
   public login(username: string, password: string, stayLoggedIn = false) {

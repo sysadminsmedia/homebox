@@ -76,6 +76,16 @@ func Currency(v string) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCurrency, v))
 }
 
+// ContactMessage applies equality check predicate on the "contact_message" field. It's identical to ContactMessageEQ.
+func ContactMessage(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldContactMessage, v))
+}
+
+// ContactDetails applies equality check predicate on the "contact_details" field. It's identical to ContactDetailsEQ.
+func ContactDetails(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldContactDetails, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCreatedAt, v))
@@ -284,6 +294,156 @@ func CurrencyEqualFold(v string) predicate.Group {
 // CurrencyContainsFold applies the ContainsFold predicate on the "currency" field.
 func CurrencyContainsFold(v string) predicate.Group {
 	return predicate.Group(sql.FieldContainsFold(FieldCurrency, v))
+}
+
+// ContactMessageEQ applies the EQ predicate on the "contact_message" field.
+func ContactMessageEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldContactMessage, v))
+}
+
+// ContactMessageNEQ applies the NEQ predicate on the "contact_message" field.
+func ContactMessageNEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldContactMessage, v))
+}
+
+// ContactMessageIn applies the In predicate on the "contact_message" field.
+func ContactMessageIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldContactMessage, vs...))
+}
+
+// ContactMessageNotIn applies the NotIn predicate on the "contact_message" field.
+func ContactMessageNotIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldContactMessage, vs...))
+}
+
+// ContactMessageGT applies the GT predicate on the "contact_message" field.
+func ContactMessageGT(v string) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldContactMessage, v))
+}
+
+// ContactMessageGTE applies the GTE predicate on the "contact_message" field.
+func ContactMessageGTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldContactMessage, v))
+}
+
+// ContactMessageLT applies the LT predicate on the "contact_message" field.
+func ContactMessageLT(v string) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldContactMessage, v))
+}
+
+// ContactMessageLTE applies the LTE predicate on the "contact_message" field.
+func ContactMessageLTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldContactMessage, v))
+}
+
+// ContactMessageContains applies the Contains predicate on the "contact_message" field.
+func ContactMessageContains(v string) predicate.Group {
+	return predicate.Group(sql.FieldContains(FieldContactMessage, v))
+}
+
+// ContactMessageHasPrefix applies the HasPrefix predicate on the "contact_message" field.
+func ContactMessageHasPrefix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasPrefix(FieldContactMessage, v))
+}
+
+// ContactMessageHasSuffix applies the HasSuffix predicate on the "contact_message" field.
+func ContactMessageHasSuffix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasSuffix(FieldContactMessage, v))
+}
+
+// ContactMessageIsNil applies the IsNil predicate on the "contact_message" field.
+func ContactMessageIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldContactMessage))
+}
+
+// ContactMessageNotNil applies the NotNil predicate on the "contact_message" field.
+func ContactMessageNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldContactMessage))
+}
+
+// ContactMessageEqualFold applies the EqualFold predicate on the "contact_message" field.
+func ContactMessageEqualFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldEqualFold(FieldContactMessage, v))
+}
+
+// ContactMessageContainsFold applies the ContainsFold predicate on the "contact_message" field.
+func ContactMessageContainsFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldContainsFold(FieldContactMessage, v))
+}
+
+// ContactDetailsEQ applies the EQ predicate on the "contact_details" field.
+func ContactDetailsEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldContactDetails, v))
+}
+
+// ContactDetailsNEQ applies the NEQ predicate on the "contact_details" field.
+func ContactDetailsNEQ(v string) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldContactDetails, v))
+}
+
+// ContactDetailsIn applies the In predicate on the "contact_details" field.
+func ContactDetailsIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldIn(FieldContactDetails, vs...))
+}
+
+// ContactDetailsNotIn applies the NotIn predicate on the "contact_details" field.
+func ContactDetailsNotIn(vs ...string) predicate.Group {
+	return predicate.Group(sql.FieldNotIn(FieldContactDetails, vs...))
+}
+
+// ContactDetailsGT applies the GT predicate on the "contact_details" field.
+func ContactDetailsGT(v string) predicate.Group {
+	return predicate.Group(sql.FieldGT(FieldContactDetails, v))
+}
+
+// ContactDetailsGTE applies the GTE predicate on the "contact_details" field.
+func ContactDetailsGTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldGTE(FieldContactDetails, v))
+}
+
+// ContactDetailsLT applies the LT predicate on the "contact_details" field.
+func ContactDetailsLT(v string) predicate.Group {
+	return predicate.Group(sql.FieldLT(FieldContactDetails, v))
+}
+
+// ContactDetailsLTE applies the LTE predicate on the "contact_details" field.
+func ContactDetailsLTE(v string) predicate.Group {
+	return predicate.Group(sql.FieldLTE(FieldContactDetails, v))
+}
+
+// ContactDetailsContains applies the Contains predicate on the "contact_details" field.
+func ContactDetailsContains(v string) predicate.Group {
+	return predicate.Group(sql.FieldContains(FieldContactDetails, v))
+}
+
+// ContactDetailsHasPrefix applies the HasPrefix predicate on the "contact_details" field.
+func ContactDetailsHasPrefix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasPrefix(FieldContactDetails, v))
+}
+
+// ContactDetailsHasSuffix applies the HasSuffix predicate on the "contact_details" field.
+func ContactDetailsHasSuffix(v string) predicate.Group {
+	return predicate.Group(sql.FieldHasSuffix(FieldContactDetails, v))
+}
+
+// ContactDetailsIsNil applies the IsNil predicate on the "contact_details" field.
+func ContactDetailsIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldContactDetails))
+}
+
+// ContactDetailsNotNil applies the NotNil predicate on the "contact_details" field.
+func ContactDetailsNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldContactDetails))
+}
+
+// ContactDetailsEqualFold applies the EqualFold predicate on the "contact_details" field.
+func ContactDetailsEqualFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldEqualFold(FieldContactDetails, v))
+}
+
+// ContactDetailsContainsFold applies the ContainsFold predicate on the "contact_details" field.
+func ContactDetailsContainsFold(v string) predicate.Group {
+	return predicate.Group(sql.FieldContainsFold(FieldContactDetails, v))
 }
 
 // HasUsers applies the HasEdge predicate on the "users" edge.

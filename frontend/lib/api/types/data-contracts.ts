@@ -498,6 +498,10 @@ export interface EntFederatedTokenEdges {
 }
 
 export interface EntGroup {
+  /** ContactDetails holds the value of the "contact_details" field. */
+  contact_details: string;
+  /** ContactMessage holds the value of the "contact_message" field. */
+  contact_message: string;
   /** CreatedAt holds the value of the "created_at" field. */
   created_at: string;
   /** Currency holds the value of the "currency" field. */
@@ -1398,6 +1402,8 @@ export interface FederatedCredentialOut {
 }
 
 export interface Group {
+  contactDetails: string;
+  contactMessage: string;
   createdAt: Date | string;
   currency: string;
   id: string;
@@ -1422,6 +1428,14 @@ export interface GroupStatistics {
 }
 
 export interface GroupUpdate {
+  /** @maxLength 500 */
+  contactDetails?: string | null;
+  /**
+   * Nil leaves the stored value alone, so callers that only know about
+   * name and currency do not erase it.
+   * @maxLength 1000
+   */
+  contactMessage?: string | null;
   currency: string;
   name: string;
 }
@@ -1626,6 +1640,11 @@ export interface PaginationResultEntitySummary {
   page: number;
   pageSize: number;
   total: number;
+}
+
+export interface PublicContact {
+  details: string;
+  message: string;
 }
 
 export interface TagCreate {
