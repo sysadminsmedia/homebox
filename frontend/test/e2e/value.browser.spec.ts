@@ -1,22 +1,33 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-// A new user for each test gives it a collection of its own, so parallel
-// browser runs do not add to each other's totals.
-async function registerAndLogin(page: Page) {
-  const email = `value-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const password = "correct horse battery staple";
+// Playwright cannot intercept a request a service worker makes, and the outage
+// test has to.
+test.use({ serviceWorkers: "block" });
 
-  const registered = await page.request.post("/api/v1/users/register", {
-    data: { name: "Value Test", email, password, token: "" },
-  });
-  expect(registered.ok()).toBeTruthy();
-
+async function login(page: Page, email: string, password: string) {
   await page.goto("/");
   await page.fill("input[type='text']", email);
   await page.fill("input[type='password']", password);
   await page.click("button[type='submit']");
   await expect(page).toHaveURL("/home");
+}
+
+// A new user has a collection of its own, so parallel browser runs do not add to
+// each other's totals. Sign-up is rate limited per address, so only the one test
+// that writes registers, and it waits its turn.
+async function registerAndLogin(page: Page) {
+  const email = `value-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const password = "correct horse battery staple";
+
+  await expect(async () => {
+    const registered = await page.request.post("/api/v1/users/register", {
+      data: { name: "Value Test", email, password, token: "" },
+    });
+    expect(registered.status()).toBe(204);
+  }).toPass({ intervals: [5_000], timeout: 60_000 });
+
+  await login(page, email, password);
 }
 
 async function createValuedItem(page: Page, name: string, value: number) {
@@ -51,11 +62,23 @@ async function createValuedItem(page: Page, name: string, value: number) {
 const card = (page: Page, title: string) => page.getByTestId(`value-card-${title}`);
 
 test("the Value page totals items and follows the vehicle checkbox", async ({ page }) => {
+  test.slow();
   await registerAndLogin(page);
-  const tagId = await createValuedItem(page, "Old Dinghy", 4321);
 
   await page.getByRole("link", { name: "Value", exact: true }).click();
   await expect(page).toHaveURL("/value");
+  await expect(page.getByText("No items yet.")).toBeVisible();
+  await expect(page.getByText("No matching items.")).toBeHidden();
+
+  const unpriced = await page.request.post("/api/v1/entities", {
+    data: { name: "Unpriced", description: "", quantity: 1 },
+  });
+  expect(unpriced.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByText("No market value estimates yet.")).toBeVisible();
+
+  const tagId = await createValuedItem(page, "Old Dinghy", 4321);
+  await page.reload();
   await expect(page.getByRole("row", { name: /Old Dinghy/ })).toContainText("4,321");
   await expect(card(page, "total")).toContainText("4,321");
   await expect(card(page, "household")).toContainText("4,321");
@@ -72,40 +95,16 @@ test("the Value page totals items and follows the vehicle checkbox", async ({ pa
   await expect(card(page, "household")).not.toContainText("4,321");
 });
 
-test("the Value page explains a collection with no estimates", async ({ page }) => {
-  await registerAndLogin(page);
-  await page.goto("/value");
-  await expect(page.getByText("No items yet.")).toBeVisible();
-  await expect(page.getByText("No matching items.")).toBeHidden();
+// Read-only, so it shares the demo account.
+test("the Value page recovers from an outage with a retry", async ({ page }) => {
+  await login(page, "demo@example.com", process.env.E2E_PASSWORD || "demodemo");
 
-  const created = await page.request.post("/api/v1/entities", {
-    data: { name: "Unpriced", description: "", quantity: 1 },
-  });
-  expect(created.ok()).toBeTruthy();
-  await page.reload();
-  await expect(page.getByText("No market value estimates yet.")).toBeVisible();
-});
-
-test("the Value page offers a retry when the server cannot be reached", async ({ page }) => {
-  await registerAndLogin(page);
-  await page.route("**/api/v1/value", route => route.abort());
-  await page.goto("/value");
-  await expect(page.getByRole("alert")).toContainText("Could not load the value report.");
-
-  await page.unroute("**/api/v1/value");
-  await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByText("No items yet.")).toBeVisible();
-});
-
-test("retrying after an outage also restores the currency format", async ({ page }) => {
-  await registerAndLogin(page);
-  await createValuedItem(page, "Old Dinghy", 4321);
   // A cold load with the server down: neither the report nor the currency arrives.
   await page.route("**/api/v1/{value,groups,groups/**,currency,currencies}", route => route.abort());
   await page.goto("/value");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Could not load the value report.");
 
   await page.unrouteAll();
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(card(page, "total")).toContainText("$4,321");
+  await expect(card(page, "total")).toContainText("$");
 });
