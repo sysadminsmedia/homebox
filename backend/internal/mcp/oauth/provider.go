@@ -157,7 +157,7 @@ func (p *Provider) buildClientInfo(clientID string, redirectURIs []string, clien
 func validateClientMetadata(meta ClientMetadata) error {
 	if len(meta.RedirectURIs) < 1 || len(meta.RedirectURIs) > maxRedirectURIs {
 		return &OAuthError{
-			Code:        "invalid_client_metadata",
+			Code:        errCodeInvalidClientMetadata,
 			Description: fmt.Sprintf("redirect_uris must list 1 to %d URIs", maxRedirectURIs),
 			Status:      400,
 		}
@@ -166,7 +166,7 @@ func validateClientMetadata(meta ClientMetadata) error {
 		u, err := url.Parse(uri)
 		if err != nil || u.Scheme == "" || u.Host == "" {
 			return &OAuthError{
-				Code:        "invalid_client_metadata",
+				Code:        errCodeInvalidClientMetadata,
 				Description: "redirect_uris must be valid URLs",
 				Status:      400,
 			}
@@ -174,7 +174,7 @@ func validateClientMetadata(meta ClientMetadata) error {
 		secure := u.Scheme == "https" || (u.Scheme == "http" && loopbackHosts[u.Hostname()])
 		if !secure || len(uri) > maxRedirectURILength {
 			return &OAuthError{
-				Code:        "invalid_client_metadata",
+				Code:        errCodeInvalidClientMetadata,
 				Description: "redirect_uris must be short HTTPS or loopback URLs",
 				Status:      400,
 			}
@@ -182,7 +182,7 @@ func validateClientMetadata(meta ClientMetadata) error {
 	}
 	if len(meta.ClientName) > maxClientNameLength {
 		return &OAuthError{
-			Code:        "invalid_client_metadata",
+			Code:        errCodeInvalidClientMetadata,
 			Description: fmt.Sprintf("client_name must be at most %d characters", maxClientNameLength),
 			Status:      400,
 		}
@@ -325,19 +325,19 @@ func (p *Provider) ExchangeAuthorizationCode(client *ClientInfo, code, codeVerif
 	entry, ok := p.codes[code]
 	if !ok || entry.ClientID != client.ClientID || !entry.expiresAt.After(time.Now()) {
 		p.mu.Unlock()
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Invalid or expired authorization code", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid or expired authorization code", Status: 400}
 	}
 	if redirectURI != "" && redirectURI != entry.RedirectURI {
 		p.mu.Unlock()
-		return nil, &OAuthError{Code: "invalid_grant", Description: "redirect_uri does not match the authorization request", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "redirect_uri does not match the authorization request", Status: 400}
 	}
 	if requestedResource != "" && requestedResource != entry.Resource {
 		p.mu.Unlock()
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Unknown resource", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Unknown resource", Status: 400}
 	}
 	if !verifyPKCES256(codeVerifier, entry.CodeChallenge) {
 		p.mu.Unlock()
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Invalid code_verifier", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid code_verifier", Status: 400}
 	}
 	delete(p.codes, code)
 	p.mu.Unlock()
@@ -350,16 +350,16 @@ func (p *Provider) ExchangeAuthorizationCode(client *ClientInfo, code, codeVerif
 func (p *Provider) ExchangeRefreshToken(client *ClientInfo, refreshToken, requestedResource string) (*TokenResponse, error) {
 	grant, ok := Open(TokenRefresh, refreshToken, p.Key)
 	if !ok {
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Invalid or expired refresh token", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid or expired refresh token", Status: 400}
 	}
 	gc, _ := grant["client"].(string)
 	gr, _ := grant["resource"].(string)
 	hb, _ := grant["hb"].(string)
 	if gc != p.clientHash(client.ClientID) || hb == "" || gr == "" {
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Invalid or expired refresh token", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid or expired refresh token", Status: 400}
 	}
 	if requestedResource != "" && requestedResource != gr {
-		return nil, &OAuthError{Code: "invalid_grant", Description: "Unknown resource", Status: 400}
+		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Unknown resource", Status: 400}
 	}
 	resp := p.issueTokens(gc, gr, hb)
 	return &resp, nil

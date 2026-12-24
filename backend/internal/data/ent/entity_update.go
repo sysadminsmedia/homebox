@@ -388,6 +388,73 @@ func (_u *EntityUpdate) AddPurchasePrice(v float64) *EntityUpdate {
 	return _u
 }
 
+// SetEstimatedMarketValue sets the "estimated_market_value" field.
+func (_u *EntityUpdate) SetEstimatedMarketValue(v float64) *EntityUpdate {
+	_u.mutation.ResetEstimatedMarketValue()
+	_u.mutation.SetEstimatedMarketValue(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValue sets the "estimated_market_value" field if the given value is not nil.
+func (_u *EntityUpdate) SetNillableEstimatedMarketValue(v *float64) *EntityUpdate {
+	if v != nil {
+		_u.SetEstimatedMarketValue(*v)
+	}
+	return _u
+}
+
+// AddEstimatedMarketValue adds value to the "estimated_market_value" field.
+func (_u *EntityUpdate) AddEstimatedMarketValue(v float64) *EntityUpdate {
+	_u.mutation.AddEstimatedMarketValue(v)
+	return _u
+}
+
+// ClearEstimatedMarketValue clears the value of the "estimated_market_value" field.
+func (_u *EntityUpdate) ClearEstimatedMarketValue() *EntityUpdate {
+	_u.mutation.ClearEstimatedMarketValue()
+	return _u
+}
+
+// SetEstimatedMarketValueDate sets the "estimated_market_value_date" field.
+func (_u *EntityUpdate) SetEstimatedMarketValueDate(v time.Time) *EntityUpdate {
+	_u.mutation.SetEstimatedMarketValueDate(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValueDate sets the "estimated_market_value_date" field if the given value is not nil.
+func (_u *EntityUpdate) SetNillableEstimatedMarketValueDate(v *time.Time) *EntityUpdate {
+	if v != nil {
+		_u.SetEstimatedMarketValueDate(*v)
+	}
+	return _u
+}
+
+// ClearEstimatedMarketValueDate clears the value of the "estimated_market_value_date" field.
+func (_u *EntityUpdate) ClearEstimatedMarketValueDate() *EntityUpdate {
+	_u.mutation.ClearEstimatedMarketValueDate()
+	return _u
+}
+
+// SetEstimatedMarketValueJustification sets the "estimated_market_value_justification" field.
+func (_u *EntityUpdate) SetEstimatedMarketValueJustification(v string) *EntityUpdate {
+	_u.mutation.SetEstimatedMarketValueJustification(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValueJustification sets the "estimated_market_value_justification" field if the given value is not nil.
+func (_u *EntityUpdate) SetNillableEstimatedMarketValueJustification(v *string) *EntityUpdate {
+	if v != nil {
+		_u.SetEstimatedMarketValueJustification(*v)
+	}
+	return _u
+}
+
+// ClearEstimatedMarketValueJustification clears the value of the "estimated_market_value_justification" field.
+func (_u *EntityUpdate) ClearEstimatedMarketValueJustification() *EntityUpdate {
+	_u.mutation.ClearEstimatedMarketValueJustification()
+	return _u
+}
+
 // SetSoldDate sets the "sold_date" field.
 func (_u *EntityUpdate) SetSoldDate(v time.Time) *EntityUpdate {
 	_u.mutation.SetSoldDate(v)
@@ -852,6 +919,11 @@ func (_u *EntityUpdate) check() error {
 			return &ValidationError{Name: "warranty_details", err: fmt.Errorf(`ent: validator failed for field "Entity.warranty_details": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.EstimatedMarketValueJustification(); ok {
+		if err := entity.EstimatedMarketValueJustificationValidator(v); err != nil {
+			return &ValidationError{Name: "estimated_market_value_justification", err: fmt.Errorf(`ent: validator failed for field "Entity.estimated_market_value_justification": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.SoldNotes(); ok {
 		if err := entity.SoldNotesValidator(v); err != nil {
 			return &ValidationError{Name: "sold_notes", err: fmt.Errorf(`ent: validator failed for field "Entity.sold_notes": %w`, err)}
@@ -976,6 +1048,27 @@ func (_u *EntityUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedPurchasePrice(); ok {
 		_spec.AddField(entity.FieldPurchasePrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValue(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValue, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedEstimatedMarketValue(); ok {
+		_spec.AddField(entity.FieldEstimatedMarketValue, field.TypeFloat64, value)
+	}
+	if _u.mutation.EstimatedMarketValueCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValue, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValueDate(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueDate, field.TypeTime, value)
+	}
+	if _u.mutation.EstimatedMarketValueDateCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValueDate, field.TypeTime)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValueJustification(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueJustification, field.TypeString, value)
+	}
+	if _u.mutation.EstimatedMarketValueJustificationCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValueJustification, field.TypeString)
 	}
 	if value, ok := _u.mutation.SoldDate(); ok {
 		_spec.SetField(entity.FieldSoldDate, field.TypeTime, value)
@@ -1760,6 +1853,73 @@ func (_u *EntityUpdateOne) AddPurchasePrice(v float64) *EntityUpdateOne {
 	return _u
 }
 
+// SetEstimatedMarketValue sets the "estimated_market_value" field.
+func (_u *EntityUpdateOne) SetEstimatedMarketValue(v float64) *EntityUpdateOne {
+	_u.mutation.ResetEstimatedMarketValue()
+	_u.mutation.SetEstimatedMarketValue(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValue sets the "estimated_market_value" field if the given value is not nil.
+func (_u *EntityUpdateOne) SetNillableEstimatedMarketValue(v *float64) *EntityUpdateOne {
+	if v != nil {
+		_u.SetEstimatedMarketValue(*v)
+	}
+	return _u
+}
+
+// AddEstimatedMarketValue adds value to the "estimated_market_value" field.
+func (_u *EntityUpdateOne) AddEstimatedMarketValue(v float64) *EntityUpdateOne {
+	_u.mutation.AddEstimatedMarketValue(v)
+	return _u
+}
+
+// ClearEstimatedMarketValue clears the value of the "estimated_market_value" field.
+func (_u *EntityUpdateOne) ClearEstimatedMarketValue() *EntityUpdateOne {
+	_u.mutation.ClearEstimatedMarketValue()
+	return _u
+}
+
+// SetEstimatedMarketValueDate sets the "estimated_market_value_date" field.
+func (_u *EntityUpdateOne) SetEstimatedMarketValueDate(v time.Time) *EntityUpdateOne {
+	_u.mutation.SetEstimatedMarketValueDate(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValueDate sets the "estimated_market_value_date" field if the given value is not nil.
+func (_u *EntityUpdateOne) SetNillableEstimatedMarketValueDate(v *time.Time) *EntityUpdateOne {
+	if v != nil {
+		_u.SetEstimatedMarketValueDate(*v)
+	}
+	return _u
+}
+
+// ClearEstimatedMarketValueDate clears the value of the "estimated_market_value_date" field.
+func (_u *EntityUpdateOne) ClearEstimatedMarketValueDate() *EntityUpdateOne {
+	_u.mutation.ClearEstimatedMarketValueDate()
+	return _u
+}
+
+// SetEstimatedMarketValueJustification sets the "estimated_market_value_justification" field.
+func (_u *EntityUpdateOne) SetEstimatedMarketValueJustification(v string) *EntityUpdateOne {
+	_u.mutation.SetEstimatedMarketValueJustification(v)
+	return _u
+}
+
+// SetNillableEstimatedMarketValueJustification sets the "estimated_market_value_justification" field if the given value is not nil.
+func (_u *EntityUpdateOne) SetNillableEstimatedMarketValueJustification(v *string) *EntityUpdateOne {
+	if v != nil {
+		_u.SetEstimatedMarketValueJustification(*v)
+	}
+	return _u
+}
+
+// ClearEstimatedMarketValueJustification clears the value of the "estimated_market_value_justification" field.
+func (_u *EntityUpdateOne) ClearEstimatedMarketValueJustification() *EntityUpdateOne {
+	_u.mutation.ClearEstimatedMarketValueJustification()
+	return _u
+}
+
 // SetSoldDate sets the "sold_date" field.
 func (_u *EntityUpdateOne) SetSoldDate(v time.Time) *EntityUpdateOne {
 	_u.mutation.SetSoldDate(v)
@@ -2237,6 +2397,11 @@ func (_u *EntityUpdateOne) check() error {
 			return &ValidationError{Name: "warranty_details", err: fmt.Errorf(`ent: validator failed for field "Entity.warranty_details": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.EstimatedMarketValueJustification(); ok {
+		if err := entity.EstimatedMarketValueJustificationValidator(v); err != nil {
+			return &ValidationError{Name: "estimated_market_value_justification", err: fmt.Errorf(`ent: validator failed for field "Entity.estimated_market_value_justification": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.SoldNotes(); ok {
 		if err := entity.SoldNotesValidator(v); err != nil {
 			return &ValidationError{Name: "sold_notes", err: fmt.Errorf(`ent: validator failed for field "Entity.sold_notes": %w`, err)}
@@ -2378,6 +2543,27 @@ func (_u *EntityUpdateOne) sqlSave(ctx context.Context) (_node *Entity, err erro
 	}
 	if value, ok := _u.mutation.AddedPurchasePrice(); ok {
 		_spec.AddField(entity.FieldPurchasePrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValue(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValue, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedEstimatedMarketValue(); ok {
+		_spec.AddField(entity.FieldEstimatedMarketValue, field.TypeFloat64, value)
+	}
+	if _u.mutation.EstimatedMarketValueCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValue, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValueDate(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueDate, field.TypeTime, value)
+	}
+	if _u.mutation.EstimatedMarketValueDateCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValueDate, field.TypeTime)
+	}
+	if value, ok := _u.mutation.EstimatedMarketValueJustification(); ok {
+		_spec.SetField(entity.FieldEstimatedMarketValueJustification, field.TypeString, value)
+	}
+	if _u.mutation.EstimatedMarketValueJustificationCleared() {
+		_spec.ClearField(entity.FieldEstimatedMarketValueJustification, field.TypeString)
 	}
 	if value, ok := _u.mutation.SoldDate(); ok {
 		_spec.SetField(entity.FieldSoldDate, field.TypeTime, value)

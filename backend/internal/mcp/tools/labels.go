@@ -17,7 +17,7 @@ func labelTools(env *Env) []ToolDef {
 			Write:       false,
 			InputSchema: schemaObj(map[string]any{
 				"entityIds": propStrArray("Item or location UUIDs", 0),
-				"tagIds":    propStrArray("Include all items carrying these tag UUIDs", 0),
+				keyTagIDs:   propStrArray("Include all items carrying these tag UUIDs", 0),
 				"urls":      propStrArray("Raw URLs to encode directly", 0),
 				"cols":      propInt("Columns per page (default 5, 1-10)", intPtr(1), intPtr(10)),
 			}),
@@ -67,7 +67,7 @@ func labelTools(env *Env) []ToolDef {
 					})
 				}
 
-				tagIDs, err := parseUUIDSlice(args, "tagIds")
+				tagIDs, err := parseUUIDSlice(args, keyTagIDs)
 				if err != nil {
 					return nil, err
 				}

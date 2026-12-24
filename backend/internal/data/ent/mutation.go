@@ -2618,68 +2618,72 @@ func (m *AuthTokensMutation) ResetEdge(name string) error {
 // EntityMutation represents an operation that mutates the Entity nodes in the graph.
 type EntityMutation struct {
 	config
-	op                          Op
-	typ                         string
-	id                          *uuid.UUID
-	created_at                  *time.Time
-	updated_at                  *time.Time
-	name                        *string
-	description                 *string
-	import_ref                  *string
-	notes                       *string
-	quantity                    *float64
-	addquantity                 *float64
-	insured                     *bool
-	archived                    *bool
-	asset_id                    *int64
-	addasset_id                 *int64
-	sync_child_entity_locations *bool
-	serial_number               *string
-	model_number                *string
-	manufacturer                *string
-	lifetime_warranty           *bool
-	warranty_expires            *time.Time
-	warranty_details            *string
-	notify_warranty_expiration  *bool
-	purchase_date               *time.Time
-	purchase_from               *string
-	purchase_price              *float64
-	addpurchase_price           *float64
-	sold_date                   *time.Time
-	sold_to                     *string
-	sold_price                  *float64
-	addsold_price               *float64
-	sold_notes                  *string
-	clearedFields               map[string]struct{}
-	group                       *uuid.UUID
-	clearedgroup                bool
-	parent                      *uuid.UUID
-	clearedparent               bool
-	children                    map[uuid.UUID]struct{}
-	removedchildren             map[uuid.UUID]struct{}
-	clearedchildren             bool
-	location                    *uuid.UUID
-	clearedlocation             bool
-	location_entities           map[uuid.UUID]struct{}
-	removedlocation_entities    map[uuid.UUID]struct{}
-	clearedlocation_entities    bool
-	tag                         map[uuid.UUID]struct{}
-	removedtag                  map[uuid.UUID]struct{}
-	clearedtag                  bool
-	entity_type                 *uuid.UUID
-	clearedentity_type          bool
-	fields                      map[uuid.UUID]struct{}
-	removedfields               map[uuid.UUID]struct{}
-	clearedfields               bool
-	maintenance_entries         map[uuid.UUID]struct{}
-	removedmaintenance_entries  map[uuid.UUID]struct{}
-	clearedmaintenance_entries  bool
-	attachments                 map[uuid.UUID]struct{}
-	removedattachments          map[uuid.UUID]struct{}
-	clearedattachments          bool
-	done                        bool
-	oldValue                    func(context.Context) (*Entity, error)
-	predicates                  []predicate.Entity
+	op                                   Op
+	typ                                  string
+	id                                   *uuid.UUID
+	created_at                           *time.Time
+	updated_at                           *time.Time
+	name                                 *string
+	description                          *string
+	import_ref                           *string
+	notes                                *string
+	quantity                             *float64
+	addquantity                          *float64
+	insured                              *bool
+	archived                             *bool
+	asset_id                             *int64
+	addasset_id                          *int64
+	sync_child_entity_locations          *bool
+	serial_number                        *string
+	model_number                         *string
+	manufacturer                         *string
+	lifetime_warranty                    *bool
+	warranty_expires                     *time.Time
+	warranty_details                     *string
+	notify_warranty_expiration           *bool
+	purchase_date                        *time.Time
+	purchase_from                        *string
+	purchase_price                       *float64
+	addpurchase_price                    *float64
+	estimated_market_value               *float64
+	addestimated_market_value            *float64
+	estimated_market_value_date          *time.Time
+	estimated_market_value_justification *string
+	sold_date                            *time.Time
+	sold_to                              *string
+	sold_price                           *float64
+	addsold_price                        *float64
+	sold_notes                           *string
+	clearedFields                        map[string]struct{}
+	group                                *uuid.UUID
+	clearedgroup                         bool
+	parent                               *uuid.UUID
+	clearedparent                        bool
+	children                             map[uuid.UUID]struct{}
+	removedchildren                      map[uuid.UUID]struct{}
+	clearedchildren                      bool
+	location                             *uuid.UUID
+	clearedlocation                      bool
+	location_entities                    map[uuid.UUID]struct{}
+	removedlocation_entities             map[uuid.UUID]struct{}
+	clearedlocation_entities             bool
+	tag                                  map[uuid.UUID]struct{}
+	removedtag                           map[uuid.UUID]struct{}
+	clearedtag                           bool
+	entity_type                          *uuid.UUID
+	clearedentity_type                   bool
+	fields                               map[uuid.UUID]struct{}
+	removedfields                        map[uuid.UUID]struct{}
+	clearedfields                        bool
+	maintenance_entries                  map[uuid.UUID]struct{}
+	removedmaintenance_entries           map[uuid.UUID]struct{}
+	clearedmaintenance_entries           bool
+	attachments                          map[uuid.UUID]struct{}
+	removedattachments                   map[uuid.UUID]struct{}
+	clearedattachments                   bool
+	done                                 bool
+	oldValue                             func(context.Context) (*Entity, error)
+	predicates                           []predicate.Entity
 }
 
 var _ ent.Mutation = (*EntityMutation)(nil)
@@ -3732,6 +3736,174 @@ func (m *EntityMutation) ResetPurchasePrice() {
 	m.addpurchase_price = nil
 }
 
+// SetEstimatedMarketValue sets the "estimated_market_value" field.
+func (m *EntityMutation) SetEstimatedMarketValue(f float64) {
+	m.estimated_market_value = &f
+	m.addestimated_market_value = nil
+}
+
+// EstimatedMarketValue returns the value of the "estimated_market_value" field in the mutation.
+func (m *EntityMutation) EstimatedMarketValue() (r float64, exists bool) {
+	v := m.estimated_market_value
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEstimatedMarketValue returns the old "estimated_market_value" field's value of the Entity entity.
+// If the Entity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityMutation) OldEstimatedMarketValue(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEstimatedMarketValue is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEstimatedMarketValue requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEstimatedMarketValue: %w", err)
+	}
+	return oldValue.EstimatedMarketValue, nil
+}
+
+// AddEstimatedMarketValue adds f to the "estimated_market_value" field.
+func (m *EntityMutation) AddEstimatedMarketValue(f float64) {
+	if m.addestimated_market_value != nil {
+		*m.addestimated_market_value += f
+	} else {
+		m.addestimated_market_value = &f
+	}
+}
+
+// AddedEstimatedMarketValue returns the value that was added to the "estimated_market_value" field in this mutation.
+func (m *EntityMutation) AddedEstimatedMarketValue() (r float64, exists bool) {
+	v := m.addestimated_market_value
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearEstimatedMarketValue clears the value of the "estimated_market_value" field.
+func (m *EntityMutation) ClearEstimatedMarketValue() {
+	m.estimated_market_value = nil
+	m.addestimated_market_value = nil
+	m.clearedFields[entity.FieldEstimatedMarketValue] = struct{}{}
+}
+
+// EstimatedMarketValueCleared returns if the "estimated_market_value" field was cleared in this mutation.
+func (m *EntityMutation) EstimatedMarketValueCleared() bool {
+	_, ok := m.clearedFields[entity.FieldEstimatedMarketValue]
+	return ok
+}
+
+// ResetEstimatedMarketValue resets all changes to the "estimated_market_value" field.
+func (m *EntityMutation) ResetEstimatedMarketValue() {
+	m.estimated_market_value = nil
+	m.addestimated_market_value = nil
+	delete(m.clearedFields, entity.FieldEstimatedMarketValue)
+}
+
+// SetEstimatedMarketValueDate sets the "estimated_market_value_date" field.
+func (m *EntityMutation) SetEstimatedMarketValueDate(t time.Time) {
+	m.estimated_market_value_date = &t
+}
+
+// EstimatedMarketValueDate returns the value of the "estimated_market_value_date" field in the mutation.
+func (m *EntityMutation) EstimatedMarketValueDate() (r time.Time, exists bool) {
+	v := m.estimated_market_value_date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEstimatedMarketValueDate returns the old "estimated_market_value_date" field's value of the Entity entity.
+// If the Entity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityMutation) OldEstimatedMarketValueDate(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEstimatedMarketValueDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEstimatedMarketValueDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEstimatedMarketValueDate: %w", err)
+	}
+	return oldValue.EstimatedMarketValueDate, nil
+}
+
+// ClearEstimatedMarketValueDate clears the value of the "estimated_market_value_date" field.
+func (m *EntityMutation) ClearEstimatedMarketValueDate() {
+	m.estimated_market_value_date = nil
+	m.clearedFields[entity.FieldEstimatedMarketValueDate] = struct{}{}
+}
+
+// EstimatedMarketValueDateCleared returns if the "estimated_market_value_date" field was cleared in this mutation.
+func (m *EntityMutation) EstimatedMarketValueDateCleared() bool {
+	_, ok := m.clearedFields[entity.FieldEstimatedMarketValueDate]
+	return ok
+}
+
+// ResetEstimatedMarketValueDate resets all changes to the "estimated_market_value_date" field.
+func (m *EntityMutation) ResetEstimatedMarketValueDate() {
+	m.estimated_market_value_date = nil
+	delete(m.clearedFields, entity.FieldEstimatedMarketValueDate)
+}
+
+// SetEstimatedMarketValueJustification sets the "estimated_market_value_justification" field.
+func (m *EntityMutation) SetEstimatedMarketValueJustification(s string) {
+	m.estimated_market_value_justification = &s
+}
+
+// EstimatedMarketValueJustification returns the value of the "estimated_market_value_justification" field in the mutation.
+func (m *EntityMutation) EstimatedMarketValueJustification() (r string, exists bool) {
+	v := m.estimated_market_value_justification
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEstimatedMarketValueJustification returns the old "estimated_market_value_justification" field's value of the Entity entity.
+// If the Entity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityMutation) OldEstimatedMarketValueJustification(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEstimatedMarketValueJustification is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEstimatedMarketValueJustification requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEstimatedMarketValueJustification: %w", err)
+	}
+	return oldValue.EstimatedMarketValueJustification, nil
+}
+
+// ClearEstimatedMarketValueJustification clears the value of the "estimated_market_value_justification" field.
+func (m *EntityMutation) ClearEstimatedMarketValueJustification() {
+	m.estimated_market_value_justification = nil
+	m.clearedFields[entity.FieldEstimatedMarketValueJustification] = struct{}{}
+}
+
+// EstimatedMarketValueJustificationCleared returns if the "estimated_market_value_justification" field was cleared in this mutation.
+func (m *EntityMutation) EstimatedMarketValueJustificationCleared() bool {
+	_, ok := m.clearedFields[entity.FieldEstimatedMarketValueJustification]
+	return ok
+}
+
+// ResetEstimatedMarketValueJustification resets all changes to the "estimated_market_value_justification" field.
+func (m *EntityMutation) ResetEstimatedMarketValueJustification() {
+	m.estimated_market_value_justification = nil
+	delete(m.clearedFields, entity.FieldEstimatedMarketValueJustification)
+}
+
 // SetSoldDate sets the "sold_date" field.
 func (m *EntityMutation) SetSoldDate(t time.Time) {
 	m.sold_date = &t
@@ -4449,7 +4621,7 @@ func (m *EntityMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 28)
 	if m.created_at != nil {
 		fields = append(fields, entity.FieldCreatedAt)
 	}
@@ -4513,6 +4685,15 @@ func (m *EntityMutation) Fields() []string {
 	if m.purchase_price != nil {
 		fields = append(fields, entity.FieldPurchasePrice)
 	}
+	if m.estimated_market_value != nil {
+		fields = append(fields, entity.FieldEstimatedMarketValue)
+	}
+	if m.estimated_market_value_date != nil {
+		fields = append(fields, entity.FieldEstimatedMarketValueDate)
+	}
+	if m.estimated_market_value_justification != nil {
+		fields = append(fields, entity.FieldEstimatedMarketValueJustification)
+	}
 	if m.sold_date != nil {
 		fields = append(fields, entity.FieldSoldDate)
 	}
@@ -4575,6 +4756,12 @@ func (m *EntityMutation) Field(name string) (ent.Value, bool) {
 		return m.PurchaseFrom()
 	case entity.FieldPurchasePrice:
 		return m.PurchasePrice()
+	case entity.FieldEstimatedMarketValue:
+		return m.EstimatedMarketValue()
+	case entity.FieldEstimatedMarketValueDate:
+		return m.EstimatedMarketValueDate()
+	case entity.FieldEstimatedMarketValueJustification:
+		return m.EstimatedMarketValueJustification()
 	case entity.FieldSoldDate:
 		return m.SoldDate()
 	case entity.FieldSoldTo:
@@ -4634,6 +4821,12 @@ func (m *EntityMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldPurchaseFrom(ctx)
 	case entity.FieldPurchasePrice:
 		return m.OldPurchasePrice(ctx)
+	case entity.FieldEstimatedMarketValue:
+		return m.OldEstimatedMarketValue(ctx)
+	case entity.FieldEstimatedMarketValueDate:
+		return m.OldEstimatedMarketValueDate(ctx)
+	case entity.FieldEstimatedMarketValueJustification:
+		return m.OldEstimatedMarketValueJustification(ctx)
 	case entity.FieldSoldDate:
 		return m.OldSoldDate(ctx)
 	case entity.FieldSoldTo:
@@ -4798,6 +4991,27 @@ func (m *EntityMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPurchasePrice(v)
 		return nil
+	case entity.FieldEstimatedMarketValue:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEstimatedMarketValue(v)
+		return nil
+	case entity.FieldEstimatedMarketValueDate:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEstimatedMarketValueDate(v)
+		return nil
+	case entity.FieldEstimatedMarketValueJustification:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEstimatedMarketValueJustification(v)
+		return nil
 	case entity.FieldSoldDate:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -4843,6 +5057,9 @@ func (m *EntityMutation) AddedFields() []string {
 	if m.addpurchase_price != nil {
 		fields = append(fields, entity.FieldPurchasePrice)
 	}
+	if m.addestimated_market_value != nil {
+		fields = append(fields, entity.FieldEstimatedMarketValue)
+	}
 	if m.addsold_price != nil {
 		fields = append(fields, entity.FieldSoldPrice)
 	}
@@ -4860,6 +5077,8 @@ func (m *EntityMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedAssetID()
 	case entity.FieldPurchasePrice:
 		return m.AddedPurchasePrice()
+	case entity.FieldEstimatedMarketValue:
+		return m.AddedEstimatedMarketValue()
 	case entity.FieldSoldPrice:
 		return m.AddedSoldPrice()
 	}
@@ -4891,6 +5110,13 @@ func (m *EntityMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddPurchasePrice(v)
+		return nil
+	case entity.FieldEstimatedMarketValue:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddEstimatedMarketValue(v)
 		return nil
 	case entity.FieldSoldPrice:
 		v, ok := value.(float64)
@@ -4936,6 +5162,15 @@ func (m *EntityMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(entity.FieldPurchaseFrom) {
 		fields = append(fields, entity.FieldPurchaseFrom)
+	}
+	if m.FieldCleared(entity.FieldEstimatedMarketValue) {
+		fields = append(fields, entity.FieldEstimatedMarketValue)
+	}
+	if m.FieldCleared(entity.FieldEstimatedMarketValueDate) {
+		fields = append(fields, entity.FieldEstimatedMarketValueDate)
+	}
+	if m.FieldCleared(entity.FieldEstimatedMarketValueJustification) {
+		fields = append(fields, entity.FieldEstimatedMarketValueJustification)
 	}
 	if m.FieldCleared(entity.FieldSoldDate) {
 		fields = append(fields, entity.FieldSoldDate)
@@ -4989,6 +5224,15 @@ func (m *EntityMutation) ClearField(name string) error {
 		return nil
 	case entity.FieldPurchaseFrom:
 		m.ClearPurchaseFrom()
+		return nil
+	case entity.FieldEstimatedMarketValue:
+		m.ClearEstimatedMarketValue()
+		return nil
+	case entity.FieldEstimatedMarketValueDate:
+		m.ClearEstimatedMarketValueDate()
+		return nil
+	case entity.FieldEstimatedMarketValueJustification:
+		m.ClearEstimatedMarketValueJustification()
 		return nil
 	case entity.FieldSoldDate:
 		m.ClearSoldDate()
@@ -5069,6 +5313,15 @@ func (m *EntityMutation) ResetField(name string) error {
 		return nil
 	case entity.FieldPurchasePrice:
 		m.ResetPurchasePrice()
+		return nil
+	case entity.FieldEstimatedMarketValue:
+		m.ResetEstimatedMarketValue()
+		return nil
+	case entity.FieldEstimatedMarketValueDate:
+		m.ResetEstimatedMarketValueDate()
+		return nil
+	case entity.FieldEstimatedMarketValueJustification:
+		m.ResetEstimatedMarketValueJustification()
 		return nil
 	case entity.FieldSoldDate:
 		m.ResetSoldDate()

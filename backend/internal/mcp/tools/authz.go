@@ -8,8 +8,8 @@ import (
 )
 
 var (
-	errUnauthenticated  = errors.New("authentication required")
-	errWorkloadDenied   = errors.New("this action is not available to workload identity tokens")
+	errUnauthenticated = errors.New("authentication required")
+	errWorkloadDenied  = errors.New("this action is not available to workload identity tokens")
 )
 
 func authContext(ctx context.Context) (services.Context, error) {

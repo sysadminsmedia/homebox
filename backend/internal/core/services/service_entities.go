@@ -438,6 +438,10 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			PurchaseFrom:  row.PurchaseFrom,
 			PurchaseDate:  row.PurchaseDate,
 
+			EstimatedMarketValue:              row.EstimatedMarketValue,
+			EstimatedMarketValueDate:          row.EstimatedMarketValueDate,
+			EstimatedMarketValueJustification: row.EstimatedMarketValueJustification,
+
 			Manufacturer: row.Manufacturer,
 			ModelNumber:  row.ModelNumber,
 			SerialNumber: row.SerialNumber,

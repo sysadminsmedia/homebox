@@ -57,6 +57,12 @@ const (
 	FieldPurchaseFrom = "purchase_from"
 	// FieldPurchasePrice holds the string denoting the purchase_price field in the database.
 	FieldPurchasePrice = "purchase_price"
+	// FieldEstimatedMarketValue holds the string denoting the estimated_market_value field in the database.
+	FieldEstimatedMarketValue = "estimated_market_value"
+	// FieldEstimatedMarketValueDate holds the string denoting the estimated_market_value_date field in the database.
+	FieldEstimatedMarketValueDate = "estimated_market_value_date"
+	// FieldEstimatedMarketValueJustification holds the string denoting the estimated_market_value_justification field in the database.
+	FieldEstimatedMarketValueJustification = "estimated_market_value_justification"
 	// FieldSoldDate holds the string denoting the sold_date field in the database.
 	FieldSoldDate = "sold_date"
 	// FieldSoldTo holds the string denoting the sold_to field in the database.
@@ -169,6 +175,9 @@ var Columns = []string{
 	FieldPurchaseDate,
 	FieldPurchaseFrom,
 	FieldPurchasePrice,
+	FieldEstimatedMarketValue,
+	FieldEstimatedMarketValueDate,
+	FieldEstimatedMarketValueJustification,
 	FieldSoldDate,
 	FieldSoldTo,
 	FieldSoldPrice,
@@ -244,6 +253,8 @@ var (
 	DefaultNotifyWarrantyExpiration bool
 	// DefaultPurchasePrice holds the default value on creation for the "purchase_price" field.
 	DefaultPurchasePrice float64
+	// EstimatedMarketValueJustificationValidator is a validator for the "estimated_market_value_justification" field. It is called by the builders before save.
+	EstimatedMarketValueJustificationValidator func(string) error
 	// DefaultSoldPrice holds the default value on creation for the "sold_price" field.
 	DefaultSoldPrice float64
 	// SoldNotesValidator is a validator for the "sold_notes" field. It is called by the builders before save.
@@ -363,6 +374,21 @@ func ByPurchaseFrom(opts ...sql.OrderTermOption) OrderOption {
 // ByPurchasePrice orders the results by the purchase_price field.
 func ByPurchasePrice(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPurchasePrice, opts...).ToFunc()
+}
+
+// ByEstimatedMarketValue orders the results by the estimated_market_value field.
+func ByEstimatedMarketValue(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEstimatedMarketValue, opts...).ToFunc()
+}
+
+// ByEstimatedMarketValueDate orders the results by the estimated_market_value_date field.
+func ByEstimatedMarketValueDate(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEstimatedMarketValueDate, opts...).ToFunc()
+}
+
+// ByEstimatedMarketValueJustification orders the results by the estimated_market_value_justification field.
+func ByEstimatedMarketValueJustification(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEstimatedMarketValueJustification, opts...).ToFunc()
 }
 
 // BySoldDate orders the results by the sold_date field.

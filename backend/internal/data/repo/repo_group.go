@@ -124,17 +124,17 @@ func (r *GroupRepository) GetAllGroups(ctx context.Context, userID uuid.UUID) ([
 func (r *GroupRepository) StatsLocationsByPurchasePrice(ctx context.Context, gid uuid.UUID) ([]TotalsByOrganizer, error) {
 	var v []TotalsByOrganizer
 
-	// Query entities that are containers (is_location=true) and sum purchase prices of their children
+	// Query entities that are containers (is_location=true) and sum effective values of their children
 	q := `
 		SELECT parent.id, parent.name,
-			COALESCE(SUM(child.purchase_price), 0) AS total
+			COALESCE(SUM(COALESCE(child.estimated_market_value, child.purchase_price)), 0) AS total
 		FROM entities parent
 		JOIN entity_types et ON et.id = parent.entity_type_entities
 		LEFT JOIN entities child ON child.entity_children = parent.id
 			AND child.entity_type_entities IN (SELECT id FROM entity_types WHERE is_location = false)
 		WHERE parent.group_entities = $1 AND et.is_location = true
 		GROUP BY parent.id, parent.name
-		HAVING COALESCE(SUM(child.purchase_price), 0) > 0
+		HAVING COALESCE(SUM(COALESCE(child.estimated_market_value, child.purchase_price)), 0) > 0
 	`
 
 	rows, err := r.db.Sql().QueryContext(ctx, q, gid)
@@ -170,7 +170,13 @@ func (r *GroupRepository) StatsTagsByPurchasePrice(ctx context.Context, gid uuid
 			sq.Join(jt).On(sq.C(tag.FieldID), jt.C(tag.EntitiesPrimaryKey[0]))
 			sq.Join(entityTable).On(jt.C(tag.EntitiesPrimaryKey[1]), entityTable.C(entity.FieldID))
 
-			return sql.As(sql.Sum(entityTable.C(entity.FieldPurchasePrice)), "total")
+			return sql.As(
+				fmt.Sprintf("SUM(COALESCE(%s, %s))",
+					entityTable.C(entity.FieldEstimatedMarketValue),
+					entityTable.C(entity.FieldPurchasePrice),
+				),
+				"total",
+			)
 		}).
 		Scan(ctx, &v)
 	if err != nil {
@@ -184,8 +190,8 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 	// Get the Totals for the Start and End of the Given Time Period
 	q := `
 	SELECT
-		SUM(CASE WHEN e.created_at < $1 THEN e.purchase_price ELSE 0 END) AS price_at_start,
-		SUM(CASE WHEN e.created_at < $2 THEN e.purchase_price ELSE 0 END) AS price_at_end
+		SUM(CASE WHEN e.created_at < $1 THEN COALESCE(e.estimated_market_value, e.purchase_price) ELSE 0 END) AS price_at_start,
+		SUM(CASE WHEN e.created_at < $2 THEN COALESCE(e.estimated_market_value, e.purchase_price) ELSE 0 END) AS price_at_end
 	FROM entities e
 	JOIN entity_types et ON et.id = e.entity_type_entities
 	WHERE e.group_entities = $3 AND e.archived = false AND et.is_location = false
@@ -208,9 +214,10 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 	stats.PriceAtEnd = orDefault(maybeEnd, 0)
 
 	type itemPriceEntry struct {
-		Name          string    `json:"name"`
-		CreatedAt     time.Time `json:"created_at"`
-		PurchasePrice float64   `json:"purchase_price"`
+		Name                 string    `json:"name"`
+		CreatedAt            time.Time `json:"created_at"`
+		PurchasePrice        float64   `json:"purchase_price"`
+		EstimatedMarketValue *float64  `json:"estimated_market_value"`
 	}
 
 	var v []itemPriceEntry
@@ -228,6 +235,7 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 			entity.FieldName,
 			entity.FieldCreatedAt,
 			entity.FieldPurchasePrice,
+			entity.FieldEstimatedMarketValue,
 		).
 		Scan(ctx, &v)
 
@@ -236,9 +244,13 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 	}
 
 	stats.Entries = lo.Map(v, func(vv itemPriceEntry, _ int) ValueOverTimeEntry {
+		effectiveValue := vv.PurchasePrice
+		if vv.EstimatedMarketValue != nil {
+			effectiveValue = *vv.EstimatedMarketValue
+		}
 		return ValueOverTimeEntry{
 			Date:  vv.CreatedAt,
-			Value: vv.PurchasePrice,
+			Value: effectiveValue,
 		}
 	})
 
@@ -252,7 +264,7 @@ func (r *GroupRepository) StatsGroup(ctx context.Context, gid uuid.UUID) (GroupS
             (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.is_location = false) AS total_items,
             (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND et.is_location = true) AS total_locations,
             (SELECT COUNT(*) FROM tags WHERE group_tags = $2) AS total_tags,
-            (SELECT SUM(e.purchase_price*e.quantity) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.is_location = false) AS total_item_price,
+            (SELECT SUM(COALESCE(e.estimated_market_value, e.purchase_price)*e.quantity) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.is_location = false) AS total_item_price,
             (SELECT COUNT(*)
                 FROM entities e
                 JOIN entity_types et ON et.id = e.entity_type_entities

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -161,6 +162,17 @@ func (s *IOSheet) Read(data io.Reader) error {
 				v = parseBool(val)
 			case reflect.TypeOf(float64(0)):
 				v = parseFloat(val)
+			case reflect.TypeOf((*float64)(nil)):
+				trimmed := strings.TrimSpace(val)
+				if trimmed == "" {
+					v = (*float64)(nil)
+				} else {
+					parsed, err := strconv.ParseFloat(trimmed, 64)
+					if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+						return fmt.Errorf("invalid number %q for %s", val, primaryCSVTag(tag))
+					}
+					v = &parsed
+				}
 
 			// Custom Types
 			case reflect.TypeOf(types.Date{}):
@@ -179,13 +191,17 @@ func (s *IOSheet) Read(data io.Reader) error {
 				Str("type", fmt.Sprintf("%T", v)).
 				Msg("parsed value")
 
-			// Nil values are not allowed at the moment. This may change.
-			if v == nil {
+			// Nil values are not allowed except for pointer fields (e.g. optional floats).
+			if v == nil && field.Type.Kind() != reflect.Pointer {
 				return fmt.Errorf("could not convert %q to %s", val, field.Type)
 			}
 
 			ptrField := reflect.ValueOf(&rowData).Elem().Field(i)
-			ptrField.Set(reflect.ValueOf(v))
+			if v == nil {
+				ptrField.Set(reflect.Zero(field.Type))
+			} else {
+				ptrField.Set(reflect.ValueOf(v))
+			}
 		}
 
 		for _, col := range s.custom {
@@ -278,6 +294,10 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 			PurchasePrice: item.PurchasePrice,
 			PurchaseFrom:  item.PurchaseFrom,
 			PurchaseDate:  item.PurchaseDate,
+
+			EstimatedMarketValue:              item.EstimatedMarketValue,
+			EstimatedMarketValueDate:          item.EstimatedMarketValueDate,
+			EstimatedMarketValueJustification: item.EstimatedMarketValueJustification,
 
 			Manufacturer: item.Manufacturer,
 			ModelNumber:  item.ModelNumber,
@@ -382,6 +402,12 @@ func (s *IOSheet) CSV() ([][]string, error) {
 				v = strconv.FormatBool(val.Bool())
 			case reflect.TypeOf(float64(0)):
 				v = strconv.FormatFloat(val.Float(), 'f', -1, 64)
+			case reflect.TypeOf((*float64)(nil)):
+				if val.IsNil() {
+					v = ""
+				} else {
+					v = strconv.FormatFloat(val.Elem().Float(), 'f', -1, 64)
+				}
 
 			// Custom Types
 			case reflect.TypeOf(types.Date{}):

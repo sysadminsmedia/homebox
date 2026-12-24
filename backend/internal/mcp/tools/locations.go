@@ -64,9 +64,9 @@ func locationTools(env *Env) []ToolDef {
 			Description: "Create a new location/container.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"name":        propStr(""),
-				"description": propStr(""),
-				"parentId":    propSafeID("Optional parent location UUID"),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				keyParentID:    propSafeID("Optional parent location UUID"),
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -85,10 +85,10 @@ func locationTools(env *Env) []ToolDef {
 			Description: "Update an existing location/container by UUID.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"id":          propSafeID("Location UUID"),
-				"name":        propStr(""),
-				"description": propStr(""),
-				"parentId":    propSafeID(""),
+				"id":           propSafeID("Location UUID"),
+				"name":         propStr(""),
+				keyDescription: propStr(""),
+				keyParentID:    propSafeID(""),
 			}, "id", "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -126,7 +126,7 @@ func locationTools(env *Env) []ToolDef {
 				if err := env.Repos.Entities.DeleteContainerByGroup(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 	}

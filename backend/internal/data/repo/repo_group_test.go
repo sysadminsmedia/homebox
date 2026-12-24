@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -94,4 +95,109 @@ func Test_Group_IsMember(t *testing.T) {
 	isMember, err = tRepos.Groups.IsMember(ctx, group.ID, createdOther.ID)
 	require.NoError(t, err)
 	assert.False(t, isMember)
+}
+
+func Test_Group_StatsUseEstimatedMarketValue(t *testing.T) {
+	ctx := context.Background()
+
+	g, err := tRepos.Groups.GroupCreate(ctx, "valuation-stats", uuid.Nil)
+	require.NoError(t, err)
+
+	loc, err := tRepos.Entities.CreateContainer(ctx, g.ID, EntityCreate{Name: "Office"})
+	require.NoError(t, err)
+
+	tag, err := tRepos.Tags.Create(ctx, g.ID, TagCreate{Name: "Electronics"})
+	require.NoError(t, err)
+
+	item1, err := tRepos.Entities.Create(ctx, g.ID, EntityCreate{
+		Name:     "Laptop",
+		Quantity: 2,
+		ParentID: loc.ID,
+		TagIDs:   []uuid.UUID{tag.ID},
+	})
+	require.NoError(t, err)
+
+	item2, err := tRepos.Entities.Create(ctx, g.ID, EntityCreate{
+		Name:     "Monitor",
+		Quantity: 1,
+		ParentID: loc.ID,
+		TagIDs:   []uuid.UUID{tag.ID},
+	})
+	require.NoError(t, err)
+
+	item3, err := tRepos.Entities.Create(ctx, g.ID, EntityCreate{
+		Name:     "Broken Phone",
+		Quantity: 1,
+		ParentID: loc.ID,
+		TagIDs:   []uuid.UUID{tag.ID},
+	})
+	require.NoError(t, err)
+
+	// Laptop: purchase 1000, estimated 600, qty 2 -> effective 600 (1200 in totalItemPrice)
+	estLaptop := 600.0
+	_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
+		ID:                   item1.ID,
+		Name:                 item1.Name,
+		Quantity:             2,
+		ParentID:             loc.ID,
+		TagIDs:               []uuid.UUID{tag.ID},
+		EntityTypeID:         item1.EntityType.ID,
+		PurchasePrice:        1000,
+		EstimatedMarketValue: &estLaptop,
+	})
+	require.NoError(t, err)
+
+	// Monitor: purchase 400, no estimate -> effective 400
+	_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
+		ID:            item2.ID,
+		Name:          item2.Name,
+		Quantity:      1,
+		ParentID:      loc.ID,
+		TagIDs:        []uuid.UUID{tag.ID},
+		EntityTypeID:  item2.EntityType.ID,
+		PurchasePrice: 400,
+	})
+	require.NoError(t, err)
+
+	// Broken Phone: purchase 800, estimated 0 -> effective 0 (must NOT fall back to 800)
+	estZero := 0.0
+	_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
+		ID:                   item3.ID,
+		Name:                 item3.Name,
+		Quantity:             1,
+		ParentID:             loc.ID,
+		TagIDs:               []uuid.UUID{tag.ID},
+		EntityTypeID:         item3.EntityType.ID,
+		PurchasePrice:        800,
+		EstimatedMarketValue: &estZero,
+	})
+	require.NoError(t, err)
+
+	// Group total: (600 * 2) + (400 * 1) + (0 * 1) = 1600
+	stats, err := tRepos.Groups.StatsGroup(ctx, g.ID)
+	require.NoError(t, err)
+	assert.InDelta(t, 1600.0, stats.TotalItemPrice, 0.01)
+
+	// Location stats (sum of unit effective values): 600 + 400 + 0 = 1000
+	locStats, err := tRepos.Groups.StatsLocationsByPurchasePrice(ctx, g.ID)
+	require.NoError(t, err)
+	require.Len(t, locStats, 1)
+	assert.InDelta(t, 1000.0, locStats[0].Total, 0.01)
+
+	// Tag stats (sum of unit effective values): 600 + 400 + 0 = 1000
+	tagStats, err := tRepos.Groups.StatsTagsByPurchasePrice(ctx, g.ID)
+	require.NoError(t, err)
+	require.Len(t, tagStats, 1)
+	assert.InDelta(t, 1000.0, tagStats[0].Total, 0.01)
+
+	// Value over time: 600 + 400 + 0 = 1000
+	overTime, err := tRepos.Groups.StatsPurchasePrice(ctx, g.ID, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.InDelta(t, 1000.0, overTime.PriceAtEnd, 0.01)
+	require.Len(t, overTime.Entries, 3)
+	var sumEntries float64
+	for _, entry := range overTime.Entries {
+		sumEntries += entry.Value
+	}
+	assert.InDelta(t, 1000.0, sumEntries, 0.01)
 }

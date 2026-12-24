@@ -30,6 +30,9 @@
       <span v-if="entity.item.purchasePrice" class="text-xs text-muted-foreground">
         {{ formattedPrice }}
       </span>
+      <span v-if="entity.item.estimatedMarketValue != null" class="text-xs text-muted-foreground">
+        {{ t("items.estimated_market_value") }}: {{ formattedEstimatedMarketValue }}
+      </span>
       <!-- Child items -->
       <div v-if="entity.childItems && entity.childItems.length > 0" class="mt-1 border-t border-border pt-1">
         <span class="text-xs font-medium text-muted-foreground">
@@ -122,6 +125,7 @@
   const { t } = useI18n();
 
   const formattedPrice = ref("");
+  const formattedEstimatedMarketValue = ref("");
   const formattedTotalPrice = ref("");
 
   const cardRef = ref<HTMLElement>();
@@ -235,8 +239,9 @@
     const item = props.entity?.item;
     const location = props.entity?.location;
 
-    if (!item?.purchasePrice && !location?.totalPrice) {
+    if (!item?.purchasePrice && item?.estimatedMarketValue == null && !location?.totalPrice) {
       formattedPrice.value = "";
+      formattedEstimatedMarketValue.value = "";
       formattedTotalPrice.value = "";
       return;
     }
@@ -246,6 +251,8 @@
     }
 
     formattedPrice.value = item?.purchasePrice ? currencyFormatter(item.purchasePrice) : "";
+    formattedEstimatedMarketValue.value =
+      item?.estimatedMarketValue != null ? currencyFormatter(item.estimatedMarketValue) : "";
     formattedTotalPrice.value = location?.totalPrice ? currencyFormatter(location.totalPrice) : "";
   });
 

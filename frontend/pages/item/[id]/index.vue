@@ -412,6 +412,49 @@
     return v;
   });
 
+  const showEstimatedMarketValue = computed(() => {
+    if (preferences.value.showEmpty) {
+      return true;
+    }
+    return (
+      item.value?.estimatedMarketValue != null ||
+      validDate(item.value?.estimatedMarketValueDate) ||
+      !!item.value?.estimatedMarketValueJustification
+    );
+  });
+
+  const estimatedMarketValueDetails = computed<Details>(() => {
+    const v: Details = [
+      item.value?.estimatedMarketValue != null
+        ? {
+            name: "items.estimated_market_value",
+            text: String(item.value.estimatedMarketValue),
+            type: "currency",
+          }
+        : {
+            name: "items.estimated_market_value",
+            text: "",
+          },
+      {
+        name: "items.estimated_market_value_date",
+        text: item.value?.estimatedMarketValueDate || "",
+        type: "date",
+        date: true,
+      },
+      {
+        name: "items.estimated_market_value_justification",
+        type: "markdown",
+        text: item.value?.estimatedMarketValueJustification || "",
+      },
+    ];
+
+    if (!preferences.value.showEmpty) {
+      return filterZeroValues(v);
+    }
+
+    return v;
+  });
+
   const showSold = computed(() => {
     if (preferences.value.showEmpty) {
       return true;
@@ -919,6 +962,11 @@
           <BaseCard v-if="showPurchase" collapsable>
             <template #title> {{ $t("items.purchase_details") }} </template>
             <DetailsSection :details="purchaseDetails" />
+          </BaseCard>
+
+          <BaseCard v-if="showEstimatedMarketValue" collapsable>
+            <template #title> {{ $t("items.estimated_market_value_details") }} </template>
+            <DetailsSection :details="estimatedMarketValueDetails" />
           </BaseCard>
 
           <BaseCard v-if="showWarranty" collapsable>

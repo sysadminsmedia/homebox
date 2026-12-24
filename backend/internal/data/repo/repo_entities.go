@@ -118,6 +118,9 @@ type (
 		WarrantyExpires types.Date `json:"warrantyExpires"`
 		// Purchase
 		PurchaseDate types.Date `json:"purchaseDate"`
+		// Estimated Used-Market Value
+		EstimatedMarketValueDate          types.Date `json:"estimatedMarketValueDate"`
+		EstimatedMarketValueJustification string     `json:"estimatedMarketValueJustification" validate:"max=1000"`
 		// Sold
 		SoldDate    types.Date `json:"soldDate"`
 		Name        string     `json:"name"        validate:"required,min=1,max=255"`
@@ -133,13 +136,14 @@ type (
 		// Extras
 		Notes string `json:"notes"`
 		// Edges
-		TagIDs        []uuid.UUID       `json:"tagIds"`
-		Fields        []EntityFieldData `json:"fields"        validate:"dive"`
-		AssetID       AssetID           `json:"assetId"       swaggertype:"string"`
-		Quantity      float64           `json:"quantity"`
-		PurchasePrice float64           `json:"purchasePrice" extensions:"x-nullable,x-omitempty"`
-		SoldPrice     float64           `json:"soldPrice"     extensions:"x-nullable,x-omitempty"`
-		ParentID      uuid.UUID         `json:"parentId"      extensions:"x-nullable,x-omitempty"`
+		TagIDs               []uuid.UUID       `json:"tagIds"`
+		Fields               []EntityFieldData `json:"fields"               validate:"dive"`
+		AssetID              AssetID           `json:"assetId"              swaggertype:"string"`
+		Quantity             float64           `json:"quantity"`
+		PurchasePrice        float64           `json:"purchasePrice"        extensions:"x-nullable,x-omitempty"`
+		EstimatedMarketValue *float64          `json:"estimatedMarketValue" extensions:"x-nullable,x-omitempty"`
+		SoldPrice            float64           `json:"soldPrice"            extensions:"x-nullable,x-omitempty"`
+		ParentID             uuid.UUID         `json:"parentId"             extensions:"x-nullable,x-omitempty"`
 		// Only needed when ParentID is another item and this lives elsewhere (#1688).
 		// Otherwise ParentID carries the location. See resolveLocationOverride.
 		LocationID               uuid.UUID `json:"locationId"               extensions:"x-nullable,x-omitempty"`
@@ -175,7 +179,8 @@ type (
 		CreatedAt   time.Time `json:"createdAt"`
 		UpdatedAt   time.Time `json:"updatedAt"`
 
-		PurchasePrice float64 `json:"purchasePrice"`
+		PurchasePrice        float64  `json:"purchasePrice"`
+		EstimatedMarketValue *float64 `json:"estimatedMarketValue" extensions:"x-nullable,x-omitempty"`
 
 		// Edges
 		Parent *EntitySummary `json:"parent,omitempty" extensions:"x-nullable,x-omitempty"`
@@ -225,6 +230,10 @@ type (
 		// Purchase
 		PurchaseDate types.Date `json:"purchaseDate"`
 		PurchaseFrom string     `json:"purchaseFrom"`
+
+		// Estimated Used-Market Value
+		EstimatedMarketValueDate          types.Date `json:"estimatedMarketValueDate"`
+		EstimatedMarketValueJustification string     `json:"estimatedMarketValueJustification"`
 
 		// Sold
 		SoldDate  types.Date `json:"soldDate"`
@@ -287,16 +296,17 @@ func mapEntitySummary(e *ent.Entity) EntitySummary {
 	}
 
 	return EntitySummary{
-		ID:            e.ID,
-		AssetID:       AssetID(e.AssetID),
-		Name:          e.Name,
-		Description:   e.Description,
-		ImportRef:     e.ImportRef,
-		Quantity:      e.Quantity,
-		CreatedAt:     e.CreatedAt,
-		UpdatedAt:     e.UpdatedAt,
-		Archived:      e.Archived,
-		PurchasePrice: e.PurchasePrice,
+		ID:                   e.ID,
+		AssetID:              AssetID(e.AssetID),
+		Name:                 e.Name,
+		Description:          e.Description,
+		ImportRef:            e.ImportRef,
+		Quantity:             e.Quantity,
+		CreatedAt:            e.CreatedAt,
+		UpdatedAt:            e.UpdatedAt,
+		Archived:             e.Archived,
+		PurchasePrice:        e.PurchasePrice,
+		EstimatedMarketValue: e.EstimatedMarketValue,
 
 		// Edges
 		Parent:     parent,
@@ -378,6 +388,10 @@ func mapEntityOut(e *ent.Entity) EntityOut {
 		// Purchase
 		PurchaseDate: types.DateFromDBTime(e.PurchaseDate),
 		PurchaseFrom: e.PurchaseFrom,
+
+		// Estimated Used-Market Value
+		EstimatedMarketValueDate:          types.DateFromDBTime(e.EstimatedMarketValueDate),
+		EstimatedMarketValueJustification: e.EstimatedMarketValueJustification,
 
 		// Sold
 		SoldDate:  types.DateFromDBTime(e.SoldDate),
@@ -850,6 +864,12 @@ func applyEntityOrder(qb *ent.EntityQuery, gid uuid.UUID, q EntityQuery) (*ent.E
 		orderBy = entity.FieldArchived
 	case "purchasePrice":
 		orderBy = entity.FieldPurchasePrice
+	case "estimatedMarketValue":
+		opts := []sql.OrderTermOption{sql.OrderNullsLast()}
+		if q.OrderDirection == "desc" {
+			opts = append(opts, sql.OrderDesc())
+		}
+		return qb.Order(entity.ByEstimatedMarketValue(opts...), ent.Asc(entity.FieldID)), entity.FieldEstimatedMarketValue
 	case "location":
 		// Sort by the name of the nearest location ancestor.
 		return qb.Order(orderByLocation(gid, q.OrderDirection == "desc")), "location"
@@ -1942,6 +1962,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		SetArchived(data.Archived).
 		SetPurchaseFrom(data.PurchaseFrom).
 		SetPurchasePrice(data.PurchasePrice).
+		SetEstimatedMarketValueJustification(data.EstimatedMarketValueJustification).
 		SetSoldTo(data.SoldTo).
 		SetSoldPrice(data.SoldPrice).
 		SetSoldNotes(data.SoldNotes).
@@ -1961,6 +1982,16 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		q.ClearPurchaseDate()
 	} else {
 		q.SetPurchaseDate(t)
+	}
+	if data.EstimatedMarketValue == nil {
+		q.ClearEstimatedMarketValue()
+	} else {
+		q.SetEstimatedMarketValue(*data.EstimatedMarketValue)
+	}
+	if t := data.EstimatedMarketValueDate.Time(); t.IsZero() {
+		q.ClearEstimatedMarketValueDate()
+	} else {
+		q.SetEstimatedMarketValueDate(t)
 	}
 	if t := data.SoldDate.Time(); t.IsZero() {
 		q.ClearSoldDate()
@@ -2675,6 +2706,7 @@ func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, opt
 		SetWarrantyDetails(originalEntity.WarrantyDetails).
 		SetPurchaseFrom(originalEntity.PurchaseFrom).
 		SetPurchasePrice(originalEntity.PurchasePrice).
+		SetEstimatedMarketValueJustification(originalEntity.EstimatedMarketValueJustification).
 		SetSoldTo(originalEntity.SoldTo).
 		SetSoldPrice(originalEntity.SoldPrice).
 		SetSoldNotes(originalEntity.SoldNotes).
@@ -2687,6 +2719,12 @@ func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, opt
 	// NULL rather than the 0001-01-01 sentinel.
 	if t := originalEntity.PurchaseDate.Time(); !t.IsZero() {
 		entityBuilder.SetPurchaseDate(t)
+	}
+	if originalEntity.EstimatedMarketValue != nil {
+		entityBuilder.SetEstimatedMarketValue(*originalEntity.EstimatedMarketValue)
+	}
+	if t := originalEntity.EstimatedMarketValueDate.Time(); !t.IsZero() {
+		entityBuilder.SetEstimatedMarketValueDate(t)
 	}
 	if t := originalEntity.SoldDate.Time(); !t.IsZero() {
 		entityBuilder.SetSoldDate(t)

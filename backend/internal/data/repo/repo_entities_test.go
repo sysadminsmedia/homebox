@@ -361,24 +361,31 @@ func TestEntityRepository_Update(t *testing.T) {
 
 	e := entities[0]
 
+	estVal := 199.50
+	estDate := types.DateFromTime(time.Now())
+	estJustification := fk.Str(10)
+
 	updateData := EntityUpdate{
-		ID:               e.ID,
-		Name:             e.Name,
-		SerialNumber:     fk.Str(10),
-		TagIDs:           nil,
-		ModelNumber:      fk.Str(10),
-		Manufacturer:     fk.Str(10),
-		PurchaseDate:     types.DateFromTime(time.Now()),
-		PurchaseFrom:     fk.Str(10),
-		PurchasePrice:    300.99,
-		SoldDate:         types.DateFromTime(time.Now()),
-		SoldTo:           fk.Str(10),
-		SoldPrice:        300.99,
-		SoldNotes:        fk.Str(10),
-		Notes:            fk.Str(10),
-		WarrantyExpires:  types.DateFromTime(time.Now()),
-		WarrantyDetails:  fk.Str(10),
-		LifetimeWarranty: true,
+		ID:                                e.ID,
+		Name:                              e.Name,
+		SerialNumber:                      fk.Str(10),
+		TagIDs:                            nil,
+		ModelNumber:                       fk.Str(10),
+		Manufacturer:                      fk.Str(10),
+		PurchaseDate:                      types.DateFromTime(time.Now()),
+		PurchaseFrom:                      fk.Str(10),
+		PurchasePrice:                     300.99,
+		EstimatedMarketValue:              &estVal,
+		EstimatedMarketValueDate:          estDate,
+		EstimatedMarketValueJustification: estJustification,
+		SoldDate:                          types.DateFromTime(time.Now()),
+		SoldTo:                            fk.Str(10),
+		SoldPrice:                         300.99,
+		SoldNotes:                         fk.Str(10),
+		Notes:                             fk.Str(10),
+		WarrantyExpires:                   types.DateFromTime(time.Now()),
+		WarrantyDetails:                   fk.Str(10),
+		LifetimeWarranty:                  true,
 	}
 	if e.EntityType != nil {
 		updateData.EntityTypeID = e.EntityType.ID
@@ -397,12 +404,101 @@ func TestEntityRepository_Update(t *testing.T) {
 	assert.Equal(t, updateData.Manufacturer, got.Manufacturer)
 	assert.Equal(t, updateData.PurchaseFrom, got.PurchaseFrom)
 	assert.InDelta(t, updateData.PurchasePrice, got.PurchasePrice, 0.01)
+	require.NotNil(t, got.EstimatedMarketValue)
+	assert.InDelta(t, estVal, *got.EstimatedMarketValue, 0.01)
+	assert.Equal(t, estDate.String(), got.EstimatedMarketValueDate.String())
+	assert.Equal(t, estJustification, got.EstimatedMarketValueJustification)
 	assert.Equal(t, updateData.SoldTo, got.SoldTo)
 	assert.InDelta(t, updateData.SoldPrice, got.SoldPrice, 0.01)
 	assert.Equal(t, updateData.SoldNotes, got.SoldNotes)
 	assert.Equal(t, updateData.Notes, got.Notes)
 	assert.Equal(t, updateData.WarrantyDetails, got.WarrantyDetails)
 	assert.Equal(t, updateData.LifetimeWarranty, got.LifetimeWarranty)
+}
+
+func TestEntityRepository_EstimatedMarketValue_ZeroVsNilAndDuplicate(t *testing.T) {
+	ctx := context.Background()
+	e := useEntities(t, 1)[0]
+
+	// Set to 0 (distinct from nil / unset)
+	zero := 0.0
+	valDate := types.DateFromString("2026-12-01")
+	upd := EntityUpdate{
+		ID:                                e.ID,
+		Name:                              e.Name,
+		Quantity:                          1,
+		PurchasePrice:                     500,
+		EstimatedMarketValue:              &zero,
+		EstimatedMarketValueDate:          valDate,
+		EstimatedMarketValueJustification: "Broken screen",
+	}
+	if e.EntityType != nil {
+		upd.EntityTypeID = e.EntityType.ID
+	}
+
+	got, err := tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, upd)
+	require.NoError(t, err)
+	require.NotNil(t, got.EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *got.EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-12-01", got.EstimatedMarketValueDate.String())
+	assert.Equal(t, "Broken screen", got.EstimatedMarketValueJustification)
+
+	// Duplicate preserves all three fields
+	dup, err := tRepos.Entities.Duplicate(ctx, tGroup.ID, e.ID, DuplicateOptions{CopyPrefix: "Copy of "})
+	require.NoError(t, err)
+	require.NotNil(t, dup.EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *dup.EstimatedMarketValue, 0.001)
+	assert.Equal(t, "2026-12-01", dup.EstimatedMarketValueDate.String())
+	assert.Equal(t, "Broken screen", dup.EstimatedMarketValueJustification)
+
+	// Clearing back to nil persists as nil
+	upd.EstimatedMarketValue = nil
+	upd.EstimatedMarketValueDate = types.Date{}
+	upd.EstimatedMarketValueJustification = ""
+	cleared, err := tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, upd)
+	require.NoError(t, err)
+	assert.Nil(t, cleared.EstimatedMarketValue)
+	assert.True(t, cleared.EstimatedMarketValueDate.Time().IsZero())
+	assert.Empty(t, cleared.EstimatedMarketValueJustification)
+}
+
+func TestEntityRepository_SortByEstimatedMarketValue_NullsLast(t *testing.T) {
+	ctx := context.Background()
+	g, err := tRepos.Groups.GroupCreate(ctx, "sort-market-val", uuid.Nil)
+	require.NoError(t, err)
+
+	mk := func(name string, est *float64) {
+		e, err := tRepos.Entities.Create(ctx, g.ID, EntityCreate{Name: name, Quantity: 1})
+		require.NoError(t, err)
+		_, err = tRepos.Entities.UpdateByGroup(ctx, g.ID, EntityUpdate{
+			ID:                   e.ID,
+			Name:                 name,
+			Quantity:             1,
+			EntityTypeID:         e.EntityType.ID,
+			EstimatedMarketValue: est,
+		})
+		require.NoError(t, err)
+	}
+
+	zero := 0.0
+	high := 500.0
+	mk("Unset", nil)
+	mk("High", &high)
+	mk("Zero", &zero)
+
+	asc, err := tRepos.Entities.QueryByGroup(ctx, g.ID, EntityQuery{OrderBy: "estimatedMarketValue", OrderDirection: "asc", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, asc.Items, 3)
+	assert.Equal(t, "Zero", asc.Items[0].Name)
+	assert.Equal(t, "High", asc.Items[1].Name)
+	assert.Equal(t, "Unset", asc.Items[2].Name)
+
+	desc, err := tRepos.Entities.QueryByGroup(ctx, g.ID, EntityQuery{OrderBy: "estimatedMarketValue", OrderDirection: "desc", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, desc.Items, 3)
+	assert.Equal(t, "High", desc.Items[0].Name)
+	assert.Equal(t, "Zero", desc.Items[1].Name)
+	assert.Equal(t, "Unset", desc.Items[2].Name)
 }
 
 func TestEntityRepository_Update_WithFractionalQuantity(t *testing.T) {

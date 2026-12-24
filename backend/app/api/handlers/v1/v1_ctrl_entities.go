@@ -56,7 +56,7 @@ func startEntityCtrlSpan(ctx context.Context, name string, attrs ...attribute.Ke
 //	@Param		parentIds		query		[]string	false	"parent Ids"																	collectionFormat(multi)
 //	@Param		parentItemIds	query		[]string	false	"parent item IDs; matches direct children wherever they are stored"				collectionFormat(multi)
 //	@Param		entityTypeIds	query		[]string	false	"entity type IDs; when provided this filter takes precedence over isLocation"	collectionFormat(multi)
-//	@Param		orderBy			query		string		false	"field to order by; valid values: name, createdAt, updatedAt, assetId"
+//	@Param		orderBy			query		string		false	"field to order by; valid values: name, createdAt, updatedAt, assetId, purchasePrice, estimatedMarketValue, location, quantity, insured, archived"
 //	@Param		orderDirection	query		string		false	"order direction; valid values: asc, desc. Defaults to desc for createdAt and updatedAt, asc otherwise"
 //	@Success	200				{object}	repo.EntityListResult
 //	@Router		/v1/entities [GET]
@@ -162,7 +162,11 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 			if !item.SoldDate.Time().IsZero() {
 				continue
 			}
-			totalPrice.Add(totalPrice, big.NewInt(int64(math.Round(item.PurchasePrice*100))))
+			effectiveValue := item.PurchasePrice
+			if item.EstimatedMarketValue != nil {
+				effectiveValue = *item.EstimatedMarketValue
+			}
+			totalPrice.Add(totalPrice, big.NewInt(int64(math.Round(effectiveValue*100))))
 		}
 
 		totalPriceFloat, _ := new(big.Float).Quo(new(big.Float).SetInt(totalPrice), big.NewFloat(100)).Float64()
