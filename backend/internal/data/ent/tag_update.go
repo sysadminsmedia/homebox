@@ -111,6 +111,20 @@ func (_u *TagUpdate) ClearIcon() *TagUpdate {
 	return _u
 }
 
+// SetIsVehicle sets the "is_vehicle" field.
+func (_u *TagUpdate) SetIsVehicle(v bool) *TagUpdate {
+	_u.mutation.SetIsVehicle(v)
+	return _u
+}
+
+// SetNillableIsVehicle sets the "is_vehicle" field if the given value is not nil.
+func (_u *TagUpdate) SetNillableIsVehicle(v *bool) *TagUpdate {
+	if v != nil {
+		_u.SetIsVehicle(*v)
+	}
+	return _u
+}
+
 // SetGroupID sets the "group" edge to the Group entity by ID.
 func (_u *TagUpdate) SetGroupID(id uuid.UUID) *TagUpdate {
 	_u.mutation.SetGroupID(id)
@@ -329,6 +343,9 @@ func (_u *TagUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.IconCleared() {
 		_spec.ClearField(tag.FieldIcon, field.TypeString)
+	}
+	if value, ok := _u.mutation.IsVehicle(); ok {
+		_spec.SetField(tag.FieldIsVehicle, field.TypeBool, value)
 	}
 	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -575,6 +592,20 @@ func (_u *TagUpdateOne) SetNillableIcon(v *string) *TagUpdateOne {
 // ClearIcon clears the value of the "icon" field.
 func (_u *TagUpdateOne) ClearIcon() *TagUpdateOne {
 	_u.mutation.ClearIcon()
+	return _u
+}
+
+// SetIsVehicle sets the "is_vehicle" field.
+func (_u *TagUpdateOne) SetIsVehicle(v bool) *TagUpdateOne {
+	_u.mutation.SetIsVehicle(v)
+	return _u
+}
+
+// SetNillableIsVehicle sets the "is_vehicle" field if the given value is not nil.
+func (_u *TagUpdateOne) SetNillableIsVehicle(v *bool) *TagUpdateOne {
+	if v != nil {
+		_u.SetIsVehicle(*v)
+	}
 	return _u
 }
 
@@ -826,6 +857,9 @@ func (_u *TagUpdateOne) sqlSave(ctx context.Context) (_node *Tag, err error) {
 	}
 	if _u.mutation.IconCleared() {
 		_spec.ClearField(tag.FieldIcon, field.TypeString)
+	}
+	if value, ok := _u.mutation.IsVehicle(); ok {
+		_spec.SetField(tag.FieldIsVehicle, field.TypeBool, value)
 	}
 	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{

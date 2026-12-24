@@ -37,6 +37,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 )
 
 // Client is the client that holds all ent builders.
@@ -86,6 +87,8 @@ type Client struct {
 	User *UserClient
 	// UserGroup is the client for interacting with the UserGroup builders.
 	UserGroup *UserGroupClient
+	// ValueSnapshot is the client for interacting with the ValueSnapshot builders.
+	ValueSnapshot *ValueSnapshotClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -118,6 +121,7 @@ func (c *Client) init() {
 	c.TemplateField = NewTemplateFieldClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserGroup = NewUserGroupClient(c.config)
+	c.ValueSnapshot = NewValueSnapshotClient(c.config)
 }
 
 type (
@@ -231,6 +235,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		TemplateField:        NewTemplateFieldClient(cfg),
 		User:                 NewUserClient(cfg),
 		UserGroup:            NewUserGroupClient(cfg),
+		ValueSnapshot:        NewValueSnapshotClient(cfg),
 	}, nil
 }
 
@@ -271,6 +276,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		TemplateField:        NewTemplateFieldClient(cfg),
 		User:                 NewUserClient(cfg),
 		UserGroup:            NewUserGroupClient(cfg),
+		ValueSnapshot:        NewValueSnapshotClient(cfg),
 	}, nil
 }
 
@@ -304,7 +310,7 @@ func (c *Client) Use(hooks ...Hook) {
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
 		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
 		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.User, c.UserGroup, c.ValueSnapshot,
 	} {
 		n.Use(hooks...)
 	}
@@ -318,7 +324,7 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
 		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
 		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.User, c.UserGroup, c.ValueSnapshot,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -369,6 +375,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.User.mutate(ctx, m)
 	case *UserGroupMutation:
 		return c.UserGroup.mutate(ctx, m)
+	case *ValueSnapshotMutation:
+		return c.ValueSnapshot.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -2521,6 +2529,22 @@ func (c *GroupClient) QueryLabelTemplates(_m *Group) *LabelTemplateQuery {
 	return query
 }
 
+// QueryValueSnapshots queries the value_snapshots edge of a Group.
+func (c *GroupClient) QueryValueSnapshots(_m *Group) *ValueSnapshotQuery {
+	query := (&ValueSnapshotClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(group.Table, group.FieldID, id),
+			sqlgraph.To(valuesnapshot.Table, valuesnapshot.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, group.ValueSnapshotsTable, group.ValueSnapshotsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryUserGroups queries the user_groups edge of a Group.
 func (c *GroupClient) QueryUserGroups(_m *Group) *UserGroupQuery {
 	query := (&UserGroupClient{config: c.config}).Query()
@@ -4062,18 +4086,169 @@ func (c *UserGroupClient) mutate(ctx context.Context, m *UserGroupMutation) (Val
 	}
 }
 
+// ValueSnapshotClient is a client for the ValueSnapshot schema.
+type ValueSnapshotClient struct {
+	config
+}
+
+// NewValueSnapshotClient returns a client for the ValueSnapshot from the given config.
+func NewValueSnapshotClient(c config) *ValueSnapshotClient {
+	return &ValueSnapshotClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `valuesnapshot.Hooks(f(g(h())))`.
+func (c *ValueSnapshotClient) Use(hooks ...Hook) {
+	c.hooks.ValueSnapshot = append(c.hooks.ValueSnapshot, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `valuesnapshot.Intercept(f(g(h())))`.
+func (c *ValueSnapshotClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ValueSnapshot = append(c.inters.ValueSnapshot, interceptors...)
+}
+
+// Create returns a builder for creating a ValueSnapshot entity.
+func (c *ValueSnapshotClient) Create() *ValueSnapshotCreate {
+	mutation := newValueSnapshotMutation(c.config, OpCreate)
+	return &ValueSnapshotCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ValueSnapshot entities.
+func (c *ValueSnapshotClient) CreateBulk(builders ...*ValueSnapshotCreate) *ValueSnapshotCreateBulk {
+	return &ValueSnapshotCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ValueSnapshotClient) MapCreateBulk(slice any, setFunc func(*ValueSnapshotCreate, int)) *ValueSnapshotCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ValueSnapshotCreateBulk{err: fmt.Errorf("calling to ValueSnapshotClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ValueSnapshotCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ValueSnapshotCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ValueSnapshot.
+func (c *ValueSnapshotClient) Update() *ValueSnapshotUpdate {
+	mutation := newValueSnapshotMutation(c.config, OpUpdate)
+	return &ValueSnapshotUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ValueSnapshotClient) UpdateOne(_m *ValueSnapshot) *ValueSnapshotUpdateOne {
+	mutation := newValueSnapshotMutation(c.config, OpUpdateOne, withValueSnapshot(_m))
+	return &ValueSnapshotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ValueSnapshotClient) UpdateOneID(id uuid.UUID) *ValueSnapshotUpdateOne {
+	mutation := newValueSnapshotMutation(c.config, OpUpdateOne, withValueSnapshotID(id))
+	return &ValueSnapshotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ValueSnapshot.
+func (c *ValueSnapshotClient) Delete() *ValueSnapshotDelete {
+	mutation := newValueSnapshotMutation(c.config, OpDelete)
+	return &ValueSnapshotDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ValueSnapshotClient) DeleteOne(_m *ValueSnapshot) *ValueSnapshotDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ValueSnapshotClient) DeleteOneID(id uuid.UUID) *ValueSnapshotDeleteOne {
+	builder := c.Delete().Where(valuesnapshot.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ValueSnapshotDeleteOne{builder}
+}
+
+// Query returns a query builder for ValueSnapshot.
+func (c *ValueSnapshotClient) Query() *ValueSnapshotQuery {
+	return &ValueSnapshotQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeValueSnapshot},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ValueSnapshot entity by its id.
+func (c *ValueSnapshotClient) Get(ctx context.Context, id uuid.UUID) (*ValueSnapshot, error) {
+	return c.Query().Where(valuesnapshot.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ValueSnapshotClient) GetX(ctx context.Context, id uuid.UUID) *ValueSnapshot {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryGroup queries the group edge of a ValueSnapshot.
+func (c *ValueSnapshotClient) QueryGroup(_m *ValueSnapshot) *GroupQuery {
+	query := (&GroupClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(valuesnapshot.Table, valuesnapshot.FieldID, id),
+			sqlgraph.To(group.Table, group.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, valuesnapshot.GroupTable, valuesnapshot.GroupColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ValueSnapshotClient) Hooks() []Hook {
+	return c.hooks.ValueSnapshot
+}
+
+// Interceptors returns the client interceptors.
+func (c *ValueSnapshotClient) Interceptors() []Interceptor {
+	return c.inters.ValueSnapshot
+}
+
+func (c *ValueSnapshotClient) mutate(ctx context.Context, m *ValueSnapshotMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ValueSnapshotCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ValueSnapshotUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ValueSnapshotUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ValueSnapshotDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ValueSnapshot mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
 		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
+		PasswordResetTokens, Tag, TemplateField, User, UserGroup,
+		ValueSnapshot []ent.Hook
 	}
 	inters struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
 		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
+		PasswordResetTokens, Tag, TemplateField, User, UserGroup,
+		ValueSnapshot []ent.Interceptor
 	}
 )

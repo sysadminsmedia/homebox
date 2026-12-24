@@ -1237,7 +1237,8 @@
         "scanner": "Scanner",
         "search": "Search",
         "templates": "Templates",
-        "label_templates": "Label Templates"
+        "label_templates": "Label Templates",
+        "value": "Value"
     },
     "pages": {
         "templates": {
@@ -1499,7 +1500,9 @@
             "tag_deleted": "Tag deleted",
             "tag_updated": "Tag updated"
         },
-        "update_tag": "Update Tag"
+        "update_tag": "Update Tag",
+        "is_vehicle": "Counts as a vehicle",
+        "is_vehicle_hint": "Items with this tag, or a tag under it, are totalled as vehicles on the Value page."
     },
     "tools": {
         "actions": "Inventory Actions",
@@ -1603,5 +1606,68 @@
             "batch_sub": "Pick many items or locations, choose a template and print to a label printer, a PDF or a sheet.",
             "batch_button": "Batch print"
         }
+    },
+    "value": {
+        "by_location": "Value by location",
+        "by_tag": "Value by tag",
+        "cards": {
+            "count": "Item records",
+            "household": "Household value",
+            "household_hint": "Excludes vehicles",
+            "total": "Total value",
+            "total_hint": "Household and vehicles",
+            "valued": "Valued: {valued} / {count}",
+            "vehicles": "Vehicle value",
+            "vehicles_hint": "Before financing"
+        },
+        "clear": "Clear filters",
+        "direct_items": "{name} · direct items",
+        "empty": "No items yet.",
+        "export": "Export CSV",
+        "filter_by": "Filter by {name}",
+        "filtered_value": "Filtered value:",
+        "filters": {
+            "all_assets": "All assets",
+            "all_locations": "All locations",
+            "all_tags": "All tags",
+            "household_only": "Household only",
+            "scope": "Scope",
+            "sort": "Sort",
+            "sort_asc": "Value: low to high",
+            "sort_date": "Recently valued",
+            "sort_desc": "Value: high to low",
+            "sort_name": "Name: A to Z",
+            "vehicles_only": "Vehicles only"
+        },
+        "history": {
+            "date": "Date",
+            "empty": "No history yet. A point is recorded each month.",
+            "title": "Valuation history"
+        },
+        "intro": "Private-sale estimates before selling fees. Vehicle values are gross, before loans. These are not insurance or replacement values. Archived and sold items are left out.",
+        "inventory": "Inventory detail",
+        "load_failed": "Could not load the value report.",
+        "location_hint": "Totals include every sublocation. Select a row to drill down.",
+        "next": "Next",
+        "no_estimates": "No market value estimates yet.",
+        "no_location": "No location",
+        "no_match": "No matching items.",
+        "page_of": "Page {page} of {pages}",
+        "parent_location": "Parent location",
+        "parent_tag": "Parent tag",
+        "previous": "Previous",
+        "records": "{count, plural, =1 {1 record} other {# records}}",
+        "retry": "Retry",
+        "search": "Search items",
+        "table": {
+            "as_of": "As of",
+            "item": "Item",
+            "location": "Location",
+            "quantity": "Qty",
+            "tags": "Tags",
+            "value": "Est. value"
+        },
+        "tag_hint": "Parent tags include child tags. An item with several tags appears under each, so rows can add up to more than the total.",
+        "untagged": "Untagged"
     }
 }

@@ -86,6 +86,11 @@ func Icon(v string) predicate.Tag {
 	return predicate.Tag(sql.FieldEQ(FieldIcon, v))
 }
 
+// IsVehicle applies equality check predicate on the "is_vehicle" field. It's identical to IsVehicleEQ.
+func IsVehicle(v bool) predicate.Tag {
+	return predicate.Tag(sql.FieldEQ(FieldIsVehicle, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Tag {
 	return predicate.Tag(sql.FieldEQ(FieldCreatedAt, v))
@@ -454,6 +459,16 @@ func IconEqualFold(v string) predicate.Tag {
 // IconContainsFold applies the ContainsFold predicate on the "icon" field.
 func IconContainsFold(v string) predicate.Tag {
 	return predicate.Tag(sql.FieldContainsFold(FieldIcon, v))
+}
+
+// IsVehicleEQ applies the EQ predicate on the "is_vehicle" field.
+func IsVehicleEQ(v bool) predicate.Tag {
+	return predicate.Tag(sql.FieldEQ(FieldIsVehicle, v))
+}
+
+// IsVehicleNEQ applies the NEQ predicate on the "is_vehicle" field.
+func IsVehicleNEQ(v bool) predicate.Tag {
+	return predicate.Tag(sql.FieldNEQ(FieldIsVehicle, v))
 }
 
 // HasGroup applies the HasEdge predicate on the "group" edge.

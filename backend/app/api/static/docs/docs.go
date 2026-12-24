@@ -4012,6 +4012,92 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/v1/value": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Items that are neither archived nor sold with their estimated values, the location and tag trees, and the valuation history.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Value"
+                ],
+                "summary": "Get Value Report",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/repo.ValueReport"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/value/history": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Writes the history point for a date, replacing any already there.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Value"
+                ],
+                "summary": "Import Valuation History Point",
+                "parameters": [
+                    {
+                        "description": "History point",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/repo.ValueSnapshotImport"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/value/history/{date}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Removes the history point for a date.",
+                "tags": [
+                    "Value"
+                ],
+                "summary": "Delete Valuation History Point",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Date (YYYY-MM-DD)",
+                        "name": "date",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -5062,6 +5148,13 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/ent.User"
                     }
+                },
+                "value_snapshots": {
+                    "description": "ValueSnapshots holds the value of the value_snapshots edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.ValueSnapshot"
+                    }
                 }
             }
         },
@@ -5433,6 +5526,10 @@ const docTemplate = `{
                     "description": "ID of the ent.",
                     "type": "string"
                 },
+                "is_vehicle": {
+                    "description": "IsVehicle holds the value of the \"is_vehicle\" field.",
+                    "type": "boolean"
+                },
                 "name": {
                     "description": "Name holds the value of the \"name\" field.",
                     "type": "string"
@@ -5716,6 +5813,68 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/ent.User"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.ValueSnapshot": {
+            "type": "object",
+            "properties": {
+                "automatic": {
+                    "description": "Automatic holds the value of the \"automatic\" field.",
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "date": {
+                    "description": "Date holds the value of the \"date\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the ValueSnapshotQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.ValueSnapshotEdges"
+                        }
+                    ]
+                },
+                "group_id": {
+                    "description": "GroupID holds the value of the \"group_id\" field.",
+                    "type": "string"
+                },
+                "household": {
+                    "description": "Household holds the value of the \"household\" field.",
+                    "type": "number"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "item_count": {
+                    "description": "ItemCount holds the value of the \"item_count\" field.",
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total holds the value of the \"total\" field.",
+                    "type": "number"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.ValueSnapshotEdges": {
+            "type": "object",
+            "properties": {
+                "group": {
+                    "description": "Group holds the value of the group edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.Group"
                         }
                     ]
                 }
@@ -6144,6 +6303,9 @@ const docTemplate = `{
                 },
                 "textValue": {
                     "type": "string"
+                },
+                "timeValue": {
+                    "$ref": "#/definitions/repo.FieldTime"
                 },
                 "type": {
                     "type": "string"
@@ -7087,6 +7249,14 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.FieldTime": {
+            "type": "object",
+            "properties": {
+                "time.Time": {
+                    "type": "string"
+                }
+            }
+        },
         "repo.Group": {
             "type": "object",
             "properties": {
@@ -7734,6 +7904,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "isVehicle": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -7772,6 +7945,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "isVehicle": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -7803,6 +7979,11 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "isVehicle": {
+                    "description": "IsVehicle is left unchanged when nil.",
+                    "type": "boolean",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string",
@@ -7963,6 +8144,54 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.ValueItem": {
+            "type": "object",
+            "properties": {
+                "asOf": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "locationId": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "number"
+                },
+                "tagIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "value": {
+                    "type": "number",
+                    "x-nullable": true
+                }
+            }
+        },
+        "repo.ValueLocation": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "parentId": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                }
+            }
+        },
         "repo.ValueOverTime": {
             "type": "object",
             "properties": {
@@ -7997,6 +8226,104 @@ const docTemplate = `{
                 },
                 "value": {
                     "type": "number"
+                }
+            }
+        },
+        "repo.ValueReport": {
+            "type": "object",
+            "properties": {
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.ValueSnapshot"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.ValueItem"
+                    }
+                },
+                "locations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.ValueLocation"
+                    }
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.ValueTag"
+                    }
+                }
+            }
+        },
+        "repo.ValueSnapshot": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "household": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "itemCount": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "number"
+                }
+            }
+        },
+        "repo.ValueSnapshotImport": {
+            "type": "object",
+            "required": [
+                "date",
+                "itemCount",
+                "total"
+            ],
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "household": {
+                    "type": "number",
+                    "minimum": 0,
+                    "x-nullable": true
+                },
+                "itemCount": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "total": {
+                    "type": "number",
+                    "minimum": 0
+                }
+            }
+        },
+        "repo.ValueTag": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "icon": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isVehicle": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "parentId": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 }
             }
         },

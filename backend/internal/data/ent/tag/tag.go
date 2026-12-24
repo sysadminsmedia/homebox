@@ -27,6 +27,8 @@ const (
 	FieldColor = "color"
 	// FieldIcon holds the string denoting the icon field in the database.
 	FieldIcon = "icon"
+	// FieldIsVehicle holds the string denoting the is_vehicle field in the database.
+	FieldIsVehicle = "is_vehicle"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
 	EdgeGroup = "group"
 	// EdgeEntities holds the string denoting the entities edge name in mutations.
@@ -68,6 +70,7 @@ var Columns = []string{
 	FieldDescription,
 	FieldColor,
 	FieldIcon,
+	FieldIsVehicle,
 }
 
 // ForeignKeys holds the SQL foreign-keys that are owned by the "tags"
@@ -113,6 +116,8 @@ var (
 	ColorValidator func(string) error
 	// IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	IconValidator func(string) error
+	// DefaultIsVehicle holds the default value on creation for the "is_vehicle" field.
+	DefaultIsVehicle bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -153,6 +158,11 @@ func ByColor(opts ...sql.OrderTermOption) OrderOption {
 // ByIcon orders the results by the icon field.
 func ByIcon(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIcon, opts...).ToFunc()
+}
+
+// ByIsVehicle orders the results by the is_vehicle field.
+func ByIsVehicle(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIsVehicle, opts...).ToFunc()
 }
 
 // ByGroupField orders the results by group field.

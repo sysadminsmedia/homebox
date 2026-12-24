@@ -9,6 +9,8 @@
   import { Button } from "@/components/ui/button";
   import { Badge } from "@/components/ui/badge";
   import { Separator } from "@/components/ui/separator";
+  import { Checkbox } from "@/components/ui/checkbox";
+  import { Label } from "@/components/ui/label";
   import ColorSelector from "@/components/Form/ColorSelector.vue";
   import IconSelector from "@/components/Form/IconSelector.vue";
   import { getContrastTextColor } from "~/lib/utils";
@@ -78,6 +80,7 @@
     color: "",
     icon: "",
     parentTag: null as TagOut | null,
+    isVehicle: false,
   });
 
   function wouldCreateCircular(potentialParent: TagOut, currentTagId: string): boolean {
@@ -151,6 +154,7 @@
     updateData.description = tag.value?.description || "";
     updateData.color = "";
     updateData.icon = tag.value?.icon || "";
+    updateData.isVehicle = tag.value?.isVehicle ?? false;
     if (tag.value?.parent) {
       const parent = tagStore.tags.find(t => t.id === tag.value?.parentId);
       updateData.parentTag = parent || null;
@@ -172,6 +176,7 @@
       description: updateData.description,
       color: updateData.color,
       icon: updateData.icon,
+      isVehicle: updateData.isVehicle,
       parentId: updateData.parentTag?.id,
     });
 
@@ -251,6 +256,13 @@
           :starting-color="tag.color"
         />
         <IconSelector v-model="updateData.icon" :label="$t('components.tag.create_modal.tag_icon')" />
+        <div class="flex items-start gap-2 py-1">
+          <Checkbox id="tag-is-vehicle" v-model="updateData.isVehicle" aria-describedby="tag-is-vehicle-hint" />
+          <div class="flex flex-col">
+            <Label for="tag-is-vehicle">{{ $t("tags.is_vehicle") }}</Label>
+            <span id="tag-is-vehicle-hint" class="text-xs text-muted-foreground">{{ $t("tags.is_vehicle_hint") }}</span>
+          </div>
+        </div>
         <DialogFooter>
           <Button type="submit" :loading="updating"> {{ $t("global.update") }} </Button>
         </DialogFooter>

@@ -21,6 +21,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 )
 
 // GroupCreate is the builder for creating a Group entity.
@@ -253,6 +254,21 @@ func (_c *GroupCreate) AddLabelTemplates(v ...*LabelTemplate) *GroupCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddLabelTemplateIDs(ids...)
+}
+
+// AddValueSnapshotIDs adds the "value_snapshots" edge to the ValueSnapshot entity by IDs.
+func (_c *GroupCreate) AddValueSnapshotIDs(ids ...uuid.UUID) *GroupCreate {
+	_c.mutation.AddValueSnapshotIDs(ids...)
+	return _c
+}
+
+// AddValueSnapshots adds the "value_snapshots" edges to the ValueSnapshot entity.
+func (_c *GroupCreate) AddValueSnapshots(v ...*ValueSnapshot) *GroupCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddValueSnapshotIDs(ids...)
 }
 
 // Mutation returns the GroupMutation object of the builder.
@@ -527,6 +543,22 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(labeltemplate.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ValueSnapshotsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
