@@ -222,6 +222,11 @@ func TestRecommendedJointTextWarmupAPI(t *testing.T) {
 }
 
 func TestExperimentalUploadedImageWarmupAPI(t *testing.T) {
+	for _, mode := range []string{"upload", "independent"} {
+		t.Run(mode, func(t *testing.T) { testVisualWarmup(t, mode == "upload") })
+	}
+}
+func testVisualWarmup(t *testing.T, uploaded bool) {
 	o := newMCPOwner(t)
 	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Code)
 	red := testImage(t, color.RGBA{255, 0, 0, 255})
@@ -246,7 +251,7 @@ func TestExperimentalUploadedImageWarmupAPI(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "upload-mock", "embedding": []float32{1, 0}})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	dir, err := os.MkdirTemp(os.TempDir(), "homebox-upload-warmup-")
@@ -260,6 +265,13 @@ func TestExperimentalUploadedImageWarmupAPI(t *testing.T) {
 	router := chi.NewMux()
 	o.a.mountRoutes(router, errchain.New(mid.Errors(log.Logger)), o.a.repos)
 	post := func() *httptest.ResponseRecorder {
+		if !uploaded {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/entities?parentIds="+room.String()+"&q="+url.QueryEscape("round shiny object"), nil)
+			req.Header.Set("Authorization", "Bearer "+o.token)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			return rec
+		}
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
 		part, err := writer.CreateFormFile("file", "query.png")

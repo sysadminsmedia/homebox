@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -177,4 +178,62 @@ func TestRichDocumentByteLimit(t *testing.T) {
 	require.LessOrEqual(t, len(rich), 8000)
 	require.True(t, utf8.ValidString(rich))
 	require.Equal(t, "A", boundedText("A😀", 4))
+}
+
+func TestImageCacheCoalescesScopedDocument(t *testing.T) {
+	db := openMigratedTestDB(t)
+	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .2}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ImageSearch: true}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = e.fillImageCache(context.Background(), "group-one/photo", func() ([][]float32, error) {
+			close(started)
+			<-release
+			return [][]float32{{1, 0}}, nil
+		})
+	}()
+	<-started
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := e.fillImageCache(canceled, "group-one/photo", func() ([][]float32, error) { t.Error("duplicate cache fill"); return nil, nil })
+	require.ErrorIs(t, err, context.Canceled)
+	close(release)
+	<-done
+	vectors, err := e.fillImageCache(context.Background(), "group-one/photo", func() ([][]float32, error) { t.Error("cached vector rebuilt"); return nil, nil })
+	require.NoError(t, err)
+	require.Equal(t, [][]float32{{1, 0}}, vectors)
+	vectors, err = e.fillImageCache(context.Background(), "group-two/photo", func() ([][]float32, error) { return [][]float32{{0, 1}}, nil })
+	require.NoError(t, err)
+	require.Equal(t, [][]float32{{0, 1}}, vectors)
+}
+
+func TestImageSearchAdmissionBudget(t *testing.T) {
+	db := openMigratedTestDB(t)
+	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .2}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ImageSearch: true}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	gid := uuid.New()
+	releases := make([]func(), 0, 4)
+	for range 4 {
+		release, ok := e.TryBeginImageSearch(gid)
+		require.True(t, ok)
+		releases = append(releases, release)
+	}
+	_, ok := e.TryBeginImageSearch(gid)
+	require.False(t, ok)
+	for _, release := range releases {
+		release()
+	}
+	// Synthetic bucket state validates per-collection quota independently of
+	// the process-wide semaphore, without calling any inference provider.
+	e.imageRateMu.Lock()
+	e.imageGroupRates[gid] = imageTokenBucket{last: time.Now(), tokens: 0}
+	e.imageRateMu.Unlock()
+	_, ok = e.TryBeginImageSearch(gid)
+	require.False(t, ok)
+	release, ok := e.TryBeginImageSearch(uuid.New())
+	require.True(t, ok)
+	release()
 }

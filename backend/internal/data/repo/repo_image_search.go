@@ -15,6 +15,9 @@ import (
 )
 
 var ErrImageSearchDisabled = errors.New("experimental image search is disabled")
+var ErrImageSearchBusy = errors.New("visual search is busy; try again shortly")
+
+const maxVisualCandidates = 4096
 
 func (r *EntityRepository) ImageSearchEnabled() bool {
 	e, ok := r.search.(*search.EmbeddingEngine)
@@ -28,6 +31,11 @@ func (r *EntityRepository) rankImages(ctx context.Context, gid uuid.UUID, qb *en
 		return nil, ErrImageSearchDisabled
 	}
 	engine := r.search.(*search.EmbeddingEngine)
+	release, ok := engine.TryBeginImageSearch(gid)
+	if !ok {
+		return nil, ErrImageSearchBusy
+	}
+	defer release()
 	searchCtx, cancel := context.WithTimeout(ctx, engine.ImageQueryBudget())
 	defer cancel()
 	// Reserve part of the budget for ranking even if the query model stalls.
@@ -72,6 +80,11 @@ func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb
 	if !ok || !engine.CrossModalEnabled() {
 		return search.PhotoRankings{}, nil
 	}
+	release, ok := engine.TryBeginImageSearch(gid)
+	if !ok {
+		return search.PhotoRankings{}, nil
+	}
+	defer release()
 	qvec, err := engine.ImageTextQueryVector(ctx, text)
 	if err != nil {
 		return search.PhotoRankings{}, err
@@ -79,6 +92,12 @@ func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb
 	out := search.PhotoRankings{}
 	if engine.IndependentPhotoEnabled() {
 		out.Independent, err = r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), nil)
+		if errors.Is(err, context.DeadlineExceeded) {
+			warmQB := qb.Clone()
+			engine.WarmPhotoIndex(func(warmCtx context.Context) {
+				_, _ = r.rankPhotoVectors(warmCtx, gid, warmQB, qvec, false, engine.ImageTextMinScore(), nil)
+			})
+		}
 	}
 	if !engine.JointEnabled() || ctx.Err() != nil || err != nil {
 		return out, err
@@ -97,8 +116,8 @@ func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb
 //nolint:gocyclo // Filtered attachment scan handles bounded reads, missing visuals, and fallback.
 func (r *EntityRepository) rankPhotoVectors(ctx context.Context, gid uuid.UUID, qb *ent.EntityQuery, qvec []float32, local bool, minScore float32, identities map[uuid.UUID]string) ([]uuid.UUID, error) {
 	engine := r.search.(*search.EmbeddingEngine)
-	rows, err := qb.Clone().Order(ent.Asc("id")).WithAttachments(func(aq *ent.AttachmentQuery) {
-		aq.Where(attachment.TypeEQ(attachment.TypePhoto)).WithThumbnail()
+	rows, err := qb.Clone().Order(ent.Asc("id")).Limit(maxVisualCandidates).WithAttachments(func(aq *ent.AttachmentQuery) {
+		aq.Where(attachment.TypeEQ(attachment.TypePhoto)).Order(ent.Asc("id")).Limit(maxVisualCandidates).WithThumbnail()
 	}).All(ctx)
 	if err != nil {
 		return nil, err
@@ -114,8 +133,12 @@ func (r *EntityRepository) rankPhotoVectors(ctx context.Context, gid uuid.UUID, 
 	}
 	scores := []scored{}
 	var scanErr error
+	processed := 0
 scan:
 	for _, row := range rows {
+		if processed >= maxVisualCandidates {
+			break
+		}
 		if ctx.Err() != nil {
 			scanErr = ctx.Err()
 			break
@@ -123,6 +146,9 @@ scan:
 		best := float32(-1)
 		hasVector := false
 		for _, a := range row.Edges.Attachments {
+			if processed >= maxVisualCandidates {
+				break
+			}
 			if a.MimeType == MimeTypeLinkURL {
 				continue
 			}
@@ -132,6 +158,7 @@ scan:
 			if a.Path == "" || a.MimeType == MimeTypeLinkURL {
 				continue
 			}
+			processed++
 			path := a.Path
 			load := func() ([]byte, error) {
 				reader, err := bucket.NewReader(ctx, r.attachments.GetFullPath(path), nil)
@@ -163,7 +190,8 @@ scan:
 				best = score
 			}
 		}
-		if !hasVector && identities != nil {
+		if !hasVector && identities != nil && processed < maxVisualCandidates {
+			processed++
 			vectors, err := engine.JointTextVector(ctx, gid, row.ID, identities[row.ID])
 			if ctx.Err() != nil {
 				scanErr = ctx.Err()

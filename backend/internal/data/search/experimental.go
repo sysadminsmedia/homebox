@@ -571,48 +571,43 @@ func (e *EmbeddingEngine) imageDocumentVectors(ctx context.Context, gid uuid.UUI
 	if local {
 		key += "\x00local"
 	}
-	e.imageCacheMu.Lock()
-	v, ok := e.imageCache[key]
-	e.imageCacheMu.Unlock()
-	if ok {
-		return v, nil
-	}
-	data, err := load()
-	if err != nil {
-		return nil, err
-	}
-	p := e.imageProvider
-	if local {
-		p = embed.LocalImageProvider{}
-	}
-	images := [][]byte{data}
-	if e.imageRegions {
-		detector := e.regionProvider
+	return e.fillImageCache(ctx, key, func() ([][]float32, error) {
+		data, err := load()
+		if err != nil {
+			return nil, err
+		}
+		p := e.imageProvider
 		if local {
-			if _, baseline := e.imageProvider.(embed.LocalImageProvider); !baseline {
-				detector = nil
+			p = embed.LocalImageProvider{}
+		}
+		images := [][]byte{data}
+		if e.imageRegions {
+			detector := e.regionProvider
+			if local {
+				if _, baseline := e.imageProvider.(embed.LocalImageProvider); !baseline {
+					detector = nil
+				}
+			} // local fallback never requires a detector/service
+			images, err = embed.RegionImages(ctx, data, e.imageMaxRegions, detector)
+			if err != nil {
+				return nil, err
 			}
-		} // local fallback never requires a detector/service
-		images, err = embed.RegionImages(ctx, data, e.imageMaxRegions, detector)
-		if err != nil {
-			return nil, err
 		}
-	}
-	v = make([][]float32, 0, len(images))
-	for _, im := range images {
-		var vec []float32
-		if identity != "" {
-			vec, err = p.(embed.JointImageProvider).EmbedJoint(ctx, identity, im)
-		} else {
-			vec, err = p.EmbedImage(ctx, im)
+		v := make([][]float32, 0, len(images))
+		for _, im := range images {
+			var vec []float32
+			if identity != "" {
+				vec, err = p.(embed.JointImageProvider).EmbedJoint(ctx, identity, im)
+			} else {
+				vec, err = p.EmbedImage(ctx, im)
+			}
+			if err != nil {
+				return nil, err
+			}
+			v = append(v, vec)
 		}
-		if err != nil {
-			return nil, err
-		}
-		v = append(v, vec)
-	}
-	e.cacheImageVectors(key, v)
-	return v, nil
+		return v, nil
+	})
 }
 
 func (e *EmbeddingEngine) cacheImageVectors(key string, v [][]float32) {
@@ -688,19 +683,13 @@ func (e *EmbeddingEngine) JointTextVector(ctx context.Context, gid, id uuid.UUID
 		return nil, fmt.Errorf("joint text fallback unavailable")
 	}
 	key := gid.String() + "\x00text:" + id.String() + fmt.Sprintf(":%x", sha256.Sum256([]byte(doc)))
-	e.imageCacheMu.Lock()
-	v, ok := e.imageCache[key]
-	e.imageCacheMu.Unlock()
-	if ok {
-		return v, nil
-	}
-	vec, err := e.imageProvider.(embed.MultimodalImageProvider).EmbedText(ctx, doc)
-	if err != nil {
-		return nil, err
-	}
-	v = [][]float32{vec}
-	e.cacheImageVectors(key, v)
-	return v, nil
+	return e.fillImageCache(ctx, key, func() ([][]float32, error) {
+		vec, err := e.imageProvider.(embed.MultimodalImageProvider).EmbedText(ctx, doc)
+		if err != nil {
+			return nil, err
+		}
+		return [][]float32{vec}, nil
+	})
 }
 
 // WarmPhotoIndex gives a single bounded background pass time to populate a
@@ -726,6 +715,12 @@ func (e *EmbeddingEngine) WarmPhotoIndex(warm func(context.Context)) {
 		}()
 		ctx, cancel := context.WithTimeout(e.ctx, 10*time.Minute)
 		defer cancel()
+		select {
+		case e.imageSlots <- struct{}{}:
+			defer func() { <-e.imageSlots }()
+		case <-ctx.Done():
+			return
+		}
 		warm(ctx)
 	}()
 }

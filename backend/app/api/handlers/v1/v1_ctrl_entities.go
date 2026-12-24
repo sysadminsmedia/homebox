@@ -191,6 +191,9 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 
 		items, err := ctrl.repo.Entities.QueryByGroup(ctx, ctx.GID, query)
 		if err != nil {
+			if errors.Is(err, repo.ErrImageSearchBusy) {
+				return validate.NewRequestError(err, http.StatusTooManyRequests)
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				span.SetAttributes(attribute.Int("response.items.count", 0))
 				return server.JSON(w, http.StatusOK, repo.PaginationResult[repo.EntitySummary]{

@@ -243,7 +243,12 @@ A cold image cache respects the request deadline for both text and uploaded-imag
 queries, then can warm in one bounded background pass; initial results may lack
 uncached image matches. Only the uploaded query vector may remain temporarily
 in memory during that pass, never the photo itself.
-The in-memory cache is capped and does not survive a restart. Set
+The in-memory cache is capped and does not survive a restart. A visual pass
+processes at most 4,096 scoped items/photo-or-text-document candidates.
+Foreground visual searches share bounded concurrency and token-bucket rate
+limits per collection and process, with duplicate cached-document inference
+coalesced; busy text searches fall back to text-only results, and uploads
+may receive a retryable HTTP 429 response. Set
 `image_cross_modal=false` or disable remote consent to opt out, or disable
 experimental mode entirely for the stable search path.
 

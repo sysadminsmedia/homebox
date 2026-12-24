@@ -77,6 +77,11 @@ type EmbeddingEngine struct {
 	imageTextMinScore   float64
 	imageProvider       embed.ImageProvider
 	imageCacheMu        sync.Mutex
+	imageFlights        map[string]*imageFlight
+	imageSlots          chan struct{}
+	imageRateMu         sync.Mutex
+	imageGlobalRate     imageTokenBucket
+	imageGroupRates     map[uuid.UUID]imageTokenBucket
 	imageWarmMu         sync.Mutex
 	imageWarmActive     bool
 	imageWarmLast       time.Time
@@ -190,6 +195,9 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 			e.imageSemanticWeight = 0
 		}
 		e.imageCache = map[string][][]float32{}
+		e.imageFlights = map[string]*imageFlight{}
+		e.imageSlots = make(chan struct{}, 4)
+		e.imageGroupRates = map[uuid.UUID]imageTokenBucket{}
 		e.imageRegions = cfg.ImageRegions
 		e.imageMaxRegions = cfg.ImageMaxRegions
 		if cfg.ImageRegionEndpoint != "" {
