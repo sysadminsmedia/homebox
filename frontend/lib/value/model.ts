@@ -1,10 +1,5 @@
 // Filtering and totals for the Value page. No Vue or network code in here.
-import type {
-  ValueItem,
-  ValueLocation,
-  ValueReport,
-  ValueTag,
-} from "../api/types/data-contracts";
+import type { ValueItem, ValueLocation, ValueReport, ValueTag } from "../api/types/data-contracts";
 
 export type Filters = {
   q: string;
@@ -38,26 +33,18 @@ export type Index = {
 const delimiter = " / ";
 
 // A node whose parent is missing is a root, and a cycle stops where it repeats.
-function chain(
-  map: Map<string, { parentId?: string | null }>,
-  id: string | null | undefined,
-): string[] {
+function chain(map: Map<string, { parentId?: string | null }>, id: string | null | undefined): string[] {
   const seen = new Set<string>();
-  for (
-    let cur = id;
-    cur && map.has(cur) && !seen.has(cur);
-    cur = map.get(cur)!.parentId
-  ) {
+  for (let cur = id; cur && map.has(cur) && !seen.has(cur); cur = map.get(cur)!.parentId) {
     seen.add(cur);
   }
   return [...seen];
 }
 
 export function buildIndex(report: ValueReport): Index {
-  const locations = new Map(report.locations.map((l) => [l.id, l]));
-  const tags = new Map(report.tags.map((t) => [t.id, t]));
-  const locationChain = (id: string | null | undefined) =>
-    chain(locations, id).reverse();
+  const locations = new Map(report.locations.map(l => [l.id, l]));
+  const tags = new Map(report.tags.map(t => [t.id, t]));
+  const locationChain = (id: string | null | undefined) => chain(locations, id).reverse();
   const tagChain = (id: string) => chain(tags, id);
 
   return {
@@ -65,37 +52,25 @@ export function buildIndex(report: ValueReport): Index {
     locations,
     tags,
     locationChain,
-    locationPath: (id) =>
+    locationPath: id =>
       locationChain(id)
-        .map((l) => locations.get(l)!.name)
+        .map(l => locations.get(l)!.name)
         .join(delimiter),
     tagChain,
-    vehicleTags: new Set(
-      report.tags
-        .filter((t) => tagChain(t.id).some((a) => tags.get(a)!.isVehicle))
-        .map((t) => t.id),
-    ),
+    vehicleTags: new Set(report.tags.filter(t => tagChain(t.id).some(a => tags.get(a)!.isVehicle)).map(t => t.id)),
   };
 }
 
-const isVehicle = (index: Index, item: ValueItem) =>
-  item.tagIds.some((t) => index.vehicleTags.has(t));
+const isVehicle = (index: Index, item: ValueItem) => item.tagIds.some(t => index.vehicleTags.has(t));
 
-const hasValue = (item: ValueItem): item is ValueItem & { value: number } =>
-  typeof item.value === "number";
+const hasValue = (item: ValueItem): item is ValueItem & { value: number } => typeof item.value === "number";
 
 function searchText(index: Index, item: ValueItem): string {
-  const tagNames = item.tagIds.flatMap((t) =>
-    index.tagChain(t).map((a) => index.tags.get(a)!.name),
-  );
-  return [item.name, index.locationPath(item.locationId), ...tagNames]
-    .join(" ")
-    .toLowerCase();
+  const tagNames = item.tagIds.flatMap(t => index.tagChain(t).map(a => index.tags.get(a)!.name));
+  return [item.name, index.locationPath(item.locationId), ...tagNames].join(" ").toLowerCase();
 }
 
-function compare(
-  sort: Filters["sort"],
-): (a: ValueItem, b: ValueItem) => number {
+function compare(sort: Filters["sort"]): (a: ValueItem, b: ValueItem) => number {
   switch (sort) {
     case "name":
       return (a, b) => a.name.localeCompare(b.name);
@@ -116,14 +91,11 @@ export function filterItems(index: Index, filters: Filters): ValueItem[] {
   const q = filters.q.trim().toLowerCase();
   return index.items
     .filter(
-      (item) =>
-        (filters.scope === "all" ||
-          (filters.scope === "vehicles") === isVehicle(index, item)) &&
-        (!filters.locationId ||
-          index.locationChain(item.locationId).includes(filters.locationId)) &&
-        (!filters.tagId ||
-          item.tagIds.some((t) => index.tagChain(t).includes(filters.tagId))) &&
-        (!q || searchText(index, item).includes(q)),
+      item =>
+        (filters.scope === "all" || (filters.scope === "vehicles") === isVehicle(index, item)) &&
+        (!filters.locationId || index.locationChain(item.locationId).includes(filters.locationId)) &&
+        (!filters.tagId || item.tagIds.some(t => index.tagChain(t).includes(filters.tagId))) &&
+        (!q || searchText(index, item).includes(q))
     )
     .sort(compare(filters.sort));
 }
@@ -145,12 +117,7 @@ export function summarize(index: Index, items: ValueItem[]) {
   return out;
 }
 
-function addTo(
-  groups: Map<string, ValueGroup>,
-  id: string,
-  item: ValueItem,
-  make: () => Partial<ValueGroup>,
-) {
+function addTo(groups: Map<string, ValueGroup>, id: string, item: ValueItem, make: () => Partial<ValueGroup>) {
   const group = groups.get(id) ?? {
     id,
     label: "",
@@ -165,15 +132,9 @@ function addTo(
 }
 
 const byValue = (groups: Map<string, ValueGroup>) =>
-  [...groups.values()].sort(
-    (a, b) => b.value - a.value || a.label.localeCompare(b.label),
-  );
+  [...groups.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
 
-export function groupByLocation(
-  index: Index,
-  items: ValueItem[],
-  locationId: string,
-): ValueGroup[] {
+export function groupByLocation(index: Index, items: ValueItem[], locationId: string): ValueGroup[] {
   const groups = new Map<string, ValueGroup>();
   for (const item of items) {
     const path = index.locationChain(item.locationId);
@@ -187,20 +148,14 @@ export function groupByLocation(
       key = path[Math.min(1, path.length - 1)] ?? "";
     }
     addTo(groups, key, item, () => ({
-      label: locationId
-        ? index.locations.get(key)!.name
-        : index.locationPath(key),
+      label: locationId ? index.locations.get(key)!.name : index.locationPath(key),
       direct: key === locationId && !!locationId,
     }));
   }
   return byValue(groups);
 }
 
-export function groupByTag(
-  index: Index,
-  items: ValueItem[],
-  tagId: string,
-): ValueGroup[] {
+export function groupByTag(index: Index, items: ValueItem[], tagId: string): ValueGroup[] {
   const groups = new Map<string, ValueGroup>();
   for (const item of items) {
     const keys = new Set<string>();
@@ -229,40 +184,21 @@ export function groupByTag(
 
 // The same trigger characters as the backend's csv_formula.go: a spreadsheet
 // would run a cell starting with one of these.
-const neutralize = (text: string) =>
-  /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+const neutralize = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 
-export function toCsv(
-  index: Index,
-  items: ValueItem[],
-  baseUrl: string,
-): string {
+export function toCsv(index: Index, items: ValueItem[], baseUrl: string): string {
   const base = baseUrl.replace(/\/+$/, "");
   const rows = [
-    [
-      "Name",
-      "Location",
-      "Tags",
-      "Quantity",
-      "Est. value",
-      "As of",
-      "Homebox link",
-    ],
-    ...items.map((item) => [
+    ["Name", "Location", "Tags", "Quantity", "Est. value", "As of", "Homebox link"],
+    ...items.map(item => [
       neutralize(item.name),
       neutralize(index.locationPath(item.locationId)),
-      neutralize(
-        item.tagIds.map((t) => index.tags.get(t)?.name ?? "").join("; "),
-      ),
+      neutralize(item.tagIds.map(t => index.tags.get(t)?.name ?? "").join("; ")),
       String(item.quantity),
       String(item.value ?? ""),
       neutralize(item.asOf),
       `${base}/item/${item.id}`,
     ]),
   ];
-  return rows
-    .map((row) =>
-      row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(","),
-    )
-    .join("\r\n");
+  return rows.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
 }

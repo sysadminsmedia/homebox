@@ -1,21 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { ValueItem, ValueReport } from "../api/types/data-contracts";
-import {
-  type Filters,
-  buildIndex,
-  filterItems,
-  groupByLocation,
-  groupByTag,
-  summarize,
-  toCsv,
-} from "./model";
+import { type Filters, buildIndex, filterItems, groupByLocation, groupByTag, summarize, toCsv } from "./model";
 
-const tag = (
-  id: string,
-  name: string,
-  parentId?: string,
-  isVehicle = false,
-) => ({
+const tag = (id: string, name: string, parentId?: string, isVehicle = false) => ({
   id,
   name,
   parentId,
@@ -24,11 +11,7 @@ const tag = (
   icon: "",
 });
 
-const item = (
-  id: string,
-  value: number | undefined,
-  more: Partial<ValueItem> = {},
-): ValueItem => ({
+const item = (id: string, value: number | undefined, more: Partial<ValueItem> = {}): ValueItem => ({
   id,
   name: id,
   quantity: 1,
@@ -77,10 +60,8 @@ const all: Filters = {
   tagId: "",
   sort: "desc",
 };
-const names = (f: Partial<Filters>) =>
-  filterItems(index, { ...all, ...f }).map((i) => i.name);
-const brief = (groups: ReturnType<typeof groupByTag>) =>
-  groups.map((g) => [g.id, g.value, g.count, g.direct] as const);
+const names = (f: Partial<Filters>) => filterItems(index, { ...all, ...f }).map(i => i.name);
+const brief = (groups: ReturnType<typeof groupByTag>) => groups.map(g => [g.id, g.value, g.count, g.direct] as const);
 
 describe("filterItems", () => {
   test("a location or tag filter includes descendants", () => {
@@ -101,27 +82,9 @@ describe("filterItems", () => {
   });
 
   test("sorts, with unvalued and undated items last", () => {
-    expect(names({ sort: "desc" })).toEqual([
-      "Truck",
-      "Drill",
-      "Jack",
-      "Gift",
-      "Box",
-    ]);
-    expect(names({ sort: "asc" })).toEqual([
-      "Gift",
-      "Jack",
-      "Drill",
-      "Truck",
-      "Box",
-    ]);
-    expect(names({ sort: "name" })).toEqual([
-      "Box",
-      "Drill",
-      "Gift",
-      "Jack",
-      "Truck",
-    ]);
+    expect(names({ sort: "desc" })).toEqual(["Truck", "Drill", "Jack", "Gift", "Box"]);
+    expect(names({ sort: "asc" })).toEqual(["Gift", "Jack", "Drill", "Truck", "Box"]);
+    expect(names({ sort: "name" })).toEqual(["Box", "Drill", "Gift", "Jack", "Truck"]);
     expect(names({ sort: "date" }).slice(0, 2)).toEqual(["Drill", "Truck"]);
   });
 });
@@ -151,11 +114,7 @@ describe("groupByLocation", () => {
   });
 
   test("a selected location shows children and its own items", () => {
-    const groups = groupByLocation(
-      index,
-      filterItems(index, { ...all, locationId: "garage" }),
-      "garage",
-    );
+    const groups = groupByLocation(index, filterItems(index, { ...all, locationId: "garage" }), "garage");
     expect(brief(groups)).toEqual([
       ["shelf", 10, 1, false],
       ["garage", 5, 1, true],
@@ -189,9 +148,7 @@ test("a missing parent is a root and a cycle terminates", () => {
     tags: [tag("x", "X", "y"), tag("y", "Y", "x")],
     items: [item("i", 1, { locationId: "a", tagIds: ["x"] })],
   });
-  expect(
-    groupByLocation(broken, [item("i", 1, { locationId: "a" })], "")[0]!.label,
-  ).toBe("A");
+  expect(groupByLocation(broken, [item("i", 1, { locationId: "a" })], "")[0]!.label).toBe("A");
   expect(filterItems(broken, { ...all, tagId: "y" })).toHaveLength(1);
 });
 
@@ -207,7 +164,7 @@ test("toCsv quotes, neutralizes formulas in text and links under a sub-path", ()
       }),
       item("id2", undefined, { name: "@x" }),
     ],
-    "https://host/homebox/",
+    "https://host/homebox/"
   );
   expect(csv.split("\r\n")).toEqual([
     '"Name","Location","Tags","Quantity","Est. value","As of","Homebox link"',
