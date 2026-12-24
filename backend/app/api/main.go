@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -178,6 +179,13 @@ func run(cfg *config.Config) error {
 	if err != nil {
 		log.Error().Err(err).Str("driver", cfg.Search.Driver).Msg("failed to create search engine")
 		return err
+	}
+	if closer, ok := searchEngine.(io.Closer); ok {
+		defer func() {
+			if err := closer.Close(); err != nil {
+				log.Error().Err(err).Msg("failed to close search engine")
+			}
+		}()
 	}
 	app.repos = repo.New(c, app.bus, cfg.Storage, cfg.Database.PubSubConnString, cfg.Thumbnail, searchEngine)
 

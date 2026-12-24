@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -840,6 +841,22 @@ func orderByLocation(gid uuid.UUID, desc bool) entity.OrderOption {
 	}
 }
 
+// orderByRankedIDs orders entities to match the rank order returned by a
+// search.Ranker (highest relevance first), using sql.ExprFunc via OrderExpr
+// so bound arguments are preserved across SQLite and PostgreSQL.
+func orderByRankedIDs(ids []uuid.UUID) func(*sql.Selector) {
+	return func(s *sql.Selector) {
+		s.OrderExpr(sql.ExprFunc(func(b *sql.Builder) {
+			b.WriteString("CASE ").Ident(s.C(entity.FieldID))
+			for i, id := range ids {
+				b.WriteString(" WHEN ").Arg(id).WriteString(" THEN ").WriteString(strconv.Itoa(i))
+			}
+			b.WriteString(" ELSE ").WriteString(strconv.Itoa(len(ids))).WriteString(" END ASC")
+		}))
+		s.OrderBy(sql.Asc(sql.Lower(s.C(entity.FieldName))), sql.Asc(s.C(entity.FieldID)))
+	}
+}
+
 // applyEntityOrder applies the ORDER BY for q.OrderBy / q.OrderDirection and
 // returns the resolved order field name for logging. When no direction is
 // given, timestamps sort newest first and every other field ascending.
@@ -928,8 +945,19 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 		qb = qb.Where(entity.Archived(false))
 	}
 
+	var rankedIDs []uuid.UUID
 	if q.Search != "" {
-		searchPred, err := r.search.Predicate(ctx, gid, q.Search)
+		var searchPred predicate.Entity
+		var err error
+		if q.OrderBy == "" || q.OrderBy == "relevance" {
+			if ranker, ok := r.search.(search.Ranker); ok {
+				searchPred, rankedIDs, err = ranker.Rank(ctx, gid, q.Search)
+			} else {
+				searchPred, err = r.search.Predicate(ctx, gid, q.Search)
+			}
+		} else {
+			searchPred, err = r.search.Predicate(ctx, gid, q.Search)
+		}
 		if err != nil {
 			recordSpanError(span, err)
 			return PaginationResult[EntitySummary]{}, err
@@ -1012,7 +1040,12 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 	countSpan.End()
 
 	var orderBy string
-	qb, orderBy = applyEntityOrder(qb, gid, q)
+	if len(rankedIDs) > 0 && (q.OrderBy == "" || q.OrderBy == "relevance") {
+		qb = qb.Order(orderByRankedIDs(rankedIDs))
+		orderBy = "relevance"
+	} else {
+		qb, orderBy = applyEntityOrder(qb, gid, q)
+	}
 
 	// log order direction
 	log.Debug().
