@@ -104,9 +104,10 @@ describe("parseHomeboxTarget", () => {
   });
 
   test("strips the base and ignores case", () => {
-    expect(
-      parseHomeboxTarget("HTTPS://H.EXAMPLE/HOMEBOX/TAG/ABC", "qr_code", { origin, base: "/homebox/" })
-    ).toEqual({ entityType: "tag", id: "ABC" });
+    expect(parseHomeboxTarget("HTTPS://H.EXAMPLE/HOMEBOX/TAG/ABC", "qr_code", { origin, base: "/homebox/" })).toEqual({
+      entityType: "tag",
+      id: "ABC",
+    });
   });
 
   test("rejects other origins, and every URL when the origin is unknown", () => {

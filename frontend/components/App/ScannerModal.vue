@@ -1,6 +1,7 @@
 <template>
   <Dialog :dialog-id="DialogID.Scanner">
-    <DialogScrollContent>
+    <!-- On phones the dialog fills the screen so the viewfinder can be large. -->
+    <DialogScrollContent class="max-sm:my-0 max-sm:min-h-dvh max-sm:max-w-full max-sm:content-start max-sm:p-4">
       <DialogHeader>
         <DialogTitle>{{ t("scanner.title") }}</DialogTitle>
       </DialogHeader>
@@ -34,11 +35,31 @@
             </Button>
           </ButtonGroup>
         </div>
-        <!-- eslint-disable-next-line tailwindcss/no-custom-classname -->
-        <video ref="video" class="aspect-video w-full rounded-lg bg-muted shadow" poster="data:image/gif,AAAA" />
-        <div class="mt-4 flex flex-col gap-3">
+        <div class="relative">
+          <!-- eslint-disable tailwindcss/no-custom-classname -->
+          <video
+            ref="video"
+            class="aspect-video max-sm:aspect-auto w-full rounded-lg bg-muted shadow max-sm:h-[65dvh] max-sm:object-cover"
+            poster="data:image/gif,AAAA"
+          />
+          <!-- eslint-enable tailwindcss/no-custom-classname -->
+          <Button
+            v-if="torchAvailable"
+            :variant="torchOn ? 'default' : 'secondary'"
+            size="icon"
+            class="absolute bottom-3 right-3 size-12 rounded-full"
+            :aria-pressed="torchOn"
+            :aria-label="torchOn ? t('scanner.torch_off') : t('scanner.torch_on')"
+            :title="torchOn ? t('scanner.torch_off') : t('scanner.torch_on')"
+            @click="toggleTorch"
+          >
+            <MdiFlashlight v-if="torchOn" class="size-6" />
+            <MdiFlashlightOff v-else class="size-6" />
+          </Button>
+        </div>
+        <div class="mt-4 flex items-stretch gap-2">
           <Select v-model="selectedSource">
-            <SelectTrigger class="w-full" :aria-label="t('scanner.select_video_source')">
+            <SelectTrigger class="h-auto min-w-0 flex-1" :aria-label="t('scanner.select_video_source')">
               <SelectValue :placeholder="t('scanner.select_video_source')" />
             </SelectTrigger>
             <SelectContent>
@@ -47,7 +68,7 @@
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" class="w-full" @click="openArMode">
+          <Button variant="outline" class="shrink-0" @click="openArMode">
             <MdiCameraOutline class="mr-2" />
             {{ t("scanner_ar.ar_mode") }}
           </Button>
@@ -68,6 +89,11 @@
   import MdiBarcode from "~icons/mdi/barcode";
   import MdiAlertCircleOutline from "~icons/mdi/alert-circle-outline";
   import MdiCameraOutline from "~icons/mdi/camera-outline";
+  import MdiFlashlight from "~icons/mdi/flashlight";
+  import MdiFlashlightOff from "~icons/mdi/flashlight-off";
+  import { useDocumentVisibility } from "@vueuse/core";
+  import { isProductFormat, scanDestination } from "@/lib/scan/classify";
+  import { setTorch, torchSupported, videoTrack } from "@/lib/camera/torch";
   import { useDialog } from "@/components/ui/dialog-provider";
 
   const { t } = useI18n();
@@ -82,6 +108,34 @@
   const errorMessage = ref<string | null>(null);
   const detectedBarcode = ref<string>("");
   const detectedBarcodeType = ref<string>("");
+  const torchAvailable = ref(false);
+  const torchOn = ref(false);
+
+  const resetTorch = () => {
+    torchAvailable.value = false;
+    torchOn.value = false;
+  };
+
+  const applyTorch = async (on: boolean) => {
+    const track = videoTrack(video.value);
+    if (!track) return resetTorch();
+    try {
+      await setTorch(track, on);
+      // The camera may have been switched or closed in the meantime.
+      if (videoTrack(video.value) === track) torchOn.value = on;
+    } catch (err) {
+      console.warn("failed to set the torch", err);
+      if (videoTrack(video.value) === track) resetTorch();
+    }
+  };
+
+  const toggleTorch = () => applyTorch(!torchOn.value);
+
+  // A hidden page can lose the torch, so come back with it off.
+  const visibility = useDocumentVisibility();
+  watch(visibility, state => {
+    if (state === "visible" && torchOn.value) void applyTorch(false);
+  });
 
   const LAST_USED_DEVICE_ID_KEY = "homebox:lastUsedDeviceId";
 
@@ -149,6 +203,7 @@
 
   const stopScanner = () => {
     codeReader.reset();
+    resetTorch();
     sources.value = [];
     selectedSource.value = null;
     loading.value = false;
@@ -166,6 +221,7 @@
   watch(selectedSource, async newSource => {
     if (!open.value || !newSource) return;
     codeReader.reset();
+    resetTorch();
 
     try {
       localStorage.setItem(LAST_USED_DEVICE_ID_KEY, newSource);
@@ -177,32 +233,20 @@
       await codeReader.decodeFromVideoDevice(newSource, video.value!, (result, err) => {
         if (result && !loading.value) {
           loading.value = true;
-          try {
-            const url = parseScanResult(result.getText());
-            if (!url || !url.pathname.startsWith("/")) {
-              throw new Error(t("scanner.invalid_url"));
-            }
-            const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
+          const bcfmt = result.getBarcodeFormat();
+          const format = BarcodeFormat[bcfmt];
+          const destination = scanDestination(result.getText(), format, useAppBase());
+          if (destination) {
             closeDialog(DialogID.Scanner);
-            navigateTo(sanitizedPath);
-          } catch (err) {
-            // Check if it's a barcode for a new element
-            const bcfmt = result.getBarcodeFormat();
-
-            switch (bcfmt) {
-              case BarcodeFormat.EAN_13:
-              case BarcodeFormat.UPC_A:
-              case BarcodeFormat.UPC_E:
-              case BarcodeFormat.UPC_EAN_EXTENSION:
-                console.info("Barcode detected");
-                detectedBarcode.value = result.getText();
-                detectedBarcodeType.value = BarcodeFormat[bcfmt].replaceAll("_", "-");
-                break;
-
-              default:
-                handleError(err);
-            }
-
+            navigateTo(destination);
+          } else if (isProductFormat(format)) {
+            // A barcode for a new element
+            console.info("Barcode detected");
+            detectedBarcode.value = result.getText();
+            detectedBarcodeType.value = format.replaceAll("_", "-");
+            loading.value = false;
+          } else {
+            handleError(new Error(t("scanner.invalid_url")));
             loading.value = false;
           }
         }
@@ -211,6 +255,10 @@
           handleError(err);
         }
       });
+      // The stream is attached and playing now, unless the camera changed meanwhile.
+      if (open.value && selectedSource.value === newSource) {
+        torchAvailable.value = torchSupported(videoTrack(video.value));
+      }
     } catch (err) {
       handleError(err);
     }

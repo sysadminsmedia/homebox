@@ -19,7 +19,12 @@ describe("canShareFiles", () => {
     expect(canShareFiles([file], {})).toBe(false);
     expect(canShareFiles([file], { share: nav().share })).toBe(false);
     expect(canShareFiles([file], undefined)).toBe(false);
-    expect(canShareFiles([file], nav(undefined, () => false))).toBe(false);
+    expect(
+      canShareFiles(
+        [file],
+        nav(undefined, () => false)
+      )
+    ).toBe(false);
     expect(
       canShareFiles(
         [file],
