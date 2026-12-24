@@ -200,6 +200,22 @@ sheet's measurements. Picking a different preset drops a custom layout.
 measure how far the labels are from where they should be, and enter that; positive values move right and down. The
 offset applies to PDFs and sheets, not to the server's label printer.
 
+### Print queue
+
+For a Brother P-touch tape printer (PT-D610BT), you can collect labels as you go and print them together. **Add to
+queue** appears in the print dialog, on the batch print page and, when your default template is a P-touch tape
+template, in the menu next to **Print label**. It needs Chrome or Edge on a computer. The queue is kept in this
+browser, separately for each user and collection, and is not synced.
+
+**Label Templates › Print queue** lists what is waiting, grouped by tape width. **Print queue** prints everything of
+one width as a single job, so the blank leader is only used once per cassette, and cuts the labels apart. When the
+next group needs another width you are asked to load that cassette and continue. If the printer already holds one of
+the queued widths, that group goes first.
+
+A label leaves the queue once the printer confirms it, so after a problem or **Stop**, what did not print is still
+there. Labels are rendered when you print, with the items' current details. After a printer error, check that the
+last label came out; you may need to feed and cut it on the printer.
+
 ### Asset ID labels
 
 **Collection › Tools › Asset ID Labels** prints tags ahead of time for a range of asset IDs with one of your
