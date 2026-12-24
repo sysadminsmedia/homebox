@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { drive, printBatch, PtouchError, type Action, type Session } from "./driver";
-import type { Link } from "./serial";
+import type { Link } from "./usb";
 
 const bytes = (...b: number[]) => new Uint8Array(b);
 const send: Action = { type: "send", data: bytes(1) };

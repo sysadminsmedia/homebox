@@ -10,7 +10,7 @@ Only the code that does no I/O is kept, so that it builds for
 - Removed USB, Bluetooth, network, diagnostics, cancellation and the blocking
   print session.
 - `lib.rs` declares only the remaining modules and exports
-  `pt_d610bt_bluetooth_flags`.
+  `pt_d610bt_flags`.
 - `error.rs` has no USB variants.
 - `model.rs` allows dead code.
 

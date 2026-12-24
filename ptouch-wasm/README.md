@@ -6,7 +6,7 @@ Prints Homebox labels on a Brother PT-D610BT from the browser.
   [ptouch-rs](https://github.com/vowstar/ptouch-rs); see its README.
 - `src/raster.rs`: label image to raster lines.
 - `src/session.rs`: the print sequence as a state machine. The browser side,
-  `frontend/lib/ptouch/`, moves the bytes over Web Serial.
+  `frontend/lib/ptouch/`, moves the bytes over WebUSB.
 
 `./build.sh` writes the package the frontend imports to `frontend/lib/ptouch/pkg`
 (not committed). Run it before building or type-checking the frontend. It needs

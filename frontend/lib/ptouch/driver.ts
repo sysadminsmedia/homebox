@@ -1,4 +1,4 @@
-import type { Link } from "./serial";
+import type { Link } from "./usb";
 
 export type FailKind = "no_reply" | "unexpected_model" | "printer" | "wrong_tape" | "unconfirmed" | "disconnected";
 
@@ -70,7 +70,7 @@ export async function drive(link: Link, session: Session, first: Action): Promis
   }
 }
 
-/** Turn a dropped port into the right error for how far the label got. */
+/** Turn a dropped connection into the right error for how far the label got. */
 async function guard<T>(session: Session, io: Promise<T>): Promise<T> {
   try {
     return await io;

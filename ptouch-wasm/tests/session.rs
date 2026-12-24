@@ -27,6 +27,11 @@ fn reply() -> [u8; STATUS_PACKET_SIZE] {
     packet(0x00, 0, 12)
 }
 
+/// The printer's "printing completed" report.
+fn done() -> [u8; STATUS_PACKET_SIZE] {
+    packet(0x01, 0, 12)
+}
+
 /// A phase change saying the printer can take the next page.
 fn ready() -> [u8; STATUS_PACKET_SIZE] {
     let p = packet(0x06, 0, 12);
@@ -63,11 +68,7 @@ fn awaiting_status() -> Session {
 
 fn connected() -> Session {
     let mut s = awaiting_status();
-    assert_eq!(
-        s.data(&reply(), 200.0),
-        Action::Send(ptouch_core::protocol::cmd_auto_status_notification(true))
-    );
-    assert_eq!(s.sent(200.0), Action::Connected { tape_mm: 12 });
+    assert_eq!(s.data(&reply(), 200.0), Action::Connected { tape_mm: 12 });
     s
 }
 
@@ -112,7 +113,7 @@ fn raster_centers_tape_in_head() {
 }
 
 #[test]
-fn connect_sends_init_status_notify() {
+fn connect_sends_init_then_status() {
     connected();
 }
 
@@ -120,14 +121,17 @@ fn connect_sends_init_status_notify() {
 fn status_split_across_reads() {
     let mut s = awaiting_status();
     assert!(matches!(s.data(&reply()[..7], 150.0), Action::Read { .. }));
-    assert!(matches!(s.data(&reply()[7..], 160.0), Action::Send(_)));
+    assert!(matches!(
+        s.data(&reply()[7..], 160.0),
+        Action::Connected { .. }
+    ));
 }
 
 #[test]
 fn stale_notification_before_reply_is_ignored() {
     let mut s = awaiting_status();
     assert!(matches!(s.data(&ready(), 150.0), Action::Read { .. }));
-    assert!(matches!(s.data(&reply(), 160.0), Action::Send(_)));
+    assert!(matches!(s.data(&reply(), 160.0), Action::Connected { .. }));
 }
 
 #[test]
@@ -168,15 +172,33 @@ fn job_matches_ptouch_core() {
     black_pixel(&mut img, 3, 1, 0);
     let expected = ptouch_core::protocol::build_print_job(
         &raster_lines(&img, 3, 76, 76).unwrap(),
-        ptouch_core::pt_d610bt_bluetooth_flags(),
+        ptouch_core::pt_d610bt_flags(),
         &ptouch_core::protocol::JobOptions {
             media_width: 12,
             ..Default::default()
         },
     );
     assert_eq!(chunks, expected);
-    assert_eq!(after, Action::Read { timeout_ms: 30_000 });
-    assert_eq!(s.data(&ready(), 3_000.0), Action::Printed);
+    // No shorter silence limit than the whole job's, which started at 1 s.
+    assert_eq!(
+        after,
+        Action::Read {
+            timeout_ms: 599_000
+        }
+    );
+    assert_eq!(s.data(&done(), 3_000.0), Action::Printed);
+}
+
+#[test]
+fn only_a_completion_report_confirms_the_label() {
+    let mut s = connected();
+    let first = start_print(&mut s);
+    send_job(&mut s, first);
+    // ready() would satisfy the Bluetooth handshake; over USB it can arrive
+    // between internal buffers, before the label has printed.
+    assert!(matches!(s.data(&ready(), 3_000.0), Action::Read { .. }));
+    assert!(matches!(s.data(&[], 3_100.0), Action::Read { .. }));
+    assert_eq!(s.data(&done(), 3_200.0), Action::Printed);
 }
 
 #[test]
@@ -199,7 +221,7 @@ fn silence_after_job_is_unconfirmed() {
     let mut s = connected();
     let first = start_print(&mut s);
     send_job(&mut s, first);
-    assert_eq!(failed(s.timeout(32_000.0)).0, FailKind::Unconfirmed);
+    assert_eq!(failed(s.timeout(601_100.0)).0, FailKind::Unconfirmed);
 }
 
 #[test]
@@ -227,7 +249,7 @@ fn second_label_rechecks_the_printer() {
     let mut s = connected();
     let first = start_print(&mut s);
     send_job(&mut s, first);
-    s.data(&ready(), 3_000.0);
+    s.data(&done(), 3_000.0);
     assert_eq!(
         s.print(&white(3, 76), 3, 76, 12, 4_000.0),
         Action::Send(ptouch_core::protocol::cmd_status_request())

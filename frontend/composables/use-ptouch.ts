@@ -1,5 +1,5 @@
 import { printBatch, type LabelImage, type Session } from "~/lib/ptouch/driver";
-import { choosePort, openLink, serialSupported, type SerialPortLike } from "~/lib/ptouch/serial";
+import { chooseDevice, openLink, usbSupported, type UsbDeviceLike } from "~/lib/ptouch/usb";
 
 // One printer, one job: shared by every caller.
 const busy = ref(false);
@@ -23,11 +23,11 @@ async function decodeLabel(png: Blob): Promise<LabelImage> {
 
 export function usePtouch() {
   /**
-   * Print rendered labels on a PT-D610BT. `choosePort` must have been called
+   * Print rendered labels on a PT-D610BT. `chooseDevice` must have been called
    * from the click that started this.
    */
   async function printLabels(options: {
-    port: SerialPortLike;
+    device: UsbDeviceLike;
     labels: Array<() => Promise<Blob>>;
     tapeMm: number;
     onProgress?: (printed: number, total: number) => void;
@@ -40,25 +40,18 @@ export function usePtouch() {
       return await printBatch({
         ...options,
         session,
-        open: () => openLink(options.port),
+        open: () => openLink(options.device),
         labels: options.labels.map(render => async () => decodeLabel(await render())),
       });
-    } catch (error) {
-      // A port that would not talk to a PT-D610BT should not be reused silently.
-      const kind = (error as { kind?: string }).kind;
-      if (kind === "disconnected" || kind === "no_reply" || kind === "unexpected_model") {
-        await options.port.forget?.();
-      }
-      throw error;
     } finally {
       busy.value = false;
     }
   }
 
   return {
-    supported: serialSupported(),
+    supported: usbSupported(),
     busy: readonly(busy),
-    choosePort,
+    chooseDevice,
     printLabels,
   };
 }

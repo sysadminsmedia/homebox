@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Huang Rui <vowstar@gmail.com>
 // SPDX-FileCopyrightText: Dominic Radermacher and the ptouch-print contributors
 //
-// Ported from ptouch-rs, crates/ptouch-core/src/session.rs (`init`,
-// `read_bluetooth_status`, `receive_print_status_bounded` and
-// `print_status_is_ready`), as a state machine for a host that cannot block.
+// Ported from ptouch-rs, crates/ptouch-core/src/session.rs (the USB paths of
+// `init`, `get_status` and `receive_print_completion`), as a state machine for
+// a host that cannot block.
 
-//! The PT-D610BT print sequence with no I/O.
+//! The PT-D610BT USB print sequence with no I/O.
 //!
 //! The host calls [`Session::connect`] or [`Session::print`], then carries out
 //! the returned [`Action`] and reports back: [`Session::sent`] after a `Send`,
@@ -23,7 +23,6 @@ use crate::raster::raster_lines;
 const DRAIN_TIMEOUT_MS: u32 = 100;
 const DRAIN_LIMIT: usize = 4096;
 const STATUS_TIMEOUT_MS: f64 = 10_000.0;
-const PRINT_IDLE_TIMEOUT_MS: f64 = 30_000.0;
 const JOB_TIMEOUT_MS: f64 = 600_000.0;
 const MODEL_CODE: u8 = 0x7c;
 
@@ -68,17 +67,12 @@ enum Phase {
         deadline: f64,
         reply: Option<PrinterStatus>,
     },
-    SendNotify {
-        tape_mm: u8,
-    },
     SendJob {
         rest: VecDeque<Vec<u8>>,
         started: f64,
     },
-    AwaitReady {
+    AwaitDone {
         started: f64,
-        last_data: f64,
-        waiting_for_cut: bool,
     },
 }
 
@@ -157,7 +151,6 @@ impl Session {
                 };
                 read(STATUS_TIMEOUT_MS)
             }
-            Phase::SendNotify { tape_mm } => Action::Connected { tape_mm },
             Phase::SendJob { rest, started } => self.send_next(rest, started, now),
             _ => self.fail(FailKind::Printer, "Nothing was being sent".into()),
         }
@@ -179,14 +172,9 @@ impl Session {
                 }
             }
             Phase::AwaitStatus { deadline, reply } => self.status_data(bytes, deadline, reply, now),
-            Phase::AwaitReady {
-                started,
-                last_data,
-                waiting_for_cut,
-            } => {
-                let last_data = if bytes.is_empty() { last_data } else { now };
+            Phase::AwaitDone { started } => {
                 self.frames.extend_from_slice(bytes);
-                self.completion(started, last_data, waiting_for_cut, now)
+                self.completion(started, now)
             }
             _ => self.fail(FailKind::Printer, "No data was expected".into()),
         }
@@ -203,7 +191,7 @@ impl Session {
                 ..
             } => self.accept(status, now),
             Phase::AwaitStatus { .. } => self.no_reply(),
-            Phase::AwaitReady { .. } => self.unconfirmed(),
+            Phase::AwaitDone { .. } => self.unconfirmed(),
             _ => self.fail(FailKind::Printer, "No reply was expected".into()),
         }
     }
@@ -255,16 +243,15 @@ impl Session {
         Some(Ok(status))
     }
 
-    /// Fail on an error or power-off report; otherwise say whether the printer
-    /// is waiting for the next page.
-    fn check_ready(&mut self, status: &PrinterStatus) -> Result<bool, Action> {
+    /// Fail on an error or power-off report.
+    fn check_error(&mut self, status: &PrinterStatus) -> Result<(), Action> {
         if status.has_error() || status.status_type == 0x02 {
             return Err(self.fail(FailKind::Printer, status.error_description()));
         }
         if status.status_type == 0x04 {
             return Err(self.fail(FailKind::Printer, "Printer turned off".into()));
         }
-        Ok(status.is_waiting_to_receive())
+        Ok(())
     }
 
     fn status_data(
@@ -305,13 +292,12 @@ impl Session {
 
     /// Act on the answer to a status request.
     fn accept(&mut self, status: PrinterStatus, now: f64) -> Action {
-        if let Err(failed) = self.check_ready(&status) {
+        if let Err(failed) = self.check_error(&status) {
             return failed;
         }
         let loaded = status.media_width;
         let Some(label) = self.label.take() else {
-            self.phase = Phase::SendNotify { tape_mm: loaded };
-            return Action::Send(protocol::cmd_auto_status_notification(true));
+            return Action::Connected { tape_mm: loaded };
         };
         if loaded != label.tape_mm {
             let found = match loaded {
@@ -328,7 +314,7 @@ impl Session {
         }
         let job = protocol::build_print_job(
             &label.lines,
-            ptouch_core::pt_d610bt_bluetooth_flags(),
+            ptouch_core::pt_d610bt_flags(),
             &JobOptions {
                 media_width: loaded,
                 ..JobOptions::default()
@@ -352,53 +338,33 @@ impl Session {
             }
             None => {
                 self.frames.clear();
-                self.completion(started, now, false, now)
+                self.completion(started, now)
             }
         }
     }
 
-    fn completion(
-        &mut self,
-        started: f64,
-        last_data: f64,
-        mut waiting_for_cut: bool,
-        now: f64,
-    ) -> Action {
+    /// Only the "printing completed" report confirms a label: the printer can
+    /// look ready between internal buffers, before the last lines print.
+    fn completion(&mut self, started: f64, now: f64) -> Action {
         while let Some(popped) = self.pop_status() {
             let status = match popped {
                 Ok(status) => status,
                 Err(failed) => return failed,
             };
-            if status.is_cut_wait_started() {
-                waiting_for_cut = true;
-            } else if status.is_cut_wait_finished() {
-                waiting_for_cut = false;
+            if let Err(failed) = self.check_error(&status) {
+                return failed;
             }
-            match self.check_ready(&status) {
-                Ok(true) => {
-                    self.label = None;
-                    return Action::Printed;
-                }
-                Ok(false) => {}
-                Err(failed) => return failed,
+            if status.status_type == 0x01 {
+                self.label = None;
+                return Action::Printed;
             }
         }
-        let total = JOB_TIMEOUT_MS - (now - started);
-        // Nothing arrives while the printer waits for the tape to be cut.
-        let idle = if waiting_for_cut {
-            PRINT_IDLE_TIMEOUT_MS
-        } else {
-            PRINT_IDLE_TIMEOUT_MS - (now - last_data)
-        };
-        if total <= 0.0 || idle <= 0.0 {
+        let remaining = JOB_TIMEOUT_MS - (now - started);
+        if remaining <= 0.0 {
             return self.unconfirmed();
         }
-        self.phase = Phase::AwaitReady {
-            started,
-            last_data,
-            waiting_for_cut,
-        };
-        read(idle.min(total))
+        self.phase = Phase::AwaitDone { started };
+        read(remaining)
     }
 }
 

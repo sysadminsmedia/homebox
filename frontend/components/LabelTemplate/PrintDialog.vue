@@ -413,7 +413,7 @@
     }
   }
 
-  // --- P-touch over Web Serial ------------------------------------------------
+  // --- P-touch over WebUSB ----------------------------------------------------
   const ptouchProgress = ref("");
   let ptouchAbort: AbortController | undefined;
 
@@ -442,12 +442,12 @@
     const needed = tapeMm.value;
     if (!needed) return;
 
-    let port;
+    let device;
     try {
       // First, while the click still counts as a user gesture.
-      port = await ptouch.choosePort();
+      device = await ptouch.chooseDevice();
     } catch {
-      return; // the user closed the port chooser
+      return; // the user closed the device chooser
     }
 
     // Render each entity once, however many copies it needs.
@@ -464,7 +464,7 @@
     ptouchProgress.value = progress(1);
     try {
       const result = await ptouch.printLabels({
-        port,
+        device,
         labels,
         tapeMm: needed,
         signal: ptouchAbort.signal,

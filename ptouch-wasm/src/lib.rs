@@ -2,7 +2,7 @@
 //! PT-D610BT printing for the browser: rasterising and the print sequence.
 //! Nothing here does I/O; see `session` for how the host drives it.
 
-pub mod raster;
-pub mod session;
 #[cfg(target_arch = "wasm32")]
 mod bindings;
+pub mod raster;
+pub mod session;

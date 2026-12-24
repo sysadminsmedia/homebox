@@ -1,6 +1,7 @@
 # P-touch printing from the browser
 
-Status: awaiting approval. Date: 2026-12-23.
+Status: approved. Date: 2026-12-23. Revised 2026-12-24: the transport changed
+from Bluetooth (Web Serial) to USB (WebUSB); see "Why not Bluetooth".
 
 ## Intent
 
@@ -11,7 +12,7 @@ Editor designs: an asset tag, a bin barcode and a bin QR label.
 
 ## Goals
 
-- Connect to a paired PT-D610BT over Bluetooth and print from the existing print
+- Connect to a PT-D610BT over a USB cable and print from the existing print
   dialog, for items and locations, with per-entity copy counts.
 - Design these labels in the existing label template editor, on 12 mm and 24 mm
   tape, with a length that fits the content.
@@ -23,7 +24,9 @@ Editor designs: an asset tag, a bin barcode and a bin QR label.
 - Importing `.lbx` files.
 - Other printer models. Code that is model-specific is kept in one place, but
   only the PT-D610BT is supported and tested.
-- USB (WebUSB), and iPhone, iPad, Firefox or Safari.
+- Bluetooth, and iPhone, iPad, Firefox or Safari.
+- Windows and Linux. Their own printer drivers usually hold the USB device;
+  neither has been tried.
 - Quick print (the one-click button stays server-side only), chain printing,
   precut and print quality options.
 - New fonts. The renderer keeps using Go Regular and Go Bold.
@@ -36,17 +39,21 @@ Editor designs: an asset tag, a bin barcode and a bin QR label.
 
 ## Constraints
 
-- **Web Bluetooth cannot be used.** It only speaks Bluetooth Low Energy, and the
-  PT-D610BT uses classic Bluetooth with the serial port profile
-  ([Brother specifications](https://support.brother.com/g/b/spec.aspx?c=us&lang=en&prod=d610bteus)).
-  The transport is the Web Serial API, in Chrome or Edge 117 or later.
-- Web Serial needs HTTPS or `localhost`.
-- Homebox sends `Permissions-Policy: serial=()`, which blocks Web Serial. It
-  becomes `serial=(self)` in `backend/internal/web/mid/security.go`.
-- ptouch-rs supports this printer over Bluetooth on Linux only. Printing from
-  macOS is unproven until the hardware test below passes.
+- The transport is the WebUSB API, in Chrome or Edge, which needs HTTPS or
+  `localhost`. The printer is USB `04f9:20e1`.
+- Homebox sends `Permissions-Policy: usb=()`, which blocks WebUSB. It becomes
+  `usb=(self)` in `backend/internal/web/mid/security.go`.
 - ptouch-core is GPL-3.0-or-later. Homebox is AGPL-3.0, and GPL-3.0 section 13
   permits combining them. Vendored files keep their headers and license.
+
+## Why not Bluetooth
+
+The first build used Web Serial over Bluetooth, since Web Bluetooth only speaks
+Low Energy and this printer uses classic Bluetooth. On the MacBook the serial
+port carried data only once after each pairing: a later open succeeded but
+macOS never reconnected, so the printer did not reply. A script reproduced this
+without the browser. Chrome's own Bluetooth port failed to open. A WebUSB test
+page then got 15 valid status replies out of 15, across page reloads.
 
 ## Approaches
 
@@ -62,7 +69,7 @@ Editor designs: an asset tag, a bin barcode and a bin QR label.
 **How ptouch-rs runs in a browser** (builder's call, made here)
 
 ptouch-core's print sequence (`session.rs`) blocks while it waits for the
-printer, and browser serial access is asynchronous.
+printer, and browser USB access is asynchronous.
 
 - **Chosen:** reuse its pure code (command building, status parsing, tape table)
   and rewrite only the sequence as a Rust state machine that never waits. A thin
@@ -75,10 +82,9 @@ printer, and browser serial access is asynchronous.
 
 ### 1. Hardware test (first, throwaway)
 
-A single static page, served on `localhost`, that opens the printer with Web
-Serial, sends ptouch-rs's init and status request, and shows the 32-byte reply.
-Run on the MacBook. Pass: the reply starts `80 20 42 30 7c` and reports the
-loaded tape width. If it fails, stop and redesign the transport.
+A static page on `localhost` that opens the printer with WebUSB, sends
+ptouch-rs's init and status request five times over, and shows the replies.
+Pass: every reply starts `80 20 42 30 7c` and reports the loaded tape width.
 
 ### 2. WASM module: `ptouch-wasm/`
 
@@ -87,7 +93,7 @@ A new top-level Rust crate, next to `mcp-apps/`.
 - `vendor/ptouch-core/`: copied from ptouch-rs commit
   `78d249566620e24142df18c50e99138713b8be1e`. Only the pure modules are copied;
   USB, network and the blocking session code are left out. The one addition
-  exposes the PT-D610BT Bluetooth model profile. A `README` records the commit
+  exposes the PT-D610BT model profile. A `README` records the commit
   and changes.
 - `src/`: `wasm-bindgen` wrapper with no I/O.
   - `raster(rgba, width, height, tapeDots)`: threshold at 50% luminance, then
@@ -97,25 +103,24 @@ A new top-level Rust crate, next to `mcp-apps/`.
     expiries, and returns the next action: send these bytes, wait up to N ms,
     done, or failed with a reason.
 
-The sequence follows `session.rs` for this printer:
+The sequence follows the USB path of `session.rs` for this printer:
 
 1. Discard stale input.
 2. Send init, then a status request (10 s timeout). Check the model code is
    `0x7c` and no error is reported.
-3. Enable automatic status notifications.
-4. Check the loaded tape matches the template's tape.
-5. Send the job from `protocol::build_print_job` (media width from the status,
+3. Check the loaded tape matches the template's tape.
+4. Send the job from `protocol::build_print_job` (media width from the status,
    cut after each label).
-6. Read status packets until the printer says it is ready again. Give up after
-   30 s of silence or 10 minutes in total.
+5. Read status packets until the printer reports printing completed. A phase
+   change alone does not count. Give up after 10 minutes.
 
-Each label repeats steps 4 to 6 and re-reads status first, so a cassette swapped
+Each label repeats steps 3 to 5 and re-reads status first, so a cassette swapped
 mid-batch stops the batch.
 
 ### 3. Browser transport and printing
 
-- A composable in `frontend/composables/` owns the serial port. It reconnects to
-  a previously permitted port, and otherwise asks for one from the Print click
+- A composable in `frontend/composables/` owns the USB device. It reuses a
+  previously permitted printer, and otherwise asks for one from the Print click
   (the browser requires a user gesture).
 - The WASM module is loaded only when P-touch printing is used.
 - For each entity it requests one PNG from the existing render endpoints, then
@@ -160,7 +165,7 @@ A location with no asset ID prints the bin barcode label without a barcode.
 ### 6. Print dialog
 
 A new destination, **P-touch (this browser)**, shown for tape templates. In a
-browser without Web Serial it is disabled and says to use Chrome or Edge. It is
+browser without WebUSB it is disabled and says to use Chrome or Edge. It is
 separate from the server-side label printer and the existing browser print,
 which are unchanged. New text goes in `frontend/locales/en.json`.
 
@@ -168,7 +173,7 @@ which are unchanged. New text goes in `frontend/locales/en.json`.
 
 | Situation | What happens |
 | --- | --- |
-| No port chosen or permission refused | Stay in the dialog; nothing sent |
+| No printer chosen or permission refused | Stay in the dialog; nothing sent |
 | Wrong tape width | Nothing sent; message names loaded and required widths |
 | Printer error (cover, tape end, cutter) | Stop; show ptouch-rs's description |
 | No confirmation or disconnect after sending | Stop; say the label may or may not have printed and to check before retrying |
@@ -191,13 +196,13 @@ Nothing is retried automatically. A batch reports how many labels were confirmed
   timeouts.
 - Go: tape preset heights, auto length, whole-dot barcode scaling, and that
   non-tape templates render the same as before.
-- Frontend: lint and type check; the serial composable against a fake port.
+- Frontend: lint and type check; the USB transport against a fake device.
 - By you, on the printer: all three starters print, scan and look right; a wrong
   tape and an open cover report properly.
 
 ## Decided by you
 
-- Web Serial instead of Web Bluetooth; printing from a MacBook.
+- USB instead of Bluetooth, replacing it; printing from a MacBook.
 - Approach A.
 - Free fonts already in Homebox.
 

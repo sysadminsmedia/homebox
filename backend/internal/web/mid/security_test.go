@@ -46,14 +46,14 @@ func TestSecurityHeadersUsesStandardCrossOriginNames(t *testing.T) {
 	}
 }
 
-// Web Serial drives the browser's label printing (frontend/lib/ptouch).
-func TestSecurityHeadersAllowSameOriginSerial(t *testing.T) {
+// WebUSB drives the browser's label printing (frontend/lib/ptouch).
+func TestSecurityHeadersAllowSameOriginUSB(t *testing.T) {
 	rec := httptest.NewRecorder()
 	SecurityHeaders()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	policy := rec.Header().Get("Permissions-Policy")
-	for _, want := range []string{"serial=(self)", "usb=()"} {
+	for _, want := range []string{"usb=(self)", "serial=()"} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("Permissions-Policy lacks %q: %s", want, policy)
 		}

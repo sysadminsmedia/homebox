@@ -791,7 +791,7 @@
                 "label_printer_hint": "Configured on the server",
                 "server_print_disabled_hint": "Admins can enable server printing with HBOX_LABEL_MAKER_PRINT_COMMAND.",
                 "ptouch": "P-touch (this browser)",
-                "ptouch_hint": "PT-D610BT with {width} mm tape, over Bluetooth",
+                "ptouch_hint": "PT-D610BT with {width} mm tape, over USB",
                 "ptouch_unsupported": "P-touch printing needs Chrome or Edge on a computer",
                 "ptouch_progress": "Printing label {label} of {total}"
             },
@@ -814,7 +814,7 @@
                 "printer": "The printer reported: {detail}",
                 "unconfirmed": "The label may or may not have printed. Check the printer before trying again.",
                 "unexpected_model": "Only the Brother PT-D610BT is supported.",
-                "unreachable": "Couldn't reach the printer. Check that it is on, then pick its port (PT-D610BT) again.",
+                "unreachable": "Couldn't reach the printer. Check that it is on and connected to this computer with a USB cable, and that no other app is using it.",
                 "cancelled": "Stopped after {printed} of {total} labels.",
                 "count": "{printed} of {total} labels printed."
             }

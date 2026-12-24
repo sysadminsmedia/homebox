@@ -35,8 +35,9 @@ This page tracks what the label template system does today and what is planned. 
   **Download** (PNG, or PDF for several labels or sheets).
 - Bulk print from any item list, including a bulk Quick print; batch print page for items or locations with print
   order, copies, sheet options (skip first, cut guides, paper size) and a first-sheet preview.
-- HomeBox does not print directly: there is no IPP/CUPS/Brother support and no WebUSB or Web Bluetooth. Server-side
-  printing goes through the configured print command.
+- **P-touch (this browser)**: tape templates print straight from the browser to a Brother PT-D610BT over WebUSB
+  (`ptouch-wasm/`, `frontend/lib/ptouch/`). The server has no IPP/CUPS/Brother support; server-side printing goes
+  through the configured print command.
 
 ## Backend notes
 
@@ -44,7 +45,7 @@ This page tracks what the label template system does today and what is planned. 
   and images onto an RGBA image at the template DPI. Image elements accept `data:` URLs only; remote URLs are not
   fetched.
 - Printing: template printing calls the labelmaker print-command runner (`labelmaker.PrintPNG`) with the rendered PNG.
-  HomeBox never speaks a printer protocol.
+  The server never speaks a printer protocol.
 - Sheets: `pdf_renderer.go` places labels on Avery-style layouts; `SkipLabels` offsets the first sheet and a nil
   entity leaves its slot empty. A template's own `sheet_layout` overrides its preset's, and `offset_x`/`offset_y`
   are added to the margins (`sheetLayoutFor` and `pdfOptionsFor` in the handler).

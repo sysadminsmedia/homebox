@@ -1,5 +1,8 @@
 # P-touch Web Printing Implementation Plan
 
+> Revised 2026-12-24: the transport is now WebUSB, not Web Serial over Bluetooth.
+> Where this plan and the spec differ, the spec is current.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Print Homebox labels on a Brother PT-D610BT from desktop Chrome, using ptouch-rs compiled to WASM.
