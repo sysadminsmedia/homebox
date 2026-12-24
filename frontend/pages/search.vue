@@ -36,6 +36,87 @@
   const api = useUserApi();
   const loading = useMinLoader(500);
   const items = ref<EntitySummary[]>([]);
+  const imageSearchEnabled = ref(false);
+  const queryImage = ref<File | null>(null);
+  const imagePreview = ref("");
+  type Point = { x: number; y: number };
+  type ROI = { x: number; y: number; width: number; height: number };
+  const queryROI = ref<ROI | null>(null);
+  const dragStart = ref<Point | null>(null);
+  const dragEnd = ref<Point | null>(null);
+  function roiBetween(a: Point, b: Point): ROI {
+    return {
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      width: Math.abs(a.x - b.x),
+      height: Math.abs(a.y - b.y),
+    };
+  }
+  const displayedROI = computed(() =>
+    dragStart.value && dragEnd.value ? roiBetween(dragStart.value, dragEnd.value) : queryROI.value
+  );
+  function relativePoint(event: PointerEvent): Point {
+    const rect = (event.currentTarget as HTMLImageElement).getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+    };
+  }
+  function startCrop(event: PointerEvent) {
+    (event.currentTarget as HTMLImageElement).setPointerCapture(event.pointerId);
+    dragStart.value = relativePoint(event);
+    dragEnd.value = dragStart.value;
+  }
+  function moveCrop(event: PointerEvent) {
+    if (dragStart.value) dragEnd.value = relativePoint(event);
+  }
+  function finishCrop(event: PointerEvent) {
+    if (!dragStart.value) return;
+    const roi = roiBetween(dragStart.value, relativePoint(event));
+    dragStart.value = dragEnd.value = null;
+    if (roi.width < 0.05 || roi.height < 0.05) return;
+    queryROI.value = roi;
+    page.value = 1;
+    void search();
+  }
+  function clearCrop() {
+    queryROI.value = null;
+    page.value = 1;
+    void search();
+  }
+  function revokePreview() {
+    if (imagePreview.value) URL.revokeObjectURL(imagePreview.value);
+    imagePreview.value = "";
+  }
+  onUnmounted(revokePreview);
+  onMounted(async () => {
+    const { data } = await api.items.imageSearchCapability();
+    imageSearchEnabled.value = data?.enabled === true;
+  });
+  function chooseImage(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error("Choose an image smaller than 8 MiB");
+      input.value = "";
+      return;
+    }
+    revokePreview();
+    imagePreview.value = URL.createObjectURL(file);
+    queryROI.value = null;
+    queryImage.value = file;
+    page.value = 1;
+    void search();
+    input.value = "";
+  }
+  function clearImage() {
+    queryImage.value = null;
+    queryROI.value = null;
+    revokePreview();
+    page.value = 1;
+    void search();
+  }
   const total = ref(0);
 
   // Using useRouteQuery directly has two downsides
@@ -345,7 +426,7 @@
 
     await router.push({ query: push_query as LocationQueryRaw });
 
-    const { data, error } = await api.items.getAll({
+    const searchOptions = {
       q: query.value || "",
       parentIds: locIDs.value,
       entityTypeIds: effectiveEntityTypeIDs.value,
@@ -360,7 +441,16 @@
       orderBy: orderBy.value,
       orderDirection: orderDirection.value,
       fields,
-    });
+    };
+    const { data, error } = queryImage.value
+      ? await api.items.searchImage(
+          queryImage.value,
+          { ...searchOptions, q: undefined },
+          queryROI.value
+            ? [queryROI.value.x, queryROI.value.y, queryROI.value.width, queryROI.value.height].join(",")
+            : undefined
+        )
+      : await api.items.getAll(searchOptions);
 
     function resetItems() {
       page.value = Math.max(1, page.value - 1);
@@ -474,7 +564,45 @@
     <div v-if="locations && tags">
       <div class="flex flex-wrap items-end gap-4 md:flex-nowrap">
         <div class="w-full">
-          <Input v-model:model-value="query" :placeholder="$t('global.search')" class="h-12" />
+          <Input v-model:model-value="query" :placeholder="$t('global.search')" class="h-12" :disabled="!!queryImage" />
+          <div v-if="imageSearchEnabled" class="flex items-center gap-2">
+            <label class="cursor-pointer rounded border p-2">
+              Similar image (experimental)
+              <input class="sr-only" type="file" accept="image/png,image/jpeg,image/gif" @change="chooseImage" />
+            </label>
+            <Button v-if="queryImage" variant="outline" @click="clearImage">Clear image</Button>
+          </div>
+          <div v-if="queryImage" class="space-y-1">
+            <div class="relative inline-block">
+              <img
+                :src="imagePreview"
+                alt="Search image; drag to focus on an object"
+                draggable="false"
+                class="block max-h-48 max-w-full cursor-crosshair touch-none"
+                @pointerdown="startCrop"
+                @pointermove="moveCrop"
+                @pointerup="finishCrop"
+                @pointercancel="dragStart = dragEnd = null"
+              />
+              <div
+                v-if="displayedROI"
+                class="pointer-events-none absolute border-2 border-white bg-black/20"
+                :style="{
+                  left: displayedROI.x * 100 + '%',
+                  top: displayedROI.y * 100 + '%',
+                  width: displayedROI.width * 100 + '%',
+                  height: displayedROI.height * 100 + '%',
+                }"
+              />
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span>Drag over the object to focus search.</span>
+              <Button v-if="queryROI" size="sm" variant="outline" @click="clearCrop">Whole photo</Button>
+            </div>
+          </div>
+          <div v-if="byAssetId" class="pl-2 pt-2 text-sm">
+            <p>{{ $t("items.query_id", { id: parsedAssetId }) }}</p>
+          </div>
           <div v-if="byAssetId" class="pl-2 pt-2 text-sm">
             <p>{{ $t("items.query_id", { id: parsedAssetId }) }}</p>
           </div>

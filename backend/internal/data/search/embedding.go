@@ -56,16 +56,34 @@ type cachedGroup struct {
 // embeddings stored in entity_embeddings (SQLite BLOB / PostgreSQL BYTEA) with
 // resilient DatabaseEngine fallback.
 type EmbeddingEngine struct {
-	provider        embed.Provider
-	db              *ent.Client
-	dialect         string
-	fallback        *DatabaseEngine
-	maxHits         int
-	minScore        float64
-	hybrid          bool
-	queryTimeout    time.Duration
-	indexTimeout    time.Duration
-	circuitCooldown time.Duration
+	provider            embed.Provider
+	db                  *ent.Client
+	dialect             string
+	fallback            *DatabaseEngine
+	maxHits             int
+	minScore            float64
+	hybrid              bool
+	experimental        bool
+	lexicalWeight       float64
+	semanticWeight      float64
+	identityWeight      float64
+	rerankWeight        float64
+	imageSearch         bool
+	imageJoint          bool
+	imageJointWeight    float64
+	imageCrossModal     bool
+	imageSemanticWeight float64
+	imageTextMinScore   float64
+	imageProvider       embed.ImageProvider
+	imageCacheMu        sync.Mutex
+	imageCacheBytes     int
+	imageCache          map[string][][]float32
+	imageRegions        bool
+	imageMaxRegions     int
+	regionProvider      embed.RegionProvider
+	queryTimeout        time.Duration
+	indexTimeout        time.Duration
+	circuitCooldown     time.Duration
 
 	// In-memory vector cache per group, guarded by cacheMu.
 	cacheMu sync.RWMutex
@@ -134,15 +152,41 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		maxHits:         maxHits,
 		minScore:        minScore,
 		hybrid:          cfg.Hybrid,
-		queryTimeout:    queryTimeout,
-		indexTimeout:    indexTimeout,
-		circuitCooldown: cooldown,
-		cache:           map[uuid.UUID]*cachedGroup{},
-		qcache:          newQueryLRUCache(embeddingQueryCache),
-		pendingGroups:   map[uuid.UUID]struct{}{},
-		wakeCh:          make(chan struct{}, 1),
-		ctx:             ctx,
-		cancel:          cancel,
+		experimental:    cfg.Experimental,
+		lexicalWeight:   cfg.LexicalWeight,
+		semanticWeight:  cfg.SemanticWeight,
+		identityWeight:  cfg.IdentityWeight,
+		rerankWeight:    cfg.RerankWeight,
+		imageSearch:     cfg.ImageSearch,
+		imageCrossModal: cfg.ImageCrossModal,
+		imageJoint:      cfg.ImageJoint, imageJointWeight: cfg.ImageJointWeight,
+		imageSemanticWeight: cfg.ImageSemanticWeight,
+		imageTextMinScore:   cfg.ImageTextMinScore,
+		queryTimeout:        queryTimeout,
+		indexTimeout:        indexTimeout,
+		circuitCooldown:     cooldown,
+		cache:               map[uuid.UUID]*cachedGroup{},
+		qcache:              newQueryLRUCache(embeddingQueryCache),
+		pendingGroups:       map[uuid.UUID]struct{}{},
+		wakeCh:              make(chan struct{}, 1),
+		ctx:                 ctx,
+		cancel:              cancel,
+	}
+
+	if cfg.ImageSearch {
+		e.imageProvider = embed.LocalImageProvider{}
+		if cfg.ImageEndpoint != "" {
+			e.imageProvider = embed.NewHTTPImageProvider(cfg)
+		}
+		e.imageCache = map[string][][]float32{}
+		e.imageRegions = cfg.ImageRegions
+		e.imageMaxRegions = cfg.ImageMaxRegions
+		if cfg.ImageRegionEndpoint != "" {
+			e.regionProvider = embed.NewHTTPRegionProvider(cfg)
+		}
+	}
+	if e.experimental && e.lexicalWeight == 0 && e.semanticWeight == 0 {
+		e.lexicalWeight, e.semanticWeight = 1.2, 1
 	}
 
 	if bus != nil {
@@ -198,6 +242,9 @@ func (e *EmbeddingEngine) Predicate(ctx context.Context, gid uuid.UUID, query st
 //  2. Semantic vector hits (score >= minScore), descending cosine similarity.
 //  3. Remaining keyword-only hits scored by cached vectors (unindexed last).
 func (e *EmbeddingEngine) Rank(ctx context.Context, gid uuid.UUID, query string) (predicate.Entity, []uuid.UUID, error) {
+	if e.experimental {
+		return e.RankEligible(ctx, gid, query, nil)
+	}
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" || len(Tokenize(trimmed)) == 0 {
 		return nil, nil, nil
@@ -529,12 +576,11 @@ func (e *EmbeddingEngine) ReindexAll(ctx context.Context) error {
 // its in-memory vector cache. Deleted entities are removed automatically by ON
 // DELETE CASCADE.
 func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error {
-	entities, err := e.db.Entity.Query().
-		Where(entity.HasGroupWith(group.ID(gid))).
-		Order(ent.Asc(entity.FieldID)).
-		WithTag().
-		WithFields().
-		All(ctx)
+	query := e.db.Entity.Query().Where(entity.HasGroupWith(group.ID(gid))).Order(ent.Asc(entity.FieldID)).WithTag().WithFields()
+	if e.experimental {
+		query.WithParent().WithEntityType().WithLocation()
+	}
+	entities, err := query.All(ctx)
 	if err != nil {
 		return fmt.Errorf("embedding reindex: loading entities: %w", err)
 	}
@@ -544,19 +590,35 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		return fmt.Errorf("embedding reindex: loading existing hashes: %w", err)
 	}
 
+	var contextDocs map[uuid.UUID]experimentalDoc
+	if e.experimental {
+		contextDocs, err = e.experimentalDocs(ctx, gid, entities)
+		if err != nil {
+			return err
+		}
+	}
 	type pendingItem struct {
-		id   uuid.UUID
-		text string
-		hash string
+		id       uuid.UUID
+		text     string
+		identity string
+		hash     string
 	}
 	toEmbed := make([]pendingItem, 0)
 	for _, row := range entities {
 		text := buildEmbeddingText(row)
-		hash := hashEmbeddingText(text)
+		identity := ""
+		if e.experimental {
+			doc := contextDocs[row.ID]
+			identity, text = doc.identity, doc.detail
+		}
+		hash := hashEmbeddingText(identity + "\x00" + text)
+		if !e.experimental {
+			hash = hashEmbeddingText(text)
+		}
 		if prev, ok := existingHashes[row.ID]; ok && prev == hash {
 			continue
 		}
-		toEmbed = append(toEmbed, pendingItem{id: row.ID, text: text, hash: hash})
+		toEmbed = append(toEmbed, pendingItem{id: row.ID, text: text, identity: identity, hash: hash})
 	}
 
 	batchSize := e.provider.MaxBatchSize()
@@ -564,6 +626,9 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		batchSize = 32
 	}
 
+	if e.experimental && batchSize > 1 {
+		batchSize /= 2
+	}
 	var firstErr error
 	for start := 0; start < len(toEmbed); start += batchSize {
 		if ctx.Err() != nil {
@@ -574,13 +639,40 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 			end = len(toEmbed)
 		}
 		chunk := toEmbed[start:end]
-		texts := make([]string, len(chunk))
-		for i, item := range chunk {
-			texts[i] = item.text
+		texts := make([]string, 0, len(chunk)*2)
+		for _, item := range chunk {
+			if e.experimental {
+				texts = append(texts, item.identity)
+			}
+			texts = append(texts, item.text)
 		}
 
 		reqCtx, cancel := context.WithTimeout(ctx, e.indexTimeout)
-		vecs, err := e.provider.EmbedDocuments(reqCtx, texts)
+		var vecs [][]float32
+		var err error
+		if e.experimental && e.provider.MaxBatchSize() == 1 {
+			for _, t := range texts {
+				var part [][]float32
+				part, err = e.provider.EmbedDocuments(reqCtx, []string{t})
+				if err != nil {
+					break
+				}
+				vecs = append(vecs, part...)
+			}
+		} else {
+			vecs, err = e.provider.EmbedDocuments(reqCtx, texts)
+		}
+		if err == nil && len(vecs) != len(texts) {
+			err = fmt.Errorf("embedding provider returned wrong vector count")
+		}
+		if err == nil && e.experimental {
+			for _, v := range vecs {
+				if len(v) != e.provider.Dimensions() {
+					err = fmt.Errorf("embedding provider returned wrong vector length")
+					break
+				}
+			}
+		}
 		cancel()
 		if err != nil {
 			log.Warn().Err(err).Str("group_id", gid.String()).Int("batch_start", start).Int("batch_size", len(chunk)).Msg("embedding reindex: batch failed")
@@ -591,7 +683,11 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		}
 
 		for i, item := range chunk {
-			if err := e.upsertEmbedding(ctx, item.id, gid, item.hash, vecs[i]); err != nil {
+			v := vecs[i]
+			if e.experimental {
+				v = append(append([]float32(nil), vecs[i*2]...), vecs[i*2+1]...)
+			}
+			if err := e.upsertEmbedding(ctx, item.id, gid, item.hash, v); err != nil {
 				log.Warn().Err(err).Str("entity_id", item.id.String()).Msg("embedding reindex: upsert failed")
 				if firstErr == nil {
 					firstErr = err
@@ -616,8 +712,8 @@ func (e *EmbeddingEngine) loadExistingHashes(ctx context.Context, gid uuid.UUID)
 		Where(entsql.And(
 			entsql.EQ("group_id", gid),
 			entsql.EQ("provider", e.provider.Name()),
-			entsql.EQ("model", e.provider.Model()),
-			entsql.EQ("dimensions", e.provider.Dimensions()),
+			entsql.EQ("model", e.storageModel()),
+			entsql.EQ("dimensions", e.storageDimensions()),
 		))
 	q, args := sel.Query()
 	rows, err := e.db.Sql().QueryContext(ctx, q, args...)
@@ -655,8 +751,8 @@ func (e *EmbeddingEngine) upsertEmbedding(ctx context.Context, entityID, gid uui
 		Arg(entityID).WriteString(", ").
 		Arg(gid).WriteString(", ").
 		Arg(e.provider.Name()).WriteString(", ").
-		Arg(e.provider.Model()).WriteString(", ").
-		Arg(e.provider.Dimensions()).WriteString(", ").
+		Arg(e.storageModel()).WriteString(", ").
+		Arg(e.storageDimensions()).WriteString(", ").
 		Arg(hash).WriteString(", ").
 		Arg(encoded).WriteString(", ").
 		Arg(now).
@@ -720,8 +816,8 @@ func (e *EmbeddingEngine) loadGroupCache(ctx context.Context, gid uuid.UUID) (*c
 		Where(entsql.And(
 			entsql.EQ("group_id", gid),
 			entsql.EQ("provider", e.provider.Name()),
-			entsql.EQ("model", e.provider.Model()),
-			entsql.EQ("dimensions", e.provider.Dimensions()),
+			entsql.EQ("model", e.storageModel()),
+			entsql.EQ("dimensions", e.storageDimensions()),
 		))
 	q, args := sel.Query()
 	rows, err := e.db.Sql().QueryContext(ctx, q, args...)

@@ -129,6 +129,22 @@ export class ItemsApi extends BaseAPI {
     return payload;
   }
 
+  imageSearchCapability() {
+    return this.http.get<{ enabled: boolean }>({
+      url: route("/entities/search/image"),
+    });
+  }
+
+  searchImage(file: File, q: ItemsQuery = {}, roi?: string) {
+    const data = new FormData();
+    data.append("file", file);
+    if (roi) data.append("roi", roi);
+    return this.http.post<FormData, EntityListResult>({
+      url: route("/entities/search/image", q),
+      data,
+    });
+  }
+
   async create(item: EntityCreate) {
     const payload = await this.http.post<EntityCreate, EntityOut>({ url: route("/entities"), body: item });
     return payload;

@@ -1,0 +1,156 @@
+package repo
+
+import (
+	"context"
+	"errors"
+	"io"
+	"sort"
+
+	"github.com/google/uuid"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/attachment"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search/embed"
+	"gocloud.dev/blob"
+)
+
+var ErrImageSearchDisabled = errors.New("experimental image search is disabled")
+
+func (r *EntityRepository) ImageSearchEnabled() bool {
+	e, ok := r.search.(*search.EmbeddingEngine)
+	return ok && e.ImageSearchEnabled()
+}
+
+// rankImages receives the already group- and filter-scoped query. No remote
+// URLs are followed, only authenticated local attachment storage is read.
+func (r *EntityRepository) rankImages(ctx context.Context, gid uuid.UUID, qb *ent.EntityQuery, data []byte) ([]uuid.UUID, error) {
+	if !r.ImageSearchEnabled() {
+		return nil, ErrImageSearchDisabled
+	}
+	engine := r.search.(*search.EmbeddingEngine)
+	qvec, local, err := engine.ImageQueryVector(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := r.rankPhotoVectors(ctx, gid, qb, qvec, local, .5, nil)
+	if !local && errors.Is(err, embed.ErrImageProvider) {
+		// Recompute in fallback space, never mix incompatible scores.
+		qvec, err = (embed.LocalImageProvider{}).EmbedImage(ctx, data)
+		if err == nil {
+			ids, err = r.rankPhotoVectors(ctx, gid, qb, qvec, true, .5, nil)
+		}
+	}
+	return ids, err
+}
+
+// rankTextPhotos uses the learned encoder's text tower. A handcrafted or
+// unavailable encoder cannot produce a compatible query; ordinary text search
+// remains available. The repository passes the same filtered entity query as
+// conventional search, so photos from other tenants or excluded items cannot
+// consume the result cap.
+func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb *ent.EntityQuery, text string, identities map[uuid.UUID]string) (search.PhotoRankings, error) {
+	engine, ok := r.search.(*search.EmbeddingEngine)
+	if !ok || !engine.CrossModalEnabled() {
+		return search.PhotoRankings{}, nil
+	}
+	qvec, err := engine.ImageTextQueryVector(ctx, text)
+	if err != nil {
+		return search.PhotoRankings{}, err
+	}
+	independent, err := r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), nil)
+	out := search.PhotoRankings{Independent: independent}
+	if !engine.JointEnabled() || ctx.Err() != nil || err != nil {
+		return out, err
+	}
+	out.Joint, err = r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), identities)
+	// Unsupported joint modality leaves independent photo ranking intact.
+	return out, err
+}
+
+func (r *EntityRepository) rankPhotoVectors(ctx context.Context, gid uuid.UUID, qb *ent.EntityQuery, qvec []float32, local bool, minScore float32, identities map[uuid.UUID]string) ([]uuid.UUID, error) {
+	engine := r.search.(*search.EmbeddingEngine)
+	rows, err := qb.Clone().Order(ent.Asc("id")).WithAttachments(func(aq *ent.AttachmentQuery) {
+		aq.Where(attachment.TypeEQ(attachment.TypePhoto)).WithThumbnail()
+	}).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := blob.OpenBucket(ctx, r.attachments.GetConnString())
+	if err != nil {
+		return nil, err
+	}
+	defer bucket.Close()
+	type scored struct {
+		id    uuid.UUID
+		score float32
+	}
+	scores := []scored{}
+	var scanErr error
+scan:
+	for _, row := range rows {
+		if ctx.Err() != nil {
+			scanErr = ctx.Err()
+			break
+		}
+		best := float32(-1)
+		for _, a := range row.Edges.Attachments {
+			if a.MimeType == MimeTypeLinkURL {
+				continue
+			}
+			if thumb := a.Edges.Thumbnail; thumb != nil {
+				a = thumb
+			}
+			if a.Path == "" || a.MimeType == MimeTypeLinkURL {
+				continue
+			}
+			path := a.Path
+			load := func() ([]byte, error) {
+				reader, err := bucket.NewReader(ctx, r.attachments.GetFullPath(path), nil)
+				if err != nil {
+					return nil, err
+				}
+				defer reader.Close()
+				return io.ReadAll(io.LimitReader(reader, embed.MaxImageBytes+1))
+			}
+			var v [][]float32
+			var err error
+			if identities != nil {
+				v, err = engine.JointDocumentVectors(ctx, gid, path, identities[row.ID], load)
+			} else {
+				v, err = engine.ImageDocumentVectors(ctx, gid, path, local, load)
+			}
+			if ctx.Err() != nil {
+				scanErr = ctx.Err()
+				break scan
+			}
+			if errors.Is(err, embed.ErrImageProvider) {
+				return nil, err
+			}
+			if err != nil {
+				continue
+			}
+			if score := embed.BestRegionScore(qvec, v); score > best {
+				best = score
+			}
+		}
+		if best >= minScore {
+			scores = append(scores, scored{row.ID, best})
+		}
+	}
+	sort.Slice(scores, func(i, j int) bool {
+		if scores[i].score != scores[j].score {
+			return scores[i].score > scores[j].score
+		}
+		return scores[i].id.String() < scores[j].id.String()
+	})
+	if len(scores) > 1000 {
+		scores = scores[:1000]
+	}
+	ids := make([]uuid.UUID, 0, len(scores))
+	for _, s := range scores {
+		ids = append(ids, s.id)
+	}
+	// A bounded text-to-photo pass may use already-scored candidates. Uploaded
+	// image requests propagate cancellation instead of returning partial data.
+	return ids, scanErr
+}

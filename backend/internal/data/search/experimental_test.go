@@ -1,0 +1,106 @@
+package search
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+)
+
+func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	g2, et2 := newTestFixture(t, db)
+	other, err := db.Entity.Create().SetName("Vintage Minidisc player").SetGroup(g2).SetEntityType(et2).Save(ctx)
+	require.NoError(t, err)
+	lt, err := db.EntityType.Create().SetName("Room").SetGroup(g).SetIsLocation(true).Save(ctx)
+	require.NoError(t, err)
+	root, err := db.Entity.Create().SetName("123 Fictional Street").SetGroup(g).SetEntityType(lt).Save(ctx)
+	require.NoError(t, err)
+	loc, err := db.Entity.Create().SetName("Listening room").SetParent(root).SetGroup(g).SetEntityType(lt).Save(ctx)
+	require.NoError(t, err)
+	parent, err := db.Tag.Create().SetName("Audio").SetGroup(g).Save(ctx)
+	require.NoError(t, err)
+	child, err := db.Tag.Create().SetName("Retro media").SetParent(parent).SetGroup(g).Save(ctx)
+	require.NoError(t, err)
+	a, err := db.Entity.Create().SetName("Sony Disc Deck").SetDescription("Plays minidiscs. Serial: SECRET9876").SetSerialNumber("SECRET9876").SetPurchaseFrom("private dealer").SetNotes("private notes never sent").SetModelNumber("MD-42").SetGroup(g).SetEntityType(et).SetParent(loc).AddTagIDs(child.ID).Save(ctx)
+	require.NoError(t, err)
+	_, err = db.EntityField.Create().SetName("Product Barcode").SetType(entityfield.TypeText).SetTextValue("012345678901").SetEntity(a).Save(ctx)
+	require.NoError(t, err)
+	_, err = db.EntityField.Create().SetName("Aliases").SetType(entityfield.TypeText).SetTextValue("MiniDisc player").SetEntity(a).Save(ctx)
+	require.NoError(t, err)
+	b, err := db.Entity.Create().SetName("Minidisc cleaning kit").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .2, vecFor: func(s string) []float32 {
+		if strings.Contains(strings.ToLower(s), "disc") {
+			return []float32{1, 0}
+		}
+		return []float32{0, 1}
+	}}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, Hybrid: true, MinScore: -1, MaxHits: 1, IdentityWeight: .6, LexicalWeight: 1.2, SemanticWeight: 1}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	docs := strings.Join(prov.docTexts, "\n")
+	for _, private := range []string{"SECRET9876", "012345678901", "private notes", "private dealer", "123 Fictional Street"} {
+		require.NotContains(t, docs, private)
+	}
+	for _, public := range []string{"Listening room", "Audio", "Retro media", "MiniDisc player", "MD-42"} {
+		require.Contains(t, docs, public)
+	}
+	cache, err := e.loadGroupCache(ctx, g.ID)
+	require.NoError(t, err)
+	require.Len(t, cache.byID[a.ID], 4)
+	require.NotContains(t, cache.byID, other.ID)
+	before := prov.docCalls
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	require.Equal(t, before, prov.docCalls)
+	// Only the selected eligible candidate can consume the one-result cap.
+	p, ids, err := e.RankEligible(ctx, g.ID, "minidisc", []uuid.UUID{b.ID, other.ID})
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{b.ID}, ids)
+	found, err := db.Entity.Query().Where(p).IDs(ctx)
+	require.NoError(t, err)
+	require.Equal(t, ids, found)
+	p, ids, err = e.RankEligible(ctx, g.ID, "minidisc", []uuid.UUID{})
+	require.NoError(t, err)
+	require.Empty(t, ids)
+	found, err = db.Entity.Query().Where(p).IDs(ctx)
+	require.NoError(t, err)
+	require.Empty(t, found)
+	queries := prov.queryCalls
+	for _, q := range []string{"MD-42", "012345678901", "SECRET9876"} {
+		_, ids, err = e.RankEligible(ctx, g.ID, q, nil)
+		require.NoError(t, err)
+		require.Equal(t, []uuid.UUID{a.ID}, ids)
+	}
+	require.Equal(t, queries, prov.queryCalls, "identifiers must not be sent to provider")
+	prov.failQueryErr = errors.New("offline")
+	_, ids, err = e.RankEligible(ctx, g.ID, "Sonny", []uuid.UUID{a.ID})
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{a.ID}, ids, "typo-tolerant lexical fallback")
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, _, err = e.RankEligible(canceled, g.ID, "disc", nil)
+	require.Error(t, err)
+	// Switching back to stable baseline must reindex incompatible packed vectors.
+	legacy := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Hybrid: true, MinScore: -1}, db, nil, false)
+	defer legacy.Close()
+	require.NoError(t, legacy.ReindexGroup(ctx, g.ID))
+	c, err := legacy.loadGroupCache(ctx, g.ID)
+	require.NoError(t, err)
+	require.Len(t, c.byID[a.ID], 2)
+	_, err = db.Entity.Delete().Where(entity.ID(a.ID)).Exec(ctx)
+	require.NoError(t, err)
+}
+
+func TestExperimentalRRF(t *testing.T) {
+	a, b, c := uuid.New(), uuid.New(), uuid.New()
+	require.Equal(t, b, reciprocalRankFusion([]uuid.UUID{a, b}, []uuid.UUID{c, b}, 1, 1)[0])
+}
