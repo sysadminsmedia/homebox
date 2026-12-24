@@ -536,6 +536,8 @@ export interface EntGroupEdges {
   user_groups: EntUserGroup[];
   /** Users holds the value of the users edge. */
   users: EntUser[];
+  /** ValueSnapshots holds the value of the value_snapshots edge. */
+  value_snapshots: EntValueSnapshot[];
 }
 
 export interface EntGroupInvitationToken {
@@ -713,6 +715,8 @@ export interface EntTag {
   icon: string;
   /** ID of the ent. */
   id: string;
+  /** IsVehicle holds the value of the "is_vehicle" field. */
+  is_vehicle: boolean;
   /** Name holds the value of the "name" field. */
   name: string;
   /** UpdatedAt holds the value of the "updated_at" field. */
@@ -833,6 +837,37 @@ export interface EntUserGroupEdges {
   group: EntGroup;
   /** User holds the value of the user edge. */
   user: EntUser;
+}
+
+export interface EntValueSnapshot {
+  /** Automatic holds the value of the "automatic" field. */
+  automatic: boolean;
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /** Date holds the value of the "date" field. */
+  date: Date | string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the ValueSnapshotQuery when eager-loading is set.
+   */
+  edges: EntValueSnapshotEdges;
+  /** GroupID holds the value of the "group_id" field. */
+  group_id: string;
+  /** Household holds the value of the "household" field. */
+  household: number;
+  /** ID of the ent. */
+  id: string;
+  /** ItemCount holds the value of the "item_count" field. */
+  item_count: number;
+  /** Total holds the value of the "total" field. */
+  total: number;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+}
+
+export interface EntValueSnapshotEdges {
+  /** Group holds the value of the group edge. */
+  group: EntGroup;
 }
 
 export interface LabelmakerBarcodeFormatInfo {
@@ -1614,6 +1649,7 @@ export interface TagOut {
   description: string;
   icon: string;
   id: string;
+  isVehicle: boolean;
   name: string;
   parent?: TagSummary | null;
   parentId?: string | null;
@@ -1626,6 +1662,7 @@ export interface TagSummary {
   description: string;
   icon: string;
   id: string;
+  isVehicle: boolean;
   name: string;
   parentId?: string | null;
   updatedAt: Date | string;
@@ -1638,6 +1675,8 @@ export interface TagUpdate {
   /** @maxLength 255 */
   icon: string;
   id: string;
+  /** IsVehicle is left unchanged when nil. */
+  isVehicle?: boolean | null;
   /**
    * @minLength 1
    * @maxLength 255
@@ -1702,6 +1741,22 @@ export interface UserUpdate {
   name: string;
 }
 
+export interface ValueItem {
+  asOf: string;
+  id: string;
+  locationId?: string | null;
+  name: string;
+  quantity: number;
+  tagIds: string[];
+  value?: number | null;
+}
+
+export interface ValueLocation {
+  id: string;
+  name: string;
+  parentId?: string | null;
+}
+
 export interface ValueOverTime {
   end: string;
   entries: ValueOverTimeEntry[];
@@ -1714,6 +1769,32 @@ export interface ValueOverTimeEntry {
   date: Date | string;
   name: string;
   value: number;
+}
+
+export interface ValueReport {
+  history: ValueSnapshot[];
+  items: ValueItem[];
+  locations: ValueLocation[];
+  tags: ValueTag[];
+}
+
+export interface ValueSnapshot {
+  date: Date | string;
+  /** @min 0 */
+  household?: number | null;
+  /** @min 0 */
+  itemCount: number;
+  /** @min 0 */
+  total: number;
+}
+
+export interface ValueTag {
+  color: string;
+  icon: string;
+  id: string;
+  isVehicle: boolean;
+  name: string;
+  parentId?: string | null;
 }
 
 export interface Latest {

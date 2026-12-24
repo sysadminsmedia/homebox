@@ -1,5 +1,5 @@
 import { BaseAPI, route } from "../base";
-import type { TagCreate, TagOut } from "../types/data-contracts";
+import type { TagCreate, TagOut, TagUpdate } from "../types/data-contracts";
 
 export class TagsApi extends BaseAPI {
   getAll() {
@@ -18,7 +18,10 @@ export class TagsApi extends BaseAPI {
     return this.http.delete<void>({ url: route(`/tags/${id}`) });
   }
 
-  update(id: string, body: TagCreate) {
-    return this.http.put<TagCreate, TagOut>({ url: route(`/tags/${id}`), body });
+  update(id: string, body: Omit<TagUpdate, "id">) {
+    return this.http.put<Omit<TagUpdate, "id">, TagOut>({
+      url: route(`/tags/${id}`),
+      body,
+    });
   }
 }

@@ -723,6 +723,11 @@ definitions:
         items:
           $ref: '#/definitions/ent.User'
         type: array
+      value_snapshots:
+        description: ValueSnapshots holds the value of the value_snapshots edge.
+        items:
+          $ref: '#/definitions/ent.ValueSnapshot'
+        type: array
     type: object
   ent.GroupInvitationToken:
     properties:
@@ -977,6 +982,9 @@ definitions:
       id:
         description: ID of the ent.
         type: string
+      is_vehicle:
+        description: IsVehicle holds the value of the "is_vehicle" field.
+        type: boolean
       name:
         description: Name holds the value of the "name" field.
         type: string
@@ -1172,6 +1180,49 @@ definitions:
         allOf:
         - $ref: '#/definitions/ent.User'
         description: User holds the value of the user edge.
+    type: object
+  ent.ValueSnapshot:
+    properties:
+      automatic:
+        description: Automatic holds the value of the "automatic" field.
+        type: boolean
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      date:
+        description: Date holds the value of the "date" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.ValueSnapshotEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the ValueSnapshotQuery when eager-loading is set.
+      group_id:
+        description: GroupID holds the value of the "group_id" field.
+        type: string
+      household:
+        description: Household holds the value of the "household" field.
+        type: number
+      id:
+        description: ID of the ent.
+        type: string
+      item_count:
+        description: ItemCount holds the value of the "item_count" field.
+        type: integer
+      total:
+        description: Total holds the value of the "total" field.
+        type: number
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+    type: object
+  ent.ValueSnapshotEdges:
+    properties:
+      group:
+        allOf:
+        - $ref: '#/definitions/ent.Group'
+        description: Group holds the value of the group edge.
     type: object
   entityfield.Type:
     enum:
@@ -1487,6 +1538,8 @@ definitions:
         type: integer
       textValue:
         type: string
+      timeValue:
+        $ref: '#/definitions/repo.FieldTime'
       type:
         type: string
     required:
@@ -2162,6 +2215,11 @@ definitions:
       userId:
         type: string
     type: object
+  repo.FieldTime:
+    properties:
+      time.Time:
+        type: string
+    type: object
   repo.Group:
     properties:
       createdAt:
@@ -2583,6 +2641,8 @@ definitions:
         type: string
       id:
         type: string
+      isVehicle:
+        type: boolean
       name:
         type: string
       parent:
@@ -2607,6 +2667,8 @@ definitions:
         type: string
       id:
         type: string
+      isVehicle:
+        type: boolean
       name:
         type: string
       parentId:
@@ -2627,6 +2689,10 @@ definitions:
         type: string
       id:
         type: string
+      isVehicle:
+        description: IsVehicle is left unchanged when nil.
+        type: boolean
+        x-nullable: true
       name:
         maxLength: 255
         minLength: 1
@@ -2735,6 +2801,39 @@ definitions:
       name:
         type: string
     type: object
+  repo.ValueItem:
+    properties:
+      asOf:
+        type: string
+      id:
+        type: string
+      locationId:
+        type: string
+        x-nullable: true
+        x-omitempty: true
+      name:
+        type: string
+      quantity:
+        type: number
+      tagIds:
+        items:
+          type: string
+        type: array
+      value:
+        type: number
+        x-nullable: true
+    type: object
+  repo.ValueLocation:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      parentId:
+        type: string
+        x-nullable: true
+        x-omitempty: true
+    type: object
   repo.ValueOverTime:
     properties:
       end:
@@ -2758,6 +2857,59 @@ definitions:
         type: string
       value:
         type: number
+    type: object
+  repo.ValueReport:
+    properties:
+      history:
+        items:
+          $ref: '#/definitions/repo.ValueSnapshot'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/repo.ValueItem'
+        type: array
+      locations:
+        items:
+          $ref: '#/definitions/repo.ValueLocation'
+        type: array
+      tags:
+        items:
+          $ref: '#/definitions/repo.ValueTag'
+        type: array
+    type: object
+  repo.ValueSnapshot:
+    properties:
+      date:
+        type: string
+      household:
+        minimum: 0
+        type: number
+        x-nullable: true
+      itemCount:
+        minimum: 0
+        type: integer
+      total:
+        minimum: 0
+        type: number
+    required:
+    - date
+    type: object
+  repo.ValueTag:
+    properties:
+      color:
+        type: string
+      icon:
+        type: string
+      id:
+        type: string
+      isVehicle:
+        type: boolean
+      name:
+        type: string
+      parentId:
+        type: string
+        x-nullable: true
+        x-omitempty: true
     type: object
   services.Latest:
     properties:
@@ -5650,6 +5802,42 @@ paths:
       summary: Exchange A Workload Token
       tags:
       - Authentication
+  /v1/value:
+    get:
+      description: Items that are neither archived nor sold with their estimated values,
+        the location and tag trees, and the valuation history.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.ValueReport'
+      security:
+      - Bearer: []
+      summary: Get Value Report
+      tags:
+      - Value
+  /v1/value/history:
+    post:
+      consumes:
+      - application/json
+      description: Writes the history point for a date, replacing any already there.
+      parameters:
+      - description: History point
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/repo.ValueSnapshot'
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Import Valuation History Point
+      tags:
+      - Value
 schemes:
 - https
 - http
