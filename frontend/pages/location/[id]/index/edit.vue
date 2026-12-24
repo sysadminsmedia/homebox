@@ -12,6 +12,7 @@
   import MdiImageOutline from "~icons/mdi/image-outline";
   import MdiFileEyeOutline from "~icons/mdi/file-eye-outline";
   import { isPdfAttachment } from "~/lib/pdf/is-pdf";
+  import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import ItemPdfDialog from "~/components/Item/PdfDialog.vue";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
@@ -333,6 +334,7 @@
 
 <template>
   <div v-if="item" class="pb-8">
+    <ItemImageDialog />
     <ItemPdfDialog />
     <Title>{{ $t("global.edit") }}: {{ item.name }}</Title>
     <h1 class="sr-only">{{ $t("global.edit") }}: {{ item.name }}</h1>

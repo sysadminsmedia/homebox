@@ -52,17 +52,29 @@ async function api(request: APIRequestContext, token: string, method: "get" | "p
   return response.status() === 204 ? null : response.json();
 }
 
-async function upload(request: APIRequestContext, token: string, entityId: string, name: string, file: Buffer) {
+async function upload(
+  request: APIRequestContext,
+  token: string,
+  entityId: string,
+  name: string,
+  file: Buffer,
+  { mimeType = "application/pdf", type = "manual" } = {}
+) {
   const response = await request.post(`/api/v1/entities/${entityId}/attachments`, {
     headers: { Authorization: token },
     multipart: {
-      file: { name, mimeType: "application/pdf", buffer: file },
-      type: "manual",
+      file: { name, mimeType, buffer: file },
+      type,
       name,
     },
   });
   expect(response.ok(), `upload ${name} -> ${response.status()} ${await response.text()}`).toBe(true);
 }
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpEfQAAAABJRU5ErkJggg==",
+  "base64"
+);
 
 // The demo account the e2e server seeds (HBOX_DEMO). Registering throwaway users instead
 // would push the suite over the registration rate limit.
@@ -253,4 +265,16 @@ test.describe("PDF attachment viewer", () => {
     await expect(dialog.getByRole("alert")).toContainText("password protected");
     await expect(dialog.getByRole("link", { name: "Download" })).toBeVisible();
   });
+});
+
+// The image viewer has to be mounted by each page that opens it, like the PDF viewer.
+test("views a photo from the location edit page", async ({ page, request }) => {
+  const fixture = await seed(request);
+  await upload(request, fixture.token, fixture.locationId, "shelf.png", PNG, { mimeType: "image/png", type: "photo" });
+
+  await login(page, fixture);
+  await page.goto(`/location/${fixture.locationId}/edit`);
+  await page.locator("li", { hasText: "shelf.png" }).locator("button:not([aria-label])").click();
+
+  await expect(page.getByRole("dialog").locator("img")).toBeVisible();
 });
