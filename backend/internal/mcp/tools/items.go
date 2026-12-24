@@ -744,6 +744,16 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
+				if moveChildren || disposition == "delete" {
+					allEnts, aErr := env.Repos.Entities.GetAll(ctx, sc.GID)
+					if aErr != nil {
+						return nil, aErr
+					}
+					byID := indexEntities(allEnts)
+					if isUnder(byID, tgt, sourceID) {
+						return nil, NewStructuredError(errCodeValidation, "cannot merge source into one of its own descendant items")
+					}
+				}
 				nextQty := tgt.Quantity
 				if combineQty {
 					nextQty += src.Quantity
@@ -902,17 +912,24 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				// Reparent direct children if requested.
 				movedChildren := 0
 				if moveChildren {
-					all, _ := env.Repos.Entities.GetAll(ctx, sc.GID)
+					all, aErr := env.Repos.Entities.GetAll(ctx, sc.GID)
+					if aErr != nil {
+						_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, origTgtUpd)
+						return nil, fmt.Errorf("load children for merge: %w", aErr)
+					}
 					for _, ch := range all {
 						if ch.Parent != nil && ch.Parent.ID == sourceID {
 							chUpd, uErr := entityUpdateFrom(ch)
 							if uErr != nil {
-								continue
+								_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, origTgtUpd)
+								return nil, fmt.Errorf("prepare child %s move: %w", ch.ID, uErr)
 							}
 							chUpd.ParentID = targetID
-							if _, sErr := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, chUpd); sErr == nil {
-								movedChildren++
+							if _, sErr := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, chUpd); sErr != nil {
+								_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, origTgtUpd)
+								return nil, fmt.Errorf("move child %s to target: %w", ch.ID, sErr)
 							}
+							movedChildren++
 						}
 					}
 				}

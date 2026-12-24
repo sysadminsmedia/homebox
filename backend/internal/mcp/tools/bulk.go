@@ -583,16 +583,31 @@ func bulkTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if parentID == uuid.Nil && locID == uuid.Nil {
 					return nil, NewStructuredError(errCodeValidation, "provide parentId and/or locationId")
 				}
+				if parentID != uuid.Nil {
+					if _, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, parentID); err != nil {
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("parentId %s not found in current group", parentID))
+					}
+				}
+				if locID != uuid.Nil {
+					if _, err := requireLocation(ctx, env, sc.GID, locID); err != nil {
+						return nil, NewStructuredError(errCodeNotFound, fmt.Sprintf("locationId %s is not a valid location in current group", locID))
+					}
+				}
+				allEnts, err := env.Repos.Entities.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				byID := indexEntities(allEnts)
 
 				results := make([]bulkItemResult, 0, len(ids))
 				for i, id := range ids {
-					existing, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
-					if err != nil {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: err.Error()})
+					existing, ok := byID[id]
+					if !ok {
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeNotFound, Error: "entity not found"})
 						continue
 					}
-					if parentID == id {
-						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeValidation, Error: "cannot move an entity inside itself"})
+					if parentID == id || (parentID != uuid.Nil && isUnder(byID, byID[parentID], id)) {
+						results = append(results, bulkItemResult{Index: i, ID: id.String(), Status: errCodeError, Code: errCodeValidation, Error: "an entity cannot be placed inside itself or something it contains"})
 						continue
 					}
 					if dryRun {
