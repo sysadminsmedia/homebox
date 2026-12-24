@@ -150,6 +150,7 @@
         <p v-if="selectedDestinationInfo?.hint" class="text-xs text-muted-foreground">
           {{ selectedDestinationInfo.hint }}
         </p>
+        <p v-if="ptouchProgress" class="text-xs font-medium" role="status">{{ ptouchProgress }}</p>
         <p v-if="!labelPrinting" class="text-xs text-muted-foreground">
           {{ $t("components.label_template.print_dialog.server_print_disabled_hint") }}
         </p>
@@ -166,7 +167,7 @@
           }}
         </Button>
         <div class="flex gap-2">
-          <Button type="button" variant="outline" @click="closeDialog(DialogID.PrintLabelTemplate)">
+          <Button type="button" variant="outline" @click="handleCancel">
             {{ $t("global.cancel") }}
           </Button>
           <Button :disabled="!selectedTemplateId || isBusy" @click="handlePrint">
@@ -187,25 +188,29 @@
   import MdiPrinter from "~icons/mdi/printer";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDesktopClassic from "~icons/mdi/desktop-classic";
+  import MdiLabel from "~icons/mdi/label-outline";
   import { Button } from "@/components/ui/button";
   import { Label } from "@/components/ui/label";
   import { Input } from "@/components/ui/input";
   import { useDialog, DialogID } from "@/components/ui/dialog-provider/utils";
   import BaseModal from "@/components/App/CreateModal.vue";
+  import { PtouchError } from "~/lib/ptouch/driver";
 
   type PrintMode = "item" | "location";
   const BROWSER = "_browser";
   const SERVER = "_server";
+  const PTOUCH = "_ptouch";
 
   const { t } = useI18n();
   const measurement = useMeasurement();
   const api = useUserApi();
   const preferences = useViewPreferences();
-  const { closeDialog, registerOpenDialogCallback } = useDialog();
+  const { activeDialog, closeDialog, registerOpenDialogCallback } = useDialog();
   const { templates, pending } = useLabelTemplates();
   const { find: findPreset, title: presetTitle } = useLabelPresetLookup();
   const { printLabels, printLocationLabels } = useDirectPrint();
   const { labelPrinting } = useServerLabelPrinting();
+  const ptouch = usePtouch();
 
   const mode = ref<PrintMode>("item");
   const itemIds = ref<string[]>([]);
@@ -214,7 +219,7 @@
   const selectedTemplateId = ref<string>("");
   const selectedDestination = ref<string>(BROWSER);
   const isRendering = ref(false);
-  const isBusy = computed(() => isRendering.value);
+  const isBusy = computed(() => isRendering.value || ptouch.busy.value);
 
   const currentIds = computed(() => (mode.value === "item" ? itemIds.value : locationIds.value));
 
@@ -230,6 +235,8 @@
 
   const selectedTemplate = computed(() => templates.value?.find(tpl => tpl.id === selectedTemplateId.value) ?? null);
   const isSheet = computed(() => findPreset(selectedTemplate.value?.preset)?.kind === "sheet");
+  /** cassette width when the selected template is for P-touch tape */
+  const tapeMm = computed(() => findPreset(selectedTemplate.value?.preset)?.tapeMm);
 
   const subtitle = computed(() => {
     const n = currentIds.value.length;
@@ -269,6 +276,18 @@
 
   const destinations = computed<Destination[]>(() => {
     const list: Destination[] = [];
+    if (tapeMm.value) {
+      list.push({
+        id: PTOUCH,
+        label: t("components.label_template.print_dialog.ptouch"),
+        icon: MdiLabel,
+        disabled: !ptouch.supported,
+        disabledReason: ptouch.supported ? undefined : t("components.label_template.print_dialog.ptouch_unsupported"),
+        hint: ptouch.supported
+          ? t("components.label_template.print_dialog.ptouch_hint", { width: tapeMm.value })
+          : t("components.label_template.print_dialog.ptouch_unsupported"),
+      });
+    }
     if (labelPrinting.value) {
       // Server-side printing renders one label per page; sheets go out as PDF.
       const disabled = isSheet.value;
@@ -290,6 +309,16 @@
   });
 
   const selectedDestinationInfo = computed(() => destinations.value.find(d => d.id === selectedDestination.value));
+
+  /** Where a newly selected template prints unless the user says otherwise. */
+  function preferredDestination() {
+    if (tapeMm.value && ptouch.supported) return PTOUCH;
+    return labelPrinting.value && !isSheet.value ? SERVER : BROWSER;
+  }
+
+  watch(tapeMm, () => {
+    selectedDestination.value = preferredDestination();
+  });
 
   // Fall back to the browser when the chosen destination cannot take this template
   watch([isSheet, destinations], () => {
@@ -361,6 +390,7 @@
   async function handlePrint() {
     if (!selectedTemplateId.value || currentIds.value.length === 0) return;
     if (selectedDestination.value === SERVER) return handleServerPrint();
+    if (selectedDestination.value === PTOUCH) return handlePtouchPrint();
     return handleBrowserPrint();
   }
 
@@ -382,6 +412,94 @@
       isRendering.value = false;
     }
   }
+
+  // --- P-touch over Web Serial ------------------------------------------------
+  const ptouchProgress = ref("");
+  let ptouchAbort: AbortController | undefined;
+
+  function ptouchMessage(error: unknown): string {
+    if (!(error instanceof PtouchError)) return t("components.label_template.toast.print_failed");
+    const key = "components.label_template.ptouch_error";
+    switch (error.kind) {
+      case "wrong_tape":
+        // Found on connecting, we know what is loaded; later, the printer's own words say it.
+        if (error.loadedMm === undefined) return error.message;
+        return error.loadedMm === 0
+          ? t(`${key}.no_tape`, { needed: tapeMm.value })
+          : t(`${key}.wrong_tape`, { loaded: error.loadedMm, needed: tapeMm.value });
+      case "printer":
+        return t(`${key}.printer`, { detail: error.message });
+      case "unconfirmed":
+        return t(`${key}.unconfirmed`);
+      case "unexpected_model":
+        return t(`${key}.unexpected_model`);
+      default:
+        return t(`${key}.unreachable`);
+    }
+  }
+
+  async function handlePtouchPrint() {
+    const needed = tapeMm.value;
+    if (!needed) return;
+
+    let port;
+    try {
+      // First, while the click still counts as a user gesture.
+      port = await ptouch.choosePort();
+    } catch {
+      return; // the user closed the port chooser
+    }
+
+    // Render each entity once, however many copies it needs.
+    const rendered = new Map<string, Promise<Blob>>();
+    const labels = expandedIds.value.map(id => () => {
+      const blob = rendered.get(id) ?? renderBlob("png", [id]);
+      rendered.set(id, blob);
+      return blob;
+    });
+    const total = labels.length;
+    const progress = (label: number) => t("components.label_template.print_dialog.ptouch_progress", { label, total });
+
+    ptouchAbort = new AbortController();
+    ptouchProgress.value = progress(1);
+    try {
+      const result = await ptouch.printLabels({
+        port,
+        labels,
+        tapeMm: needed,
+        signal: ptouchAbort.signal,
+        onProgress: printed => {
+          ptouchProgress.value = progress(Math.min(printed + 1, total));
+        },
+      });
+      if (result.cancelled) {
+        toast.info(t("components.label_template.ptouch_error.cancelled", { printed: result.printed, total }));
+      } else {
+        toast.success(t("components.label_template.toast.printed"));
+        closeDialog(DialogID.PrintLabelTemplate);
+      }
+    } catch (error) {
+      const message = ptouchMessage(error);
+      const count =
+        total > 1 && error instanceof PtouchError
+          ? t("components.label_template.ptouch_error.count", { printed: error.printed, total })
+          : "";
+      toast.error([message, count].filter(Boolean).join(" "), { duration: 10_000 });
+    } finally {
+      ptouchProgress.value = "";
+      ptouchAbort = undefined;
+    }
+  }
+
+  function handleCancel() {
+    // While printing, Cancel stops the batch and leaves the dialog to report it.
+    if (ptouchAbort) ptouchAbort.abort();
+    else closeDialog(DialogID.PrintLabelTemplate);
+  }
+
+  watch(activeDialog, dialog => {
+    if (dialog !== DialogID.PrintLabelTemplate) ptouchAbort?.abort();
+  });
 
   async function handleServerPrint() {
     isRendering.value = true;
@@ -428,7 +546,7 @@
       const preferred = available.find(tpl => tpl.id === preferences.value.defaultTemplateId);
       selectedTemplateId.value = preferred?.id ?? available[0]?.id ?? "";
 
-      selectedDestination.value = labelPrinting.value && !isSheet.value ? SERVER : BROWSER;
+      selectedDestination.value = preferredDestination();
 
       void loadNames(currentIds.value);
     });
