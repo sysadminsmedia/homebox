@@ -35,6 +35,7 @@
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import BaseContainer from "@/components/Base/Container.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
+  import ItemPdfDialog from "~/components/Item/PdfDialog.vue";
   import ItemDuplicateSettings from "~/components/Item/DuplicateSettings.vue";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import TagChip from "~/components/Tag/Chip.vue";
@@ -495,6 +496,10 @@
     return v;
   });
 
+  function removeAttachment(attachmentId: string) {
+    item.value!.attachments = item.value!.attachments.filter(a => a.id !== attachmentId);
+  }
+
   function openImageDialog(img: Photo, itemId: string) {
     openDialog(DialogID.ItemImage, {
       params: {
@@ -711,6 +716,7 @@
     <Title>{{ item.name }}</Title>
 
     <ItemImageDialog />
+    <ItemPdfDialog />
     <Dialog :dialog-id="DialogID.DuplicateTemporarySettings">
       <DialogContent>
         <DialogHeader>
@@ -930,6 +936,7 @@
                   v-if="attachments.manuals.length > 0"
                   :attachments="attachments.manuals"
                   :item-id="item.id"
+                  @deleted="removeAttachment"
                 />
               </template>
               <template #attachments>
@@ -937,6 +944,7 @@
                   v-if="attachments.attachments.length > 0"
                   :attachments="attachments.attachments"
                   :item-id="item.id"
+                  @deleted="removeAttachment"
                 />
               </template>
               <template #warranty>
@@ -944,6 +952,7 @@
                   v-if="attachments.warranty.length > 0"
                   :attachments="attachments.warranty"
                   :item-id="item.id"
+                  @deleted="removeAttachment"
                 />
               </template>
               <template #receipts>
@@ -951,6 +960,7 @@
                   v-if="attachments.receipts.length > 0"
                   :attachments="attachments.receipts"
                   :item-id="item.id"
+                  @deleted="removeAttachment"
                 />
               </template>
             </DetailsSection>

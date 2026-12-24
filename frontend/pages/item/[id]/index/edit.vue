@@ -10,6 +10,8 @@
   import MdiPencil from "~icons/mdi/pencil";
   import MdiContentSaveOutline from "~icons/mdi/content-save-outline";
   import MdiImageOutline from "~icons/mdi/image-outline";
+  import MdiFileEyeOutline from "~icons/mdi/file-eye-outline";
+  import { isPdfAttachment } from "~/lib/pdf/is-pdf";
   import MdiOpenInNew from "~icons/mdi/open-in-new";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
@@ -932,7 +934,29 @@
                   {{ $t(`items.${attachment.type}`) }}
                 </p>
                 <div class="flex justify-end gap-2">
-                  <Tooltip v-if="attachment.type === 'photo'">
+                  <Tooltip v-if="isPdfAttachment(attachment)">
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        :aria-label="$t('items.edit.view_pdf')"
+                        @click="
+                          openDialog(DialogID.ItemPdf, {
+                            params: { itemId: item.id, attachmentId: attachment.id, title: attachment.title },
+                            onClose: result => {
+                              if (result?.action === 'delete') {
+                                item.attachments = item.attachments.filter(a => a.id !== result.id);
+                              }
+                            },
+                          })
+                        "
+                      >
+                        <MdiFileEyeOutline aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{{ $t("items.edit.view_pdf") }}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip v-if="attachment.type === 'photo' && !isPdfAttachment(attachment)">
                     <TooltipTrigger as-child>
                       <Button
                         variant="outline"

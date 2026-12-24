@@ -1,4 +1,14 @@
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { defineNuxtConfig } from "nuxt/config";
+
+// Data pdf.js fetches at runtime: fonts and character maps a PDF relies on without
+// embedding, and the decoders for the image formats scanners produce.
+const pdfjsDir = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+const pdfjsAssets = ["cmaps", "iccs", "standard_fonts", "wasm"].map(name => ({
+  dir: join(pdfjsDir, name),
+  baseURL: `/pdfjs/${name}`,
+}));
 
 // https://v3.nuxtjs.org/api/configuration/nuxt.config
 export default defineNuxtConfig({
@@ -40,6 +50,8 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    publicAssets: pdfjsAssets,
+
     // Dev proxy always runs at root — subpath is only relevant in production
     // where the Go backend handles it.
     devProxy: {

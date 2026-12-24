@@ -80,6 +80,7 @@
     "http-proxy": "^1.18.1",
     "lucide-vue-next": "^0.542.0",
     "markdown-it": "^14.4.0",
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^3.0.4",
     "postcss": "^8.5.35",
     "reka-ui": "2.7.0",

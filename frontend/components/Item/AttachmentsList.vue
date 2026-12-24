@@ -41,6 +41,16 @@
           <span class="ml-2 w-0 flex-1 truncate"> {{ attachment.title }}</span>
         </div>
         <div class="ml-4 flex shrink-0 gap-2">
+          <TooltipProvider v-if="isPdfAttachment(attachment)" :delay-duration="0">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button size="icon" :aria-label="$t('items.edit.view_pdf')" @click="openPdfDialog(attachment)">
+                  <MdiFileEyeOutline aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent> {{ $t("items.edit.view_pdf") }} </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <TooltipProvider :delay-duration="0">
             <Tooltip>
               <TooltipTrigger as-child>
@@ -70,12 +80,16 @@
 </template>
 
 <script setup lang="ts">
+  import { useDialog } from "@/components/ui/dialog-provider";
+  import { DialogID } from "~/components/ui/dialog-provider/utils";
+  import { isPdfAttachment } from "~/lib/pdf/is-pdf";
+  import MdiFileEyeOutline from "~icons/mdi/file-eye-outline";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPaperclip from "~icons/mdi/paperclip";
   import MdiLinkVariant from "~icons/mdi/link-variant";
   import MdiDownload from "~icons/mdi/download";
   import MdiOpenInNew from "~icons/mdi/open-in-new";
-  import { buttonVariants } from "@/components/ui/button";
+  import { Button, buttonVariants } from "@/components/ui/button";
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
   const props = defineProps({
@@ -89,7 +103,21 @@
     },
   });
 
+  const emit = defineEmits<{ deleted: [attachmentId: string] }>();
+
   const api = useUserApi();
+  const { openDialog } = useDialog();
+
+  function openPdfDialog(attachment: ItemAttachment) {
+    openDialog(DialogID.ItemPdf, {
+      params: { itemId: props.itemId, attachmentId: attachment.id, title: attachment.title },
+      onClose: result => {
+        if (result?.action === "delete") {
+          emit("deleted", result.id);
+        }
+      },
+    });
+  }
 
   function attachmentURL(attachmentId: string) {
     return api.authURL(`/entities/${props.itemId}/attachments/${attachmentId}`);
