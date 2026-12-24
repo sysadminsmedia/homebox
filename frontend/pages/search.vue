@@ -540,6 +540,7 @@
                   <SelectItem value="updatedAt"> {{ $t("items.updated_at") }} </SelectItem>
                   <SelectItem value="assetId"> {{ $t("items.asset_id") }} </SelectItem>
                   <SelectItem value="purchasePrice"> {{ $t("items.purchase_price") }} </SelectItem>
+                  <SelectItem value="estimatedMarketValue"> {{ $t("items.estimated_market_value") }} </SelectItem>
                   <SelectItem value="location"> {{ $t("items.location") }} </SelectItem>
                   <SelectItem value="quantity"> {{ $t("items.quantity") }} </SelectItem>
                   <SelectItem value="insured"> {{ $t("items.insured") }} </SelectItem>

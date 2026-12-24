@@ -123,6 +123,9 @@
     if (item.value.soldPrice) {
       soldPrice = item.value.soldPrice;
     }
+    const rawMarketVal = item.value.estimatedMarketValue as number | string | null | undefined;
+    const estimatedMarketValue =
+      rawMarketVal === "" || rawMarketVal === null || rawMarketVal === undefined ? null : Number(rawMarketVal);
 
     console.log((item.value.purchasePrice ??= 0));
     console.log((item.value.soldPrice ??= 0));
@@ -138,6 +141,7 @@
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
       purchasePrice,
+      estimatedMarketValue,
       soldPrice,
       // Date-only fields stay as YYYY-MM-DD strings — see types.Date on the
       // backend. The form/picker hold strings; sending the spread above is
@@ -164,7 +168,10 @@
   }
 
   type NonNullableStringKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends string ? K : never]: any }>;
-  type NonNullableNumberKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends number ? K : never]: any }>;
+  type NonNullableNumberKeys<T> = Extract<
+    keyof T,
+    keyof { [K in keyof T as T[K] extends number | null | undefined ? K : never]: any }
+  >;
   type BooleanKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends boolean ? K : never]: any }>;
   type DateKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends Date | string ? K : never]: any }>;
 
@@ -274,6 +281,25 @@
       type: "date",
       label: "items.purchase_date",
       ref: "purchaseDate",
+    },
+  ];
+
+  const estimatedMarketValueFields: FormField[] = [
+    {
+      type: "number",
+      label: "items.estimated_market_value",
+      ref: "estimatedMarketValue",
+    },
+    {
+      type: "date",
+      label: "items.estimated_market_value_date",
+      ref: "estimatedMarketValueDate",
+    },
+    {
+      type: "textarea",
+      label: "items.estimated_market_value_justification",
+      ref: "estimatedMarketValueJustification",
+      maxLength: 1000,
     },
   ];
 
@@ -989,6 +1015,55 @@
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in purchaseFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
+              <div class="border-b px-4 pb-4 pt-2 sm:px-6">
+                <FormTextArea
+                  v-if="field.type === 'textarea'"
+                  v-model="item[field.ref]"
+                  :label="$t(field.label)"
+                  inline
+                  :max-length="field.maxLength"
+                  :min-length="field.minLength"
+                />
+                <FormTextField
+                  v-else-if="field.type === 'text'"
+                  v-model="item[field.ref]"
+                  :label="$t(field.label)"
+                  inline
+                  :max-length="field.maxLength"
+                  :min-length="field.minLength"
+                />
+                <FormTextField
+                  v-else-if="field.type === 'number'"
+                  v-model.number="item[field.ref]"
+                  type="number"
+                  step="any"
+                  :min="field.min"
+                  :label="$t(field.label)"
+                  inline
+                />
+                <FormDatePicker
+                  v-else-if="field.type === 'date'"
+                  v-model="item[field.ref]"
+                  :label="$t(field.label)"
+                  inline
+                />
+                <FormCheckbox
+                  v-else-if="field.type === 'checkbox'"
+                  v-model="item[field.ref]"
+                  :label="$t(field.label)"
+                  inline
+                />
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
+          <div class="px-4 py-5 sm:px-6">
+            <h3 class="text-lg font-medium leading-6">{{ $t("items.estimated_market_value_details") }}</h3>
+          </div>
+          <div class="border-t sm:p-0">
+            <div v-for="field in estimatedMarketValueFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
               <div class="border-b px-4 pb-4 pt-2 sm:px-6">
                 <FormTextArea
                   v-if="field.type === 'textarea'"

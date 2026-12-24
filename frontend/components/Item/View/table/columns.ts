@@ -142,6 +142,27 @@ export function makeColumns({
         h("div", { class: "text-center" }, h(Currency, { amount: Number(row.getValue("purchasePrice")) })),
     },
     {
+      id: "estimatedMarketValue",
+      accessorKey: "estimatedMarketValue",
+      header: ({ column }) =>
+        h(
+          Button,
+          {
+            variant: "ghost",
+            onClick: () => !disableSort && column.toggleSorting(column.getIsSorted() === "asc"),
+          },
+          () => sortable(column, "items.estimated_market_value")
+        ),
+      cell: ({ row }) => {
+        const val = row.getValue("estimatedMarketValue") as number | null | undefined;
+        return h(
+          "div",
+          { class: "text-center" },
+          val != null ? h(Currency, { amount: Number(val) }) : "—"
+        );
+      },
+    },
+    {
       id: "location",
       accessorKey: "location",
       header: ({ column }) =>
