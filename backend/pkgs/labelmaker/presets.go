@@ -20,6 +20,9 @@ type LabelPreset struct {
 	Continuous  bool    `json:"continuous"` // Whether this is continuous tape
 	TwoColor    bool    `json:"twoColor"`   // Whether this supports two-color printing (black/red)
 	Description string  `json:"description"`
+	// TapeMM is the cassette width for tape presets, where Height is the
+	// printable height and Width the minimum label length. Zero otherwise.
+	TapeMM int `json:"tapeMm,omitempty"`
 
 	// Sheet layout information (for Avery-style sheet labels)
 	// If SheetLayout is set, labels are arranged on a printable sheet
@@ -40,6 +43,28 @@ type SheetLayout struct {
 
 // LabelPresets contains all supported label size presets
 var LabelPresets = []LabelPreset{
+	// Brother TZe tape, printed at 180 dpi on a PT-D610BT
+	{
+		Key:         "brother_tze_12mm",
+		Name:        "TZe 12 mm",
+		Brand:       brandBrother,
+		Width:       25,
+		Height:      10.8,
+		Continuous:  true,
+		TapeMM:      12,
+		Description: "12 mm laminated tape (P-touch)",
+	},
+	{
+		Key:         "brother_tze_24mm",
+		Name:        "TZe 24 mm",
+		Brand:       brandBrother,
+		Width:       50,
+		Height:      18.1,
+		Continuous:  true,
+		TapeMM:      24,
+		Description: "24 mm laminated tape (P-touch)",
+	},
+
 	// Brother DK series - Die-cut labels
 	{
 		Key:         "brother_dk1201",

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Huang Rui <vowstar@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Trimmed for Homebox; see README.md.
+[package]
+name = "ptouch-core"
+version = "0.19.1"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/vowstar/ptouch-rs"
+publish = false
+
+[dependencies]
+thiserror = "2.0"
+log = "0.4"
+bitflags = { version = "2.6", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+
+# The trimmed modules still mention features and helpers of the full crate.
+[lints.rust]
+unexpected_cfgs = "allow"
+dead_code = "allow"

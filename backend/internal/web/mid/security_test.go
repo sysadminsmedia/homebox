@@ -3,6 +3,7 @@ package mid
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -42,5 +43,19 @@ func TestSecurityHeadersUsesStandardCrossOriginNames(t *testing.T) {
 		"Content-Origin-Resource-Policy",
 	} {
 		assert.Empty(t, rec.Header().Values(name), "%s is not a real header and should not be sent", name)
+	}
+}
+
+// WebUSB drives the browser's label printing (frontend/lib/ptouch).
+func TestSecurityHeadersAllowSameOriginUSB(t *testing.T) {
+	rec := httptest.NewRecorder()
+	SecurityHeaders()(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	policy := rec.Header().Get("Permissions-Policy")
+	for _, want := range []string{"usb=(self)", "serial=()"} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("Permissions-Policy lacks %q: %s", want, policy)
+		}
 	}
 }

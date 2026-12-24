@@ -105,6 +105,10 @@ type CanvasElement struct {
 	Src         string                 `json:"src"`     // Image source (data: URL) for image elements
 	Data        map[string]interface{} `json:"data"`    // Custom data (field type, barcode config, etc.)
 	Objects     []interface{}          `json:"objects"` // For groups
+
+	// unbounded is set for auto-length labels: text grows rather than wrapping
+	// or clipping to its box.
+	unbounded bool
 }
 
 // Limits on what a template may ask the renderer to allocate. Templates and
@@ -180,6 +184,13 @@ func (r *TemplateRenderer) RenderTemplate(ctx RenderContext) ([]byte, error) {
 	height := mmToPixels(ctx.Template.Height, dpi)
 	if width <= 0 || height <= 0 {
 		return nil, fmt.Errorf("template size %gx%g mm renders to an empty image", ctx.Template.Width, ctx.Template.Height)
+	}
+	if IsAutoLength(ctx.Template.CanvasData) {
+		var err error
+		width, err = r.autoLengthWidth(ctx.Template.CanvasData, ctx.Entity, dpi, width)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if width*height > maxRenderPixels {
 		return nil, fmt.Errorf("template size %gx%g mm at %d dpi exceeds the renderer limit of %d pixels", ctx.Template.Width, ctx.Template.Height, dpi, maxRenderPixels)
@@ -289,6 +300,7 @@ func (r *TemplateRenderer) renderCanvasElements(img *image.RGBA, canvasData map[
 		}
 
 		elem := parseCanvasElement(objMap)
+		elem.unbounded = IsAutoLength(canvasData)
 		if err := r.renderElement(img, elem, entity, dpi); err != nil {
 			// One bad element must not spoil the label, but say why it is missing
 			// (for example a Code 128 whose content needs more modules than the
@@ -580,8 +592,10 @@ func (r *TemplateRenderer) prepareTextRender(elem CanvasElement, text string, dp
 		ctx.scaleY = 1
 	}
 
-	// Autofit configuration
-	ctx.autofit = getAutofitConfig(elem)
+	// Autofit configuration. An unbounded box has no frame to fit.
+	if !elem.unbounded {
+		ctx.autofit = getAutofitConfig(elem)
+	}
 	if ctx.autofit.fixedWidth <= 0 && elem.Width > 0 {
 		ctx.autofit.fixedWidth = elem.Width
 	}
@@ -622,10 +636,13 @@ func (r *TemplateRenderer) prepareTextRender(elem CanvasElement, text string, dp
 	ctx.lineHeight = (ctx.metrics.Ascent + ctx.metrics.Descent).Round()
 
 	// Word wrapping
-	if (ctx.autofit.enabled || ctx.autofit.wrap) && ctx.autofit.fixedWidth > 0 {
+	switch {
+	case (ctx.autofit.enabled || ctx.autofit.wrap) && ctx.autofit.fixedWidth > 0:
 		scaledWidth := scaleCoord(ctx.autofit.fixedWidth, dpi)
 		ctx.lines = wrapTextSimple(ctx.face, text, scaledWidth)
-	} else {
+	case elem.unbounded:
+		ctx.lines = strings.Split(text, "\n")
+	default:
 		ctx.lines = []string{text}
 	}
 
@@ -666,6 +683,10 @@ func (r *TemplateRenderer) prepareTextRender(elem CanvasElement, text string, dp
 		ctx.containerWidth = elem.Width
 	}
 	ctx.scaledContainerWidth = clampRenderDim(scaleCoord(ctx.containerWidth, dpi))
+	if elem.unbounded {
+		// Text wider than its box must not spill out of the box's left edge.
+		ctx.scaledContainerWidth = max(ctx.scaledContainerWidth, ctx.textWidth)
+	}
 
 	return ctx
 }

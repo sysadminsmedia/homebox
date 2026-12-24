@@ -507,7 +507,8 @@ func renderLabelsPNGSheet(w http.ResponseWriter, renderer *labelmaker.TemplateRe
 
 // printTemplateLabel sends a rendered label PNG to the admin-configured print
 // command. Width and Height are the rendered image size in pixels at the
-// template DPI, WidthMm and HeightMm come from the template itself.
+// template DPI, WidthMm and HeightMm come from the template itself, except that
+// an auto-length label reports the width it was rendered at.
 func printTemplateLabel(ctx context.Context, cfg *config.Config, tmpl repo.LabelTemplateOut, pngData []byte, title, labelURL string, copies int) error {
 	dpi := tmpl.DPI
 	if dpi <= 0 {
@@ -523,6 +524,9 @@ func printTemplateLabel(ctx context.Context, cfg *config.Config, tmpl repo.Label
 	if cfgImg, err := png.DecodeConfig(bytes.NewReader(pngData)); err == nil {
 		data["Width"] = strconv.Itoa(cfgImg.Width)
 		data["Height"] = strconv.Itoa(cfgImg.Height)
+		if labelmaker.IsAutoLength(tmpl.CanvasData) {
+			data["WidthMm"] = strconv.FormatFloat(float64(cfgImg.Width)*25.4/float64(dpi), 'f', 1, 64)
+		}
 	}
 	return labelmaker.PrintPNG(ctx, cfg, pngData, data, copies)
 }

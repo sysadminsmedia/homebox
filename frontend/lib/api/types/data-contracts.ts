@@ -860,6 +860,11 @@ export interface LabelmakerLabelPreset {
    * If SheetLayout is set, labels are arranged on a printable sheet
    */
   sheetLayout: LabelmakerSheetLayout;
+  /**
+   * TapeMM is the cassette width for tape presets, where Height is the
+   * printable height and Width the minimum label length. Zero otherwise.
+   */
+  tapeMm: number;
   /** Whether this supports two-color printing (black/red) */
   twoColor: boolean;
   /** Width in mm */

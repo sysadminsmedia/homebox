@@ -7,7 +7,10 @@ import (
 	"testing"
 )
 
-const alignCenter = "center"
+const (
+	alignCenter = "center"
+	keyObjects  = "objects"
+)
 
 // inkBounds returns the bounding box of non-white pixels.
 func inkBounds(img image.Image) (image.Rectangle, bool) {
@@ -41,7 +44,7 @@ func TestRotatedTextKeepsOriginAndIsNotClipped(t *testing.T) {
 		Height: 60,
 		DPI:    96, // 1 canvas px = 1 image px (canvas coordinates are at screenDPI)
 		CanvasData: map[string]interface{}{
-			"objects": []interface{}{
+			keyObjects: []interface{}{
 				canvasObject("textbox", left, top, 60, 24, map[string]interface{}{
 					"text": "HELLO", frameKeyFont: 20.0, "fill": "#000000", "angle": 90.0,
 				}),
@@ -88,7 +91,7 @@ func TestRotatedTextRejectsOversizedBuffers(t *testing.T) {
 		Height: 60,
 		DPI:    96,
 		CanvasData: map[string]interface{}{
-			"objects": []interface{}{
+			keyObjects: []interface{}{
 				canvasObject("textbox", 0, 0, 100000, 3000, map[string]interface{}{
 					"text": "HUGE", frameKeyFont: 2000.0, "fill": "#000000", "angle": 45.0, "textAlign": alignCenter,
 				}),
@@ -96,7 +99,7 @@ func TestRotatedTextRejectsOversizedBuffers(t *testing.T) {
 		},
 	}
 	// RenderTemplate skips elements that fail, so check the element renderer itself.
-	elem := parseCanvasElement(tpl.CanvasData["objects"].([]interface{})[0].(map[string]interface{}))
+	elem := parseCanvasElement(tpl.CanvasData[keyObjects].([]interface{})[0].(map[string]interface{}))
 	img := image.NewRGBA(image.Rect(0, 0, 60, 60))
 	if err := r.renderElement(img, elem, nil, 96); err == nil {
 		t.Fatal("expected an error for an oversized rotated text element")

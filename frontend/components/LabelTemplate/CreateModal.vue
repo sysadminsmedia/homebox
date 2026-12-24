@@ -1,6 +1,7 @@
 <template>
   <BaseModal :dialog-id="DialogID.CreateLabelTemplate" :title="$t('components.label_template.create_modal.title')">
-    <form class="flex flex-col gap-4" @submit.prevent="handleSubmit">
+    <!-- Converted units rarely land on the inputs' step, so native validation is off. -->
+    <form class="flex flex-col gap-4" novalidate @submit.prevent="handleSubmit">
       <div class="space-y-2">
         <Label for="name">{{ $t("components.label_template.form.name") }}</Label>
         <Input id="name" v-model="form.name" :placeholder="$t('components.label_template.form.name_placeholder')" />
@@ -14,6 +15,21 @@
           :placeholder="$t('components.label_template.form.description_placeholder')"
           rows="2"
         />
+      </div>
+
+      <div class="space-y-2">
+        <Label for="starter">{{ $t("components.label_template.create_modal.start_from") }}</Label>
+        <Select :model-value="starter" @update:model-value="handleStarterChange">
+          <SelectTrigger id="starter">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="blank">{{ $t("components.label_template.create_modal.starter_blank") }}</SelectItem>
+            <SelectItem v-for="s in STARTERS" :key="s.key" :value="s.key">
+              {{ $t(`components.label_template.create_modal.starter_${s.key}`) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div class="space-y-2">
@@ -37,7 +53,7 @@
                   ({{
                     preset.continuous
                       ? $t("components.label_template.form.size_continuous", {
-                          width: measurement.format(preset.width),
+                          width: measurement.format(preset.tapeMm || preset.width),
                         })
                       : $t("components.label_template.form.size_die_cut", {
                           size: measurement.formatSize(preset.width, preset.height),
@@ -85,12 +101,13 @@
 
       <div class="space-y-2">
         <Label for="dpi">{{ $t("components.label_template.form.dpi") }}</Label>
-        <Select :model-value="String(form.dpi)" @update:model-value="v => (form.dpi = Number(v))">
+        <Select :model-value="String(form.dpi)" :disabled="isTape" @update:model-value="v => (form.dpi = Number(v))">
           <SelectTrigger id="dpi">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="150">{{ $t("components.label_template.form.dpi_option", { dpi: 150 }) }}</SelectItem>
+            <SelectItem value="180">{{ $t("components.label_template.form.dpi_option", { dpi: 180 }) }}</SelectItem>
             <SelectItem value="203">{{ $t("components.label_template.form.dpi_option", { dpi: 203 }) }}</SelectItem>
             <SelectItem value="300">{{
               $t("components.label_template.form.dpi_recommended", { dpi: 300 })
@@ -135,6 +152,8 @@
   import BaseModal from "@/components/App/CreateModal.vue";
   import type { LabelTemplateCreate, LabelmakerLabelPreset } from "~/lib/api/types/data-contracts";
   import LabelTemplateMeasurementInput from "~/components/LabelTemplate/MeasurementInput.vue";
+  import { withAutoLength } from "~/components/LabelTemplate/auto-length";
+  import STARTERS from "~/components/LabelTemplate/starters.json";
 
   const emit = defineEmits<{
     created: [id: string];
@@ -259,15 +278,16 @@
     if (!form.preset) return null;
     return labelPresets.value.find(p => p.key === form.preset) || null;
   });
+  const isTape = computed(() => !!selectedPreset.value?.tapeMm);
 
   // Determine if width should be locked (preset selected)
   const isWidthLocked = computed(() => {
-    return !!selectedPreset.value;
+    return !!selectedPreset.value && !selectedPreset.value.tapeMm;
   });
 
   // Determine if height should be locked (non-continuous preset selected)
   const isHeightLocked = computed(() => {
-    return selectedPreset.value ? !selectedPreset.value.continuous : false;
+    return selectedPreset.value ? !!selectedPreset.value.tapeMm || !selectedPreset.value.continuous : false;
   });
 
   function handlePresetChange(value: unknown) {
@@ -280,13 +300,19 @@
     }
 
     form.preset = v;
+    form.canvasData = {};
+    starter.value = "blank";
 
     // Find the preset and update dimensions
     const preset = labelPresets.value.find(p => p.key === v);
     if (preset) {
       form.width = preset.width;
 
-      if (!preset.continuous) {
+      if (preset.tapeMm) {
+        form.height = preset.height;
+        form.dpi = 180;
+        form.canvasData = withAutoLength({}, true);
+      } else if (!preset.continuous) {
         // Die-cut/sheet labels: set fixed height
         form.height = preset.height;
       }
@@ -295,6 +321,33 @@
         form.height = preset.height || 29; // Default minimum height
       }
     }
+  }
+
+  const starter = ref("blank");
+
+  function handleStarterChange(value: unknown) {
+    const chosen = STARTERS.find(s => s.key === value);
+    if (!chosen) {
+      resetDesign();
+      return;
+    }
+    starter.value = chosen.key;
+    form.preset = chosen.preset;
+    form.width = chosen.width;
+    form.height = chosen.height;
+    form.dpi = chosen.dpi;
+    // The editor changes canvas data in place, so hand it a copy.
+    form.canvasData = JSON.parse(JSON.stringify(chosen.canvasData));
+    form.name ||= t(`components.label_template.create_modal.starter_${chosen.key}`);
+  }
+
+  function resetDesign() {
+    starter.value = "blank";
+    form.width = 62;
+    form.height = 29;
+    form.preset = "";
+    form.dpi = 300;
+    form.canvasData = {};
   }
 
   async function handleSubmit() {
@@ -326,13 +379,9 @@
   function resetForm() {
     form.name = "";
     form.description = "";
-    form.width = 62;
-    form.height = 29;
-    form.preset = "";
+    resetDesign();
     form.isShared = false;
     form.outputFormat = "png";
-    form.dpi = 300;
-    form.canvasData = {};
   }
 
   registerOpenDialogCallback(DialogID.CreateLabelTemplate, () => {

@@ -19,6 +19,9 @@ jobs:
         with:
           version: 10
 
+      - name: Build label printing WASM
+        run: ./ptouch-wasm/build.sh
+
       - name: Build Frontend
         working-directory: frontend
         run: |

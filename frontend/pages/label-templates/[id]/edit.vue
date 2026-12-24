@@ -34,6 +34,8 @@
     withLabelBorder,
     type LabelBorder,
   } from "~/components/LabelTemplate/Editor/label-border";
+  import { changePreset } from "~/lib/label-preset";
+  import { readAutoLength, withAutoLength } from "~/components/LabelTemplate/auto-length";
   import type { EntitySummary, LabelmakerSheetLayout } from "~/lib/api/types/data-contracts";
 
   definePageMeta({
@@ -92,6 +94,7 @@
 
   // Page layout for sheet printing (null follows the preset) and the printer calibration offset
   const sheetLayout = ref<LabelmakerSheetLayout | null>(null);
+  const autoLength = ref(false);
   const offsetX = ref(0);
   const offsetY = ref(0);
   const selectedPreset = computed(() => presets.value?.find(p => p.key === settings.preset) ?? null);
@@ -108,6 +111,7 @@
     settings.isShared = tpl.isShared;
     if (tpl.canvasData) localCanvasData.value = tpl.canvasData;
     Object.assign(border, readLabelBorder(tpl.canvasData));
+    autoLength.value = readAutoLength(tpl.canvasData);
     sheetLayout.value = tpl.sheetLayout ? { ...tpl.sheetLayout } : null;
     offsetX.value = tpl.offsetX ?? 0;
     offsetY.value = tpl.offsetY ?? 0;
@@ -120,12 +124,27 @@
   watch(
     () => settings.preset,
     preset => {
-      if (preset !== (template.value?.preset || "")) sheetLayout.value = null;
+      const tpl = template.value;
+      const saved = {
+        preset: tpl?.preset || "",
+        width: tpl?.width ?? settings.width,
+        height: tpl?.height ?? settings.height,
+        dpi: tpl?.dpi ?? settings.dpi,
+        autoLength: readAutoLength(tpl?.canvasData),
+      };
+      const change = changePreset(preset, saved, presets.value ?? []);
+      Object.assign(settings, change.settings);
+      autoLength.value = change.autoLength;
+      if (change.dropSheetLayout) sheetLayout.value = null;
     }
   );
 
   watch(border, () => {
     localCanvasData.value = withLabelBorder(localCanvasData.value, border);
+  });
+
+  watch(autoLength, () => {
+    localCanvasData.value = withAutoLength(localCanvasData.value, autoLength.value);
   });
 
   // The API returns JSON objects with sorted keys while the editor builds them
@@ -221,7 +240,7 @@
 
   function handleCanvasUpdate(data: Record<string, unknown>) {
     // Fabric serialises only its own objects; keep the label-level settings with them.
-    localCanvasData.value = withLabelBorder(data, border);
+    localCanvasData.value = withAutoLength(withLabelBorder(data, border), autoLength.value);
     nextTick(() => refreshLayers());
   }
 
@@ -683,6 +702,7 @@
                 v-model="settings"
                 v-model:display="display"
                 v-model:border="border"
+                v-model:auto-length="autoLength"
                 :presets="presets ?? []"
               />
               <div class="border-t pt-4">

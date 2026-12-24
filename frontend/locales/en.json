@@ -459,7 +459,12 @@
             "not_owner": "View Only",
             "create_modal": {
                 "title": "Create Label Template",
-                "description": "Create a new label template for printing labels"
+                "description": "Create a new label template for printing labels",
+                "start_from": "Start from",
+                "starter_blank": "Blank label",
+                "starter_asset_tag": "Asset tag (12 mm tape)",
+                "starter_bin_barcode": "Bin barcode (12 mm tape)",
+                "starter_bin_qr": "Bin QR code (24 mm tape)"
             },
             "form": {
                 "name": "Template Name",
@@ -494,7 +499,9 @@
                 "dpi_option": "{dpi} DPI",
                 "dpi_recommended": "{dpi} DPI (Recommended)",
                 "size_continuous": "{width} wide",
-                "size_die_cut": "{size}"
+                "size_die_cut": "{size}",
+                "auto_length": "Fit length to content",
+                "auto_length_description": "The label grows to fit its text. The width is the minimum length."
             },
             "validation": {
                 "name_required": "Template name is required"
@@ -568,11 +575,11 @@
                     "location_path": "Location Path",
                     "id": "ID",
                     "no_compatible": "No compatible data sources for this format",
-                "fixed_value": "Fixed value…",
-                "fixed_value_option": "Fixed value",
-                "fixed_value_hint": "Printed as typed on every label",
-                "digits_only": "Digits only",
-                "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
+                    "fixed_value": "Fixed value…",
+                    "fixed_value_option": "Fixed value",
+                    "fixed_value_hint": "Printed as typed on every label",
+                    "digits_only": "Digits only",
+                    "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
                 },
                 "properties": {
                     "title": "Properties",
@@ -594,9 +601,9 @@
                     "entity_fields": "Fields",
                     "link_fields": "Links",
                     "barcode_format": "Format",
-                "barcode_source": "Data source",
-                "barcode_value": "Value",
-                "common_fields": "Common Fields"
+                    "barcode_source": "Data source",
+                    "barcode_value": "Value",
+                    "common_fields": "Common Fields"
                 },
                 "settings": {
                     "title": "Template Settings",
@@ -782,7 +789,11 @@
                 "print_many": "Print {count} labels",
                 "label_printer": "Label printer",
                 "label_printer_hint": "Configured on the server",
-                "server_print_disabled_hint": "Admins can enable server printing with HBOX_LABEL_MAKER_PRINT_COMMAND."
+                "server_print_disabled_hint": "Admins can enable server printing with HBOX_LABEL_MAKER_PRINT_COMMAND.",
+                "ptouch": "P-touch (this browser)",
+                "ptouch_hint": "PT-D610BT with {width} mm tape, over USB",
+                "ptouch_unsupported": "P-touch printing needs Chrome or Edge on a computer",
+                "ptouch_progress": "Printing label {label} of {total}"
             },
             "print_button": {
                 "print_label": "Print label",
@@ -796,6 +807,16 @@
                 "server_print_hint": "Admins can enable server printing with HBOX_LABEL_MAKER_PRINT_COMMAND.",
                 "set_default": "Set a default template…",
                 "change_default": "Change the default template…"
+            },
+            "ptouch_error": {
+                "wrong_tape": "The printer has {loaded} mm tape, but this template needs {needed} mm.",
+                "no_tape": "The printer has no tape. This template needs {needed} mm.",
+                "printer": "The printer reported: {detail}",
+                "unconfirmed": "The label may or may not have printed. Check the printer before trying again.",
+                "unexpected_model": "Only the Brother PT-D610BT is supported.",
+                "unreachable": "Couldn't reach the printer. Check that it is on and connected to this computer with a USB cable, and that no other app is using it.",
+                "cancelled": "Stopped after {printed} of {total} labels.",
+                "count": "{printed} of {total} labels printed."
             }
         }
     },

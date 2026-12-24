@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "ptouch-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ptouch-core = { path = "vendor/ptouch-core" }
+serde = { version = "1.0", features = ["derive"] }
+js-sys = "0.3"
+serde-wasm-bindgen = "0.6"
+wasm-bindgen = "=0.2.106"
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true

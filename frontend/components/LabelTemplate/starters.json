@@ -1,0 +1,256 @@
+[
+  {
+    "key": "asset_tag",
+    "preset": "brother_tze_12mm",
+    "width": 35,
+    "height": 10.8,
+    "dpi": 180,
+    "canvasData": {
+      "autoLength": true,
+      "version": "7.4.0",
+      "objects": [
+        {
+          "type": "Group",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 4.84,
+          "top": 0.04,
+          "width": 40.57,
+          "height": 40.57,
+          "data": {
+            "type": "barcode",
+            "format": "qr",
+            "contentSource": "item_url"
+          },
+          "objects": [
+            {
+              "type": "Rect",
+              "originX": "left",
+              "originY": "top",
+              "left": -20.285,
+              "top": -20.285,
+              "width": 40.57,
+              "height": 40.57,
+              "fill": "#f0f0f0",
+              "strokeWidth": 0
+            },
+            {
+              "type": "IText",
+              "originX": "center",
+              "originY": "center",
+              "left": 0,
+              "top": 0,
+              "text": "[QR]",
+              "fontSize": 12,
+              "fontFamily": "Arial",
+              "fill": "#666666",
+              "selectable": false,
+              "evented": false
+            }
+          ]
+        },
+        {
+          "type": "Textbox",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 46.97,
+          "top": 3.24,
+          "width": 84,
+          "height": 16.91,
+          "text": "Homebox",
+          "fontSize": 14.97,
+          "fontFamily": "Arial",
+          "fontWeight": "normal",
+          "fill": "#000000",
+          "textAlign": "left",
+          "data": {
+            "autofit": false,
+            "wrap": true,
+            "maxFontSize": 14.97,
+            "fixedWidth": 84,
+            "fixedHeight": null
+          }
+        },
+        {
+          "type": "Textbox",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 46.97,
+          "top": 21.37,
+          "width": 84,
+          "height": 16.91,
+          "text": "{{asset_id}}",
+          "fontSize": 14.97,
+          "fontFamily": "Arial",
+          "fontWeight": "bold",
+          "fill": "#000000",
+          "textAlign": "left",
+          "data": {
+            "autofit": false,
+            "wrap": true,
+            "maxFontSize": 14.97,
+            "fixedWidth": 84,
+            "fixedHeight": null
+          }
+        }
+      ]
+    }
+  },
+  {
+    "key": "bin_barcode",
+    "preset": "brother_tze_12mm",
+    "width": 75,
+    "height": 10.8,
+    "dpi": 180,
+    "canvasData": {
+      "autoLength": true,
+      "version": "7.4.0",
+      "objects": [
+        {
+          "type": "Group",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 7.51,
+          "top": 1.64,
+          "width": 266.71,
+          "height": 24.57,
+          "data": {
+            "type": "barcode",
+            "format": "code128",
+            "contentSource": "asset_id"
+          },
+          "objects": [
+            {
+              "type": "Rect",
+              "originX": "left",
+              "originY": "top",
+              "left": -133.355,
+              "top": -12.285,
+              "width": 266.71,
+              "height": 24.57,
+              "fill": "#f0f0f0",
+              "strokeWidth": 0
+            },
+            {
+              "type": "IText",
+              "originX": "center",
+              "originY": "center",
+              "left": 0,
+              "top": 0,
+              "text": "[CODE128]",
+              "fontSize": 12,
+              "fontFamily": "Arial",
+              "fill": "#666666",
+              "selectable": false,
+              "evented": false
+            }
+          ]
+        },
+        {
+          "type": "Textbox",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 7.51,
+          "top": 27.24,
+          "width": 266.71,
+          "height": 11.49,
+          "text": "{{asset_id}}",
+          "fontSize": 10.17,
+          "fontFamily": "Arial",
+          "fontWeight": "normal",
+          "fill": "#000000",
+          "textAlign": "center",
+          "data": {
+            "autofit": false,
+            "wrap": true,
+            "maxFontSize": 10.17,
+            "fixedWidth": 266.71,
+            "fixedHeight": null
+          }
+        }
+      ]
+    }
+  },
+  {
+    "key": "bin_qr",
+    "preset": "brother_tze_24mm",
+    "width": 75,
+    "height": 18.1,
+    "dpi": 180,
+    "canvasData": {
+      "autoLength": true,
+      "version": "7.4.0",
+      "objects": [
+        {
+          "type": "Group",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 6.97,
+          "top": 0,
+          "width": 68,
+          "height": 68,
+          "data": {
+            "type": "barcode",
+            "format": "qr",
+            "contentSource": "location_url"
+          },
+          "objects": [
+            {
+              "type": "Rect",
+              "originX": "left",
+              "originY": "top",
+              "left": -34,
+              "top": -34,
+              "width": 68,
+              "height": 68,
+              "fill": "#f0f0f0",
+              "strokeWidth": 0
+            },
+            {
+              "type": "IText",
+              "originX": "center",
+              "originY": "center",
+              "left": 0,
+              "top": 0,
+              "text": "[QR]",
+              "fontSize": 12,
+              "fontFamily": "Arial",
+              "fill": "#666666",
+              "selectable": false,
+              "evented": false
+            }
+          ]
+        },
+        {
+          "type": "Textbox",
+          "version": "7.4.0",
+          "originX": "left",
+          "originY": "top",
+          "left": 75.24,
+          "top": 7.51,
+          "width": 197.37,
+          "height": 51.27,
+          "text": "Homebox",
+          "fontSize": 45.37,
+          "fontFamily": "Arial",
+          "fontWeight": "normal",
+          "fill": "#000000",
+          "textAlign": "left",
+          "data": {
+            "autofit": false,
+            "wrap": true,
+            "maxFontSize": 45.37,
+            "fixedWidth": 197.37,
+            "fixedHeight": null
+          }
+        }
+      ]
+    }
+  }
+]

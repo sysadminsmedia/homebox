@@ -167,6 +167,8 @@ export interface PresetInfo {
   kind: PresetKind;
   /** labels per sheet, for sheet presets */
   perSheet?: number;
+  /** cassette width, for P-touch tape presets */
+  tapeMm?: number;
   width: number;
   height: number;
 }
@@ -188,6 +190,7 @@ export function useLabelPresetLookup() {
         name: p.name,
         kind,
         perSheet: p.sheetLayout ? p.sheetLayout.columns * p.sheetLayout.rows : undefined,
+        tapeMm: p.tapeMm,
         width: p.width,
         height: p.height,
       });
