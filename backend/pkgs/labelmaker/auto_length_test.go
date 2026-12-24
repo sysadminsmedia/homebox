@@ -24,7 +24,7 @@ func autoLengthTemplate(auto bool, objects ...map[string]interface{}) *TemplateD
 		DPI:    180,
 		CanvasData: map[string]interface{}{
 			"autoLength": auto,
-			"objects":    list,
+			keyObjects:   list,
 		},
 	}
 }
@@ -98,7 +98,7 @@ func TestAutoLengthHonoursTypedLineBreaks(t *testing.T) {
 }
 
 func TestAutoLengthCenteredTextStaysInside(t *testing.T) {
-	for _, align := range []string{"center", "right"} {
+	for _, align := range []string{alignCenter, "right"} {
 		img := renderImageOf(t, autoLengthTemplate(true, textObject(longText, align)))
 		ink := inkRect(img)
 		assert.GreaterOrEqual(t, ink.Min.X, 14, align)

@@ -21,11 +21,11 @@ func canvasObject(kind string, left, top, width, height float64, extra map[strin
 
 func TestNormalizeOrigin(t *testing.T) {
 	near := func(a, b float64) bool { return math.Abs(a-b) < 0.01 }
-	centered := map[string]interface{}{keyOriginX: "center", keyOriginY: "center"}
+	centered := map[string]interface{}{keyOriginX: alignCenter, keyOriginY: alignCenter}
 
 	// Fabric 7 default: left/top point at the centre of the object.
 	elem := parseCanvasElement(canvasObject("textbox", 100, 50, 40, 20, map[string]interface{}{
-		"scaleX": 2.0, keyOriginX: "center", keyOriginY: "center",
+		"scaleX": 2.0, keyOriginX: alignCenter, keyOriginY: alignCenter,
 	}))
 	if !near(elem.Left, 60) || !near(elem.Top, 40) {
 		t.Fatalf("center origin: got left=%.2f top=%.2f, want 60, 40", elem.Left, elem.Top)

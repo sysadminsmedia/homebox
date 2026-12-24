@@ -24,7 +24,7 @@ func renderBorderTemplate(t *testing.T, border map[string]interface{}) image.Ima
 	t.Helper()
 	r, err := NewTemplateRenderer()
 	require.NoError(t, err)
-	canvas := map[string]interface{}{"objects": []interface{}{}}
+	canvas := map[string]interface{}{keyObjects: []interface{}{}}
 	if border != nil {
 		canvas["labelBorder"] = border
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"testing"
@@ -17,8 +18,8 @@ import (
 const startersPath = "../../../frontend/components/LabelTemplate/starters.json"
 
 func isInk(img image.Image, x, y int) bool {
-	r, _, _, _ := img.At(x, y).RGBA()
-	return r < 0x8000
+	gray, _ := color.GrayModel.Convert(img.At(x, y)).(color.Gray)
+	return gray.Y < 0x80
 }
 
 // shortestRun is the narrowest black run on a row between two columns.

@@ -80,14 +80,14 @@ func (r *TemplateRenderer) elementExtent(elem CanvasElement, entity *EntityData,
 		return float64(width), float64(ctx.textHeight), true
 	}
 
-	switch {
-	case dataType == "barcode":
+	switch dataType {
+	case "barcode":
 		source, _ := elem.Data["contentSource"].(string)
 		if r.getBarcodeContent(source, entity) == "" {
 			return 0, 0, false
 		}
 		return box()
-	case dataType == "data_field":
+	case "data_field":
 		field, _ := elem.Data["field"].(string)
 		return text(r.getFieldValue(field, entity))
 	}

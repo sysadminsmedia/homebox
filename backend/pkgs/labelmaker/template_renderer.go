@@ -636,12 +636,13 @@ func (r *TemplateRenderer) prepareTextRender(elem CanvasElement, text string, dp
 	ctx.lineHeight = (ctx.metrics.Ascent + ctx.metrics.Descent).Round()
 
 	// Word wrapping
-	if (ctx.autofit.enabled || ctx.autofit.wrap) && ctx.autofit.fixedWidth > 0 {
+	switch {
+	case (ctx.autofit.enabled || ctx.autofit.wrap) && ctx.autofit.fixedWidth > 0:
 		scaledWidth := scaleCoord(ctx.autofit.fixedWidth, dpi)
 		ctx.lines = wrapTextSimple(ctx.face, text, scaledWidth)
-	} else if elem.unbounded {
+	case elem.unbounded:
 		ctx.lines = strings.Split(text, "\n")
-	} else {
+	default:
 		ctx.lines = []string{text}
 	}
 

@@ -85,9 +85,10 @@ loaded tape width. If it fails, stop and redesign the transport.
 A new top-level Rust crate, next to `mcp-apps/`.
 
 - `vendor/ptouch-core/`: copied from ptouch-rs commit
-  `78d249566620e24142df18c50e99138713b8be1e`. The patch puts USB, network and
-  blocking session code behind default-on Cargo features, and exposes the
-  PT-D610BT Bluetooth model profile. A `README` records the commit and patch.
+  `78d249566620e24142df18c50e99138713b8be1e`. Only the pure modules are copied;
+  USB, network and the blocking session code are left out. The one addition
+  exposes the PT-D610BT Bluetooth model profile. A `README` records the commit
+  and changes.
 - `src/`: `wasm-bindgen` wrapper with no I/O.
   - `raster(rgba, width, height, tapeDots)`: threshold at 50% luminance, then
     convert to raster lines (adapted from ptouch-render's `raster.rs`). The
