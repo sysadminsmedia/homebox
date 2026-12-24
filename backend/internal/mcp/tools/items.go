@@ -792,7 +792,66 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					}, nil
 				}
 
-				// Merge tags (union) and custom fields onto target.
+				// Handle attachment copies FIRST so a missing/oversized blob
+				// fails before target quantity or monetary totals are modified.
+				// Track source attachments to delete for attachmentMode="move"
+				// and delete them only after target update succeeds.
+				copiedAtts := 0
+				var movedSrcAttIDs []uuid.UUID
+				if attMode == "copy" || attMode == "move" {
+					for _, a := range src.Attachments {
+						if a.Type == attachment.TypeThumbnail.String() {
+							continue
+						}
+						attType, err := parseAttachmentType(a.Type)
+						if err != nil {
+							return nil, fmt.Errorf("merge attachment %s: %w", a.ID, err)
+						}
+						if isExternalAttachmentMIME(a.MimeType) {
+							existingLink, lErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, a.Path)
+							if lErr != nil {
+								return nil, fmt.Errorf("check existing external link %s: %w", a.ID, lErr)
+							}
+							if existingLink == nil {
+								if _, cErr := env.Repos.Attachments.CreateExternalLink(ctx, targetID, a.Path, a.Title, a.MimeType, attType); cErr != nil {
+									return nil, fmt.Errorf("copy external link %s to target: %w", a.ID, cErr)
+								}
+								copiedAtts++
+							}
+							if attMode == "move" {
+								movedSrcAttIDs = append(movedSrcAttIDs, a.ID)
+							}
+							continue
+						}
+						data, rErr := readAttachmentBlob(ctx, env, a.Path, env.maxUploadBytes())
+						if rErr != nil {
+							return nil, fmt.Errorf("read attachment %s for merge: %w", a.ID, rErr)
+						}
+						relPath, _ := env.Repos.Attachments.ComputeContentPath(sc.GID, data)
+						existingAtt, fErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, relPath)
+						if fErr != nil {
+							return nil, fmt.Errorf("check existing attachment %s on target: %w", a.ID, fErr)
+						}
+						if existingAtt == nil {
+							if _, cErr := env.Repos.Attachments.Create(ctx, targetID, repo.ItemCreateAttachment{
+								Title:   a.Title,
+								Content: bytes.NewReader(data),
+							}, attType, false); cErr != nil {
+								return nil, fmt.Errorf("copy attachment %s to target: %w", a.ID, cErr)
+							}
+							copiedAtts++
+						}
+						if attMode == "move" {
+							movedSrcAttIDs = append(movedSrcAttIDs, a.ID)
+						}
+					}
+				}
+
+				// Merge tags (union), quantities, values, and custom fields onto target.
+				origTgtUpd, err := entityUpdateFrom(tgt)
+				if err != nil {
+					return nil, err
+				}
 				tgtUpd, err := entityUpdateFrom(tgt)
 				if err != nil {
 					return nil, err
@@ -832,60 +891,11 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 
-				// Handle attachments explicitly (including external links).
-				// On move, only delete the source attachment after confirming the
-				// target copy exists or was created successfully.
-				copiedAtts := 0
-				if attMode == "copy" || attMode == "move" {
-					for _, a := range src.Attachments {
-						if a.Type == attachment.TypeThumbnail.String() {
-							continue
-						}
-						attType, err := parseAttachmentType(a.Type)
-						if err != nil {
-							return nil, fmt.Errorf("merge attachment %s: %w", a.ID, err)
-						}
-						if isExternalAttachmentMIME(a.MimeType) {
-							existingLink, lErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, a.Path)
-							if lErr != nil {
-								return nil, fmt.Errorf("check existing external link %s: %w", a.ID, lErr)
-							}
-							if existingLink == nil {
-								if _, cErr := env.Repos.Attachments.CreateExternalLink(ctx, targetID, a.Path, a.Title, a.MimeType, attType); cErr != nil {
-									return nil, fmt.Errorf("copy external link %s to target: %w", a.ID, cErr)
-								}
-								copiedAtts++
-							}
-							if attMode == "move" {
-								if dErr := env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID); dErr != nil {
-									return nil, fmt.Errorf("delete moved external link %s from source: %w", a.ID, dErr)
-								}
-							}
-							continue
-						}
-						data, rErr := readAttachmentBlob(ctx, env, a.Path, env.maxUploadBytes())
-						if rErr != nil {
-							return nil, fmt.Errorf("read attachment %s for merge: %w", a.ID, rErr)
-						}
-						relPath, _ := env.Repos.Attachments.ComputeContentPath(sc.GID, data)
-						existingAtt, fErr := env.Repos.Attachments.FindByEntityAndPath(ctx, sc.GID, targetID, relPath)
-						if fErr != nil {
-							return nil, fmt.Errorf("check existing attachment %s on target: %w", a.ID, fErr)
-						}
-						if existingAtt == nil {
-							if _, cErr := env.Repos.Attachments.Create(ctx, targetID, repo.ItemCreateAttachment{
-								Title:   a.Title,
-								Content: bytes.NewReader(data),
-							}, attType, false); cErr != nil {
-								return nil, fmt.Errorf("copy attachment %s to target: %w", a.ID, cErr)
-							}
-							copiedAtts++
-						}
-						if attMode == "move" {
-							if dErr := env.Services.Entities.AttachmentDelete(ctx, sc.GID, a.ID); dErr != nil {
-								return nil, fmt.Errorf("delete moved attachment %s from source: %w", a.ID, dErr)
-							}
-						}
+				// Delete moved source attachments only after target update succeeded.
+				for _, srcAttID := range movedSrcAttIDs {
+					if dErr := env.Services.Entities.AttachmentDelete(ctx, sc.GID, srcAttID); dErr != nil {
+						_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, origTgtUpd)
+						return nil, fmt.Errorf("delete moved attachment %s from source: %w", srcAttID, dErr)
 					}
 				}
 
@@ -916,6 +926,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					}
 				case "delete":
 					if err := env.Repos.Entities.DeleteByGroup(ctx, sc.GID, sourceID); err != nil {
+						_, _ = env.Repos.Entities.UpdateByGroup(ctx, sc.GID, origTgtUpd)
 						return nil, err
 					}
 				}

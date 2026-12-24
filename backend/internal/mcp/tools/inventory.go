@@ -452,12 +452,19 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				byID := indexEntities(entities)
 
 				var expandedTagSet map[uuid.UUID]bool
+				var perTagSets []map[uuid.UUID]bool
 				if len(tagIDs) > 0 {
 					allTags, tErr := env.Repos.Tags.GetAll(ctx, sc.GID)
 					if tErr != nil {
 						return nil, tErr
 					}
 					expandedTagSet = descendantTagSet(allTags, tagIDs, includeDescTag)
+					if matchAllTags {
+						perTagSets = make([]map[uuid.UUID]bool, 0, len(tagIDs))
+						for _, reqTag := range tagIDs {
+							perTagSets = append(perTagSets, descendantTagSet(allTags, []uuid.UUID{reqTag}, includeDescTag))
+						}
+					}
 				}
 				etSet := make(map[uuid.UUID]bool, len(etIDs))
 				for _, id := range etIDs {
@@ -502,8 +509,8 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					if len(tagIDs) > 0 {
 						if matchAllTags {
 							allHit := true
-							for _, reqTag := range tagIDs {
-								if !slices.ContainsFunc(e.Tags, func(t repo.TagSummary) bool { return t.ID == reqTag }) {
+							for _, reqSet := range perTagSets {
+								if !slices.ContainsFunc(e.Tags, func(t repo.TagSummary) bool { return reqSet[t.ID] }) {
 									allHit = false
 									break
 								}
