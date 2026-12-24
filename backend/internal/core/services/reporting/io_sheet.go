@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -270,13 +271,29 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 		customFields := lo.Map(item.Fields, func(f repo.EntityFieldData, _ int) ExportItemFields {
 			fieldCounts[f.Name]++
 			maxFieldCounts[f.Name] = max(maxFieldCounts[f.Name], fieldCounts[f.Name])
+			val := f.TextValue
+			switch f.Type {
+			case "number":
+				if val == "" {
+					val = strconv.Itoa(f.NumberValue)
+				}
+			case "boolean":
+				if val == "" {
+					val = strconv.FormatBool(f.BooleanValue)
+				}
+			case "time":
+				if val == "" && f.TimeValue != nil {
+					val = f.TimeValue.UTC().Format(time.RFC3339)
+				}
+			}
 			return ExportItemFields{
 				Name:  f.Name,
-				Value: f.TextValue,
+				Value: val,
 			}
 		})
 
 		s.Rows[i] = ExportCSVRow{
+			ID: item.ID.String(),
 			// fill struct
 			Location: locString,
 			TagStr:   tagString,

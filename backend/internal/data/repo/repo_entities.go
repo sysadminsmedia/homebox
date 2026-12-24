@@ -86,12 +86,13 @@ type (
 	}
 
 	EntityFieldData struct {
-		ID           uuid.UUID `json:"id,omitempty"`
-		Type         string    `json:"type"         validate:"entity_field_type"`
-		Name         string    `json:"name"         validate:"required,max_bytes=255"`
-		TextValue    string    `json:"textValue"    validate:"max_bytes=500"`
-		NumberValue  int       `json:"numberValue"`
-		BooleanValue bool      `json:"booleanValue"`
+		ID           uuid.UUID  `json:"id,omitempty"`
+		Type         string     `json:"type"                validate:"entity_field_type"`
+		Name         string     `json:"name"                validate:"required,max_bytes=255"`
+		TextValue    string     `json:"textValue"           validate:"max_bytes=500"`
+		NumberValue  int        `json:"numberValue"`
+		BooleanValue bool       `json:"booleanValue"`
+		TimeValue    *time.Time `json:"timeValue,omitempty"`
 	}
 
 	EntityCreate struct {
@@ -332,7 +333,7 @@ var (
 
 func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 	return lo.Map(fields, func(f *ent.EntityField, _ int) EntityFieldData {
-		return EntityFieldData{
+		d := EntityFieldData{
 			ID:           f.ID,
 			Type:         f.Type.String(),
 			Name:         f.Name,
@@ -340,6 +341,11 @@ func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 			NumberValue:  f.NumberValue,
 			BooleanValue: f.BooleanValue,
 		}
+		if f.Type == entityfield.TypeTime && !f.TimeValue.IsZero() {
+			t := f.TimeValue.UTC()
+			d.TimeValue = &t
+		}
+		return d
 	})
 }
 
@@ -2145,14 +2151,17 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	// Update Existing Fields
 	for _, f := range data.Fields {
 		if f.ID == uuid.Nil {
-			_, err = r.db.EntityField.Create().
+			create := r.db.EntityField.Create().
 				SetEntityID(data.ID).
 				SetType(entityfield.Type(f.Type)).
 				SetName(f.Name).
 				SetTextValue(f.TextValue).
 				SetNumberValue(f.NumberValue).
-				SetBooleanValue(f.BooleanValue).
-				Save(fieldsCtx)
+				SetBooleanValue(f.BooleanValue)
+			if f.TimeValue != nil {
+				create.SetTimeValue(*f.TimeValue)
+			}
+			_, err = create.Save(fieldsCtx)
 			if err != nil {
 				recordSpanError(fieldsSpan, err)
 				fieldsSpan.End()
@@ -2160,6 +2169,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 				return EntityOut{}, err
 			}
 			createdFields++
+			continue
 		}
 
 		opt := r.db.EntityField.Update().
@@ -2172,6 +2182,9 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 			SetTextValue(f.TextValue).
 			SetNumberValue(f.NumberValue).
 			SetBooleanValue(f.BooleanValue)
+		if f.TimeValue != nil {
+			opt.SetTimeValue(*f.TimeValue)
+		}
 
 		_, err = opt.Save(fieldsCtx)
 		if err != nil {
@@ -2183,7 +2196,6 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		updatedFields++
 
 		fieldIds.Remove(f.ID)
-		continue
 	}
 
 	deletedFields := 0
@@ -2215,6 +2227,16 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	out, err := r.GetOneByGroup(ctx, gid, data.ID)
 	recordSpanError(span, err)
 	return out, err
+}
+
+// TouchUpdatedAt bumps an entity's updated_at timestamp within the given group
+// so incremental sync consumers observe field and attachment mutations.
+func (r *EntityRepository) TouchUpdatedAt(ctx context.Context, gid, id uuid.UUID) error {
+	_, err := r.db.Entity.Update().
+		Where(entity.ID(id), entity.HasGroupWith(group.ID(gid))).
+		SetUpdatedAt(time.Now().UTC()).
+		Save(ctx)
+	return err
 }
 
 func (r *EntityRepository) GetAllZeroImportRef(ctx context.Context, gid uuid.UUID) ([]uuid.UUID, error) {

@@ -14,6 +14,7 @@ type ExportItemFields struct {
 }
 
 type ExportCSVRow struct {
+	ID                                string             `csv:"HB.id"`
 	PurchaseDate                      types.Date         `csv:"HB.purchase_date|HB.purchase_time"`
 	EstimatedMarketValueDate          types.Date         `csv:"HB.estimated_market_value_date"`
 	WarrantyExpires                   types.Date         `csv:"HB.warranty_expires"`
