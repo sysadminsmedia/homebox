@@ -32,7 +32,7 @@ curl -X POST "$HOMEBOX_URL/api/v1/value/history" \
   -d '{"date": "2026-01-01", "total": 1000, "household": 800, "itemCount": 50}'
 ```
 
-`date`, `total` and `itemCount` are required, `household` is optional, and the date cannot be in the future. Posting a
+`date`, `total` and `itemCount` are required, `household` is optional, and the date cannot be later than tomorrow (UTC), which allows for time zones ahead of it. Posting a
 date again replaces that point. Add an `X-Tenant` header with the collection's ID if it is not your default collection.
 
 To remove a point you added by mistake, use `DELETE /api/v1/value/history/{date}`:

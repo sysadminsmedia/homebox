@@ -226,3 +226,32 @@ func TestImport_KeepsOneAutomaticPointPerMonth(t *testing.T) {
 	}
 	assert.Equal(t, map[string]bool{"2026-01-10": true, "2026-01-15": false, "2026-02-15": true}, got)
 }
+
+// Shutdown cancels the import's context; the clean-up still has to run.
+func TestImport_UndoRunsAfterCancel(t *testing.T) {
+	g := newValueGroup(t)
+	addSnapshot(t, g.ID, "2026-01-01", 1)
+	id := valueHistory(t, g.ID)[0].ID.String()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	tSvc.Exports.undoImport(ctx, g.ID, []keptRow{{table: "value_snapshots", pkCol: "id", id: id}})
+
+	assert.Empty(t, valueHistory(t, g.ID))
+}
+
+// A point a client writes while an import is still restoring files is theirs,
+// and survives that import being undone.
+func TestImport_UndoKeepsRewrittenPoint(t *testing.T) {
+	ctx := context.Background()
+	g := newValueGroup(t)
+	addSnapshot(t, g.ID, "2026-01-01", 1)
+	imported := valueHistory(t, g.ID)[0].ID.String()
+
+	require.NoError(t, tRepos.Value.ImportSnapshot(ctx, g.ID, repo.ValueSnapshot{Date: "2026-01-01", Total: 5}))
+	tSvc.Exports.undoImport(ctx, g.ID, []keptRow{{table: "value_snapshots", pkCol: "id", id: imported}})
+
+	history := valueHistory(t, g.ID)
+	require.Len(t, history, 1)
+	assert.InDelta(t, 5, history[0].Total, 0.001)
+}

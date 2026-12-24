@@ -41,6 +41,12 @@
   const money = shallowRef<(value: number) => string>(value => String(value));
 
   async function load() {
+    // Not awaited: a failure to format must not stop the report. It is asked for
+    // on every load so that a retry picks up the currency too.
+    useFormatCurrency().then(
+      format => (money.value = format),
+      () => {}
+    );
     try {
       const { data, error } = await api.value.get();
       failed.value = !!error;
@@ -51,14 +57,7 @@
     }
   }
 
-  onMounted(() => {
-    // Not awaited together: a failure to format must not stop the report.
-    useFormatCurrency().then(
-      format => (money.value = format),
-      () => {}
-    );
-    load();
-  });
+  onMounted(load);
 
   // A bulk revaluation sends many events; one reload after them is enough.
   const reload = useDebounceFn(load, 5000);

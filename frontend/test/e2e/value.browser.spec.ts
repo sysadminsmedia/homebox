@@ -96,3 +96,16 @@ test("the Value page offers a retry when the server cannot be reached", async ({
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByText("No items yet.")).toBeVisible();
 });
+
+test("retrying after an outage also restores the currency format", async ({ page }) => {
+  await registerAndLogin(page);
+  await createValuedItem(page, "Old Dinghy", 4321);
+  // A cold load with the server down: neither the report nor the currency arrives.
+  await page.route("**/api/v1/{value,groups,groups/**,currency,currencies}", route => route.abort());
+  await page.goto("/value");
+  await expect(page.getByRole("alert")).toBeVisible();
+
+  await page.unrouteAll();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(card(page, "total")).toContainText("$4,321");
+});

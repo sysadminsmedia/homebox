@@ -922,18 +922,12 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		setProgress(80 + int(float64(done)/float64(total)*15))
 	}
 	if err := s.restoreAttachmentBlobs(ctx, zr, idMap["attachments"], blobProgress); err != nil {
-		// Compensating cleanup. The tx is already committed, so a partial blob
-		// restore leaves rows pointing at blobs that don't exist on disk and —
-		// because IsGroupReadyForImport rejects non-empty groups — blocks any
-		// retry. Wipe the freshly-imported rows so the group goes back to its
-		// pre-import (empty) state. Successfully uploaded blobs are left on
-		// disk; on retry the same content hashes will write to the same paths.
-		if werr := wipeGroup(ctx, s.db.Sql(), s.dialect, gid); werr != nil {
-			log.Err(werr).Stringer("gid", gid).Msg("import job: blob restore failed and rollback wipe also failed; group left in partially imported state")
-		}
-		if derr := deleteKeptRows(ctx, s.db.Sql(), s.dialect, kept); derr != nil {
-			log.Err(derr).Stringer("gid", gid).Msg("import job: could not remove the rows merged by the failed import")
-		}
+		// The tx is already committed, so a partial blob restore leaves rows
+		// pointing at blobs that don't exist on disk and — because
+		// IsGroupReadyForImport rejects non-empty groups — blocks any retry.
+		// Successfully uploaded blobs are left on disk; on retry the same
+		// content hashes will write to the same paths.
+		s.undoImport(ctx, gid, kept)
 		return fmt.Errorf("restore attachments: %w", err)
 	}
 	setProgress(95)
@@ -944,6 +938,21 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		s.bus.Publish(eventbus.EventTagMutation, eventbus.GroupMutationEvent{GID: gid})
 	}
 	return nil
+}
+
+// undoImport takes a group back to its pre-import (empty) state after an import
+// failed with its rows already committed. History the group had before stays.
+// It ignores the job's cancellation, which may be why the import failed.
+func (s *ExportService) undoImport(ctx context.Context, gid uuid.UUID, kept []keptRow) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+
+	if err := wipeGroup(ctx, s.db.Sql(), s.dialect, gid); err != nil {
+		log.Err(err).Stringer("gid", gid).Msg("import job: blob restore failed and rollback wipe also failed; group left in partially imported state")
+	}
+	if err := deleteKeptRows(ctx, s.db.Sql(), s.dialect, kept); err != nil {
+		log.Err(err).Stringer("gid", gid).Msg("import job: could not remove the rows merged by the failed import")
+	}
 }
 
 // restoreAttachmentBlobs iterates attachments/* in the zip and writes each

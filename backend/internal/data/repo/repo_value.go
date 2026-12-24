@@ -242,25 +242,17 @@ func Totals(items []ValueItem, tags []ValueTag) ValueTotals {
 // daily task never changes an imported point.
 func (r *ValueRepository) ImportSnapshot(ctx context.Context, gid uuid.UUID, s ValueSnapshot) error {
 	return r.withTx(ctx, func(tx *ent.Tx) error {
-		existing, err := tx.ValueSnapshot.Query().
+		// Replaced, not updated: a new row ID keeps this point safe from the
+		// clean-up of a backup import that added the old one and then failed.
+		if _, err := tx.ValueSnapshot.Delete().
 			Where(valuesnapshot.GroupID(gid), valuesnapshot.Date(s.Date)).
-			Only(ctx)
-		switch {
-		case ent.IsNotFound(err):
-			return tx.ValueSnapshot.Create().
-				SetGroupID(gid).SetDate(s.Date).SetTotal(s.Total).
-				SetNillableHousehold(s.Household).SetItemCount(s.ItemCount).
-				Exec(ctx)
-		case err != nil:
+			Exec(ctx); err != nil {
 			return err
 		}
-		update := existing.Update().SetTotal(s.Total).SetItemCount(s.ItemCount).SetAutomatic(false)
-		if s.Household == nil {
-			update.ClearHousehold()
-		} else {
-			update.SetHousehold(*s.Household)
-		}
-		return update.Exec(ctx)
+		return tx.ValueSnapshot.Create().
+			SetGroupID(gid).SetDate(s.Date).SetTotal(s.Total).
+			SetNillableHousehold(s.Household).SetItemCount(s.ItemCount).
+			Exec(ctx)
 	})
 }
 
