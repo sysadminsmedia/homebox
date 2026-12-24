@@ -44,6 +44,8 @@ type (
 		Description string    `json:"description" validate:"max=1000"`
 		Color       string    `json:"color"`
 		Icon        string    `json:"icon"        validate:"max=255"`
+		// IsVehicle is left unchanged when nil.
+		IsVehicle *bool `json:"isVehicle" extensions:"x-nullable"`
 	}
 
 	// TagSummary provides a lightweight representation of a tag without
@@ -55,6 +57,7 @@ type (
 		Description string    `json:"description"`
 		Color       string    `json:"color"`
 		Icon        string    `json:"icon"`
+		IsVehicle   bool      `json:"isVehicle"`
 		CreatedAt   time.Time `json:"createdAt"`
 		UpdatedAt   time.Time `json:"updatedAt"`
 	}
@@ -82,6 +85,7 @@ func mapTagSummary(tag *ent.Tag) TagSummary {
 		Description: tag.Description,
 		Color:       tag.Color,
 		Icon:        tag.Icon,
+		IsVehicle:   tag.IsVehicle,
 		CreatedAt:   tag.CreatedAt,
 		UpdatedAt:   tag.UpdatedAt,
 	}
@@ -430,7 +434,8 @@ func (r *TagRepository) update(ctx context.Context, groupID uuid.UUID, data TagU
 		SetName(data.Name).
 		SetDescription(data.Description).
 		SetColor(data.Color).
-		SetIcon(data.Icon)
+		SetIcon(data.Icon).
+		SetNillableIsVehicle(data.IsVehicle)
 
 	if data.ParentID != uuid.Nil {
 		q.SetParentID(data.ParentID)

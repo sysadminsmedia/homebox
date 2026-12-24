@@ -34,6 +34,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/labelmaker"
 )
 
@@ -67,6 +68,7 @@ const (
 	TypeTemplateField        = "TemplateField"
 	TypeUser                 = "User"
 	TypeUserGroup            = "UserGroup"
+	TypeValueSnapshot        = "ValueSnapshot"
 )
 
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
@@ -11536,6 +11538,9 @@ type GroupMutation struct {
 	label_templates          map[uuid.UUID]struct{}
 	removedlabel_templates   map[uuid.UUID]struct{}
 	clearedlabel_templates   bool
+	value_snapshots          map[uuid.UUID]struct{}
+	removedvalue_snapshots   map[uuid.UUID]struct{}
+	clearedvalue_snapshots   bool
 	done                     bool
 	oldValue                 func(context.Context) (*Group, error)
 	predicates               []predicate.Group
@@ -12373,6 +12378,60 @@ func (m *GroupMutation) ResetLabelTemplates() {
 	m.removedlabel_templates = nil
 }
 
+// AddValueSnapshotIDs adds the "value_snapshots" edge to the ValueSnapshot entity by ids.
+func (m *GroupMutation) AddValueSnapshotIDs(ids ...uuid.UUID) {
+	if m.value_snapshots == nil {
+		m.value_snapshots = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.value_snapshots[ids[i]] = struct{}{}
+	}
+}
+
+// ClearValueSnapshots clears the "value_snapshots" edge to the ValueSnapshot entity.
+func (m *GroupMutation) ClearValueSnapshots() {
+	m.clearedvalue_snapshots = true
+}
+
+// ValueSnapshotsCleared reports if the "value_snapshots" edge to the ValueSnapshot entity was cleared.
+func (m *GroupMutation) ValueSnapshotsCleared() bool {
+	return m.clearedvalue_snapshots
+}
+
+// RemoveValueSnapshotIDs removes the "value_snapshots" edge to the ValueSnapshot entity by IDs.
+func (m *GroupMutation) RemoveValueSnapshotIDs(ids ...uuid.UUID) {
+	if m.removedvalue_snapshots == nil {
+		m.removedvalue_snapshots = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.value_snapshots, ids[i])
+		m.removedvalue_snapshots[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedValueSnapshots returns the removed IDs of the "value_snapshots" edge to the ValueSnapshot entity.
+func (m *GroupMutation) RemovedValueSnapshotsIDs() (ids []uuid.UUID) {
+	for id := range m.removedvalue_snapshots {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ValueSnapshotsIDs returns the "value_snapshots" edge IDs in the mutation.
+func (m *GroupMutation) ValueSnapshotsIDs() (ids []uuid.UUID) {
+	for id := range m.value_snapshots {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetValueSnapshots resets all changes to the "value_snapshots" edge.
+func (m *GroupMutation) ResetValueSnapshots() {
+	m.value_snapshots = nil
+	m.clearedvalue_snapshots = false
+	m.removedvalue_snapshots = nil
+}
+
 // Where appends a list predicates to the GroupMutation builder.
 func (m *GroupMutation) Where(ps ...predicate.Group) {
 	m.predicates = append(m.predicates, ps...)
@@ -12606,7 +12665,7 @@ func (m *GroupMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *GroupMutation) AddedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.users != nil {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -12633,6 +12692,9 @@ func (m *GroupMutation) AddedEdges() []string {
 	}
 	if m.label_templates != nil {
 		edges = append(edges, group.EdgeLabelTemplates)
+	}
+	if m.value_snapshots != nil {
+		edges = append(edges, group.EdgeValueSnapshots)
 	}
 	return edges
 }
@@ -12695,13 +12757,19 @@ func (m *GroupMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case group.EdgeValueSnapshots:
+		ids := make([]ent.Value, 0, len(m.value_snapshots))
+		for id := range m.value_snapshots {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *GroupMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.removedusers != nil {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -12728,6 +12796,9 @@ func (m *GroupMutation) RemovedEdges() []string {
 	}
 	if m.removedlabel_templates != nil {
 		edges = append(edges, group.EdgeLabelTemplates)
+	}
+	if m.removedvalue_snapshots != nil {
+		edges = append(edges, group.EdgeValueSnapshots)
 	}
 	return edges
 }
@@ -12790,13 +12861,19 @@ func (m *GroupMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case group.EdgeValueSnapshots:
+		ids := make([]ent.Value, 0, len(m.removedvalue_snapshots))
+		for id := range m.removedvalue_snapshots {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *GroupMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.clearedusers {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -12824,6 +12901,9 @@ func (m *GroupMutation) ClearedEdges() []string {
 	if m.clearedlabel_templates {
 		edges = append(edges, group.EdgeLabelTemplates)
 	}
+	if m.clearedvalue_snapshots {
+		edges = append(edges, group.EdgeValueSnapshots)
+	}
 	return edges
 }
 
@@ -12849,6 +12929,8 @@ func (m *GroupMutation) EdgeCleared(name string) bool {
 		return m.clearedexports
 	case group.EdgeLabelTemplates:
 		return m.clearedlabel_templates
+	case group.EdgeValueSnapshots:
+		return m.clearedvalue_snapshots
 	}
 	return false
 }
@@ -12891,6 +12973,9 @@ func (m *GroupMutation) ResetEdge(name string) error {
 		return nil
 	case group.EdgeLabelTemplates:
 		m.ResetLabelTemplates()
+		return nil
+	case group.EdgeValueSnapshots:
+		m.ResetValueSnapshots()
 		return nil
 	}
 	return fmt.Errorf("unknown Group edge %s", name)
@@ -17301,6 +17386,7 @@ type TagMutation struct {
 	description     *string
 	color           *string
 	icon            *string
+	is_vehicle      *bool
 	clearedFields   map[string]struct{}
 	group           *uuid.UUID
 	clearedgroup    bool
@@ -17676,6 +17762,42 @@ func (m *TagMutation) ResetIcon() {
 	delete(m.clearedFields, tag.FieldIcon)
 }
 
+// SetIsVehicle sets the "is_vehicle" field.
+func (m *TagMutation) SetIsVehicle(b bool) {
+	m.is_vehicle = &b
+}
+
+// IsVehicle returns the value of the "is_vehicle" field in the mutation.
+func (m *TagMutation) IsVehicle() (r bool, exists bool) {
+	v := m.is_vehicle
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIsVehicle returns the old "is_vehicle" field's value of the Tag entity.
+// If the Tag object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TagMutation) OldIsVehicle(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIsVehicle is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIsVehicle requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIsVehicle: %w", err)
+	}
+	return oldValue.IsVehicle, nil
+}
+
+// ResetIsVehicle resets all changes to the "is_vehicle" field.
+func (m *TagMutation) ResetIsVehicle() {
+	m.is_vehicle = nil
+}
+
 // SetGroupID sets the "group" edge to the Group entity by id.
 func (m *TagMutation) SetGroupID(id uuid.UUID) {
 	m.group = &id
@@ -17896,7 +18018,7 @@ func (m *TagMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TagMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.created_at != nil {
 		fields = append(fields, tag.FieldCreatedAt)
 	}
@@ -17914,6 +18036,9 @@ func (m *TagMutation) Fields() []string {
 	}
 	if m.icon != nil {
 		fields = append(fields, tag.FieldIcon)
+	}
+	if m.is_vehicle != nil {
+		fields = append(fields, tag.FieldIsVehicle)
 	}
 	return fields
 }
@@ -17935,6 +18060,8 @@ func (m *TagMutation) Field(name string) (ent.Value, bool) {
 		return m.Color()
 	case tag.FieldIcon:
 		return m.Icon()
+	case tag.FieldIsVehicle:
+		return m.IsVehicle()
 	}
 	return nil, false
 }
@@ -17956,6 +18083,8 @@ func (m *TagMutation) OldField(ctx context.Context, name string) (ent.Value, err
 		return m.OldColor(ctx)
 	case tag.FieldIcon:
 		return m.OldIcon(ctx)
+	case tag.FieldIsVehicle:
+		return m.OldIsVehicle(ctx)
 	}
 	return nil, fmt.Errorf("unknown Tag field %s", name)
 }
@@ -18006,6 +18135,13 @@ func (m *TagMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetIcon(v)
+		return nil
+	case tag.FieldIsVehicle:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIsVehicle(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Tag field %s", name)
@@ -18094,6 +18230,9 @@ func (m *TagMutation) ResetField(name string) error {
 		return nil
 	case tag.FieldIcon:
 		m.ResetIcon()
+		return nil
+	case tag.FieldIsVehicle:
+		m.ResetIsVehicle()
 		return nil
 	}
 	return fmt.Errorf("unknown Tag field %s", name)
@@ -21219,4 +21358,893 @@ func (m *UserGroupMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown UserGroup edge %s", name)
+}
+
+// ValueSnapshotMutation represents an operation that mutates the ValueSnapshot nodes in the graph.
+type ValueSnapshotMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	date          *string
+	total         *float64
+	addtotal      *float64
+	household     *float64
+	addhousehold  *float64
+	item_count    *int
+	additem_count *int
+	automatic     *bool
+	clearedFields map[string]struct{}
+	group         *uuid.UUID
+	clearedgroup  bool
+	done          bool
+	oldValue      func(context.Context) (*ValueSnapshot, error)
+	predicates    []predicate.ValueSnapshot
+}
+
+var _ ent.Mutation = (*ValueSnapshotMutation)(nil)
+
+// valuesnapshotOption allows management of the mutation configuration using functional options.
+type valuesnapshotOption func(*ValueSnapshotMutation)
+
+// newValueSnapshotMutation creates new mutation for the ValueSnapshot entity.
+func newValueSnapshotMutation(c config, op Op, opts ...valuesnapshotOption) *ValueSnapshotMutation {
+	m := &ValueSnapshotMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeValueSnapshot,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withValueSnapshotID sets the ID field of the mutation.
+func withValueSnapshotID(id uuid.UUID) valuesnapshotOption {
+	return func(m *ValueSnapshotMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ValueSnapshot
+		)
+		m.oldValue = func(ctx context.Context) (*ValueSnapshot, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ValueSnapshot.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withValueSnapshot sets the old ValueSnapshot of the mutation.
+func withValueSnapshot(node *ValueSnapshot) valuesnapshotOption {
+	return func(m *ValueSnapshotMutation) {
+		m.oldValue = func(context.Context) (*ValueSnapshot, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ValueSnapshotMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ValueSnapshotMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of ValueSnapshot entities.
+func (m *ValueSnapshotMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ValueSnapshotMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ValueSnapshotMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ValueSnapshot.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ValueSnapshotMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ValueSnapshotMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ValueSnapshotMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ValueSnapshotMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ValueSnapshotMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ValueSnapshotMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetGroupID sets the "group_id" field.
+func (m *ValueSnapshotMutation) SetGroupID(u uuid.UUID) {
+	m.group = &u
+}
+
+// GroupID returns the value of the "group_id" field in the mutation.
+func (m *ValueSnapshotMutation) GroupID() (r uuid.UUID, exists bool) {
+	v := m.group
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGroupID returns the old "group_id" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldGroupID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGroupID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGroupID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGroupID: %w", err)
+	}
+	return oldValue.GroupID, nil
+}
+
+// ResetGroupID resets all changes to the "group_id" field.
+func (m *ValueSnapshotMutation) ResetGroupID() {
+	m.group = nil
+}
+
+// SetDate sets the "date" field.
+func (m *ValueSnapshotMutation) SetDate(s string) {
+	m.date = &s
+}
+
+// Date returns the value of the "date" field in the mutation.
+func (m *ValueSnapshotMutation) Date() (r string, exists bool) {
+	v := m.date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDate returns the old "date" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldDate(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDate: %w", err)
+	}
+	return oldValue.Date, nil
+}
+
+// ResetDate resets all changes to the "date" field.
+func (m *ValueSnapshotMutation) ResetDate() {
+	m.date = nil
+}
+
+// SetTotal sets the "total" field.
+func (m *ValueSnapshotMutation) SetTotal(f float64) {
+	m.total = &f
+	m.addtotal = nil
+}
+
+// Total returns the value of the "total" field in the mutation.
+func (m *ValueSnapshotMutation) Total() (r float64, exists bool) {
+	v := m.total
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTotal returns the old "total" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldTotal(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTotal is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTotal requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTotal: %w", err)
+	}
+	return oldValue.Total, nil
+}
+
+// AddTotal adds f to the "total" field.
+func (m *ValueSnapshotMutation) AddTotal(f float64) {
+	if m.addtotal != nil {
+		*m.addtotal += f
+	} else {
+		m.addtotal = &f
+	}
+}
+
+// AddedTotal returns the value that was added to the "total" field in this mutation.
+func (m *ValueSnapshotMutation) AddedTotal() (r float64, exists bool) {
+	v := m.addtotal
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTotal resets all changes to the "total" field.
+func (m *ValueSnapshotMutation) ResetTotal() {
+	m.total = nil
+	m.addtotal = nil
+}
+
+// SetHousehold sets the "household" field.
+func (m *ValueSnapshotMutation) SetHousehold(f float64) {
+	m.household = &f
+	m.addhousehold = nil
+}
+
+// Household returns the value of the "household" field in the mutation.
+func (m *ValueSnapshotMutation) Household() (r float64, exists bool) {
+	v := m.household
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHousehold returns the old "household" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldHousehold(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHousehold is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHousehold requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHousehold: %w", err)
+	}
+	return oldValue.Household, nil
+}
+
+// AddHousehold adds f to the "household" field.
+func (m *ValueSnapshotMutation) AddHousehold(f float64) {
+	if m.addhousehold != nil {
+		*m.addhousehold += f
+	} else {
+		m.addhousehold = &f
+	}
+}
+
+// AddedHousehold returns the value that was added to the "household" field in this mutation.
+func (m *ValueSnapshotMutation) AddedHousehold() (r float64, exists bool) {
+	v := m.addhousehold
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearHousehold clears the value of the "household" field.
+func (m *ValueSnapshotMutation) ClearHousehold() {
+	m.household = nil
+	m.addhousehold = nil
+	m.clearedFields[valuesnapshot.FieldHousehold] = struct{}{}
+}
+
+// HouseholdCleared returns if the "household" field was cleared in this mutation.
+func (m *ValueSnapshotMutation) HouseholdCleared() bool {
+	_, ok := m.clearedFields[valuesnapshot.FieldHousehold]
+	return ok
+}
+
+// ResetHousehold resets all changes to the "household" field.
+func (m *ValueSnapshotMutation) ResetHousehold() {
+	m.household = nil
+	m.addhousehold = nil
+	delete(m.clearedFields, valuesnapshot.FieldHousehold)
+}
+
+// SetItemCount sets the "item_count" field.
+func (m *ValueSnapshotMutation) SetItemCount(i int) {
+	m.item_count = &i
+	m.additem_count = nil
+}
+
+// ItemCount returns the value of the "item_count" field in the mutation.
+func (m *ValueSnapshotMutation) ItemCount() (r int, exists bool) {
+	v := m.item_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldItemCount returns the old "item_count" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldItemCount(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldItemCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldItemCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldItemCount: %w", err)
+	}
+	return oldValue.ItemCount, nil
+}
+
+// AddItemCount adds i to the "item_count" field.
+func (m *ValueSnapshotMutation) AddItemCount(i int) {
+	if m.additem_count != nil {
+		*m.additem_count += i
+	} else {
+		m.additem_count = &i
+	}
+}
+
+// AddedItemCount returns the value that was added to the "item_count" field in this mutation.
+func (m *ValueSnapshotMutation) AddedItemCount() (r int, exists bool) {
+	v := m.additem_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetItemCount resets all changes to the "item_count" field.
+func (m *ValueSnapshotMutation) ResetItemCount() {
+	m.item_count = nil
+	m.additem_count = nil
+}
+
+// SetAutomatic sets the "automatic" field.
+func (m *ValueSnapshotMutation) SetAutomatic(b bool) {
+	m.automatic = &b
+}
+
+// Automatic returns the value of the "automatic" field in the mutation.
+func (m *ValueSnapshotMutation) Automatic() (r bool, exists bool) {
+	v := m.automatic
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAutomatic returns the old "automatic" field's value of the ValueSnapshot entity.
+// If the ValueSnapshot object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ValueSnapshotMutation) OldAutomatic(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAutomatic is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAutomatic requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAutomatic: %w", err)
+	}
+	return oldValue.Automatic, nil
+}
+
+// ResetAutomatic resets all changes to the "automatic" field.
+func (m *ValueSnapshotMutation) ResetAutomatic() {
+	m.automatic = nil
+}
+
+// ClearGroup clears the "group" edge to the Group entity.
+func (m *ValueSnapshotMutation) ClearGroup() {
+	m.clearedgroup = true
+	m.clearedFields[valuesnapshot.FieldGroupID] = struct{}{}
+}
+
+// GroupCleared reports if the "group" edge to the Group entity was cleared.
+func (m *ValueSnapshotMutation) GroupCleared() bool {
+	return m.clearedgroup
+}
+
+// GroupIDs returns the "group" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// GroupID instead. It exists only for internal usage by the builders.
+func (m *ValueSnapshotMutation) GroupIDs() (ids []uuid.UUID) {
+	if id := m.group; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetGroup resets all changes to the "group" edge.
+func (m *ValueSnapshotMutation) ResetGroup() {
+	m.group = nil
+	m.clearedgroup = false
+}
+
+// Where appends a list predicates to the ValueSnapshotMutation builder.
+func (m *ValueSnapshotMutation) Where(ps ...predicate.ValueSnapshot) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ValueSnapshotMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ValueSnapshotMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ValueSnapshot, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ValueSnapshotMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ValueSnapshotMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ValueSnapshot).
+func (m *ValueSnapshotMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ValueSnapshotMutation) Fields() []string {
+	fields := make([]string, 0, 8)
+	if m.created_at != nil {
+		fields = append(fields, valuesnapshot.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, valuesnapshot.FieldUpdatedAt)
+	}
+	if m.group != nil {
+		fields = append(fields, valuesnapshot.FieldGroupID)
+	}
+	if m.date != nil {
+		fields = append(fields, valuesnapshot.FieldDate)
+	}
+	if m.total != nil {
+		fields = append(fields, valuesnapshot.FieldTotal)
+	}
+	if m.household != nil {
+		fields = append(fields, valuesnapshot.FieldHousehold)
+	}
+	if m.item_count != nil {
+		fields = append(fields, valuesnapshot.FieldItemCount)
+	}
+	if m.automatic != nil {
+		fields = append(fields, valuesnapshot.FieldAutomatic)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ValueSnapshotMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case valuesnapshot.FieldCreatedAt:
+		return m.CreatedAt()
+	case valuesnapshot.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case valuesnapshot.FieldGroupID:
+		return m.GroupID()
+	case valuesnapshot.FieldDate:
+		return m.Date()
+	case valuesnapshot.FieldTotal:
+		return m.Total()
+	case valuesnapshot.FieldHousehold:
+		return m.Household()
+	case valuesnapshot.FieldItemCount:
+		return m.ItemCount()
+	case valuesnapshot.FieldAutomatic:
+		return m.Automatic()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ValueSnapshotMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case valuesnapshot.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case valuesnapshot.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case valuesnapshot.FieldGroupID:
+		return m.OldGroupID(ctx)
+	case valuesnapshot.FieldDate:
+		return m.OldDate(ctx)
+	case valuesnapshot.FieldTotal:
+		return m.OldTotal(ctx)
+	case valuesnapshot.FieldHousehold:
+		return m.OldHousehold(ctx)
+	case valuesnapshot.FieldItemCount:
+		return m.OldItemCount(ctx)
+	case valuesnapshot.FieldAutomatic:
+		return m.OldAutomatic(ctx)
+	}
+	return nil, fmt.Errorf("unknown ValueSnapshot field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ValueSnapshotMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case valuesnapshot.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case valuesnapshot.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case valuesnapshot.FieldGroupID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGroupID(v)
+		return nil
+	case valuesnapshot.FieldDate:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDate(v)
+		return nil
+	case valuesnapshot.FieldTotal:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTotal(v)
+		return nil
+	case valuesnapshot.FieldHousehold:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHousehold(v)
+		return nil
+	case valuesnapshot.FieldItemCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetItemCount(v)
+		return nil
+	case valuesnapshot.FieldAutomatic:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAutomatic(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ValueSnapshotMutation) AddedFields() []string {
+	var fields []string
+	if m.addtotal != nil {
+		fields = append(fields, valuesnapshot.FieldTotal)
+	}
+	if m.addhousehold != nil {
+		fields = append(fields, valuesnapshot.FieldHousehold)
+	}
+	if m.additem_count != nil {
+		fields = append(fields, valuesnapshot.FieldItemCount)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ValueSnapshotMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case valuesnapshot.FieldTotal:
+		return m.AddedTotal()
+	case valuesnapshot.FieldHousehold:
+		return m.AddedHousehold()
+	case valuesnapshot.FieldItemCount:
+		return m.AddedItemCount()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ValueSnapshotMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case valuesnapshot.FieldTotal:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTotal(v)
+		return nil
+	case valuesnapshot.FieldHousehold:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHousehold(v)
+		return nil
+	case valuesnapshot.FieldItemCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddItemCount(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ValueSnapshotMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(valuesnapshot.FieldHousehold) {
+		fields = append(fields, valuesnapshot.FieldHousehold)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ValueSnapshotMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ValueSnapshotMutation) ClearField(name string) error {
+	switch name {
+	case valuesnapshot.FieldHousehold:
+		m.ClearHousehold()
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ValueSnapshotMutation) ResetField(name string) error {
+	switch name {
+	case valuesnapshot.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case valuesnapshot.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case valuesnapshot.FieldGroupID:
+		m.ResetGroupID()
+		return nil
+	case valuesnapshot.FieldDate:
+		m.ResetDate()
+		return nil
+	case valuesnapshot.FieldTotal:
+		m.ResetTotal()
+		return nil
+	case valuesnapshot.FieldHousehold:
+		m.ResetHousehold()
+		return nil
+	case valuesnapshot.FieldItemCount:
+		m.ResetItemCount()
+		return nil
+	case valuesnapshot.FieldAutomatic:
+		m.ResetAutomatic()
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ValueSnapshotMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.group != nil {
+		edges = append(edges, valuesnapshot.EdgeGroup)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ValueSnapshotMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case valuesnapshot.EdgeGroup:
+		if id := m.group; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ValueSnapshotMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ValueSnapshotMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ValueSnapshotMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedgroup {
+		edges = append(edges, valuesnapshot.EdgeGroup)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ValueSnapshotMutation) EdgeCleared(name string) bool {
+	switch name {
+	case valuesnapshot.EdgeGroup:
+		return m.clearedgroup
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ValueSnapshotMutation) ClearEdge(name string) error {
+	switch name {
+	case valuesnapshot.EdgeGroup:
+		m.ClearGroup()
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ValueSnapshotMutation) ResetEdge(name string) error {
+	switch name {
+	case valuesnapshot.EdgeGroup:
+		m.ResetGroup()
+		return nil
+	}
+	return fmt.Errorf("unknown ValueSnapshot edge %s", name)
 }

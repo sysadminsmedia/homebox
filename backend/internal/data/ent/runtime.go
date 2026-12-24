@@ -26,6 +26,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 )
 
 // The init function reads all schema descriptors with runtime code
@@ -895,6 +896,10 @@ func init() {
 	tagDescIcon := tagFields[1].Descriptor()
 	// tag.IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	tag.IconValidator = tagDescIcon.Validators[0].(func(string) error)
+	// tagDescIsVehicle is the schema descriptor for is_vehicle field.
+	tagDescIsVehicle := tagFields[2].Descriptor()
+	// tag.DefaultIsVehicle holds the default value on creation for the is_vehicle field.
+	tag.DefaultIsVehicle = tagDescIsVehicle.Default.(bool)
 	// tagDescID is the schema descriptor for id field.
 	tagDescID := tagMixinFields0[0].Descriptor()
 	// tag.DefaultID holds the default value on creation for the id field.
@@ -1023,4 +1028,45 @@ func init() {
 	user.DefaultID = userDescID.Default.(func() uuid.UUID)
 	usergroupFields := schema.UserGroup{}.Fields()
 	_ = usergroupFields
+	valuesnapshotMixin := schema.ValueSnapshot{}.Mixin()
+	valuesnapshotMixinFields0 := valuesnapshotMixin[0].Fields()
+	_ = valuesnapshotMixinFields0
+	valuesnapshotFields := schema.ValueSnapshot{}.Fields()
+	_ = valuesnapshotFields
+	// valuesnapshotDescCreatedAt is the schema descriptor for created_at field.
+	valuesnapshotDescCreatedAt := valuesnapshotMixinFields0[1].Descriptor()
+	// valuesnapshot.DefaultCreatedAt holds the default value on creation for the created_at field.
+	valuesnapshot.DefaultCreatedAt = valuesnapshotDescCreatedAt.Default.(func() time.Time)
+	// valuesnapshotDescUpdatedAt is the schema descriptor for updated_at field.
+	valuesnapshotDescUpdatedAt := valuesnapshotMixinFields0[2].Descriptor()
+	// valuesnapshot.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	valuesnapshot.DefaultUpdatedAt = valuesnapshotDescUpdatedAt.Default.(func() time.Time)
+	// valuesnapshot.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	valuesnapshot.UpdateDefaultUpdatedAt = valuesnapshotDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// valuesnapshotDescDate is the schema descriptor for date field.
+	valuesnapshotDescDate := valuesnapshotFields[0].Descriptor()
+	// valuesnapshot.DateValidator is a validator for the "date" field. It is called by the builders before save.
+	valuesnapshot.DateValidator = func() func(string) error {
+		validators := valuesnapshotDescDate.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(date string) error {
+			for _, fn := range fns {
+				if err := fn(date); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// valuesnapshotDescAutomatic is the schema descriptor for automatic field.
+	valuesnapshotDescAutomatic := valuesnapshotFields[4].Descriptor()
+	// valuesnapshot.DefaultAutomatic holds the default value on creation for the automatic field.
+	valuesnapshot.DefaultAutomatic = valuesnapshotDescAutomatic.Default.(bool)
+	// valuesnapshotDescID is the schema descriptor for id field.
+	valuesnapshotDescID := valuesnapshotMixinFields0[0].Descriptor()
+	// valuesnapshot.DefaultID holds the default value on creation for the id field.
+	valuesnapshot.DefaultID = valuesnapshotDescID.Default.(func() uuid.UUID)
 }

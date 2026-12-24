@@ -99,6 +99,20 @@ func (_c *TagCreate) SetNillableIcon(v *string) *TagCreate {
 	return _c
 }
 
+// SetIsVehicle sets the "is_vehicle" field.
+func (_c *TagCreate) SetIsVehicle(v bool) *TagCreate {
+	_c.mutation.SetIsVehicle(v)
+	return _c
+}
+
+// SetNillableIsVehicle sets the "is_vehicle" field if the given value is not nil.
+func (_c *TagCreate) SetNillableIsVehicle(v *bool) *TagCreate {
+	if v != nil {
+		_c.SetIsVehicle(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *TagCreate) SetID(v uuid.UUID) *TagCreate {
 	_c.mutation.SetID(v)
@@ -216,6 +230,10 @@ func (_c *TagCreate) defaults() {
 		v := tag.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.IsVehicle(); !ok {
+		v := tag.DefaultIsVehicle
+		_c.mutation.SetIsVehicle(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		v := tag.DefaultID()
 		_c.mutation.SetID(v)
@@ -252,6 +270,9 @@ func (_c *TagCreate) check() error {
 		if err := tag.IconValidator(v); err != nil {
 			return &ValidationError{Name: "icon", err: fmt.Errorf(`ent: validator failed for field "Tag.icon": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.IsVehicle(); !ok {
+		return &ValidationError{Name: "is_vehicle", err: errors.New(`ent: missing required field "Tag.is_vehicle"`)}
 	}
 	if len(_c.mutation.GroupIDs()) == 0 {
 		return &ValidationError{Name: "group", err: errors.New(`ent: missing required edge "Tag.group"`)}
@@ -314,6 +335,10 @@ func (_c *TagCreate) createSpec() (*Tag, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Icon(); ok {
 		_spec.SetField(tag.FieldIcon, field.TypeString, value)
 		_node.Icon = value
+	}
+	if value, ok := _c.mutation.IsVehicle(); ok {
+		_spec.SetField(tag.FieldIsVehicle, field.TypeBool, value)
+		_node.IsVehicle = value
 	}
 	if nodes := _c.mutation.GroupIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

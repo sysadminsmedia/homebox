@@ -29,6 +29,9 @@ func (Tag) Fields() []ent.Field {
 		field.String("icon").
 			MaxLen(255).
 			Optional(),
+		// Items under this tag, or a descendant, count as vehicles on the Value page.
+		field.Bool("is_vehicle").
+			Default(false),
 	}
 }
 

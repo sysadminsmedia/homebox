@@ -23,6 +23,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 )
 
 // GroupUpdate is the builder for updating Group entities.
@@ -247,6 +248,21 @@ func (_u *GroupUpdate) AddLabelTemplates(v ...*LabelTemplate) *GroupUpdate {
 	return _u.AddLabelTemplateIDs(ids...)
 }
 
+// AddValueSnapshotIDs adds the "value_snapshots" edge to the ValueSnapshot entity by IDs.
+func (_u *GroupUpdate) AddValueSnapshotIDs(ids ...uuid.UUID) *GroupUpdate {
+	_u.mutation.AddValueSnapshotIDs(ids...)
+	return _u
+}
+
+// AddValueSnapshots adds the "value_snapshots" edges to the ValueSnapshot entity.
+func (_u *GroupUpdate) AddValueSnapshots(v ...*ValueSnapshot) *GroupUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddValueSnapshotIDs(ids...)
+}
+
 // Mutation returns the GroupMutation object of the builder.
 func (_u *GroupUpdate) Mutation() *GroupMutation {
 	return _u.mutation
@@ -439,6 +455,27 @@ func (_u *GroupUpdate) RemoveLabelTemplates(v ...*LabelTemplate) *GroupUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveLabelTemplateIDs(ids...)
+}
+
+// ClearValueSnapshots clears all "value_snapshots" edges to the ValueSnapshot entity.
+func (_u *GroupUpdate) ClearValueSnapshots() *GroupUpdate {
+	_u.mutation.ClearValueSnapshots()
+	return _u
+}
+
+// RemoveValueSnapshotIDs removes the "value_snapshots" edge to ValueSnapshot entities by IDs.
+func (_u *GroupUpdate) RemoveValueSnapshotIDs(ids ...uuid.UUID) *GroupUpdate {
+	_u.mutation.RemoveValueSnapshotIDs(ids...)
+	return _u
+}
+
+// RemoveValueSnapshots removes "value_snapshots" edges to ValueSnapshot entities.
+func (_u *GroupUpdate) RemoveValueSnapshots(v ...*ValueSnapshot) *GroupUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveValueSnapshotIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -937,6 +974,51 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.ValueSnapshotsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedValueSnapshotsIDs(); len(nodes) > 0 && !_u.mutation.ValueSnapshotsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ValueSnapshotsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{group.Label}
@@ -1166,6 +1248,21 @@ func (_u *GroupUpdateOne) AddLabelTemplates(v ...*LabelTemplate) *GroupUpdateOne
 	return _u.AddLabelTemplateIDs(ids...)
 }
 
+// AddValueSnapshotIDs adds the "value_snapshots" edge to the ValueSnapshot entity by IDs.
+func (_u *GroupUpdateOne) AddValueSnapshotIDs(ids ...uuid.UUID) *GroupUpdateOne {
+	_u.mutation.AddValueSnapshotIDs(ids...)
+	return _u
+}
+
+// AddValueSnapshots adds the "value_snapshots" edges to the ValueSnapshot entity.
+func (_u *GroupUpdateOne) AddValueSnapshots(v ...*ValueSnapshot) *GroupUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddValueSnapshotIDs(ids...)
+}
+
 // Mutation returns the GroupMutation object of the builder.
 func (_u *GroupUpdateOne) Mutation() *GroupMutation {
 	return _u.mutation
@@ -1358,6 +1455,27 @@ func (_u *GroupUpdateOne) RemoveLabelTemplates(v ...*LabelTemplate) *GroupUpdate
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveLabelTemplateIDs(ids...)
+}
+
+// ClearValueSnapshots clears all "value_snapshots" edges to the ValueSnapshot entity.
+func (_u *GroupUpdateOne) ClearValueSnapshots() *GroupUpdateOne {
+	_u.mutation.ClearValueSnapshots()
+	return _u
+}
+
+// RemoveValueSnapshotIDs removes the "value_snapshots" edge to ValueSnapshot entities by IDs.
+func (_u *GroupUpdateOne) RemoveValueSnapshotIDs(ids ...uuid.UUID) *GroupUpdateOne {
+	_u.mutation.RemoveValueSnapshotIDs(ids...)
+	return _u
+}
+
+// RemoveValueSnapshots removes "value_snapshots" edges to ValueSnapshot entities.
+func (_u *GroupUpdateOne) RemoveValueSnapshots(v ...*ValueSnapshot) *GroupUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveValueSnapshotIDs(ids...)
 }
 
 // Where appends a list predicates to the GroupUpdate builder.
@@ -1879,6 +1997,51 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(labeltemplate.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ValueSnapshotsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedValueSnapshotsIDs(); len(nodes) > 0 && !_u.mutation.ValueSnapshotsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ValueSnapshotsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   group.ValueSnapshotsTable,
+			Columns: []string{group.ValueSnapshotsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(valuesnapshot.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

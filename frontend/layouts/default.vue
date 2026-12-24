@@ -276,6 +276,7 @@
 
   import MdiHome from "~icons/mdi/home";
   import MdiFileTree from "~icons/mdi/file-tree";
+  import MdiCashMultiple from "~icons/mdi/cash-multiple";
   import MdiTagMultiple from "~icons/mdi/tag-multiple";
   import MdiMagnify from "~icons/mdi/magnify";
   import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
@@ -428,6 +429,13 @@
       id: 0,
       name: computed(() => t("menu.home")),
       to: "/home",
+    },
+    {
+      icon: MdiCashMultiple,
+      id: 8,
+      active: computed(() => route.path === "/value"),
+      name: computed(() => t("menu.value")),
+      to: "/value",
     },
     {
       icon: MdiFileTree,

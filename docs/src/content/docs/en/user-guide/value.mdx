@@ -1,0 +1,45 @@
+---
+title: Value
+---
+
+The **Value** page, in the sidebar, shows what your collection would likely sell for.
+
+## What counts
+
+- Each item's **Estimated Market Value**, for the whole record (it is not multiplied by quantity).
+- Purchase price is not used. An item with no estimate is listed but not counted as zero.
+- Archived and sold items are left out.
+
+The Home page's total is calculated differently: it falls back to purchase price and includes sold items.
+
+Homebox does not research prices. Enter estimates on each item, or set them with the API or the MCP tools.
+
+## Vehicles
+
+To total vehicles separately from everything else, open their tag, choose **Edit**, and tick **Counts as a vehicle**.
+Items under that tag, or any tag below it, count as vehicles.
+
+## Valuation history
+
+Homebox records one point per month and keeps it up to date until the month ends.
+
+You can add earlier points with `POST /api/v1/value/history`, using an [API key](/en/api/authentication/):
+
+```sh
+curl -X POST "$HOMEBOX_URL/api/v1/value/history" \
+  -H "Authorization: Bearer $HOMEBOX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"date": "2026-01-01", "total": 1000, "household": 800, "itemCount": 50}'
+```
+
+`date`, `total` and `itemCount` are required, `household` is optional, and the date cannot be later than tomorrow (UTC), which allows for time zones ahead of it. Posting a
+date again replaces that point. Add an `X-Tenant` header with the collection's ID if it is not your default collection.
+
+To remove a point you added by mistake, use `DELETE /api/v1/value/history/{date}`:
+
+```sh
+curl -X DELETE "$HOMEBOX_URL/api/v1/value/history/2026-01-01" \
+  -H "Authorization: Bearer $HOMEBOX_API_KEY"
+```
+
+Importing a collection backup adds the history it contains and never removes any.

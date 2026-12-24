@@ -83,3 +83,7 @@ func (_m *TemplateField) GetID() uuid.UUID {
 func (_m *User) GetID() uuid.UUID {
 	return _m.ID
 }
+
+func (_m *ValueSnapshot) GetID() uuid.UUID {
+	return _m.ID
+}

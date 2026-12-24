@@ -54,6 +54,8 @@ type Tx struct {
 	User *UserClient
 	// UserGroup is the client for interacting with the UserGroup builders.
 	UserGroup *UserGroupClient
+	// ValueSnapshot is the client for interacting with the ValueSnapshot builders.
+	ValueSnapshot *ValueSnapshotClient
 
 	// lazily loaded.
 	client     *Client
@@ -206,6 +208,7 @@ func (tx *Tx) init() {
 	tx.TemplateField = NewTemplateFieldClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserGroup = NewUserGroupClient(tx.config)
+	tx.ValueSnapshot = NewValueSnapshotClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.
