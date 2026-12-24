@@ -67,8 +67,12 @@ func mcpPost(r http.Handler, bearer string, body map[string]any) *httptest.Respo
 }
 
 const (
-	mcpJSONRPCKey = "jsonrpc"
-	mcpMethodKey  = "method"
+	mcpJSONRPCKey   = "jsonrpc"
+	mcpMethodKey    = "method"
+	mcpParamsKey    = "params"
+	mcpToolsList    = "tools/list"
+	mcpToolsCall    = "tools/call"
+	mcpArgumentsKey = "arguments"
 )
 
 func TestMCPAuthAndDirectTools(t *testing.T) {
@@ -77,7 +81,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	require.NoError(t, err)
 
 	// Unauthenticated request returns 401 with RFC 9728 WWW-Authenticate header.
-	rec := mcpPost(r, "", map[string]any{mcpJSONRPCKey: "2.0", "id": 1, mcpMethodKey: "tools/list"})
+	rec := mcpPost(r, "", map[string]any{mcpJSONRPCKey: "2.0", "id": 1, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 	require.Contains(t, rec.Header().Get("WWW-Authenticate"), `resource_metadata="https://hb.example/.well-known/oauth-protected-resource/mcp"`)
 
@@ -89,11 +93,11 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, qRec.Code)
 
 	// Invalid Bearer token returns 401.
-	rec = mcpPost(r, "not-a-valid-token", map[string]any{mcpJSONRPCKey: "2.0", "id": 1, mcpMethodKey: "tools/list"})
+	rec = mcpPost(r, "not-a-valid-token", map[string]any{mcpJSONRPCKey: "2.0", "id": 1, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	// API key authenticates and lists read+write tools (default Readonly=false).
-	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 2, mcpMethodKey: "tools/list"})
+	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 2, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "users_self_get")
 	require.Contains(t, rec.Body.String(), "items_create")
@@ -102,8 +106,8 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	rec = mcpPost(r, sessionTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          3,
-		mcpMethodKey:  "tools/call",
-		"params":      map[string]any{"name": "users_self_get", "arguments": map[string]any{}},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), usr.Email)
@@ -112,10 +116,10 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          4,
-		mcpMethodKey:  "tools/call",
-		"params": map[string]any{
-			"name":      "items_create",
-			"arguments": map[string]any{"name": "Cordless Drill", "quantity": 1},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name":          "items_create",
+			mcpArgumentsKey: map[string]any{"name": "Cordless Drill", "quantity": 1},
 		},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -213,8 +217,8 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 		mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
 			mcpJSONRPCKey: "2.0",
 			"id":          10,
-			mcpMethodKey:  "tools/call",
-			"params":      map[string]any{"name": "users_self_get", "arguments": map[string]any{}},
+			mcpMethodKey:  mcpToolsCall,
+			mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
 		})
 		require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
 		require.Contains(t, mcpRec.Body.String(), usr.Email)
@@ -231,12 +235,12 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 		mcpJSONRPCKey: "2.0",
 		"id":          2,
 		mcpMethodKey:  "resources/read",
-		"params":      map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
+		mcpParamsKey:  map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
 	})
 	require.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	// Authenticated tools/list includes _meta.ui.resourceUri and app-only tools.
-	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 3, mcpMethodKey: "tools/list"})
+	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 3, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var toolsResp struct {
 		Result struct {
@@ -279,7 +283,7 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 		mcpJSONRPCKey: "2.0",
 		"id":          5,
 		mcpMethodKey:  "resources/read",
-		"params":      map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
+		mcpParamsKey:  map[string]any{"uri": "ui://homebox/spend-dashboard.html"},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var readResp struct {
@@ -301,8 +305,8 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          6,
-		mcpMethodKey:  "tools/call",
-		"params":      map[string]any{"name": "app_config_get", "arguments": map[string]any{}},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "app_config_get", mcpArgumentsKey: map[string]any{}},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var cfgResp struct {
@@ -318,8 +322,8 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          7,
-		mcpMethodKey:  "tools/call",
-		"params":      map[string]any{"name": "reporting_spend_summary", "arguments": map[string]any{}},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "reporting_spend_summary", mcpArgumentsKey: map[string]any{}},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var spendResp struct {
@@ -337,7 +341,7 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	rNoApps := chi.NewMux()
 	a.mountMCPRoutes(rNoApps)
 
-	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 8, mcpMethodKey: "tools/list"})
+	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 8, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotContains(t, rec.Body.String(), "app_config_get")
 	require.NotContains(t, rec.Body.String(), "items_thumbnail_get")
@@ -358,8 +362,8 @@ func TestMCPRegressionFixes(t *testing.T) {
 	rec := mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          100,
-		mcpMethodKey:  "tools/call",
-		"params":      map[string]any{"name": "tags_list", "arguments": map[string]any{}},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "tags_list", mcpArgumentsKey: map[string]any{}},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var rawResp struct {
@@ -412,10 +416,10 @@ func TestMCPRegressionFixes(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          101,
-		mcpMethodKey:  "tools/call",
-		"params": map[string]any{
-			"name":      "reporting_spend_summary",
-			"arguments": map[string]any{"locationIds": []string{loc.ID.String()}, "topN": 1},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name":          "reporting_spend_summary",
+			mcpArgumentsKey: map[string]any{"locationIds": []string{loc.ID.String()}, "topN": 1},
 		},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -439,7 +443,7 @@ func TestMCPRegressionFixes(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &spendResp))
 	sc := spendResp.Result.StructuredContent
 	require.Equal(t, 2, sc.Matched)
-	require.Equal(t, 400.0, sc.TotalSpend)
+	require.InDelta(t, 400.0, sc.TotalSpend, 0.001)
 	require.Len(t, sc.ByLocation, 1)
 	require.Equal(t, loc.ID.String(), sc.ByLocation[0].Key)
 	require.Equal(t, "Garage", sc.ByLocation[0].Label)
@@ -447,17 +451,99 @@ func TestMCPRegressionFixes(t *testing.T) {
 	require.Len(t, sc.ByMonth, 3)
 	require.Equal(t, "2025-01", sc.ByMonth[0].Key)
 	require.Equal(t, "2025-02", sc.ByMonth[1].Key)
-	require.Equal(t, 0.0, sc.ByMonth[1].Total)
+	require.InDelta(t, 0.0, sc.ByMonth[1].Total, 0.001)
 	require.Equal(t, "2025-03", sc.ByMonth[2].Key)
+
+	// Explicit location override: item inside a box in Garage overridden to Attic.
+	attic, err := a.repos.Entities.CreateContainer(context.Background(), gid, repo.EntityCreate{Name: "Attic"})
+	require.NoError(t, err)
+	box, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:     "Storage Box",
+		Quantity: 1,
+		ParentID: loc.ID,
+	})
+	require.NoError(t, err)
+	overrideItem, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:       "Holiday Lights",
+		Quantity:   1,
+		ParentID:   box.ID,
+		LocationID: attic.ID,
+	})
+	require.NoError(t, err)
+	updOverride := repo.EntityUpdate{
+		ID:            overrideItem.ID,
+		Name:          overrideItem.Name,
+		Quantity:      1,
+		ParentID:      box.ID,
+		LocationID:    attic.ID,
+		PurchasePrice: 100,
+	}
+	require.NoError(t, updOverride.PurchaseDate.UnmarshalJSON([]byte(`"2025-02-10"`)))
+	_, err = a.repos.Entities.UpdateByGroup(context.Background(), gid, updOverride)
+	require.NoError(t, err)
+
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          103,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name":          "reporting_spend_summary",
+			mcpArgumentsKey: map[string]any{"locationIds": []string{attic.ID.String()}},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var atticResp struct {
+		Result struct {
+			StructuredContent struct {
+				Matched    int     `json:"matched"`
+				TotalSpend float64 `json:"totalSpend"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &atticResp))
+	require.Equal(t, 1, atticResp.Result.StructuredContent.Matched)
+	require.InDelta(t, 100.0, atticResp.Result.StructuredContent.TotalSpend, 0.001)
+
+	// reporting_spend_items matches the exact summary bucket + date filter.
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          104,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name": "reporting_spend_items",
+			mcpArgumentsKey: map[string]any{
+				"dimension": "location",
+				"key":       attic.ID.String(),
+				"startDate": "2025-02-01",
+				"endDate":   "2025-02-28",
+			},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var drillResp struct {
+		Result struct {
+			StructuredContent struct {
+				Total int `json:"total"`
+				Items []struct {
+					Name         string `json:"name"`
+					LocationName string `json:"locationName"`
+				} `json:"items"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &drillResp))
+	require.Equal(t, 1, drillResp.Result.StructuredContent.Total)
+	require.Equal(t, "Holiday Lights", drillResp.Result.StructuredContent.Items[0].Name)
+	require.Equal(t, "Attic", drillResp.Result.StructuredContent.Items[0].LocationName)
 
 	// 3. #4 & #10: items_thumbnail_get returns short text in content and dataUrl only in structuredContent.
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          102,
-		mcpMethodKey:  "tools/call",
-		"params": map[string]any{
-			"name":      "items_thumbnail_get",
-			"arguments": map[string]any{"id": item1.ID.String()},
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name":          "items_thumbnail_get",
+			mcpArgumentsKey: map[string]any{"id": item1.ID.String()},
 		},
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

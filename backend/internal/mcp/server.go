@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -135,6 +136,8 @@ func resultToStructured(result any) any {
 	}
 }
 
+var missingBundleWarnOnce sync.Once
+
 // BuildServer creates an MCP server instance registered with all active tools
 // and (when AppsEnabled and bundles are embedded) MCP App UI resources.
 func BuildServer(env *tools.Env) *sdkmcp.Server {
@@ -144,10 +147,11 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 	}, nil)
 
 	availableApps := map[string]bool{}
+	var missingBundles []string
 	if env.Config.AppsEnabled {
 		for _, app := range apps.Registry() {
 			if !apps.HasBundle(app.File) {
-				log.Warn().Str("uri", app.URI).Str("file", app.File).Msg("MCP App bundle not embedded; skipping UI resource")
+				missingBundles = append(missingBundles, app.File)
 				continue
 			}
 			res := app
@@ -174,6 +178,11 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 						},
 					},
 				}, nil
+			})
+		}
+		if len(missingBundles) > 0 {
+			missingBundleWarnOnce.Do(func() {
+				log.Warn().Strs("files", missingBundles).Msg("MCP App bundle(s) not embedded; skipping UI resources")
 			})
 		}
 	}
