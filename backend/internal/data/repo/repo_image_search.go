@@ -57,16 +57,25 @@ func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb
 	if err != nil {
 		return search.PhotoRankings{}, err
 	}
-	independent, err := r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), nil)
-	out := search.PhotoRankings{Independent: independent}
+	out := search.PhotoRankings{}
+	if engine.IndependentPhotoEnabled() {
+		out.Independent, err = r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), nil)
+	}
 	if !engine.JointEnabled() || ctx.Err() != nil || err != nil {
 		return out, err
 	}
 	out.Joint, err = r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), identities)
+	if errors.Is(err, context.DeadlineExceeded) {
+		warmQB := qb.Clone()
+		engine.WarmPhotoIndex(func(warmCtx context.Context) {
+			_, _ = r.rankPhotoVectors(warmCtx, gid, warmQB, qvec, false, engine.ImageTextMinScore(), identities)
+		})
+	}
 	// Unsupported joint modality leaves independent photo ranking intact.
 	return out, err
 }
 
+//nolint:gocyclo // Filtered attachment scan handles bounded reads, missing visuals, and fallback.
 func (r *EntityRepository) rankPhotoVectors(ctx context.Context, gid uuid.UUID, qb *ent.EntityQuery, qvec []float32, local bool, minScore float32, identities map[uuid.UUID]string) ([]uuid.UUID, error) {
 	engine := r.search.(*search.EmbeddingEngine)
 	rows, err := qb.Clone().Order(ent.Asc("id")).WithAttachments(func(aq *ent.AttachmentQuery) {
@@ -79,7 +88,7 @@ func (r *EntityRepository) rankPhotoVectors(ctx context.Context, gid uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	defer bucket.Close()
+	defer func() { _ = bucket.Close() }()
 	type scored struct {
 		id    uuid.UUID
 		score float32
@@ -93,6 +102,7 @@ scan:
 			break
 		}
 		best := float32(-1)
+		hasVector := false
 		for _, a := range row.Edges.Attachments {
 			if a.MimeType == MimeTypeLinkURL {
 				continue
@@ -109,7 +119,7 @@ scan:
 				if err != nil {
 					return nil, err
 				}
-				defer reader.Close()
+				defer func() { _ = reader.Close() }()
 				return io.ReadAll(io.LimitReader(reader, embed.MaxImageBytes+1))
 			}
 			var v [][]float32
@@ -129,8 +139,15 @@ scan:
 			if err != nil {
 				continue
 			}
+			hasVector = true
 			if score := embed.BestRegionScore(qvec, v); score > best {
 				best = score
+			}
+		}
+		if !hasVector && identities != nil {
+			vectors, err := engine.JointTextVector(ctx, gid, row.ID, identities[row.ID])
+			if err == nil {
+				best = embed.BestRegionScore(qvec, vectors)
 			}
 		}
 		if best >= minScore {

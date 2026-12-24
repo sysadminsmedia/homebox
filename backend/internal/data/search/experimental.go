@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -24,13 +25,16 @@ func (e *EmbeddingEngine) Experimental() bool       { return e.experimental }
 func (e *EmbeddingEngine) ImageSearchEnabled() bool { return e.experimental && e.imageSearch }
 
 func (e *EmbeddingEngine) storageModel() string {
+	if e.recommended {
+		return e.provider.Model() + ":homebox-rich-v3"
+	}
 	if e.experimental {
 		return e.provider.Model() + ":homebox-exp-v2"
 	}
 	return e.provider.Model()
 }
 func (e *EmbeddingEngine) storageDimensions() int {
-	if e.experimental {
+	if e.experimental && !e.recommended {
 		return e.provider.Dimensions() * 2
 	}
 	return e.provider.Dimensions()
@@ -40,6 +44,8 @@ type experimentalDoc struct {
 	identity string
 	detail   string
 }
+
+func (d experimentalDoc) rich() string { return boundedText(d.identity+"\n"+d.detail, 8000) }
 
 var privateText = regexp.MustCompile(`(?i)https?://\S+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|\b\d{8,}\b|\b(?:serial(?: number)?|license(?: key)?|password|api key|token|secret|order(?: number)?|receipt(?: number)?)\s*[:=]\s*[^\n;,]+`)
 
@@ -77,6 +83,7 @@ func semanticField(name string) bool {
 	return false
 }
 
+//nolint:gocyclo // Build one sanitized document per item, including ancestors.
 func (e *EmbeddingEngine) experimentalDocs(ctx context.Context, gid uuid.UUID, rows []*ent.Entity) (map[uuid.UUID]experimentalDoc, error) {
 	tags, err := e.db.Tag.Query().Where(tag.HasGroupWith(group.ID(gid))).WithParent().All(ctx)
 	if err != nil {
@@ -364,6 +371,8 @@ func (e *EmbeddingEngine) RankEligible(ctx context.Context, gid uuid.UUID, query
 // RankEligibleWithImages accepts a repository-scoped photo ranker. The callback
 // is not invoked for identifier/local-only searches or when the learned shared
 // space is disabled. It may return valid partial candidates on its own budget.
+//
+//nolint:gocyclo // Preserve early local-only routing and fallback semantics.
 func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.UUID, query string, eligible []uuid.UUID, photoRank func(context.Context, string, map[uuid.UUID]string) (PhotoRankings, error)) (predicate.Entity, []uuid.UUID, error) {
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" || len(Tokenize(trimmed)) == 0 {
@@ -394,7 +403,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		if eligible != nil && !allowed[row.ID] {
 			continue
 		}
-		if exactIdentifier(row, trimmed) {
+		if exactIdentifier(row, trimmed) || (e.recommended && textutils.Fold(strings.TrimSpace(row.Name)) == textutils.Fold(trimmed)) {
 			exact = append(exact, rankedScore{row.ID, 1})
 		}
 		if v := lexicalScore(row, documents[row.ID], trimmed); v > 0 {
@@ -427,6 +436,12 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 					if eligible != nil && !allowed[entry.id] {
 						continue
 					}
+					if e.recommended {
+						if score, err := embed.Dot(qvec, entry.vector); err == nil && float64(score) >= e.minScore {
+							scores = append(scores, rankedScore{entry.id, float64(score)})
+						}
+						continue
+					}
 					if len(entry.vector) != 2*len(qvec) {
 						continue
 					}
@@ -450,6 +465,9 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 			for id, doc := range documents {
 				if eligible == nil || allowed[id] {
 					identities[id] = doc.identity
+					if e.recommended {
+						identities[id] = doc.rich()
+					}
 				}
 			}
 		}
@@ -477,7 +495,24 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 			jointIDs = valid
 		}
 	}
-	ids := fuseRankings([]weightedRanking{{lexIDs, e.lexicalWeight}, {vecIDs, e.semanticWeight}, {photoIDs, e.imageSemanticWeight}, {jointIDs, e.imageJointWeight}})
+	lexicalWeight := e.lexicalWeight
+	if e.recommended && (len(vecIDs) > 0 || len(jointIDs) > 0) {
+		// Exact matches are already handled; preserve lexical recall after the
+		// benchmark-backed semantic fusion without giving lexical a third vote.
+		lexicalWeight = 0
+	}
+	ids := fuseRankings([]weightedRanking{{lexIDs, lexicalWeight}, {vecIDs, e.semanticWeight}, {photoIDs, e.imageSemanticWeight}, {jointIDs, e.imageJointWeight}})
+	if e.recommended && lexicalWeight == 0 {
+		seen := make(map[uuid.UUID]bool, len(ids))
+		for _, id := range ids {
+			seen[id] = true
+		}
+		for _, id := range lexIDs {
+			if !seen[id] {
+				ids = append(ids, id)
+			}
+		}
+	}
 	if e.rerankWeight > 0 {
 		ids = rerankLexical(ids, lex, e.rerankWeight)
 	}
@@ -570,9 +605,14 @@ func (e *EmbeddingEngine) imageDocumentVectors(ctx context.Context, gid uuid.UUI
 		}
 		v = append(v, vec)
 	}
+	e.cacheImageVectors(key, v)
+	return v, nil
+}
+
+func (e *EmbeddingEngine) cacheImageVectors(key string, v [][]float32) {
 	e.imageCacheMu.Lock()
 	size := vectorBytes(v)
-	const maxImageCacheBytes = 32 << 20
+	const maxImageCacheBytes = 128 << 20
 	if old, ok := e.imageCache[key]; ok {
 		e.imageCacheBytes -= vectorBytes(old)
 		delete(e.imageCache, key)
@@ -592,7 +632,6 @@ func (e *EmbeddingEngine) imageDocumentVectors(ctx context.Context, gid uuid.UUI
 		e.imageCacheBytes += size
 	}
 	e.imageCacheMu.Unlock()
-	return v, nil
 }
 
 func (e *EmbeddingEngine) CrossModalEnabled() bool {
@@ -636,6 +675,55 @@ func rerankLexical(ids []uuid.UUID, lex []rankedScore, weight float64) []uuid.UU
 // PhotoRankings are separate ranked lists in the learned visual space; they
 // never share raw cosine scores with the text embedding model.
 type PhotoRankings struct{ Independent, Joint []uuid.UUID }
+
+// JointTextVector is the Gemini fallback for items without usable photos.
+func (e *EmbeddingEngine) JointTextVector(ctx context.Context, gid, id uuid.UUID, doc string) ([][]float32, error) {
+	if !e.recommended || !e.JointEnabled() || doc == "" {
+		return nil, fmt.Errorf("joint text fallback unavailable")
+	}
+	key := gid.String() + "\x00text:" + id.String() + fmt.Sprintf(":%x", sha256.Sum256([]byte(doc)))
+	e.imageCacheMu.Lock()
+	v, ok := e.imageCache[key]
+	e.imageCacheMu.Unlock()
+	if ok {
+		return v, nil
+	}
+	vec, err := e.imageProvider.(embed.MultimodalImageProvider).EmbedText(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	v = [][]float32{vec}
+	e.cacheImageVectors(key, v)
+	return v, nil
+}
+
+// WarmPhotoIndex gives a single bounded background pass time to populate a
+// cold cache without making the search request wait for every provider call.
+func (e *EmbeddingEngine) WarmPhotoIndex(warm func(context.Context)) {
+	if !e.recommended || !e.JointEnabled() {
+		return
+	}
+	e.imageWarmMu.Lock()
+	defer e.imageWarmMu.Unlock()
+	if e.closed || e.imageWarmActive || time.Since(e.imageWarmLast) < time.Minute {
+		return
+	}
+	e.imageWarmActive = true
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		defer func() {
+			e.imageWarmMu.Lock()
+			e.imageWarmActive = false
+			e.imageWarmLast = time.Now()
+			e.imageWarmMu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(e.ctx, 10*time.Minute)
+		defer cancel()
+		warm(ctx)
+	}()
+}
+func (e *EmbeddingEngine) IndependentPhotoEnabled() bool { return e.imageSemanticWeight > 0 }
 
 func (e *EmbeddingEngine) JointEnabled() bool {
 	_, ok := e.imageProvider.(embed.JointImageProvider)

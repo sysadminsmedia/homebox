@@ -91,7 +91,7 @@ func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
 	require.Error(t, err)
 	// Switching back to stable baseline must reindex incompatible packed vectors.
 	legacy := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Hybrid: true, MinScore: -1}, db, nil, false)
-	defer legacy.Close()
+	defer func() { _ = legacy.Close() }()
 	require.NoError(t, legacy.ReindexGroup(ctx, g.ID))
 	c, err := legacy.loadGroupCache(ctx, g.ID)
 	require.NoError(t, err)
@@ -103,4 +103,45 @@ func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
 func TestExperimentalRRF(t *testing.T) {
 	a, b, c := uuid.New(), uuid.New(), uuid.New()
 	require.Equal(t, b, reciprocalRankFusion([]uuid.UUID{a, b}, []uuid.UUID{c, b}, 1, 1)[0])
+}
+
+func TestRecommendedRichRanking(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	a, err := db.Entity.Create().SetName("Silver Camera").SetDescription("A wide lens").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	b, err := db.Entity.Create().SetName("Blue case").SetDescription("Unrelated description").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "rich", dims: 2, maxBatch: 4, minScore: .2, vecFor: func(s string) []float32 {
+		if strings.Contains(s, "Blue case") {
+			return []float32{0, 1}
+		}
+		return []float32{1, 0}
+	}}
+	cfg := config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "recommended", MinScore: -1, SemanticWeight: 2, ImageJointWeight: 1, MaxHits: 10, LexicalWeight: 1.2, ImageSearch: true, ImageCrossModal: true, ImageAllowRemote: true, ImageAPIKey: "test-key"}
+	e := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	require.Contains(t, strings.Join(prov.docTexts, "\n"), "A wide lens")
+	cache, err := e.loadGroupCache(ctx, g.ID)
+	require.NoError(t, err)
+	require.Len(t, cache.byID[a.ID], 2)
+	require.Contains(t, e.storageModel(), "homebox-rich-v3")
+	before := prov.queryCalls
+	photo := func(context.Context, string, map[uuid.UUID]string) (PhotoRankings, error) {
+		return PhotoRankings{Joint: []uuid.UUID{b.ID}}, nil
+	}
+	_, ids, err := e.RankEligibleWithImages(ctx, g.ID, "Silver Camera", nil, photo)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{a.ID}, ids)
+	require.Equal(t, before, prov.queryCalls)
+	_, ids, err = e.RankEligibleWithImages(ctx, g.ID, "optics", nil, photo)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{a.ID, b.ID}, ids, "2:1 text ranking outweighs visual-only first rank")
+	_, ids, err = e.RankEligibleWithImages(ctx, g.ID, "optics", nil, func(context.Context, string, map[uuid.UUID]string) (PhotoRankings, error) {
+		return PhotoRankings{}, errors.New("offline")
+	})
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{a.ID}, ids)
 }

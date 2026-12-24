@@ -44,7 +44,7 @@ func syntheticFixture() benchFixture {
 		},
 		Photos: map[string]string{"a": "portable minidisc recorder", "b": "graphics card water cooled", "c": "cordless drill", "d": "oak dining table", "e": "cassette recorder", "f": "cardboard packaging", "g": "disc cleaning kit", "h": "portable minidisc player", "i": "red ceramic mug"},
 		Queries: []benchQuery{
-			{"MD-42", []string{"a"}, nil}, {"Minidisc", []string{"a", "h"}, nil}, {"grahpics card", []string{"b"}, nil},
+			{"MD-42", []string{"a"}, nil}, {"Minidisc", []string{"a", "h"}, nil}, {"graphcis card", []string{"b"}, nil},
 			{"something to play magnetic tape", []string{"e"}, nil}, {"water cooled GPU", []string{"b"}, nil},
 			{"portable minidisc", []string{"h"}, []string{"h", "d"}}, {"oak dining table", []string{"d"}, nil},
 			{"red ceramic mug", []string{"i"}, nil},
@@ -109,6 +109,10 @@ func (benchSharedProvider) EmbedJoint(_ context.Context, s string, b []byte) ([]
 	}
 	return embed.Normalize(a), nil
 }
+
+const benchmarkJointOnly = "joint-only"
+
+//nolint:gocyclo // Benchmark compares multiple configurations.
 func TestExperimentalBenchmark(t *testing.T) {
 	fixture := syntheticFixture()
 	if path := os.Getenv("HBOX_BENCH_FIXTURE"); path != "" {
@@ -118,7 +122,7 @@ func TestExperimentalBenchmark(t *testing.T) {
 	}
 	require.NotEmpty(t, fixture.Items)
 	require.NotEmpty(t, fixture.Queries)
-	for _, variant := range []string{"baseline", "lexical", "rrf-text-only", "rrf+rerank", "image-only", "late-fusion", "joint-only", "rrf+joint"} {
+	for _, variant := range []string{"baseline", "lexical", "rrf-text-only", "rrf+rerank", "image-only", "late-fusion", benchmarkJointOnly, "rrf+joint"} {
 		t.Run(variant, func(t *testing.T) {
 			ctx := context.Background()
 			db := openMigratedTestDB(t)
@@ -140,8 +144,8 @@ func TestExperimentalBenchmark(t *testing.T) {
 			if variant == "rrf+rerank" {
 				cfg.RerankWeight = .3
 			}
-			photoEnabled := variant == "image-only" || variant == "late-fusion" || variant == "joint-only" || variant == "rrf+joint"
-			jointEnabled := variant == "joint-only" || variant == "rrf+joint"
+			photoEnabled := variant == "image-only" || variant == "late-fusion" || variant == benchmarkJointOnly || variant == "rrf+joint"
+			jointEnabled := variant == benchmarkJointOnly || variant == "rrf+joint"
 			cfg.ImageSearch = photoEnabled
 			cfg.ImageCrossModal = photoEnabled
 			cfg.ImageSemanticWeight = 1
@@ -151,16 +155,16 @@ func TestExperimentalBenchmark(t *testing.T) {
 			if photoEnabled {
 				engine.imageProvider = benchSharedProvider{}
 			}
-			if variant == "image-only" || variant == "joint-only" {
+			if variant == "image-only" || variant == benchmarkJointOnly {
 				engine.lexicalWeight = 0
 				engine.semanticWeight = 0
 			}
-			if variant == "joint-only" {
+			if variant == benchmarkJointOnly {
 				engine.imageSemanticWeight = 1
 			} // callback supplies joint list only
 			var imageQueries, imageDocs, jointDocs int
-			defer engine.Close()
-			if variant != "lexical" && variant != "image-only" && variant != "joint-only" {
+			defer func() { _ = engine.Close() }()
+			if variant != "lexical" && variant != "image-only" && variant != benchmarkJointOnly {
 				require.NoError(t, engine.ReindexGroup(ctx, g.ID))
 			}
 			var recall, mrr, ndcg float64
@@ -210,7 +214,7 @@ func TestExperimentalBenchmark(t *testing.T) {
 							if !ok || (eligible != nil && !allowed[uuid]) {
 								continue
 							}
-							if variant != "joint-only" {
+							if variant != benchmarkJointOnly {
 								imageDocs++
 								v, _ := p.EmbedImage(ctx, []byte(concept))
 								score, _ := embed.Dot(qvec, v)

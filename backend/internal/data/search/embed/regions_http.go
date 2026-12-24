@@ -43,7 +43,7 @@ func (p *HTTPRegionProvider) Regions(ctx context.Context, data []byte) ([]Region
 	if err != nil {
 		return nil, fmt.Errorf("region provider unavailable")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("region provider HTTP %d", resp.StatusCode)
 	}

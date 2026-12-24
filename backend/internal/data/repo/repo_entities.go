@@ -962,6 +962,8 @@ func applyEntityOrder(qb *ent.EntityQuery, gid uuid.UUID, q EntityQuery) (*ent.E
 }
 
 // QueryByGroup returns a list of entities that belong to a specific group based on the provided query.
+//
+//nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q EntityQuery) (PaginationResult[EntitySummary], error) {
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.QueryByGroup",
 		trace.WithAttributes(entityQuerySpanAttrs(gid, q)...))

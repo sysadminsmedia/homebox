@@ -165,12 +165,12 @@ No schema migration or external vector database is required.
 
 The experiment uses weighted field-aware lexical ranking (name and model
 stronger than descriptions, one-edit typo tolerance), reciprocal-rank
-fusion (RRF), and a two-vector semantic score. Identity and contextual
-detail are embedded separately; the latter includes selected attributes,
+fusion (RRF), and a rich-text semantic score. The optional legacy strategy
+embeds identity and contextual detail separately; both include selected attributes,
 custom aliases/specifications, ancestor tags and non-root, non-address-like
 location names. Administrative fields, notes, purchase source, serial
 numbers, known private field values, obvious URLs/emails and secret-like
-strings are omitted or sanitized before embedding. Exact model, serial,
+strings are omitted or sanitized before embedding. Exact names, model, serial,
 barcode and box-code queries take the deterministic local route; asset ID
 lookups use the existing `#` syntax. Quoted searches and identifier-like
 queries also stay local. User-entered free text can still be sensitive;
@@ -182,15 +182,16 @@ text providers fall back to the weighted lexical scorer.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL` | false | Enable experimental text search |
+| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Rich text + joint-model strategy; set legacy for the earlier dual-text vector experiment |
 | `HBOX_SEARCH_EMBEDDING_LEXICAL_WEIGHT` | 1.2 | Lexical contribution to RRF |
-| `HBOX_SEARCH_EMBEDDING_SEMANTIC_WEIGHT` | 1 | Semantic contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_SEMANTIC_WEIGHT` | 2 | Semantic contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_IDENTITY_WEIGHT` | 0.65 | Weight of identity vector relative to detail vector (0–1) |
 | `HBOX_SEARCH_EMBEDDING_RERANK_WEIGHT` | 0 | Optional lexical second-stage reranker of the top 20 (0–1) |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH` | false | Enable experimental image similarity, with a file picker on the search page |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_CROSS_MODAL` | true | When a learned shared-space endpoint is explicitly configured, also search photo content with ordinary text queries |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_SEMANTIC_WEIGHT` | 0.8 | Photo-semantic contribution to RRF |
-| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT` | false | Also request joint item identity + photo/region vectors from the learned provider |
-| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT_WEIGHT` | 0.8 | Joint multimodal ranking contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT` | false | Automatically enabled for recommended Gemini mode; manually enable for custom adapters. Also request joint item identity + photo/region vectors from the learned provider |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT_WEIGHT` | 1 | Joint multimodal ranking contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_TEXT_MIN_SCORE` | 0.25 | Minimum cosine score for text-to-photo candidates |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_REGIONS` | true | Embed whole photo plus bounded region crops |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_MAX_REGIONS` | 3 | Maximum additional crops per photo (0–8) |
@@ -200,15 +201,65 @@ text providers fall back to the weighted lexical scorer.
 | `HBOX_SEARCH_EMBEDDING_IMAGE_ENDPOINT` | empty | Explicit image model inference endpoint (see below) |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_MODEL` | empty | Model identity returned by the configured inference endpoint |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_DIMENSIONS` | 512 | Expected learned image vector size (1–8192) |
-| `HBOX_SEARCH_EMBEDDING_IMAGE_API_KEY` | empty | Optional bearer token for the image endpoint |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_API_KEY` | empty | Optional bearer token for the image endpoint or OpenRouter multimodal request |
+| `HBOX_SEARCH_EMBEDDING_GEMINI_DIMENSIONS` | 3072 | Gemini joint vector dimension |
 | `HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE` | false | Explicit consent to send image data to the configured external HTTPS service |
+
+### Recommended profile
+
+The experimental default strategy is benchmark-informed. With the normal
+OpenRouter endpoint and no explicit text model override, the text model is
+`openai/text-embedding-3-large` (3072 dimensions). The direct OpenAI provider
+defaults to the same model. Explicit providers, endpoints, models, and reduced
+dimensions remain supported. The rich-text index uses a versioned model
+identity so previously stored packed vectors are rebuilt rather than mixed.
+The secondary model is `google/gemini-embedding-2` (3072 dimensions) via
+OpenRouter, if **both image search and remote image transfer are explicitly
+enabled** and an OpenRouter key is configured. A separate image API key can
+be specified; an existing OpenRouter key is reused only for the standard
+OpenRouter endpoint. Both OpenRouter requests require no data collection and
+zero data retention. The image endpoint override continues to support local
+learned providers instead. Missing/failed providers fall back to existing
+text, lexical, or local image mechanisms; no external image transmission
+occurs by default.
+
+Example (explicitly authorizes remote photo processing):
+
+```sh
+HBOX_SEARCH_DRIVER=embedding
+HBOX_SEARCH_EMBEDDING_PROVIDER=openrouter
+HBOX_SEARCH_EMBEDDING_EXPERIMENTAL=true
+HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH=true
+HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE=true
+# Set HBOX_SEARCH_EMBEDDING_API_KEY securely in the deployment environment.
+```
+
+The recommended Gemini mode ranks rich text and joint photo + rich text
+vectors independently, then combines their rank positions at 2:1. Items
+without usable photos use Gemini rich text instead; multiple photos or
+regions use the best matching vector. Exact names and identifiers take
+priority and stay local; remaining lexical-only hits preserve recall.
+A cold image cache respects the request deadline, then can warm in one
+bounded background pass; initial results may lack uncached image matches.
+The in-memory cache is capped and does not survive a restart. Set
+`image_cross_modal=false` or disable remote consent to opt out, or disable
+experimental mode entirely for the stable search path.
+
+An exploratory 63-query disjoint evaluation measured nDCG@10 **0.901**,
+top-1 hit rate **77.8%**, and top-10 hit rate **100%** for the 2:1 combination;
+21 of 22 appearance queries hit at rank 1 versus 17 of 22 with OpenAI text
+alone. These are aggregate evaluation results, not guarantees of production
+accuracy: tuning used a small set, the implementation omits more private
+metadata, and region crops and cold-cache performance were not measured
+in that evaluation. The repository's synthetic benchmark remains an offline
+test independent of any live inventory or paid provider.
 
 With image search enabled, Homebox compares the uploaded JPEG/PNG/GIF
 to existing photo attachments in the user's current matching inventory.
 Uploads are limited to 8 MiB and 16 megapixels, are not retained, and
 external-link attachments are not downloaded. Existing thumbnails are
 preferred to originals. No images are sent to the text embedding provider.
-Without an image endpoint, local image embeddings use color histograms,
+Without a configured/authorized learned model, local image embeddings use color histograms,
 spatial averages and gradients. These are a visual matching baseline,
 **not** pretrained semantic recognition.
 

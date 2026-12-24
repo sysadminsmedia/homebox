@@ -90,7 +90,7 @@ func (p *HTTPImageProvider) embed(ctx context.Context, input map[string]string) 
 	if err != nil {
 		return nil, fmt.Errorf("%w: image provider request failed", ErrImageProvider)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: HTTP %d", ErrImageProvider, resp.StatusCode)
 	}

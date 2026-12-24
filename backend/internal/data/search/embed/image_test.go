@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
@@ -59,13 +60,13 @@ func TestHTTPImageEmbedding(t *testing.T) {
 			Model       string `json:"model"`
 			ImageBase64 string `json:"imageBase64"`
 		}
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-		require.Equal(t, "clip-test", body.Model)
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		assert.Equal(t, "clip-test", body.Model)
 		actual, err := base64.StdEncoding.DecodeString(body.ImageBase64)
-		require.NoError(t, err)
-		require.Equal(t, data, actual)
-		require.Equal(t, "Bearer dummy", r.Header.Get("Authorization"))
-		_ = json.NewEncoder(w).Encode(map[string]any{"model": "clip-test", "embedding": []float32{3, 4}})
+		assert.NoError(t, err)
+		assert.Equal(t, data, actual)
+		assert.Equal(t, "Bearer dummy", r.Header.Get("Authorization"))
+		_ = json.NewEncoder(w).Encode(map[string]any{"model": "clip-test", testEmbeddingKey: []float32{3, 4}})
 	}))
 	defer server.Close()
 	p := NewHTTPImageProvider(config.EmbeddingConf{ImageEndpoint: server.URL, ImageModel: "clip-test", ImageDimensions: 2, ImageAPIKey: "dummy"})

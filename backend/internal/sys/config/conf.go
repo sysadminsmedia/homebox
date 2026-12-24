@@ -131,7 +131,7 @@ func (c MCPConf) Validate() error {
 		}
 		hostname := u.Hostname()
 		local := u.Scheme == "http" && (hostname == "localhost" || hostname == "127.0.0.1")
-		if u.Scheme != "https" && !local {
+		if u.Scheme != httpsScheme && !local {
 			return fmt.Errorf("mcp.public_url must use https (or http for localhost/127.0.0.1), got: %q", raw)
 		}
 		origin := u.Scheme + "://" + u.Host
@@ -154,52 +154,74 @@ type SearchConf struct {
 	Embedding   EmbeddingConf   `yaml:"embedding"`
 }
 
+const httpsScheme = "https"
+
 // EmbeddingConf configures vector search when SearchConf.Driver is "embedding".
 // Defaults for BaseURL, Model, Dimensions, BatchSize, and MinScore are filled
 // per provider when omitted or left at their sentinel values.
 type EmbeddingConf struct {
 	// Provider selects the embeddings backend: "openrouter", "cloudflare", or "openai".
-	Provider        string        `yaml:"provider"         conf:"default:openrouter"`
+	Provider        string        `yaml:"provider"              conf:"default:openrouter"`
 	APIKey          string        `yaml:"api_key"`
-	AccountID       string        `yaml:"account_id"`                        // Cloudflare Workers AI only
-	BaseURL         string        `yaml:"base_url"`                          // optional override per provider
-	Model           string        `yaml:"model"`                             // optional override per provider
-	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default (or native for custom models)
-	BatchSize       int           `yaml:"batch_size"       conf:"default:32"`
-	QueryTimeout    time.Duration `yaml:"query_timeout"    conf:"default:2s"`
-	IndexTimeout    time.Duration `yaml:"index_timeout"    conf:"default:30s"`
-	CircuitCooldown time.Duration `yaml:"circuit_cooldown" conf:"default:30s"`
-	MaxHits         int           `yaml:"max_hits"         conf:"default:1000"`
+	AccountID       string        `yaml:"account_id"`                             // Cloudflare Workers AI only
+	BaseURL         string        `yaml:"base_url"`                               // optional override per provider
+	Model           string        `yaml:"model"`                                  // optional override per provider
+	Dimensions      int           `yaml:"dimensions"            conf:"default:0"` // 0 = provider default (or native for custom models)
+	BatchSize       int           `yaml:"batch_size"            conf:"default:32"`
+	QueryTimeout    time.Duration `yaml:"query_timeout"         conf:"default:2s"`
+	IndexTimeout    time.Duration `yaml:"index_timeout"         conf:"default:30s"`
+	CircuitCooldown time.Duration `yaml:"circuit_cooldown"      conf:"default:30s"`
+	MaxHits         int           `yaml:"max_hits"              conf:"default:1000"`
 	// MinScore filters vector hits by cosine similarity. A negative value
 	// selects the active provider/model's calibrated default.
-	MinScore float64 `yaml:"min_score" conf:"default:-1"`
+	MinScore float64 `yaml:"min_score"             conf:"default:-1"`
 	// Hybrid unions semantic vector hits with DatabaseEngine keyword matches.
-	Hybrid              bool    `yaml:"hybrid"  conf:"default:true"`
-	Experimental        bool    `yaml:"experimental" conf:"default:false"`
-	LexicalWeight       float64 `yaml:"lexical_weight" conf:"default:1.2"`
-	SemanticWeight      float64 `yaml:"semantic_weight" conf:"default:1"`
-	IdentityWeight      float64 `yaml:"identity_weight" conf:"default:0.65"`
-	RerankWeight        float64 `yaml:"rerank_weight" conf:"default:0"`
-	ImageSearch         bool    `yaml:"image_search" conf:"default:false"`
-	ImageJoint          bool    `yaml:"image_joint" conf:"default:false"`
-	ImageJointWeight    float64 `yaml:"image_joint_weight" conf:"default:0.8"`
-	ImageCrossModal     bool    `yaml:"image_cross_modal" conf:"default:true"`
-	ImageSemanticWeight float64 `yaml:"image_semantic_weight" conf:"default:0.8"`
-	ImageTextMinScore   float64 `yaml:"image_text_min_score" conf:"default:0.25"`
-	ImageRegions        bool    `yaml:"image_regions" conf:"default:true"`
-	ImageMaxRegions     int     `yaml:"image_max_regions" conf:"default:3"`
-	ImageRegionEndpoint string  `yaml:"image_region_endpoint"`
-	ImageRegionModel    string  `yaml:"image_region_model"`
-	ImageRegionAPIKey   string  `yaml:"image_region_api_key"`
-	ImageEndpoint       string  `yaml:"image_endpoint"`
-	ImageModel          string  `yaml:"image_model"`
-	ImageDimensions     int     `yaml:"image_dimensions" conf:"default:512"`
-	ImageAllowRemote    bool    `yaml:"image_allow_remote" conf:"default:false"`
-	ImageAPIKey         string  `yaml:"image_api_key"`
-	Referer             string  `yaml:"referer"` // optional OpenRouter HTTP-Referer header
-	Title               string  `yaml:"title"   conf:"default:Homebox"`
+	Hybrid               bool    `yaml:"hybrid"                conf:"default:true"`
+	Experimental         bool    `yaml:"experimental"          conf:"default:false"`
+	ExperimentalStrategy string  `yaml:"experimental_strategy" conf:"default:recommended"`
+	LexicalWeight        float64 `yaml:"lexical_weight"        conf:"default:1.2"`
+	SemanticWeight       float64 `yaml:"semantic_weight"       conf:"default:2"`
+	IdentityWeight       float64 `yaml:"identity_weight"       conf:"default:0.65"`
+	RerankWeight         float64 `yaml:"rerank_weight"         conf:"default:0"`
+	ImageSearch          bool    `yaml:"image_search"          conf:"default:false"`
+	ImageJoint           bool    `yaml:"image_joint"           conf:"default:false"`
+	ImageJointWeight     float64 `yaml:"image_joint_weight"    conf:"default:1"`
+	ImageCrossModal      bool    `yaml:"image_cross_modal"     conf:"default:true"`
+	ImageSemanticWeight  float64 `yaml:"image_semantic_weight" conf:"default:0.8"`
+	ImageTextMinScore    float64 `yaml:"image_text_min_score"  conf:"default:0.25"`
+	ImageRegions         bool    `yaml:"image_regions"         conf:"default:true"`
+	ImageMaxRegions      int     `yaml:"image_max_regions"     conf:"default:3"`
+	ImageRegionEndpoint  string  `yaml:"image_region_endpoint"`
+	ImageRegionModel     string  `yaml:"image_region_model"`
+	ImageRegionAPIKey    string  `yaml:"image_region_api_key"`
+	ImageEndpoint        string  `yaml:"image_endpoint"`
+	ImageModel           string  `yaml:"image_model"`
+	ImageDimensions      int     `yaml:"image_dimensions"      conf:"default:512"`
+	ImageAllowRemote     bool    `yaml:"image_allow_remote"    conf:"default:false"`
+	ImageAPIKey          string  `yaml:"image_api_key"`
+	GeminiDimensions     int     `yaml:"gemini_dimensions"     conf:"default:3072"`
+	Referer              string  `yaml:"referer"` // optional OpenRouter HTTP-Referer header
+	Title                string  `yaml:"title"                 conf:"default:Homebox"`
 }
 
+// RecommendedSearch selects the benchmark-backed profile without changing the
+// existing driver or opting users into remote image processing.
+func (c EmbeddingConf) RecommendedSearch() bool {
+	return c.Experimental && c.ExperimentalStrategy == "recommended"
+}
+func (c EmbeddingConf) GeminiEnabled() bool {
+	return c.RecommendedSearch() && c.ImageSearch && c.ImageEndpoint == "" && c.ImageAllowRemote && c.GeminiKey() != ""
+}
+
+func (c EmbeddingConf) GeminiKey() string {
+	if key := strings.TrimSpace(c.ImageAPIKey); key != "" {
+		return key
+	}
+	if strings.EqualFold(c.Provider, "openrouter") && c.BaseURL == "" {
+		return strings.TrimSpace(c.APIKey)
+	}
+	return ""
+}
 func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 	type alias EmbeddingConf
 	a := alias(c)
@@ -217,6 +239,8 @@ func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 
 // Validate checks EmbeddingConf values and enforces https for non-local
 // embedding endpoints so API keys cannot leak over plaintext HTTP.
+//
+//nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (c EmbeddingConf) Validate() error {
 	provider := strings.ToLower(strings.TrimSpace(c.Provider))
 	switch provider {
@@ -246,6 +270,12 @@ func (c EmbeddingConf) Validate() error {
 		return fmt.Errorf("search.embedding.min_score must be -1 (auto) or in [0, 1], got %v", c.MinScore)
 	}
 
+	if c.ExperimentalStrategy != "" && c.ExperimentalStrategy != "recommended" && c.ExperimentalStrategy != "legacy" {
+		return errors.New("experimental_strategy must be recommended or legacy")
+	}
+	if c.GeminiDimensions < 0 || c.GeminiDimensions > 3072 {
+		return errors.New("gemini_dimensions must be between 0 and 3072")
+	}
 	if c.Experimental && (c.LexicalWeight < 0 || c.SemanticWeight < 0 || c.IdentityWeight < 0 || c.IdentityWeight > 1 || c.RerankWeight < 0 || c.RerankWeight > 1) {
 		return errors.New("search.embedding.experimental weights must be nonnegative and identity_weight in [0,1]")
 	}
@@ -255,7 +285,7 @@ func (c EmbeddingConf) Validate() error {
 	if c.ImageJointWeight < 0 || c.ImageSemanticWeight < 0 || c.ImageTextMinScore < 0 || c.ImageTextMinScore > 1 {
 		return errors.New("image semantic weight must be nonnegative and image text min score in [0,1]")
 	}
-	if c.ImageJoint && (!c.ImageCrossModal || c.ImageEndpoint == "") {
+	if c.ImageJoint && (!c.ImageCrossModal || (c.ImageEndpoint == "" && !c.RecommendedSearch())) {
 		return errors.New("image_joint requires cross-modal image endpoint")
 	}
 	if c.ImageMaxRegions < 0 || c.ImageMaxRegions > 8 {
@@ -263,10 +293,10 @@ func (c EmbeddingConf) Validate() error {
 	}
 	if c.ImageRegionEndpoint != "" {
 		u, err := url.Parse(c.ImageRegionEndpoint)
-		if !c.ImageSearch || !c.ImageRegions || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") || c.ImageRegionModel == "" {
+		if !c.ImageSearch || !c.ImageRegions || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != httpsScheme) || c.ImageRegionModel == "" {
 			return errors.New("image region endpoint requires enabled regions, model and HTTP(S) URL")
 		}
-		if c.ImageAllowRemote && u.Scheme != "https" {
+		if c.ImageAllowRemote && u.Scheme != httpsScheme {
 			return errors.New("remote region endpoint requires https")
 		}
 		if ip := net.ParseIP(u.Hostname()); ip != nil && !IsLocalNetworkIP(ip) && !c.ImageAllowRemote {
@@ -275,10 +305,10 @@ func (c EmbeddingConf) Validate() error {
 	}
 	if c.ImageEndpoint != "" {
 		u, err := url.Parse(c.ImageEndpoint)
-		if !c.ImageSearch || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") || c.ImageModel == "" || c.ImageDimensions <= 0 || c.ImageDimensions > 8192 {
+		if !c.ImageSearch || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != httpsScheme) || c.ImageModel == "" || c.ImageDimensions <= 0 || c.ImageDimensions > 8192 {
 			return errors.New("search.embedding.image_endpoint requires enabled image search, an HTTP(S) URL without credentials/query/fragment, model, and 1–8192 dimensions")
 		}
-		if c.ImageAllowRemote && u.Scheme != "https" {
+		if c.ImageAllowRemote && u.Scheme != httpsScheme {
 			return errors.New("remote image embeddings require https")
 		}
 		if ip := net.ParseIP(u.Hostname()); ip != nil && !IsLocalNetworkIP(ip) && !c.ImageAllowRemote {
@@ -302,7 +332,7 @@ func (c EmbeddingConf) Validate() error {
 			return errors.New("search.embedding.base_url must not include a query or fragment")
 		}
 		switch u.Scheme {
-		case "https":
+		case httpsScheme:
 		case "http":
 			if ip := net.ParseIP(u.Hostname()); ip != nil {
 				if !IsLocalNetworkIP(ip) {
@@ -321,7 +351,7 @@ func (c EmbeddingConf) Validate() error {
 	if provider == "cloudflare" && strings.TrimSpace(c.AccountID) == "" {
 		return errors.New("search.embedding.account_id is required for cloudflare provider")
 	}
-	if !allowKeyless && strings.TrimSpace(c.APIKey) == "" {
+	if !allowKeyless && strings.TrimSpace(c.APIKey) == "" && !(c.RecommendedSearch() && c.BaseURL == "" && provider != "cloudflare") {
 		return fmt.Errorf("search.embedding.api_key is required for %s provider", provider)
 	}
 	return nil
@@ -364,7 +394,7 @@ func (c MeilisearchConf) Validate() error {
 		return fmt.Errorf("search.meilisearch.host is not a valid URL: %w", err)
 	}
 	switch u.Scheme {
-	case "https":
+	case httpsScheme:
 		return nil
 	case "http":
 		if u.Hostname() == "" {
@@ -554,7 +584,7 @@ func (c *WorkloadIdentityConf) Validate() error {
 			return fmt.Errorf("auth.workload_identity.allowed_issuers: %q is not an absolute URL", issuer)
 		}
 		switch u.Scheme {
-		case "https":
+		case httpsScheme:
 		case "http":
 			if ip := net.ParseIP(u.Hostname()); ip == nil || !IsLocalNetworkIP(ip) {
 				return fmt.Errorf("auth.workload_identity.allowed_issuers: %q uses insecure http for a non-local host: use https", issuer)

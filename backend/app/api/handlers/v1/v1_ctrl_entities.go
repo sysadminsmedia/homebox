@@ -131,13 +131,13 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 				return validate.NewRequestError(errors.New("invalid or oversized image upload"), http.StatusBadRequest)
 			}
 			if r.MultipartForm != nil {
-				defer r.MultipartForm.RemoveAll()
+				defer func() { _ = r.MultipartForm.RemoveAll() }()
 			}
 			file, _, err := r.FormFile("file")
 			if err != nil {
 				return validate.NewRequestError(errors.New("image file required"), http.StatusBadRequest)
 			}
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 			data, err := io.ReadAll(io.LimitReader(file, embed.MaxImageBytes+1))
 			if err != nil || len(data) > embed.MaxImageBytes {
 				return validate.NewRequestError(errors.New("image exceeds 8 MiB"), http.StatusBadRequest)

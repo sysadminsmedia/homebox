@@ -64,6 +64,7 @@ type EmbeddingEngine struct {
 	minScore            float64
 	hybrid              bool
 	experimental        bool
+	recommended         bool
 	lexicalWeight       float64
 	semanticWeight      float64
 	identityWeight      float64
@@ -76,6 +77,10 @@ type EmbeddingEngine struct {
 	imageTextMinScore   float64
 	imageProvider       embed.ImageProvider
 	imageCacheMu        sync.Mutex
+	imageWarmMu         sync.Mutex
+	imageWarmActive     bool
+	imageWarmLast       time.Time
+	closed              bool
 	imageCacheBytes     int
 	imageCache          map[string][][]float32
 	imageRegions        bool
@@ -153,6 +158,7 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		minScore:        minScore,
 		hybrid:          cfg.Hybrid,
 		experimental:    cfg.Experimental,
+		recommended:     cfg.RecommendedSearch(),
 		lexicalWeight:   cfg.LexicalWeight,
 		semanticWeight:  cfg.SemanticWeight,
 		identityWeight:  cfg.IdentityWeight,
@@ -177,6 +183,11 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		e.imageProvider = embed.LocalImageProvider{}
 		if cfg.ImageEndpoint != "" {
 			e.imageProvider = embed.NewHTTPImageProvider(cfg)
+		} else if cfg.GeminiEnabled() {
+			e.imageProvider = embed.NewGeminiImageProvider(cfg)
+			e.imageJoint = cfg.ImageCrossModal
+			// The measured strategy uses the joint signal, not an extra independent photo vote.
+			e.imageSemanticWeight = 0
 		}
 		e.imageCache = map[string][][]float32{}
 		e.imageRegions = cfg.ImageRegions
@@ -210,7 +221,10 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 
 // Close stops the background indexing worker and waits for it to exit.
 func (e *EmbeddingEngine) Close() error {
+	e.imageWarmMu.Lock()
+	e.closed = true
 	e.cancel()
+	e.imageWarmMu.Unlock()
 	e.wg.Wait()
 	return nil
 }
@@ -575,6 +589,8 @@ func (e *EmbeddingEngine) ReindexAll(ctx context.Context) error {
 // ReindexGroup embeds changed/missing entities for a single group and refreshes
 // its in-memory vector cache. Deleted entities are removed automatically by ON
 // DELETE CASCADE.
+//
+//nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error {
 	query := e.db.Entity.Query().Where(entity.HasGroupWith(group.ID(gid))).Order(ent.Asc(entity.FieldID)).WithTag().WithFields()
 	if e.experimental {
@@ -610,6 +626,10 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		if e.experimental {
 			doc := contextDocs[row.ID]
 			identity, text = doc.identity, doc.detail
+			if e.recommended {
+				text = doc.rich()
+				identity = ""
+			}
 		}
 		hash := hashEmbeddingText(identity + "\x00" + text)
 		if !e.experimental {
@@ -626,7 +646,7 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		batchSize = 32
 	}
 
-	if e.experimental && batchSize > 1 {
+	if e.experimental && !e.recommended && batchSize > 1 {
 		batchSize /= 2
 	}
 	var firstErr error
@@ -641,7 +661,7 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		chunk := toEmbed[start:end]
 		texts := make([]string, 0, len(chunk)*2)
 		for _, item := range chunk {
-			if e.experimental {
+			if e.experimental && !e.recommended {
 				texts = append(texts, item.identity)
 			}
 			texts = append(texts, item.text)
@@ -684,7 +704,7 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 
 		for i, item := range chunk {
 			v := vecs[i]
-			if e.experimental {
+			if e.experimental && !e.recommended {
 				v = append(append([]float32(nil), vecs[i*2]...), vecs[i*2+1]...)
 			}
 			if err := e.upsertEmbedding(ctx, item.id, gid, item.hash, v); err != nil {
