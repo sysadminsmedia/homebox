@@ -68,3 +68,77 @@ func Test_MeilisearchConf_RedactsAPIKey(t *testing.T) {
 	assert.NotContains(t, string(out), "super-secret-meili-key")
 	assert.Contains(t, string(out), sentinel)
 }
+
+func Test_EmbeddingConf_Defaults(t *testing.T) {
+	var cfg Config
+	_, err := conf.Parse("HBOXTEST", &cfg)
+	require.NoError(t, err)
+
+	assert.Equal(t, "openrouter", cfg.Search.Embedding.Provider)
+	assert.Equal(t, 0, cfg.Search.Embedding.Dimensions)
+	assert.Equal(t, 32, cfg.Search.Embedding.BatchSize)
+	assert.Equal(t, 1000, cfg.Search.Embedding.MaxHits)
+	assert.Equal(t, float64(-1), cfg.Search.Embedding.MinScore)
+	assert.True(t, cfg.Search.Embedding.Hybrid)
+	assert.Equal(t, "Homebox", cfg.Search.Embedding.Title)
+	assert.Equal(t, "2s", cfg.Search.Embedding.QueryTimeout.String())
+	assert.Equal(t, "30s", cfg.Search.Embedding.IndexTimeout.String())
+	assert.Equal(t, "30s", cfg.Search.Embedding.CircuitCooldown.String())
+}
+
+func Test_EmbeddingConf_Validate(t *testing.T) {
+	base := EmbeddingConf{
+		Provider:        "openrouter",
+		APIKey:          "sk-test",
+		BatchSize:       32,
+		QueryTimeout:    2000000000,
+		IndexTimeout:    30000000000,
+		CircuitCooldown: 30000000000,
+		MaxHits:         1000,
+		MinScore:        -1,
+	}
+	tests := []struct {
+		name    string
+		mutate  func(*EmbeddingConf)
+		wantErr bool
+	}{
+		{"valid openrouter", func(_ *EmbeddingConf) {}, false},
+		{"valid cloudflare", func(c *EmbeddingConf) { c.Provider = "cloudflare"; c.AccountID = "acct-1" }, false},
+		{"cloudflare missing account_id", func(c *EmbeddingConf) { c.Provider = "cloudflare" }, true},
+		{"valid openai local http no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://127.0.0.1:11434/v1"; c.APIKey = "" }, false},
+		{"valid openai localhost no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://localhost:11434/v1"; c.APIKey = "" }, false},
+		{"remote missing api key", func(c *EmbeddingConf) { c.APIKey = "" }, true},
+		{"insecure public http rejected", func(c *EmbeddingConf) { c.BaseURL = "http://8.8.8.8/v1" }, true},
+		{"unsupported scheme rejected", func(c *EmbeddingConf) { c.BaseURL = "ftp://example.com/v1" }, true},
+		{"unknown provider rejected", func(c *EmbeddingConf) { c.Provider = "unknown" }, true},
+		{"zero batch size rejected", func(c *EmbeddingConf) { c.BatchSize = 0 }, true},
+		{"zero max hits rejected", func(c *EmbeddingConf) { c.MaxHits = 0 }, true},
+		{"negative dimensions rejected", func(c *EmbeddingConf) { c.Dimensions = -1 }, true},
+		{"invalid min score rejected", func(c *EmbeddingConf) { c.MinScore = 1.5 }, true},
+		{"valid explicit min score", func(c *EmbeddingConf) { c.MinScore = 0.42 }, false},
+		{"zero circuit cooldown allowed", func(c *EmbeddingConf) { c.CircuitCooldown = 0 }, false},
+		{"negative circuit cooldown rejected", func(c *EmbeddingConf) { c.CircuitCooldown = -1 }, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := base
+			tt.mutate(&cfg)
+			err := cfg.Validate()
+			if tt.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+func Test_EmbeddingConf_RedactsAPIKey(t *testing.T) {
+	c := EmbeddingConf{APIKey: "super-secret-embed-key"}
+
+	out, err := json.Marshal(c)
+	require.NoError(t, err)
+
+	assert.NotContains(t, string(out), "super-secret-embed-key")
+	assert.Contains(t, string(out), sentinel)
+}

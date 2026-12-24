@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 )
 
 const (
@@ -114,25 +114,12 @@ func localNetworkOnlyOptions() []meilisearch.Option {
 	dialer := &net.Dialer{
 		Timeout:   30 * time.Second,
 		KeepAlive: 30 * time.Second,
-		Control:   rejectNonLocalNetwork,
+		Control:   httputil.RejectNonLocalNetwork(config.IsLocalNetworkIP),
 	}
 	return []meilisearch.Option{
 		meilisearch.WithCustomDialContext(dialer.DialContext),
 		meilisearch.WithCustomProxy(func(*http.Request) (*url.URL, error) { return nil, nil }),
 	}
-}
-
-// rejectNonLocalNetwork is a net.Dialer Control hook that fails the dial
-// unless the resolved peer address is loopback or private.
-func rejectNonLocalNetwork(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	if ip := net.ParseIP(host); ip == nil || !config.IsLocalNetworkIP(ip) {
-		return fmt.Errorf("refusing insecure http connection to non-local address %s: use https", host)
-	}
-	return nil
 }
 
 // NewMeilisearchEngine connects to Meilisearch, ensures the index and its

@@ -112,10 +112,112 @@ func (c MCPConf) Validate() error {
 // SearchConf selects and configures the free-text search engine. The default
 // "database" driver searches directly in SQLite/PostgreSQL and needs no extra
 // services. The "meilisearch" driver delegates matching to an external
-// Meilisearch instance for typo-tolerant, relevance-ranked search.
+// Meilisearch instance for typo-tolerant, relevance-ranked search. The
+// "embedding" driver uses pluggable embeddings providers for hybrid semantic
+// and keyword search backed by vectors stored in the primary database.
 type SearchConf struct {
 	Driver      string          `yaml:"driver"      conf:"default:database"`
 	Meilisearch MeilisearchConf `yaml:"meilisearch"`
+	Embedding   EmbeddingConf   `yaml:"embedding"`
+}
+
+// EmbeddingConf configures vector search when SearchConf.Driver is "embedding".
+// Defaults for BaseURL, Model, Dimensions, BatchSize, and MinScore are filled
+// per provider when omitted or left at their sentinel values.
+type EmbeddingConf struct {
+	// Provider selects the embeddings backend: "openrouter", "cloudflare", or "openai".
+	Provider        string        `yaml:"provider"         conf:"default:openrouter"`
+	APIKey          string        `yaml:"api_key"`
+	AccountID       string        `yaml:"account_id"` // Cloudflare Workers AI only
+	BaseURL         string        `yaml:"base_url"`   // optional override per provider
+	Model           string        `yaml:"model"`      // optional override per provider
+	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default
+	BatchSize       int           `yaml:"batch_size"       conf:"default:32"`
+	QueryTimeout    time.Duration `yaml:"query_timeout"    conf:"default:2s"`
+	IndexTimeout    time.Duration `yaml:"index_timeout"    conf:"default:30s"`
+	CircuitCooldown time.Duration `yaml:"circuit_cooldown" conf:"default:30s"`
+	MaxHits         int           `yaml:"max_hits"         conf:"default:1000"`
+	// MinScore filters vector hits by cosine similarity. A negative value
+	// selects the active provider/model's calibrated default.
+	MinScore float64 `yaml:"min_score" conf:"default:-1"`
+	// Hybrid unions semantic vector hits with DatabaseEngine keyword matches.
+	Hybrid  bool   `yaml:"hybrid"  conf:"default:true"`
+	Referer string `yaml:"referer"` // optional OpenRouter HTTP-Referer header
+	Title   string `yaml:"title"   conf:"default:Homebox"`
+}
+
+func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
+	type alias EmbeddingConf
+	a := alias(c)
+	if a.APIKey != "" {
+		a.APIKey = redactedValue
+	}
+	return json.Marshal(a)
+}
+
+// Validate checks EmbeddingConf values and enforces https for non-local
+// embedding endpoints so API keys cannot leak over plaintext HTTP.
+func (c EmbeddingConf) Validate() error {
+	provider := strings.ToLower(strings.TrimSpace(c.Provider))
+	switch provider {
+	case "openrouter", "cloudflare", "openai":
+	default:
+		return fmt.Errorf("search.embedding.provider must be one of openrouter, cloudflare, openai, got %q", c.Provider)
+	}
+	if c.BatchSize <= 0 {
+		return errors.New("search.embedding.batch_size must be a positive integer")
+	}
+	if c.MaxHits <= 0 {
+		return errors.New("search.embedding.max_hits must be a positive integer")
+	}
+	if c.QueryTimeout <= 0 {
+		return errors.New("search.embedding.query_timeout must be positive")
+	}
+	if c.IndexTimeout <= 0 {
+		return errors.New("search.embedding.index_timeout must be positive")
+	}
+	if c.CircuitCooldown < 0 {
+		return errors.New("search.embedding.circuit_cooldown must not be negative")
+	}
+	if c.Dimensions < 0 {
+		return errors.New("search.embedding.dimensions must not be negative")
+	}
+	if c.MinScore != -1 && (c.MinScore < 0 || c.MinScore > 1) {
+		return fmt.Errorf("search.embedding.min_score must be -1 (auto) or in [0, 1], got %v", c.MinScore)
+	}
+
+	isLocalURL := false
+	if raw := strings.TrimSpace(c.BaseURL); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return fmt.Errorf("search.embedding.base_url is not a valid URL: %w", err)
+		}
+		switch u.Scheme {
+		case "https":
+		case "http":
+			if u.Hostname() == "" {
+				return errors.New("search.embedding.base_url must include a hostname")
+			}
+			if ip := net.ParseIP(u.Hostname()); ip != nil {
+				if !IsLocalNetworkIP(ip) {
+					return fmt.Errorf("search.embedding.base_url uses insecure http for non-local host %q: use https", u.Host)
+				}
+				isLocalURL = true
+			} else if strings.EqualFold(u.Hostname(), "localhost") {
+				isLocalURL = true
+			}
+		default:
+			return fmt.Errorf("search.embedding.base_url has unsupported scheme %q: must be http or https", u.Scheme)
+		}
+	}
+
+	if provider == "cloudflare" && strings.TrimSpace(c.AccountID) == "" {
+		return errors.New("search.embedding.account_id is required for cloudflare provider")
+	}
+	if !isLocalURL && strings.TrimSpace(c.APIKey) == "" {
+		return fmt.Errorf("search.embedding.api_key is required for %s provider", provider)
+	}
+	return nil
 }
 
 // MeilisearchConf configures the connection to a Meilisearch instance when
@@ -430,11 +532,16 @@ func New(buildstr string, description string) (*Config, error) {
 		return &cfg, fmt.Errorf("parsing config: %w", err)
 	}
 
-	// Only enforce Meilisearch transport rules when that driver is selected;
-	// the unused default host is otherwise irrelevant.
-	if cfg.Search.Driver == "meilisearch" {
+	// Only enforce search driver transport rules when that driver is selected;
+	// unused defaults are otherwise irrelevant.
+	switch strings.ToLower(strings.TrimSpace(cfg.Search.Driver)) {
+	case "meilisearch":
 		if err := cfg.Search.Meilisearch.Validate(); err != nil {
 			return &cfg, fmt.Errorf("invalid meilisearch config: %w", err)
+		}
+	case "embedding":
+		if err := cfg.Search.Embedding.Validate(); err != nil {
+			return &cfg, fmt.Errorf("invalid embedding config: %w", err)
 		}
 	}
 
