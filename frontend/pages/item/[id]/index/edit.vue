@@ -168,10 +168,7 @@
   }
 
   type NonNullableStringKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends string ? K : never]: any }>;
-  type NonNullableNumberKeys<T> = Extract<
-    keyof T,
-    keyof { [K in keyof T as T[K] extends number | null | undefined ? K : never]: any }
-  >;
+  type NonNullableNumberKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends number ? K : never]: any }>;
   type BooleanKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends boolean ? K : never]: any }>;
   type DateKeys<T> = Extract<keyof T, keyof { [K in keyof T as T[K] extends Date | string ? K : never]: any }>;
 
@@ -284,12 +281,15 @@
     },
   ];
 
-  const estimatedMarketValueFields: FormField[] = [
-    {
-      type: "number",
-      label: "items.estimated_market_value",
-      ref: "estimatedMarketValue",
+  const estimatedMarketValueInput = computed<number | string | undefined>({
+    get: () => item.value?.estimatedMarketValue ?? undefined,
+    set: val => {
+      if (!item.value) return;
+      item.value.estimatedMarketValue = val === "" || val === undefined ? null : Number(val);
     },
+  });
+
+  const estimatedMarketValueFields: FormField[] = [
     {
       type: "date",
       label: "items.estimated_market_value_date",
@@ -1063,6 +1063,17 @@
             <h3 class="text-lg font-medium leading-6">{{ $t("items.estimated_market_value_details") }}</h3>
           </div>
           <div class="border-t sm:p-0">
+            <div class="grid grid-cols-1 sm:divide-y">
+              <div class="border-b px-4 pb-4 pt-2 sm:px-6">
+                <FormTextField
+                  v-model.number="estimatedMarketValueInput"
+                  type="number"
+                  step="any"
+                  :label="$t('items.estimated_market_value')"
+                  inline
+                />
+              </div>
+            </div>
             <div v-for="field in estimatedMarketValueFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
               <div class="border-b px-4 pb-4 pt-2 sm:px-6">
                 <FormTextArea
