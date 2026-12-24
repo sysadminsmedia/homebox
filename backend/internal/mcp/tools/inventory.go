@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -37,6 +38,28 @@ func decodeCursor(raw string) (syncCursor, error) {
 		return c, NewStructuredError(errCodeValidation, "invalid cursor payload")
 	}
 	return c, nil
+}
+
+// claimIfUpdatedAt atomically enforces ifUpdatedAt in the database when set.
+func claimIfUpdatedAt(ctx context.Context, env *Env, gid, id uuid.UUID, args map[string]any, actual time.Time) error {
+	raw, ok := getString(args, keyIfUpdatedAt)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	expected, err := parseFlexibleTime(strings.TrimSpace(raw))
+	if err != nil {
+		return NewStructuredError(errCodeValidation, fmt.Sprintf("ifUpdatedAt: %s", err.Error()))
+	}
+	if err := checkIfUpdatedAt(args, actual); err != nil {
+		return err
+	}
+	if err := env.Repos.Entities.ClaimEntityUpdate(ctx, gid, id, expected); err != nil {
+		if errors.Is(err, repo.ErrOptimisticConflict) {
+			return NewStructuredError(errCodeConflict, err.Error())
+		}
+		return err
+	}
+	return nil
 }
 
 // checkIfUpdatedAt enforces an optional optimistic concurrency precondition.

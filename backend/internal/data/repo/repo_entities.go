@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -2274,6 +2275,32 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	out, err := r.GetOneByGroup(ctx, gid, data.ID)
 	recordSpanError(span, err)
 	return out, err
+}
+
+// ErrOptimisticConflict is returned when an atomic updated_at precondition fails.
+var ErrOptimisticConflict = errors.New("optimistic concurrency conflict: entity was modified concurrently")
+
+// ClaimEntityUpdate atomically checks that the entity's updated_at matches
+// expected (at millisecond precision) and bumps updated_at so concurrent
+// callers holding the same precondition cannot both pass.
+func (r *EntityRepository) ClaimEntityUpdate(ctx context.Context, gid, id uuid.UUID, expected time.Time) error {
+	base := expected.UTC().Truncate(time.Millisecond)
+	affected, err := r.db.Entity.Update().
+		Where(
+			entity.ID(id),
+			entity.HasGroupWith(group.ID(gid)),
+			entity.UpdatedAtGTE(base),
+			entity.UpdatedAtLT(base.Add(time.Millisecond)),
+		).
+		SetUpdatedAt(time.Now().UTC()).
+		Save(ctx)
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrOptimisticConflict
+	}
+	return nil
 }
 
 // TouchUpdatedAt bumps an entity's updated_at timestamp within the given group

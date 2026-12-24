@@ -238,7 +238,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
-				if err := checkIfUpdatedAt(args, existing.UpdatedAt); err != nil {
+				if err := claimIfUpdatedAt(ctx, env, sc.GID, id, args, existing.UpdatedAt); err != nil {
 					return nil, err
 				}
 				upd, err := entityUpdateFrom(existing)

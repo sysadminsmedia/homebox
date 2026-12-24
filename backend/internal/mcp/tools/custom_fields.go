@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
 type customFieldView struct {
@@ -606,6 +607,9 @@ func customFieldTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool
 					return nil, err
 				}
 				upd.Fields = nextFields
+				if err := validate.Check(upd); err != nil {
+					return nil, NewStructuredError(errCodeValidation, err.Error())
+				}
 				saved, err := env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd)
 				if err != nil {
 					return nil, err
