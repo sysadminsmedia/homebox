@@ -17,6 +17,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	_ "github.com/sysadminsmedia/homebox/backend/pkgs/cgofreesqlite"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 )
 
 // meiliTestConfig returns the Meilisearch connection settings for integration
@@ -292,7 +293,7 @@ func TestRejectNonLocalNetwork(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.address, func(t *testing.T) {
-			err := rejectNonLocalNetwork("tcp", tt.address, nil)
+			err := httputil.RejectNonLocalNetwork(config.IsLocalNetworkIP)("tcp", tt.address, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {

@@ -38,6 +38,7 @@ import (
 const (
 	DriverDatabase    = "database"
 	DriverMeilisearch = "meilisearch"
+	DriverEmbedding   = "embedding"
 )
 
 // Engine translates free-text queries into entity predicates.
@@ -97,10 +98,23 @@ type Faceter interface {
 	SearchFieldValues(ctx context.Context, gid uuid.UUID, field, query string) ([]FieldFacet, error)
 }
 
-// Both engines provide the faceting capability.
+// Ranker is an optional capability for engines that can order matched
+// entities by relevance (e.g. cosine similarity for vector search). Callers
+// type-assert for it when a free-text query is executed without an explicit
+// sort field (or with orderBy=relevance).
+type Ranker interface {
+	// Rank returns the entity predicate matching query along with an ordered
+	// slice of entity IDs from most relevant to least relevant. A nil rankedIDs
+	// slice means the caller should fall back to its default ordering.
+	Rank(ctx context.Context, gid uuid.UUID, query string) (pred predicate.Entity, rankedIDs []uuid.UUID, err error)
+}
+
+// Engine capability checks.
 var (
 	_ Faceter = (*DatabaseEngine)(nil)
 	_ Faceter = (*MeilisearchEngine)(nil)
+	_ Faceter = (*EmbeddingEngine)(nil)
+	_ Ranker  = (*EmbeddingEngine)(nil)
 )
 
 // NewEngine constructs the search engine selected by cfg.Driver. An empty
@@ -112,7 +126,9 @@ func NewEngine(cfg config.SearchConf, db *ent.Client, bus *eventbus.EventBus) (E
 		return NewDatabaseEngine(db), nil
 	case DriverMeilisearch:
 		return NewMeilisearchEngine(cfg.Meilisearch, db, bus)
+	case DriverEmbedding:
+		return NewEmbeddingEngine(cfg.Embedding, db, bus)
 	default:
-		return nil, fmt.Errorf("unsupported search driver: %q (supported: %s, %s)", cfg.Driver, DriverDatabase, DriverMeilisearch)
+		return nil, fmt.Errorf("unsupported search driver: %q (supported: %s, %s, %s)", cfg.Driver, DriverDatabase, DriverMeilisearch, DriverEmbedding)
 	}
 }

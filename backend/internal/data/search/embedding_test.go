@@ -1,0 +1,336 @@
+package search
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
+	"github.com/pressly/goose/v3"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/migrations"
+	_ "github.com/sysadminsmedia/homebox/backend/internal/data/migrations/sqlite3"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	_ "github.com/sysadminsmedia/homebox/backend/pkgs/cgofreesqlite"
+)
+
+type fakeEmbedProvider struct {
+	mu           sync.Mutex
+	name         string
+	model        string
+	dims         int
+	maxBatch     int
+	minScore     float64
+	docCalls     int
+	queryCalls   int
+	docTexts     []string
+	failQueryErr error
+	vecFor       func(text string) []float32
+}
+
+func (f *fakeEmbedProvider) Name() string             { return f.name }
+func (f *fakeEmbedProvider) Model() string            { return f.model }
+func (f *fakeEmbedProvider) Dimensions() int          { return f.dims }
+func (f *fakeEmbedProvider) MaxBatchSize() int        { return f.maxBatch }
+func (f *fakeEmbedProvider) DefaultMinScore() float64 { return f.minScore }
+func (f *fakeEmbedProvider) SupportsMRL() bool        { return false }
+
+func (f *fakeEmbedProvider) EmbedQuery(_ context.Context, query string) ([]float32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queryCalls++
+	if f.failQueryErr != nil {
+		return nil, f.failQueryErr
+	}
+	return f.vecFor(query), nil
+}
+
+func (f *fakeEmbedProvider) EmbedDocuments(_ context.Context, texts []string) ([][]float32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.docCalls++
+	f.docTexts = append(f.docTexts, texts...)
+	out := make([][]float32, len(texts))
+	for i, t := range texts {
+		out[i] = f.vecFor(t)
+	}
+	return out, nil
+}
+
+func openMigratedTestDB(t *testing.T) *ent.Client {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+t.Name()+"?mode=memory&cache=shared&_fk=1")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	fs, err := migrations.Migrations(config.DriverSqlite3)
+	require.NoError(t, err)
+	goose.SetBaseFS(fs)
+	require.NoError(t, goose.SetDialect(config.DriverSqlite3))
+	require.NoError(t, goose.Up(db, config.DriverSqlite3))
+
+	return ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, db)))
+}
+
+func newTestFixture(t *testing.T, db *ent.Client) (*ent.Group, *ent.EntityType) {
+	t.Helper()
+	ctx := context.Background()
+	grp, err := db.Group.Create().SetName("Test Home").Save(ctx)
+	require.NoError(t, err)
+	et, err := db.EntityType.Create().SetName("Item").SetIsLocation(false).SetGroup(grp).Save(ctx)
+	require.NoError(t, err)
+	return grp, et
+}
+
+func TestEmbeddingEngine_ReindexHashCacheAndCascade(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+
+	e1, err := db.Entity.Create().SetName("Cordless Drill").SetDescription("18V power tool").SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	e2, err := db.Entity.Create().SetName("Oak Table").SetDescription("Dining room furniture").SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    "fake-v1",
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor: func(text string) []float32 {
+			if strings.Contains(strings.ToLower(text), "drill") || strings.Contains(strings.ToLower(text), "tool") {
+				return []float32{1, 0}
+			}
+			return []float32{0, 1}
+		},
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+	assert.Equal(t, 1, prov.docCalls)
+	assert.Len(t, prov.docTexts, 2)
+
+	// Second reindex with no changes skips all entities (content_hash hit).
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+	assert.Equal(t, 1, prov.docCalls)
+
+	// Updating one entity only re-embeds that entity.
+	_, err = db.Entity.UpdateOneID(e1.ID).SetDescription("20V brushless power tool").Save(ctx)
+	require.NoError(t, err)
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+	assert.Equal(t, 2, prov.docCalls)
+	assert.Len(t, prov.docTexts, 3)
+
+	// Deleting e2 cascades its embedding row automatically.
+	require.NoError(t, db.Entity.DeleteOneID(e2.ID).Exec(ctx))
+	var cnt int
+	require.NoError(t, db.Sql().QueryRowContext(ctx, "SELECT COUNT(*) FROM entity_embeddings").Scan(&cnt))
+	assert.Equal(t, 1, cnt)
+}
+
+func TestEmbeddingEngine_TieredHybridRankingAndQueryCache(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+	otherGrp, otherET := newTestFixture(t, db)
+
+	exactItem, err := db.Entity.Create().
+		SetName("Power Tool").
+		SetDescription("Exact name match").
+		SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	semanticHigh, err := db.Entity.Create().
+		SetName("Cordless Drill").
+		SetDescription("High similarity").
+		SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	semanticLow, err := db.Entity.Create().
+		SetName("Hammer").
+		SetDescription("Moderate similarity").
+		SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	_, err = db.Entity.Create().
+		SetName("Cordless Drill Other Home").
+		SetGroup(otherGrp).SetEntityType(otherET).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    "fake-v1",
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor: func(text string) []float32 {
+			low := strings.ToLower(text)
+			switch {
+			case strings.Contains(low, "cordless drill"):
+				return []float32{0.99, 0.14}
+			case strings.Contains(low, "hammer"):
+				return []float32{0.8, 0.6}
+			case strings.Contains(low, "exact name match"):
+				return []float32{0.1, 0.99} // low vector score, but exact name match!
+			default:
+				return []float32{1, 0}
+			}
+		},
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+	require.NoError(t, eng.ReindexGroup(ctx, otherGrp.ID))
+
+	pred, ranked, err := eng.Rank(ctx, grp.ID, "power tool")
+	require.NoError(t, err)
+	require.NotNil(t, pred)
+	require.Len(t, ranked, 3)
+	// Option A: exact match pinned first, then vector hits descending by cosine.
+	assert.Equal(t, exactItem.ID, ranked[0])
+	assert.Equal(t, semanticHigh.ID, ranked[1])
+	assert.Equal(t, semanticLow.ID, ranked[2])
+
+	// Repeated query hits the LRU cache instead of calling the provider again.
+	assert.Equal(t, 1, prov.queryCalls)
+	_, _, err = eng.Rank(ctx, grp.ID, "power tool")
+	require.NoError(t, err)
+	assert.Equal(t, 1, prov.queryCalls)
+
+	// Group isolation check: other home's item must never appear in ranked IDs or results.
+	got, err := db.Entity.Query().Where(entity.HasGroupWith(group.ID(otherGrp.ID)), pred).All(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	for _, id := range ranked {
+		row, rErr := db.Entity.Query().Where(entity.ID(id)).WithGroup().Only(ctx)
+		require.NoError(t, rErr)
+		assert.Equal(t, grp.ID, row.Edges.Group.ID)
+	}
+	_ = uuid.Nil
+
+	// Quote-only query returns nil predicate.
+	nilPred, nilRanked, err := eng.Rank(ctx, grp.ID, `""`)
+	require.NoError(t, err)
+	assert.Nil(t, nilPred)
+	assert.Nil(t, nilRanked)
+}
+
+func TestEmbeddingEngine_CircuitBreakerFallback(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+
+	drill, err := db.Entity.Create().SetName("Cordless Drill").SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    "fake-v1",
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor:   func(string) []float32 { return []float32{1, 0} },
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+
+	// First failure trips circuit breaker and falls back to DatabaseEngine.
+	prov.failQueryErr = errors.New("provider down")
+	pred, ranked, err := eng.Rank(ctx, grp.ID, "drill")
+	require.NoError(t, err)
+	assert.Nil(t, ranked)
+	require.NotNil(t, pred)
+	assert.Equal(t, 1, prov.queryCalls)
+
+	rows, err := db.Entity.Query().Where(pred).All(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, drill.ID, rows[0].ID)
+
+	// Next query skips the provider while circuit is open.
+	_, _, err = eng.Rank(ctx, grp.ID, "drill")
+	require.NoError(t, err)
+	assert.Equal(t, 1, prov.queryCalls)
+}
+
+func TestEmbeddingEngine_ConcurrentRankAndReindex(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+
+	_, err := db.Entity.Create().SetName("Cordless Drill").SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    "fake-v1",
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor:   func(string) []float32 { return []float32{1, 0} },
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				_, _, _ = eng.Rank(ctx, grp.ID, "drill")
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for j := 0; j < 10; j++ {
+			eng.invalidateAndMarkReady(grp.ID)
+			_ = eng.ReindexGroup(ctx, grp.ID)
+		}
+	}()
+	wg.Wait()
+}

@@ -71,3 +71,86 @@ Notes:
   index is deleted or Meilisearch data is lost, restart Homebox to rebuild it.
 - Searches never leak across homes/groups: every query is filtered by group,
   and results are re-validated against the database.
+
+## Embeddings vector search
+
+`HBOX_SEARCH_DRIVER=embedding` enables pluggable embeddings-based vector search
+with hybrid keyword fallback, backed by an `entity_embeddings` table in the
+primary SQLite or PostgreSQL database (no extra vector database or CGO
+extensions required).
+
+Supported providers:
+
+- **`openrouter`** (default) — recommended model `qwen/qwen3-embedding-8b`
+  (1,024 MRL dimensions, batch limit 64).
+- **`cloudflare`** — Cloudflare Workers AI OpenAI-compatible endpoint
+  (`/accounts/{account_id}/ai/v1/embeddings`); recommended model
+  `@cf/qwen/qwen3-embedding-0.6b` (1,024 dimensions, batch limit 32).
+- **`openai`** — OpenAI or any OpenAI-compatible endpoint (e.g. Ollama, vLLM,
+  LM Studio via `HBOX_SEARCH_EMBEDDING_BASE_URL`); default model
+  `text-embedding-3-small`.
+
+Example OpenRouter configuration:
+
+```yaml
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:latest
+    environment:
+      - HBOX_SEARCH_DRIVER=embedding
+      - HBOX_SEARCH_EMBEDDING_PROVIDER=openrouter
+      - HBOX_SEARCH_EMBEDDING_API_KEY=your_openrouter_key
+```
+
+Example Cloudflare Workers AI configuration:
+
+```yaml
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:latest
+    environment:
+      - HBOX_SEARCH_DRIVER=embedding
+      - HBOX_SEARCH_EMBEDDING_PROVIDER=cloudflare
+      - HBOX_SEARCH_EMBEDDING_ACCOUNT_ID=your_cloudflare_account_id
+      - HBOX_SEARCH_EMBEDDING_API_KEY=your_cloudflare_api_token
+```
+
+| Variable                               | Default      | Description                                                                        |
+| -------------------------------------- | ------------ | ---------------------------------------------------------------------------------- |
+| HBOX_SEARCH_EMBEDDING_PROVIDER         | `openrouter` | embeddings provider: `openrouter`, `cloudflare`, or `openai`                       |
+| HBOX_SEARCH_EMBEDDING_API_KEY          |              | provider API key/token (optional for local `http://` endpoints)                    |
+| HBOX_SEARCH_EMBEDDING_ACCOUNT_ID       |              | Cloudflare account ID (required for `cloudflare`)                                  |
+| HBOX_SEARCH_EMBEDDING_BASE_URL         |              | optional endpoint override (`https://` required for non-local hosts)               |
+| HBOX_SEARCH_EMBEDDING_MODEL            |              | optional model override                                                            |
+| HBOX_SEARCH_EMBEDDING_DIMENSIONS       | `0`          | output dimensions (`0` uses provider default; MRL models truncate locally if needed) |
+| HBOX_SEARCH_EMBEDDING_BATCH_SIZE       | `32`         | max entities per embedding request (clamped to provider limit)                     |
+| HBOX_SEARCH_EMBEDDING_QUERY_TIMEOUT    | `2s`         | per-query embedding timeout (kept below `HBOX_WEB_WRITE_TIMEOUT`)                  |
+| HBOX_SEARCH_EMBEDDING_INDEX_TIMEOUT    | `30s`        | per-batch indexing timeout                                                         |
+| HBOX_SEARCH_EMBEDDING_CIRCUIT_COOLDOWN | `30s`        | cooldown after provider query failure before retrying                              |
+| HBOX_SEARCH_EMBEDDING_MAX_HITS         | `1000`       | maximum vector/ranked matches returned before pagination                           |
+| HBOX_SEARCH_EMBEDDING_MIN_SCORE        | `-1`         | minimum cosine similarity (`-1` selects per-provider default)                      |
+| HBOX_SEARCH_EMBEDDING_HYBRID           | `true`       | union vector hits with database keyword matches                                    |
+| HBOX_SEARCH_EMBEDDING_REFERER          |              | optional `HTTP-Referer` header for OpenRouter                                      |
+| HBOX_SEARCH_EMBEDDING_TITLE            | `Homebox`    | optional `X-Title` header for OpenRouter                                           |
+
+Notes:
+
+- **Ranking:** When `orderBy` is omitted or set to `relevance` in hybrid mode,
+  exact matches on name, model number, or serial number are pinned first,
+  followed by semantic hits ordered by descending cosine similarity, then
+  remaining keyword-only hits scored by their cached vectors. `max_hits` caps
+  the ranked ID slice.
+- **Resilience:** Startup indexing failures log a warning and retry with
+  exponential backoff while queries fall back to `database` search until the
+  group is ready. At query time, provider failures (excluding caller
+  cancellation/deadlines) open the circuit breaker briefly and fall back to
+  `database` search.
+- **Privacy:** Item name, description, manufacturer, model, notes, tags, and
+  custom fields are sent to the configured provider during indexing. Raw search
+  queries (including any serial number typed by a user) are sent during query
+  embedding. Serial numbers and purchase sources are omitted from embedded
+  item text (still searchable via keyword matching when hybrid mode is
+  enabled). OpenRouter requests send `provider.data_collection: "deny"`.
+- **Scaling:** Vector caches and mutation events are in-process per replica.
+  Multi-replica PostgreSQL deployments may temporarily serve stale vectors on
+  other replicas until refreshed.

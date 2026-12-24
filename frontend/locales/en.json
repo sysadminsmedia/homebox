@@ -1013,6 +1013,7 @@
         "purchase_date": "Purchase Date",
         "purchase_details": "Purchase Details",
         "purchase_price": "Purchase Price",
+        "relevance": "Relevance",
         "purchased_from": "Purchased From",
         "estimated_market_value": "Estimated Market Value",
         "estimated_market_value_date": "Valuation Date",
