@@ -320,3 +320,20 @@ func TestTagRepository_Update_RemoveParent(t *testing.T) {
 	_ = tRepos.Tags.delete(context.Background(), child.ID)
 	_ = tRepos.Tags.delete(context.Background(), parent.ID)
 }
+
+func TestTagRepository_IsVehiclePreserved(t *testing.T) {
+	ctx := context.Background()
+	tag := useTags(t, 1)[0]
+	assert.False(t, tag.IsVehicle)
+
+	yes, no := true, false
+	update := func(name string, isVehicle *bool) TagOut {
+		out, err := tRepos.Tags.UpdateByGroup(ctx, tGroup.ID, TagUpdate{ID: tag.ID, Name: name, IsVehicle: isVehicle})
+		require.NoError(t, err)
+		return out
+	}
+
+	assert.True(t, update("Vehicles", &yes).IsVehicle)
+	assert.True(t, update("Automobiles", nil).IsVehicle, "nil must leave the flag alone")
+	assert.False(t, update("Automobiles", &no).IsVehicle)
+}

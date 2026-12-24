@@ -31,6 +31,8 @@ type Tag struct {
 	Color string `json:"color,omitempty"`
 	// Icon holds the value of the "icon" field.
 	Icon string `json:"icon,omitempty"`
+	// IsVehicle holds the value of the "is_vehicle" field.
+	IsVehicle bool `json:"is_vehicle,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the TagQuery when eager-loading is set.
 	Edges        TagEdges `json:"edges"`
@@ -99,6 +101,8 @@ func (*Tag) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case tag.FieldIsVehicle:
+			values[i] = new(sql.NullBool)
 		case tag.FieldName, tag.FieldDescription, tag.FieldColor, tag.FieldIcon:
 			values[i] = new(sql.NullString)
 		case tag.FieldCreatedAt, tag.FieldUpdatedAt:
@@ -165,6 +169,12 @@ func (_m *Tag) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field icon", values[i])
 			} else if value.Valid {
 				_m.Icon = value.String
+			}
+		case tag.FieldIsVehicle:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field is_vehicle", values[i])
+			} else if value.Valid {
+				_m.IsVehicle = value.Bool
 			}
 		case tag.ForeignKeys[0]:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -253,6 +263,9 @@ func (_m *Tag) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("icon=")
 	builder.WriteString(_m.Icon)
+	builder.WriteString(", ")
+	builder.WriteString("is_vehicle=")
+	builder.WriteString(fmt.Sprintf("%v", _m.IsVehicle))
 	builder.WriteByte(')')
 	return builder.String()
 }

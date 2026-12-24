@@ -493,6 +493,29 @@ func HasLabelTemplatesWith(preds ...predicate.LabelTemplate) predicate.Group {
 	})
 }
 
+// HasValueSnapshots applies the HasEdge predicate on the "value_snapshots" edge.
+func HasValueSnapshots() predicate.Group {
+	return predicate.Group(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ValueSnapshotsTable, ValueSnapshotsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasValueSnapshotsWith applies the HasEdge predicate on the "value_snapshots" edge with a given conditions (other predicates).
+func HasValueSnapshotsWith(preds ...predicate.ValueSnapshot) predicate.Group {
+	return predicate.Group(func(s *sql.Selector) {
+		step := newValueSnapshotsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasUserGroups applies the HasEdge predicate on the "user_groups" edge.
 func HasUserGroups() predicate.Group {
 	return predicate.Group(func(s *sql.Selector) {

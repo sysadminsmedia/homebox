@@ -52,11 +52,13 @@ type GroupEdges struct {
 	Exports []*Export `json:"exports,omitempty"`
 	// LabelTemplates holds the value of the label_templates edge.
 	LabelTemplates []*LabelTemplate `json:"label_templates,omitempty"`
+	// ValueSnapshots holds the value of the value_snapshots edge.
+	ValueSnapshots []*ValueSnapshot `json:"value_snapshots,omitempty"`
 	// UserGroups holds the value of the user_groups edge.
 	UserGroups []*UserGroup `json:"user_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [10]bool
+	loadedTypes [11]bool
 }
 
 // UsersOrErr returns the Users value or an error if the edge
@@ -140,10 +142,19 @@ func (e GroupEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
 	return nil, &NotLoadedError{edge: "label_templates"}
 }
 
+// ValueSnapshotsOrErr returns the ValueSnapshots value or an error if the edge
+// was not loaded in eager-loading.
+func (e GroupEdges) ValueSnapshotsOrErr() ([]*ValueSnapshot, error) {
+	if e.loadedTypes[9] {
+		return e.ValueSnapshots, nil
+	}
+	return nil, &NotLoadedError{edge: "value_snapshots"}
+}
+
 // UserGroupsOrErr returns the UserGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e GroupEdges) UserGroupsOrErr() ([]*UserGroup, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[10] {
 		return e.UserGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_groups"}
@@ -261,6 +272,11 @@ func (_m *Group) QueryExports() *ExportQuery {
 // QueryLabelTemplates queries the "label_templates" edge of the Group entity.
 func (_m *Group) QueryLabelTemplates() *LabelTemplateQuery {
 	return NewGroupClient(_m.config).QueryLabelTemplates(_m)
+}
+
+// QueryValueSnapshots queries the "value_snapshots" edge of the Group entity.
+func (_m *Group) QueryValueSnapshots() *ValueSnapshotQuery {
+	return NewGroupClient(_m.config).QueryValueSnapshots(_m)
 }
 
 // QueryUserGroups queries the "user_groups" edge of the Group entity.

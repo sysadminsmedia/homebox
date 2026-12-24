@@ -98,6 +98,11 @@ type tableSpec struct {
 	// through a group-wide archive. The table stays in the spec so imports of
 	// older archives and group wipes still handle it.
 	omitFromExport bool
+	// keepOnWipe leaves the table alone when a group is wiped for an import.
+	keepOnWipe bool
+	// mergeKey is a column that is unique within a group: an imported row
+	// whose value the group already has is skipped.
+	mergeKey string
 }
 
 // exportTables defines the export/import schema. Order matters: imports run
@@ -201,6 +206,15 @@ var exportTables = []tableSpec{
 		groupCols:      []string{"group_id"},
 		userCols:       []string{"user_id"},
 		omitFromExport: true,
+	},
+	{
+		// Valuation history cannot be rebuilt, so an import only ever adds to it.
+		name:       "value_snapshots",
+		scope:      "group_id = ?",
+		pkCol:      "id",
+		groupCols:  []string{"group_id"},
+		keepOnWipe: true,
+		mergeKey:   "date",
 	},
 }
 
@@ -1211,6 +1225,22 @@ func valueToBool(v any) (bool, error) {
 	}
 }
 
+// rowExists reports whether the group already has a row in spec's table with
+// this mergeKey value.
+func rowExists(ctx context.Context, db sqlQuerier, dialect string, spec tableSpec, gid uuid.UUID, value any) (bool, error) {
+	// Table and column names come from exportTables, never from the archive.
+	q := "SELECT 1 FROM " + quoteIdent(dialect, spec.name) +
+		" WHERE " + quoteIdent(dialect, spec.groupCols[0]) + " = " + placeholder(dialect, 1) +
+		" AND " + quoteIdent(dialect, spec.mergeKey) + " = " + placeholder(dialect, 2)
+	rows, err := db.QueryContext(ctx, q, gid.String(), value)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	found := rows.Next()
+	return found, rows.Err()
+}
+
 // insertRow builds and runs an INSERT for one row's worth of column-value
 // pairs. Self-maintaining: every JSON key becomes a column.
 func insertRow(ctx context.Context, db sqlExecer, dialect, table string, row map[string]any) error {
@@ -1449,6 +1479,15 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 					row[col] = nil
 				}
 			}
+			if spec.mergeKey != "" {
+				exists, err := rowExists(ctx, tx, s.dialect, spec, gid, row[spec.mergeKey])
+				if err != nil {
+					return nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				}
+				if exists {
+					continue
+				}
+			}
 			if err := insertRow(ctx, tx, s.dialect, spec.name, row); err != nil {
 				return nil, fmt.Errorf("insert %s: %w", spec.name, err)
 			}
@@ -1565,7 +1604,7 @@ func rewriteAttachmentPath(row map[string]any, srcGroupID, dstGroupID uuid.UUID)
 func wipeGroup(ctx context.Context, db sqlExecer, dialect string, gid uuid.UUID) error {
 	for i := len(exportTables) - 1; i >= 0; i-- {
 		spec := exportTables[i]
-		if spec.scope == "" {
+		if spec.scope == "" || spec.keepOnWipe {
 			continue
 		}
 		q := "DELETE FROM " + quoteIdent(dialect, spec.name) +

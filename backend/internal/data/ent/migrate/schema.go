@@ -661,6 +661,7 @@ var (
 		{Name: "description", Type: field.TypeString, Nullable: true, Size: 1000},
 		{Name: "color", Type: field.TypeString, Nullable: true, Size: 255},
 		{Name: "icon", Type: field.TypeString, Nullable: true, Size: 255},
+		{Name: "is_vehicle", Type: field.TypeBool, Default: false},
 		{Name: "group_tags", Type: field.TypeUUID},
 		{Name: "tag_children", Type: field.TypeUUID, Nullable: true},
 	}
@@ -672,13 +673,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "tags_groups_tags",
-				Columns:    []*schema.Column{TagsColumns[7]},
+				Columns:    []*schema.Column{TagsColumns[8]},
 				RefColumns: []*schema.Column{GroupsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "tags_tags_children",
-				Columns:    []*schema.Column{TagsColumns[8]},
+				Columns:    []*schema.Column{TagsColumns[9]},
 				RefColumns: []*schema.Column{TagsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -767,6 +768,39 @@ var (
 			},
 		},
 	}
+	// ValueSnapshotsColumns holds the columns for the "value_snapshots" table.
+	ValueSnapshotsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "date", Type: field.TypeString, Size: 10},
+		{Name: "total", Type: field.TypeFloat64},
+		{Name: "household", Type: field.TypeFloat64, Nullable: true},
+		{Name: "item_count", Type: field.TypeInt},
+		{Name: "automatic", Type: field.TypeBool, Default: false},
+		{Name: "group_id", Type: field.TypeUUID},
+	}
+	// ValueSnapshotsTable holds the schema information for the "value_snapshots" table.
+	ValueSnapshotsTable = &schema.Table{
+		Name:       "value_snapshots",
+		Columns:    ValueSnapshotsColumns,
+		PrimaryKey: []*schema.Column{ValueSnapshotsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "value_snapshots_groups_value_snapshots",
+				Columns:    []*schema.Column{ValueSnapshotsColumns[8]},
+				RefColumns: []*schema.Column{GroupsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "valuesnapshot_group_id_date",
+				Unique:  true,
+				Columns: []*schema.Column{ValueSnapshotsColumns[8], ValueSnapshotsColumns[3]},
+			},
+		},
+	}
 	// TagEntitiesColumns holds the columns for the "tag_entities" table.
 	TagEntitiesColumns = []*schema.Column{
 		{Name: "tag_id", Type: field.TypeUUID},
@@ -815,6 +849,7 @@ var (
 		TemplateFieldsTable,
 		UsersTable,
 		UserGroupsTable,
+		ValueSnapshotsTable,
 		TagEntitiesTable,
 	}
 )
@@ -852,6 +887,7 @@ func init() {
 	UserGroupsTable.Annotation = &entsql.Annotation{
 		Table: "user_groups",
 	}
+	ValueSnapshotsTable.ForeignKeys[0].RefTable = GroupsTable
 	TagEntitiesTable.ForeignKeys[0].RefTable = TagsTable
 	TagEntitiesTable.ForeignKeys[1].RefTable = EntitiesTable
 }

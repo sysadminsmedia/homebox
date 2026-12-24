@@ -25,6 +25,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/valuesnapshot"
 )
 
 // GroupQuery is the builder for querying Group entities.
@@ -43,6 +44,7 @@ type GroupQuery struct {
 	withEntityTemplates  *EntityTemplateQuery
 	withExports          *ExportQuery
 	withLabelTemplates   *LabelTemplateQuery
+	withValueSnapshots   *ValueSnapshotQuery
 	withUserGroups       *UserGroupQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -278,6 +280,28 @@ func (_q *GroupQuery) QueryLabelTemplates() *LabelTemplateQuery {
 	return query
 }
 
+// QueryValueSnapshots chains the current query on the "value_snapshots" edge.
+func (_q *GroupQuery) QueryValueSnapshots() *ValueSnapshotQuery {
+	query := (&ValueSnapshotClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(group.Table, group.FieldID, selector),
+			sqlgraph.To(valuesnapshot.Table, valuesnapshot.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, group.ValueSnapshotsTable, group.ValueSnapshotsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // QueryUserGroups chains the current query on the "user_groups" edge.
 func (_q *GroupQuery) QueryUserGroups() *UserGroupQuery {
 	query := (&UserGroupClient{config: _q.config}).Query()
@@ -501,6 +525,7 @@ func (_q *GroupQuery) Clone() *GroupQuery {
 		withEntityTemplates:  _q.withEntityTemplates.Clone(),
 		withExports:          _q.withExports.Clone(),
 		withLabelTemplates:   _q.withLabelTemplates.Clone(),
+		withValueSnapshots:   _q.withValueSnapshots.Clone(),
 		withUserGroups:       _q.withUserGroups.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -607,6 +632,17 @@ func (_q *GroupQuery) WithLabelTemplates(opts ...func(*LabelTemplateQuery)) *Gro
 	return _q
 }
 
+// WithValueSnapshots tells the query-builder to eager-load the nodes that are connected to
+// the "value_snapshots" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *GroupQuery) WithValueSnapshots(opts ...func(*ValueSnapshotQuery)) *GroupQuery {
+	query := (&ValueSnapshotClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withValueSnapshots = query
+	return _q
+}
+
 // WithUserGroups tells the query-builder to eager-load the nodes that are connected to
 // the "user_groups" edge. The optional arguments are used to configure the query builder of the edge.
 func (_q *GroupQuery) WithUserGroups(opts ...func(*UserGroupQuery)) *GroupQuery {
@@ -696,7 +732,7 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 	var (
 		nodes       = []*Group{}
 		_spec       = _q.querySpec()
-		loadedTypes = [10]bool{
+		loadedTypes = [11]bool{
 			_q.withUsers != nil,
 			_q.withEntityTypes != nil,
 			_q.withEntities != nil,
@@ -706,6 +742,7 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 			_q.withEntityTemplates != nil,
 			_q.withExports != nil,
 			_q.withLabelTemplates != nil,
+			_q.withValueSnapshots != nil,
 			_q.withUserGroups != nil,
 		}
 	)
@@ -789,6 +826,13 @@ func (_q *GroupQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Group,
 		if err := _q.loadLabelTemplates(ctx, query, nodes,
 			func(n *Group) { n.Edges.LabelTemplates = []*LabelTemplate{} },
 			func(n *Group, e *LabelTemplate) { n.Edges.LabelTemplates = append(n.Edges.LabelTemplates, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withValueSnapshots; query != nil {
+		if err := _q.loadValueSnapshots(ctx, query, nodes,
+			func(n *Group) { n.Edges.ValueSnapshots = []*ValueSnapshot{} },
+			func(n *Group, e *ValueSnapshot) { n.Edges.ValueSnapshots = append(n.Edges.ValueSnapshots, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1104,6 +1148,36 @@ func (_q *GroupQuery) loadLabelTemplates(ctx context.Context, query *LabelTempla
 		node, ok := nodeids[*fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "group_label_templates" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *GroupQuery) loadValueSnapshots(ctx context.Context, query *ValueSnapshotQuery, nodes []*Group, init func(*Group), assign func(*Group, *ValueSnapshot)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Group)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(valuesnapshot.FieldGroupID)
+	}
+	query.Where(predicate.ValueSnapshot(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(group.ValueSnapshotsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.GroupID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "group_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}
