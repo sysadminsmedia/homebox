@@ -285,3 +285,52 @@ func TestEmbeddingEngine_CircuitBreakerFallback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, prov.queryCalls)
 }
+
+func TestEmbeddingEngine_ConcurrentRankAndReindex(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+
+	_, err := db.Entity.Create().SetName("Cordless Drill").SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    "fake-v1",
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor:   func(string) []float32 { return []float32{1, 0} },
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				_, _, _ = eng.Rank(ctx, grp.ID, "drill")
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for j := 0; j < 10; j++ {
+			eng.invalidateAndMarkReady(grp.ID)
+			_ = eng.ReindexGroup(ctx, grp.ID)
+		}
+	}()
+	wg.Wait()
+}

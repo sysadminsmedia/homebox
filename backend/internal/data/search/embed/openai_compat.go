@@ -17,8 +17,6 @@ import (
 const (
 	// maxResponseBytes caps HTTP response reads from embedding endpoints.
 	maxResponseBytes = 16 << 20 // 16 MiB
-	// maxErrorBodyBytes caps provider error text included in returned errors.
-	maxErrorBodyBytes = 512
 )
 
 type openAICompatOptions struct {
@@ -150,11 +148,13 @@ func (p *openAICompatProvider) embed(ctx context.Context, client *http.Client, t
 		return nil, fmt.Errorf("embed(%s): read response: %w", p.opts.name, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet := strings.TrimSpace(string(body))
-		if len(snippet) > maxErrorBodyBytes {
-			snippet = snippet[:maxErrorBodyBytes]
+		// Never log arbitrary response bodies: providers may echo submitted
+		// inventory text, queries, or credentials. Extract only structured type/code.
+		code := sanitizedErrorCode(body)
+		if code != "" {
+			return nil, fmt.Errorf("embed(%s): HTTP %d (%s)", p.opts.name, resp.StatusCode, code)
 		}
-		return nil, fmt.Errorf("embed(%s): HTTP %d: %s", p.opts.name, resp.StatusCode, snippet)
+		return nil, fmt.Errorf("embed(%s): HTTP %d", p.opts.name, resp.StatusCode)
 	}
 
 	var parsed openAIEmbedResponse
@@ -190,4 +190,42 @@ func (p *openAICompatProvider) embed(ctx context.Context, client *http.Client, t
 		out[item.Index] = vec
 	}
 	return out, nil
+}
+
+// sanitizedErrorCode extracts an optional short error type/code from a JSON
+// error envelope without exposing arbitrary response body content.
+func sanitizedErrorCode(body []byte) string {
+	var env struct {
+		Error struct {
+			Type string `json:"type"`
+			Code any    `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if t := sanitizeToken(env.Error.Type); t != "" {
+		parts = append(parts, t)
+	}
+	if env.Error.Code != nil {
+		if c := sanitizeToken(fmt.Sprint(env.Error.Code)); c != "" {
+			parts = append(parts, c)
+		}
+	}
+	return strings.Join(parts, ":")
+}
+
+func sanitizeToken(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > 48 {
+		return ""
+	}
+	for _, r := range s {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '.'
+		if !ok {
+			return ""
+		}
+	}
+	return s
 }

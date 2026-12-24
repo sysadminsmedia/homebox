@@ -857,6 +857,22 @@ func orderByRankedIDs(ids []uuid.UUID) func(*sql.Selector) {
 	}
 }
 
+// resolveSearchPredicate delegates free-text matching to the configured search
+// engine, requesting relevance-ranked IDs when no explicit sort field (or
+// orderBy=relevance) is active and the engine implements search.Ranker.
+func (r *EntityRepository) resolveSearchPredicate(ctx context.Context, gid uuid.UUID, q EntityQuery) (predicate.Entity, []uuid.UUID, error) {
+	if q.Search == "" {
+		return nil, nil, nil
+	}
+	if q.OrderBy == "" || q.OrderBy == "relevance" {
+		if ranker, ok := r.search.(search.Ranker); ok {
+			return ranker.Rank(ctx, gid, q.Search)
+		}
+	}
+	pred, err := r.search.Predicate(ctx, gid, q.Search)
+	return pred, nil, err
+}
+
 // applyEntityOrder applies the ORDER BY for q.OrderBy / q.OrderDirection and
 // returns the resolved order field name for logging. When no direction is
 // given, timestamps sort newest first and every other field ascending.
@@ -945,26 +961,13 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 		qb = qb.Where(entity.Archived(false))
 	}
 
-	var rankedIDs []uuid.UUID
-	if q.Search != "" {
-		var searchPred predicate.Entity
-		var err error
-		if q.OrderBy == "" || q.OrderBy == "relevance" {
-			if ranker, ok := r.search.(search.Ranker); ok {
-				searchPred, rankedIDs, err = ranker.Rank(ctx, gid, q.Search)
-			} else {
-				searchPred, err = r.search.Predicate(ctx, gid, q.Search)
-			}
-		} else {
-			searchPred, err = r.search.Predicate(ctx, gid, q.Search)
-		}
-		if err != nil {
-			recordSpanError(span, err)
-			return PaginationResult[EntitySummary]{}, err
-		}
-		if searchPred != nil {
-			qb = qb.Where(searchPred)
-		}
+	searchPred, rankedIDs, err := r.resolveSearchPredicate(ctx, gid, q)
+	if err != nil {
+		recordSpanError(span, err)
+		return PaginationResult[EntitySummary]{}, err
+	}
+	if searchPred != nil {
+		qb = qb.Where(searchPred)
 	}
 
 	if !q.AssetID.Nil() {

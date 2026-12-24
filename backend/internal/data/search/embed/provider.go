@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"net/url"
 	"strings"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
@@ -88,6 +89,28 @@ func defaultsFor(provider, accountID string) (providerDefaults, error) {
 	}
 }
 
+type modelCapabilities struct {
+	defaultDims int
+	supportsMRL bool
+	minScore    float64
+}
+
+func knownModelCapabilities(model string) (modelCapabilities, bool) {
+	low := strings.ToLower(strings.TrimSpace(model))
+	switch {
+	case strings.Contains(low, "qwen3-embedding-8b"):
+		return modelCapabilities{defaultDims: 1024, supportsMRL: true, minScore: 0.40}, true
+	case strings.Contains(low, "qwen3-embedding-0.6b"):
+		return modelCapabilities{defaultDims: 1024, supportsMRL: false, minScore: 0.40}, true
+	case strings.Contains(low, "text-embedding-3-small"):
+		return modelCapabilities{defaultDims: 1536, supportsMRL: true, minScore: 0.30}, true
+	case strings.Contains(low, "text-embedding-3-large"):
+		return modelCapabilities{defaultDims: 3072, supportsMRL: true, minScore: 0.30}, true
+	default:
+		return modelCapabilities{}, false
+	}
+}
+
 // NewProvider constructs the configured embeddings Provider.
 func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 	name := strings.ToLower(strings.TrimSpace(cfg.Provider))
@@ -101,7 +124,10 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 
 	endpoint := defs.endpoint
 	if raw := strings.TrimSpace(cfg.BaseURL); raw != "" {
-		endpoint = normalizeEmbeddingsURL(raw)
+		endpoint, err = normalizeEmbeddingsURL(raw)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	model := defs.model
@@ -109,7 +135,16 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 		model = m
 	}
 
-	dims := defs.dimensions
+	// Resolve dimensions and MRL support from the selected model, not just the provider.
+	caps, known := knownModelCapabilities(model)
+	dims := 0
+	supportsMRL := false
+	minScore := defs.minScore
+	if known {
+		dims = caps.defaultDims
+		supportsMRL = caps.supportsMRL
+		minScore = caps.minScore
+	}
 	if cfg.Dimensions > 0 {
 		dims = cfg.Dimensions
 	}
@@ -125,16 +160,18 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 		queryInstruction = ""
 	}
 
+	requestDims := cfg.Dimensions > 0 || (known && supportsMRL && name == ProviderOpenRouter)
+
 	return newOpenAICompatProvider(openAICompatOptions{
 		name:             name,
 		endpoint:         endpoint,
 		apiKey:           strings.TrimSpace(cfg.APIKey),
 		model:            model,
 		dimensions:       dims,
-		requestDims:      cfg.Dimensions > 0 || (name == ProviderOpenRouter && defs.supportsMRL),
+		requestDims:      requestDims,
 		maxBatchSize:     maxBatch,
-		defaultMinScore:  defs.minScore,
-		supportsMRL:      defs.supportsMRL,
+		defaultMinScore:  minScore,
+		supportsMRL:      supportsMRL,
 		queryInstruction: queryInstruction,
 		referer:          strings.TrimSpace(cfg.Referer),
 		title:            strings.TrimSpace(cfg.Title),
@@ -145,13 +182,27 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 }
 
 // normalizeEmbeddingsURL turns a base URL (e.g. https://example.com/v1 or an
-// already-full .../embeddings URL) into the POST embeddings endpoint.
-func normalizeEmbeddingsURL(raw string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
-	if strings.HasSuffix(trimmed, "/embeddings") {
-		return trimmed
+// already-full .../embeddings URL) into the POST embeddings endpoint using
+// parsed URL components.
+func normalizeEmbeddingsURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", fmt.Errorf("invalid embedding base_url: %w", err)
 	}
-	return trimmed + "/embeddings"
+	if u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", fmt.Errorf("invalid embedding base_url %q: must be an http(s) URL with hostname", raw)
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("invalid embedding base_url: must not include embedded credentials")
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+	p := strings.TrimRight(u.Path, "/")
+	if !strings.HasSuffix(p, "/embeddings") {
+		p += "/embeddings"
+	}
+	u.Path = p
+	return u.String(), nil
 }
 
 // Normalize returns an L2-normalized copy of vec. A zero-norm vector is

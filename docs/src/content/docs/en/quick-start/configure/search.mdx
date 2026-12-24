@@ -135,18 +135,22 @@ services:
 
 Notes:
 
-- **Ranking:** When `orderBy` is omitted or set to `relevance`, exact matches
-  on name, model number, or serial number are pinned first, followed by
-  semantic hits ordered by descending cosine similarity, then remaining
-  keyword-only hits scored by their cached vectors.
-- **Resilience:** If the embedding provider is unreachable at startup or fails
-  at query time, Homebox logs a warning, opens the circuit breaker briefly, and
-  falls back to `database` search while retrying indexing with backoff.
+- **Ranking:** When `orderBy` is omitted or set to `relevance` in hybrid mode,
+  exact matches on name, model number, or serial number are pinned first,
+  followed by semantic hits ordered by descending cosine similarity, then
+  remaining keyword-only hits scored by their cached vectors. `max_hits` caps
+  the ranked ID slice.
+- **Resilience:** Startup indexing failures log a warning and retry with
+  exponential backoff while queries fall back to `database` search until the
+  group is ready. At query time, provider failures (excluding caller
+  cancellation/deadlines) open the circuit breaker briefly and fall back to
+  `database` search.
 - **Privacy:** Item name, description, manufacturer, model, notes, tags, and
-  custom fields are sent to the configured provider. Serial numbers and purchase
-  sources are omitted from embedded text (still searchable via keyword matching
-  when hybrid mode is enabled). OpenRouter requests send
-  `provider.data_collection: "deny"`.
+  custom fields are sent to the configured provider during indexing. Raw search
+  queries (including any serial number typed by a user) are sent during query
+  embedding. Serial numbers and purchase sources are omitted from embedded
+  item text (still searchable via keyword matching when hybrid mode is
+  enabled). OpenRouter requests send `provider.data_collection: "deny"`.
 - **Scaling:** Vector caches and mutation events are in-process per replica.
   Multi-replica PostgreSQL deployments may temporarily serve stale vectors on
   other replicas until refreshed.

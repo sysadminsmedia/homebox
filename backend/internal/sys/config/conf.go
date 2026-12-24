@@ -128,10 +128,10 @@ type EmbeddingConf struct {
 	// Provider selects the embeddings backend: "openrouter", "cloudflare", or "openai".
 	Provider        string        `yaml:"provider"         conf:"default:openrouter"`
 	APIKey          string        `yaml:"api_key"`
-	AccountID       string        `yaml:"account_id"` // Cloudflare Workers AI only
-	BaseURL         string        `yaml:"base_url"`   // optional override per provider
-	Model           string        `yaml:"model"`      // optional override per provider
-	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default
+	AccountID       string        `yaml:"account_id"`                        // Cloudflare Workers AI only
+	BaseURL         string        `yaml:"base_url"`                          // optional override per provider
+	Model           string        `yaml:"model"`                             // optional override per provider
+	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default (or native for custom models)
 	BatchSize       int           `yaml:"batch_size"       conf:"default:32"`
 	QueryTimeout    time.Duration `yaml:"query_timeout"    conf:"default:2s"`
 	IndexTimeout    time.Duration `yaml:"index_timeout"    conf:"default:30s"`
@@ -186,26 +186,33 @@ func (c EmbeddingConf) Validate() error {
 		return fmt.Errorf("search.embedding.min_score must be -1 (auto) or in [0, 1], got %v", c.MinScore)
 	}
 
-	isLocalURL := false
+	allowKeyless := false
 	if raw := strings.TrimSpace(c.BaseURL); raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return fmt.Errorf("search.embedding.base_url is not a valid URL: %w", err)
 		}
+		if u.Hostname() == "" {
+			return errors.New("search.embedding.base_url must include a hostname")
+		}
+		if u.User != nil {
+			return errors.New("search.embedding.base_url must not include embedded credentials")
+		}
+		if u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("search.embedding.base_url must not include a query or fragment")
+		}
 		switch u.Scheme {
 		case "https":
 		case "http":
-			if u.Hostname() == "" {
-				return errors.New("search.embedding.base_url must include a hostname")
-			}
 			if ip := net.ParseIP(u.Hostname()); ip != nil {
 				if !IsLocalNetworkIP(ip) {
 					return fmt.Errorf("search.embedding.base_url uses insecure http for non-local host %q: use https", u.Host)
 				}
-				isLocalURL = true
-			} else if strings.EqualFold(u.Hostname(), "localhost") {
-				isLocalURL = true
 			}
+			// Keyless plaintext HTTP is permitted for local/private hosts and
+			// hostnames (e.g. Docker Compose service names like http://ollama:11434/v1);
+			// the dialer rejects any hostname that resolves to a public IP.
+			allowKeyless = true
 		default:
 			return fmt.Errorf("search.embedding.base_url has unsupported scheme %q: must be http or https", u.Scheme)
 		}
@@ -214,7 +221,7 @@ func (c EmbeddingConf) Validate() error {
 	if provider == "cloudflare" && strings.TrimSpace(c.AccountID) == "" {
 		return errors.New("search.embedding.account_id is required for cloudflare provider")
 	}
-	if !isLocalURL && strings.TrimSpace(c.APIKey) == "" {
+	if !allowKeyless && strings.TrimSpace(c.APIKey) == "" {
 		return fmt.Errorf("search.embedding.api_key is required for %s provider", provider)
 	}
 	return nil

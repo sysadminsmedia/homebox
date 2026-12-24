@@ -17,13 +17,14 @@ import (
 func TestOpenRouterProvider_QueryDocPrefixAndReordering(t *testing.T) {
 	var lastAuth, lastReferer, lastTitle string
 	var lastReq openAIEmbedRequest
+	var decodeErr error
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/api/v1/embeddings", r.URL.Path)
 		lastAuth = r.Header.Get("Authorization")
 		lastReferer = r.Header.Get("HTTP-Referer")
 		lastTitle = r.Header.Get("X-Title")
-		require.NoError(t, json.NewDecoder(r.Body).Decode(&lastReq))
+		decodeErr = json.NewDecoder(r.Body).Decode(&lastReq)
 
 		w.Header().Set("Content-Type", "application/json")
 		if len(lastReq.Input) == 1 {
@@ -64,6 +65,7 @@ func TestOpenRouterProvider_QueryDocPrefixAndReordering(t *testing.T) {
 	// Query gets Qwen3 instruction prefix and MRL truncation to 2 dims + re-normalization.
 	qvec, err := prov.EmbedQuery(context.Background(), "cordless drill")
 	require.NoError(t, err)
+	require.NoError(t, decodeErr)
 	assert.Equal(t, "Bearer sk-or-test", lastAuth)
 	assert.Equal(t, "https://homebox.local", lastReferer)
 	assert.Equal(t, "Homebox Test", lastTitle)

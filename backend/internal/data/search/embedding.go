@@ -76,9 +76,10 @@ type EmbeddingEngine struct {
 	qcache   *queryLRUCache
 
 	// Circuit breaker state, guarded by cbMu.
-	cbMu          sync.Mutex
-	cbOpenUntil   time.Time
-	cbLoggedOpen  bool
+	cbMu         sync.Mutex
+	cbOpenUntil  time.Time
+	cbLoggedOpen bool
+	cbGen        uint64
 
 	// Serialized background index worker state.
 	workMu        sync.Mutex
@@ -221,15 +222,32 @@ func (e *EmbeddingEngine) Rank(ctx context.Context, gid uuid.UUID, query string)
 
 	qvec, err := e.embedQueryCached(ctx, trimmed)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
+		// Do not trip the shared circuit breaker on caller cancellation or deadline.
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 			return nil, nil, err
 		}
-		e.recordProviderFailure(err)
 		pred, fbErr := e.fallback.Predicate(ctx, gid, query)
 		return pred, nil, fbErr
 	}
-	e.recordProviderSuccess()
 
+	vecIDs := e.scoreGroupVectors(groupCache, qvec)
+	vectorPred := entity.IDIn(vecIDs...)
+
+	if !e.hybrid {
+		return vectorPred, vecIDs, nil
+	}
+
+	dbPred, err := e.fallback.Predicate(ctx, gid, query)
+	if err != nil || dbPred == nil {
+		return vectorPred, vecIDs, nil
+	}
+
+	combinedPred := entity.Or(vectorPred, dbPred)
+	ranked := e.buildTieredRanking(ctx, gid, trimmed, groupCache, qvec, vecIDs, dbPred)
+	return combinedPred, ranked, nil
+}
+
+func (e *EmbeddingEngine) scoreGroupVectors(groupCache *cachedGroup, qvec []float32) []uuid.UUID {
 	type scored struct {
 		id    uuid.UUID
 		score float32
@@ -258,23 +276,14 @@ func (e *EmbeddingEngine) Rank(ctx context.Context, gid uuid.UUID, query string)
 	for i, h := range vecHits {
 		vecIDs[i] = h.id
 	}
-	vectorPred := entity.IDIn(vecIDs...)
+	return vecIDs
+}
 
-	if !e.hybrid {
-		return vectorPred, vecIDs, nil
-	}
-
-	dbPred, err := e.fallback.Predicate(ctx, gid, query)
-	if err != nil {
-		return vectorPred, vecIDs, nil
-	}
-	if dbPred == nil {
-		return vectorPred, vecIDs, nil
-	}
-
-	combinedPred := entity.Or(vectorPred, dbPred)
-
-	// Build Option A tiered ranking.
+// buildTieredRanking implements Option A tiered ordering:
+//  1. Exact matches on name, model_number, or serial_number.
+//  2. Semantic vector hits sorted by descending cosine similarity.
+//  3. Remaining keyword-only hits scored by cached vector similarity.
+func (e *EmbeddingEngine) buildTieredRanking(ctx context.Context, gid uuid.UUID, trimmed string, groupCache *cachedGroup, qvec []float32, vecIDs []uuid.UUID, dbPred predicate.Entity) []uuid.UUID {
 	seen := make(map[uuid.UUID]struct{}, len(vecIDs)+32)
 	ranked := make([]uuid.UUID, 0, len(vecIDs)+32)
 
@@ -299,16 +308,15 @@ func (e *EmbeddingEngine) Rank(ctx context.Context, gid uuid.UUID, query string)
 		}
 	}
 
-	// Tier 3: remaining keyword-only hits scored by cached vector similarity.
+	// Tier 3: score all eligible keyword-only candidates before applying maxHits.
 	kwIDs, kwErr := e.db.Entity.Query().
 		Where(entity.HasGroupWith(group.ID(gid)), dbPred).
-		Limit(e.maxHits).
 		IDs(ctx)
 	if kwErr == nil && len(kwIDs) > 0 {
 		type kwScored struct {
-			id      uuid.UUID
-			hasVec  bool
-			score   float32
+			id     uuid.UUID
+			hasVec bool
+			score  float32
 		}
 		tier3 := make([]kwScored, 0, len(kwIDs))
 		for _, id := range kwIDs {
@@ -341,8 +349,7 @@ func (e *EmbeddingEngine) Rank(ctx context.Context, gid uuid.UUID, query string)
 	if len(ranked) > e.maxHits {
 		ranked = ranked[:e.maxHits]
 	}
-
-	return combinedPred, ranked, nil
+	return ranked
 }
 
 func (e *EmbeddingEngine) findExactMatches(ctx context.Context, gid uuid.UUID, query string) ([]uuid.UUID, error) {
@@ -403,6 +410,7 @@ func (e *EmbeddingEngine) runWorker() {
 	defer e.wg.Done()
 
 	backoff := embeddingMinBackoff
+	var nextRetryAt time.Time
 	var retryTimer *time.Timer
 	var retryCh <-chan time.Time
 
@@ -428,6 +436,10 @@ func (e *EmbeddingEngine) runWorker() {
 		case <-e.ctx.Done():
 			return
 		case <-e.wakeCh:
+			// Respect retry backoff even when new mutations arrive.
+			if !nextRetryAt.IsZero() && time.Now().Before(nextRetryAt) {
+				continue
+			}
 			// Debounce bursts of mutations unless this is the initial full pass.
 			e.workMu.Lock()
 			doAll := e.pendingAll
@@ -444,6 +456,7 @@ func (e *EmbeddingEngine) runWorker() {
 		case <-retryCh:
 			retryTimer = nil
 			retryCh = nil
+			nextRetryAt = time.Time{}
 		}
 
 		e.workMu.Lock()
@@ -479,6 +492,7 @@ func (e *EmbeddingEngine) runWorker() {
 
 		if failed {
 			stopRetry()
+			nextRetryAt = time.Now().Add(backoff)
 			retryTimer = time.NewTimer(backoff)
 			retryCh = retryTimer.C
 			backoff *= 2
@@ -487,6 +501,7 @@ func (e *EmbeddingEngine) runWorker() {
 			}
 		} else {
 			stopRetry()
+			nextRetryAt = time.Time{}
 			backoff = embeddingMinBackoff
 		}
 	}
@@ -661,33 +676,28 @@ func (e *EmbeddingEngine) upsertEmbedding(ctx context.Context, entityID, gid uui
 	return err
 }
 
-// --- Vector cache ------------------------------------------------------------
+// --- Vector cache (immutable snapshots) --------------------------------------
 
 func (e *EmbeddingEngine) invalidateCache(gid uuid.UUID) {
 	e.cacheMu.Lock()
 	defer e.cacheMu.Unlock()
+	var nextGen uint64 = 1
+	var ready bool
 	if cg, ok := e.cache[gid]; ok {
-		cg.loaded = false
-		cg.gen++
-		cg.vectors = nil
-		cg.byID = nil
-	} else {
-		e.cache[gid] = &cachedGroup{gen: 1}
+		nextGen = cg.gen + 1
+		ready = cg.ready
 	}
+	e.cache[gid] = &cachedGroup{ready: ready, gen: nextGen}
 }
 
 func (e *EmbeddingEngine) invalidateAndMarkReady(gid uuid.UUID) {
 	e.cacheMu.Lock()
 	defer e.cacheMu.Unlock()
+	var nextGen uint64 = 1
 	if cg, ok := e.cache[gid]; ok {
-		cg.loaded = false
-		cg.ready = true
-		cg.gen++
-		cg.vectors = nil
-		cg.byID = nil
-	} else {
-		e.cache[gid] = &cachedGroup{ready: true, gen: 1}
+		nextGen = cg.gen + 1
 	}
+	e.cache[gid] = &cachedGroup{ready: true, gen: nextGen}
 }
 
 func (e *EmbeddingEngine) loadGroupCache(ctx context.Context, gid uuid.UUID) (*cachedGroup, error) {
@@ -747,9 +757,10 @@ func (e *EmbeddingEngine) loadGroupCache(ctx context.Context, gid uuid.UUID) (*c
 	defer e.cacheMu.Unlock()
 	cur, ok := e.cache[gid]
 	if ok && cur.gen != startGen {
-		// Cache was invalidated concurrently while loading; return loaded slice
-		// without overwriting the newer generation.
-		return &cachedGroup{loaded: true, ready: cur.ready, gen: startGen, vectors: vecs, byID: byID}, nil
+		// Cache generation changed while loading; return an unready snapshot so
+		// the caller falls back to DatabaseEngine instead of pairing stale vectors
+		// with a newer generation's readiness flag.
+		return &cachedGroup{ready: false, gen: cur.gen}, nil
 	}
 	ready := false
 	if ok {
@@ -784,6 +795,7 @@ func (e *EmbeddingEngine) recordProviderFailure(err error) {
 	}
 	e.cbMu.Lock()
 	defer e.cbMu.Unlock()
+	e.cbGen++
 	if !e.cbLoggedOpen || time.Now().After(e.cbOpenUntil) {
 		log.Warn().Err(err).Dur("cooldown", e.circuitCooldown).Msg("embedding search: provider failed, opening circuit breaker and falling back to database search")
 		e.cbLoggedOpen = true
@@ -791,9 +803,12 @@ func (e *EmbeddingEngine) recordProviderFailure(err error) {
 	e.cbOpenUntil = time.Now().Add(e.circuitCooldown)
 }
 
-func (e *EmbeddingEngine) recordProviderSuccess() {
+func (e *EmbeddingEngine) recordProviderSuccess(startGen uint64) {
 	e.cbMu.Lock()
 	defer e.cbMu.Unlock()
+	if e.cbGen != startGen {
+		return
+	}
 	e.cbLoggedOpen = false
 	e.cbOpenUntil = time.Time{}
 }
@@ -808,13 +823,21 @@ func (e *EmbeddingEngine) embedQueryCached(ctx context.Context, query string) ([
 	}
 	e.qcacheMu.Unlock()
 
+	e.cbMu.Lock()
+	startGen := e.cbGen
+	e.cbMu.Unlock()
+
 	qCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
 	defer cancel()
 
 	vec, err := e.provider.EmbedQuery(qCtx, query)
 	if err != nil {
+		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+			e.recordProviderFailure(err)
+		}
 		return nil, err
 	}
+	e.recordProviderSuccess(startGen)
 
 	e.qcacheMu.Lock()
 	e.qcache.put(key, vec)

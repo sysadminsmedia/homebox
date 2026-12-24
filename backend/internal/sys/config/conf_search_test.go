@@ -78,7 +78,7 @@ func Test_EmbeddingConf_Defaults(t *testing.T) {
 	assert.Equal(t, 0, cfg.Search.Embedding.Dimensions)
 	assert.Equal(t, 32, cfg.Search.Embedding.BatchSize)
 	assert.Equal(t, 1000, cfg.Search.Embedding.MaxHits)
-	assert.Equal(t, float64(-1), cfg.Search.Embedding.MinScore)
+	assert.InDelta(t, float64(-1), cfg.Search.Embedding.MinScore, 1e-9)
 	assert.True(t, cfg.Search.Embedding.Hybrid)
 	assert.Equal(t, "Homebox", cfg.Search.Embedding.Title)
 	assert.Equal(t, "2s", cfg.Search.Embedding.QueryTimeout.String())
@@ -107,6 +107,10 @@ func Test_EmbeddingConf_Validate(t *testing.T) {
 		{"cloudflare missing account_id", func(c *EmbeddingConf) { c.Provider = "cloudflare" }, true},
 		{"valid openai local http no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://127.0.0.1:11434/v1"; c.APIKey = "" }, false},
 		{"valid openai localhost no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://localhost:11434/v1"; c.APIKey = "" }, false},
+		{"valid openai docker service no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://ollama:11434/v1"; c.APIKey = "" }, false},
+		{"https missing hostname rejected", func(c *EmbeddingConf) { c.BaseURL = "https:///v1" }, true},
+		{"base_url embedded credentials rejected", func(c *EmbeddingConf) { c.BaseURL = "https://user:pass@example.com/v1" }, true},
+		{"base_url query rejected", func(c *EmbeddingConf) { c.BaseURL = "https://example.com/v1?foo=bar" }, true},
 		{"remote missing api key", func(c *EmbeddingConf) { c.APIKey = "" }, true},
 		{"insecure public http rejected", func(c *EmbeddingConf) { c.BaseURL = "http://8.8.8.8/v1" }, true},
 		{"unsupported scheme rejected", func(c *EmbeddingConf) { c.BaseURL = "ftp://example.com/v1" }, true},
