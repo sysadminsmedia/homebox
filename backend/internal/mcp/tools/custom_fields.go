@@ -315,6 +315,29 @@ func anyAsTime(v any) (time.Time, bool) {
 	return t.UTC(), err == nil
 }
 
+func fieldEquals(f repo.EntityFieldData, spec fieldFilterSpec) bool {
+	switch {
+	case f.Type == fieldTypeBoolean || spec.Type == fieldTypeBoolean:
+		bv, ok := spec.Value.(bool)
+		return ok && f.BooleanValue == bv
+	case f.Type == fieldTypeNumber || spec.Type == fieldTypeNumber:
+		fv, ok1 := fieldAsFloat(f)
+		tv, ok2 := anyAsFloat(spec.Value)
+		return ok1 && ok2 && fv == tv
+	case f.Type == "time" || spec.Type == "time":
+		ft, ok1 := fieldAsTime(f)
+		tt, ok2 := anyAsTime(spec.Value)
+		return ok1 && ok2 && ft.Equal(tt)
+	default:
+		// Exact string comparison preserving leading zeros.
+		target := fmt.Sprint(spec.Value)
+		if spec.Value == nil {
+			target = ""
+		}
+		return fieldAsString(f) == target
+	}
+}
+
 func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool { //nolint:gocyclo // typed operator matrix
 	var matching []repo.EntityFieldData
 	for _, f := range e.Fields {
@@ -346,39 +369,11 @@ func matchesFieldFilter(e repo.EntityOut, spec fieldFilterSpec) bool { //nolint:
 	for _, f := range matching {
 		switch spec.Op {
 		case "eq":
-			switch {
-			case f.Type == fieldTypeBoolean || spec.Type == fieldTypeBoolean:
-				if bv, ok := spec.Value.(bool); ok && f.BooleanValue == bv {
-					return true
-				}
-			case f.Type == fieldTypeNumber || spec.Type == fieldTypeNumber:
-				if fv, ok1 := fieldAsFloat(f); ok1 {
-					if tv, ok2 := anyAsFloat(spec.Value); ok2 && fv == tv {
-						return true
-					}
-				}
-			case f.Type == "time" || spec.Type == "time":
-				if ft, ok1 := fieldAsTime(f); ok1 {
-					if tt, ok2 := anyAsTime(spec.Value); ok2 && ft.Equal(tt) {
-						return true
-					}
-				}
-			default:
-				// Exact string comparison preserving leading zeros.
-				target := fmt.Sprint(spec.Value)
-				if spec.Value == nil {
-					target = ""
-				}
-				if fieldAsString(f) == target {
-					return true
-				}
+			if fieldEquals(f, spec) {
+				return true
 			}
 		case "neq":
-			target := fmt.Sprint(spec.Value)
-			if spec.Value == nil {
-				target = ""
-			}
-			if fieldAsString(f) != target {
+			if !fieldEquals(f, spec) {
 				return true
 			}
 		case "contains":

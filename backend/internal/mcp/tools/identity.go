@@ -189,13 +189,16 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 					return nil, err
 				}
 
-				directCounts := map[uuid.UUID]int{}
+				directItems := map[uuid.UUID]map[uuid.UUID]bool{}
 				for _, e := range entities {
 					if isLocationEntity(e) || (!includeArchived && e.Archived) {
 						continue
 					}
 					for _, t := range e.Tags {
-						directCounts[t.ID]++
+						if directItems[t.ID] == nil {
+							directItems[t.ID] = map[uuid.UUID]bool{}
+						}
+						directItems[t.ID][e.ID] = true
 					}
 				}
 
@@ -234,11 +237,15 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 					})
 				}
 
-				var build func(t repo.TagSummary, prefix string, seen map[uuid.UUID]bool) *tagNode
-				build = func(t repo.TagSummary, prefix string, seen map[uuid.UUID]bool) *tagNode {
+				var build func(t repo.TagSummary, prefix string, seen map[uuid.UUID]bool) (*tagNode, map[uuid.UUID]bool)
+				build = func(t repo.TagSummary, prefix string, seen map[uuid.UUID]bool) (*tagNode, map[uuid.UUID]bool) {
 					p := t.Name
 					if prefix != "" {
 						p = prefix + " / " + t.Name
+					}
+					itemSet := map[uuid.UUID]bool{}
+					for eid := range directItems[t.ID] {
+						itemSet[eid] = true
 					}
 					node := &tagNode{
 						ID:          t.ID.String(),
@@ -247,31 +254,33 @@ func identityTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool re
 						Color:       t.Color,
 						Icon:        t.Icon,
 						Path:        p,
-						DirectCount: directCounts[t.ID],
+						DirectCount: len(directItems[t.ID]),
 						Children:    []*tagNode{},
 					}
 					if t.ParentID != uuid.Nil {
 						node.ParentID = t.ParentID.String()
 					}
-					subtree := node.DirectCount
 					if !seen[t.ID] {
 						seen[t.ID] = true
 						kids := childrenByParent[t.ID]
 						sortTags(kids)
 						for _, ch := range kids {
-							childNode := build(ch, p, seen)
+							childNode, childItems := build(ch, p, seen)
 							node.Children = append(node.Children, childNode)
-							subtree += childNode.SubtreeCount
+							for eid := range childItems {
+								itemSet[eid] = true
+							}
 						}
 					}
-					node.SubtreeCount = subtree
-					return node
+					node.SubtreeCount = len(itemSet)
+					return node, itemSet
 				}
 
 				sortTags(roots)
 				tree := make([]*tagNode, 0, len(roots))
 				for _, r := range roots {
-					tree = append(tree, build(r, "", map[uuid.UUID]bool{}))
+					node, _ := build(r, "", map[uuid.UUID]bool{})
+					tree = append(tree, node)
 				}
 				return map[string]any{
 					keyCount: len(tags),
