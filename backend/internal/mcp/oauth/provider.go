@@ -47,6 +47,10 @@ func (e *OAuthError) Error() string {
 	return e.Code
 }
 
+// GrantSessionTTL is how long the Homebox session behind an MCP grant must live
+// from consent, and again from each refresh, so it outlasts the refresh token.
+const GrantSessionTTL = 30*24*time.Hour + time.Hour
+
 // PendingRequest holds an in-flight OAuth authorization request signed into the
 // login form or OIDC intent cookie.
 type PendingRequest struct {
@@ -55,6 +59,7 @@ type PendingRequest struct {
 	CodeChallenge string `json:"codeChallenge"`
 	Resource      string `json:"resource"`
 	State         string `json:"state,omitempty"`
+	Binding       string `json:"binding,omitempty"`
 }
 
 // ClientMetadata describes a dynamically registered OAuth client.
@@ -102,8 +107,16 @@ type SessionUser struct {
 
 // Authenticator bridges the OAuth provider to Homebox's real user auth layer.
 type Authenticator interface {
+	// Login verifies credentials and returns a new session dedicated to the
+	// MCP grant.
 	Login(ctx context.Context, email, password string) (token string, err error)
 	SessionFromRequest(ctx context.Context, cookieToken string) (*SessionUser, bool)
+	// NewGrantSession creates a session dedicated to an MCP grant for the user
+	// signed in with cookieToken, so logging out of the browser does not end it.
+	NewGrantSession(ctx context.Context, cookieToken string) (token string, err error)
+	// RenewSession extends a grant's session. It reports false when the session
+	// has expired or been revoked, and never revives one.
+	RenewSession(ctx context.Context, token string) (bool, error)
 }
 
 type codeEntry struct {
@@ -243,6 +256,9 @@ func (p *Provider) SignPendingRequest(req PendingRequest) string {
 	if req.State != "" {
 		data["state"] = req.State
 	}
+	if req.Binding != "" {
+		data["binding"] = req.Binding
+	}
 	return Sign(TokenRequest, data, p.Key, &ttl)
 }
 
@@ -257,6 +273,7 @@ func (p *Provider) VerifyPendingRequest(token string) (*PendingRequest, bool) {
 	cc, _ := data["codeChallenge"].(string)
 	res, _ := data["resource"].(string)
 	state, _ := data["state"].(string)
+	binding, _ := data["binding"].(string)
 	if cid == "" || ruri == "" || cc == "" || res == "" {
 		return nil, false
 	}
@@ -266,6 +283,7 @@ func (p *Provider) VerifyPendingRequest(token string) (*PendingRequest, bool) {
 		CodeChallenge: cc,
 		Resource:      res,
 		State:         state,
+		Binding:       binding,
 	}, true
 }
 
@@ -346,8 +364,11 @@ func (p *Provider) ExchangeAuthorizationCode(client *ClientInfo, code, codeVerif
 	return &resp, nil
 }
 
-// ExchangeRefreshToken validates a sealed refresh token and mints a fresh pair.
-func (p *Provider) ExchangeRefreshToken(client *ClientInfo, refreshToken, requestedResource string) (*TokenResponse, error) {
+type refreshGrant struct {
+	clientHash, resource, hbToken string
+}
+
+func (p *Provider) openRefreshToken(client *ClientInfo, refreshToken, requestedResource string) (*refreshGrant, error) {
 	grant, ok := Open(TokenRefresh, refreshToken, p.Key)
 	if !ok {
 		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid or expired refresh token", Status: 400}
@@ -361,7 +382,26 @@ func (p *Provider) ExchangeRefreshToken(client *ClientInfo, refreshToken, reques
 	if requestedResource != "" && requestedResource != gr {
 		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Unknown resource", Status: 400}
 	}
-	resp := p.issueTokens(gc, gr, hb)
+	return &refreshGrant{clientHash: gc, resource: gr, hbToken: hb}, nil
+}
+
+// RefreshSessionToken returns the Homebox session wrapped by a valid refresh
+// token, so the caller can check it is still alive before exchanging.
+func (p *Provider) RefreshSessionToken(client *ClientInfo, refreshToken, requestedResource string) (string, error) {
+	grant, err := p.openRefreshToken(client, refreshToken, requestedResource)
+	if err != nil {
+		return "", err
+	}
+	return grant.hbToken, nil
+}
+
+// ExchangeRefreshToken validates a sealed refresh token and mints a fresh pair.
+func (p *Provider) ExchangeRefreshToken(client *ClientInfo, refreshToken, requestedResource string) (*TokenResponse, error) {
+	grant, err := p.openRefreshToken(client, refreshToken, requestedResource)
+	if err != nil {
+		return nil, err
+	}
+	resp := p.issueTokens(grant.clientHash, grant.resource, grant.hbToken)
 	return &resp, nil
 }
 

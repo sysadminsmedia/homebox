@@ -396,6 +396,32 @@ func TestCSVImportRejectsSelfParentRef(t *testing.T) {
 	assert.ErrorContains(t, err, `entity "self-ref" cannot be its own parent`)
 }
 
+func TestCSVImportParentLoops(t *testing.T) {
+	ctx := context.Background()
+
+	dst, err := tRepos.Groups.GroupCreate(ctx, "csv-parent-loop-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	importRows := func(rows ...string) error {
+		lines := append([]string{"HB.import_ref,HB.parent_import_ref,HB.location,HB.name"}, rows...)
+		_, err := tSvc.Entities.CsvImport(ctx, dst.ID, strings.NewReader(strings.Join(append(lines, ""), "\n")))
+		return err
+	}
+	box, bag := "box,,"+defaultLocationGarage+",Box", "bag,box,"+defaultLocationGarage+",Bag"
+	require.NoError(t, importRows(box, bag))
+
+	// Re-importing with the nesting reversed is a valid move, not a loop.
+	require.NoError(t, importRows("box,bag,"+defaultLocationGarage+",Box", "bag,,"+defaultLocationGarage+",Bag"))
+	got, err := tRepos.Entities.GetByRef(ctx, dst.ID, "box")
+	require.NoError(t, err)
+	require.NotNil(t, got.Parent)
+	assert.Equal(t, "Bag", got.Parent.Name)
+
+	err = importRows("box,bag,"+defaultLocationGarage+",Box", bag)
+	require.ErrorContains(t, err, `"bag"`)
+	assert.ErrorContains(t, err, "inside itself")
+}
+
 // TestIsGroupReadyForImport_BlocksUserCreatedRows asserts that the import
 // gate blocks not just on items but on user-created rows in any table the
 // import would wipe (tags, entity_templates, notifiers, custom entity_types,

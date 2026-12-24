@@ -19,16 +19,16 @@ type spendFilter struct {
 
 func parseSpendFilter(args map[string]any) (spendFilter, error) {
 	var f spendFilter
-	if s, ok := getString(args, "startDate"); ok && s != "" {
-		if t, err := parseFlexibleTime(s); err == nil {
-			f.start = t
-		}
+	start, err := timeArg(args, "startDate", time.Time{})
+	if err != nil {
+		return f, err
 	}
-	if s, ok := getString(args, "endDate"); ok && s != "" {
-		if t, err := parseFlexibleTime(s); err == nil {
-			f.end = t
-		}
+	end, err := timeArg(args, "endDate", time.Time{})
+	if err != nil {
+		return f, err
 	}
+	f.start = start
+	f.end = end
 	locIDs, err := parseUUIDSlice(args, "locationIds")
 	if err != nil {
 		return f, err
@@ -48,41 +48,13 @@ func parseSpendFilter(args map[string]any) (spendFilter, error) {
 	return f, nil
 }
 
-// resolveEffectiveLocation resolves an entity's effective location from the
-// in-memory GetAll result, matching Homebox's resolveEntityLocation semantics:
-// use the entity's own location override (from EntitySummary.Location, since
-// GetAll does not populate the outer shadowed EntityOut.Location), then walk
-// parent pointers to the nearest ancestor whose EntityType.IsLocation is true.
+// resolveEffectiveLocation delegates to placement.go's effectiveLocation helper.
 func resolveEffectiveLocation(ent repo.EntityOut, byID map[uuid.UUID]repo.EntityOut) (uuid.UUID, string) {
-	if ent.Location != nil {
-		return ent.Location.ID, ent.Location.Name
+	loc := effectiveLocation(byID, ent)
+	if loc == nil {
+		return uuid.Nil, "(none)"
 	}
-	if ent.EntitySummary.Location != nil {
-		return ent.EntitySummary.Location.ID, ent.EntitySummary.Location.Name
-	}
-	if ent.LocationID != nil {
-		if loc, ok := byID[*ent.LocationID]; ok {
-			return loc.ID, loc.Name
-		}
-	}
-	seen := map[uuid.UUID]bool{ent.ID: true}
-	cur := ent
-	for cur.Parent != nil {
-		pid := cur.Parent.ID
-		if seen[pid] {
-			break
-		}
-		seen[pid] = true
-		parent, ok := byID[pid]
-		if !ok {
-			break
-		}
-		if parent.EntityType != nil && parent.EntityType.IsLocation {
-			return parent.ID, parent.Name
-		}
-		cur = parent
-	}
-	return uuid.Nil, "(none)"
+	return loc.ID, loc.Name
 }
 
 func matchesSpendFilter(e repo.EntityOut, locID uuid.UUID, f spendFilter) bool {
@@ -112,14 +84,6 @@ func matchesSpendFilter(e repo.EntityOut, locID uuid.UUID, f spendFilter) bool {
 		return false
 	}
 	return true
-}
-
-func indexEntitiesByID(entities []repo.EntityOut) map[uuid.UUID]repo.EntityOut {
-	byID := make(map[uuid.UUID]repo.EntityOut, len(entities))
-	for _, ent := range entities {
-		byID[ent.ID] = ent
-	}
-	return byID
 }
 
 func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
@@ -171,7 +135,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				if err != nil {
 					return nil, err
 				}
-				byID := indexEntitiesByID(entities)
+				byID := indexEntities(entities)
 
 				type bucket struct {
 					Key   string  `json:"key"`
@@ -321,7 +285,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				if err != nil {
 					return nil, err
 				}
-				byID := indexEntitiesByID(entities)
+				byID := indexEntities(entities)
 
 				type drillItem struct {
 					ID            string  `json:"id"`
@@ -390,6 +354,3 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 		},
 	}
 }
-
-// Keep unused import check clean if repo types change.
-var _ = repo.EntityOut{}

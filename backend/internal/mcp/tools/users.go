@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -60,6 +59,9 @@ func userTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
+				if env.Config.Demo {
+					return nil, errors.New("deleting accounts is disabled in demo mode")
+				}
 				if err := env.Services.User.DeleteSelf(ctx, sc.UID); err != nil {
 					return nil, err
 				}
@@ -78,6 +80,9 @@ func userTools(env *Env) []ToolDef {
 				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
+				}
+				if env.Config.Demo {
+					return nil, errors.New("changing passwords is disabled in demo mode")
 				}
 				current, _ := getString(args, "current")
 				next, _ := getString(args, "new")
@@ -104,12 +109,21 @@ func userTools(env *Env) []ToolDef {
 				if _, err := denyWorkloadIdentity(ctx); err != nil {
 					return nil, err
 				}
-				if !env.Config.AllowRegistration {
-					return nil, fmt.Errorf("user registration is disabled on this instance")
+				if !env.Config.AllowLocalLogin {
+					return nil, errors.New("local login is not enabled")
+				}
+				if attempt := env.Config.RegisterAttempt; attempt != nil {
+					if err := attempt(ctx); err != nil {
+						return nil, err
+					}
 				}
 				var reg services.UserRegistration
 				if err := decodeInto(args, &reg); err != nil {
 					return nil, err
+				}
+				// An invitation is enough to join even when open registration is off.
+				if !env.Config.AllowRegistration && reg.GroupToken == "" {
+					return nil, errors.New("user registration is disabled on this instance")
 				}
 				return env.Services.User.RegisterUser(ctx, reg)
 			},

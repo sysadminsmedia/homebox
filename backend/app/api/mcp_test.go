@@ -20,7 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/pkgs/hasher"
 )
 
-func newMCPTestRouter(t *testing.T) (*app, *chi.Mux, string, string) {
+func newMCPTestRouter(t *testing.T, tune ...func(*config.Config)) (*app, *chi.Mux, string, string) {
 	t.Helper()
 	hasher.SetAPIKeyPepper([]byte("test-api-key-pepper-32-bytes-long-minimum"))
 	a, tokens := newAuthTestApp(t)
@@ -41,6 +41,10 @@ func newMCPTestRouter(t *testing.T) (*app, *chi.Mux, string, string) {
 			MaxBulkActionItems: 500,
 			BodyLimitBytes:     10 * 1024 * 1024,
 		},
+	}
+
+	for _, fn := range tune {
+		fn(a.conf)
 	}
 
 	usr, err := a.services.User.GetSelf(context.Background(), tokens.Raw)
@@ -86,7 +90,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	require.Contains(t, rec.Header().Get("WWW-Authenticate"), `resource_metadata="https://hb.example/.well-known/oauth-protected-resource/mcp"`)
 
 	// Query-string token is rejected.
-	qReq := httptest.NewRequest(http.MethodPost, "/mcp?access_token="+sessionTok, strings.NewReader(`{"jsonrpc":"2.0","id":1,mcpMethodKey:"tools/list"}`))
+	qReq := httptest.NewRequest(http.MethodPost, "/mcp?access_token="+sessionTok, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	qReq.Header.Set("Content-Type", "application/json")
 	qRec := httptest.NewRecorder()
 	r.ServeHTTP(qRec, qReq)
@@ -126,7 +130,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "Cordless Drill")
 
 	// Invalid X-Tenant returns 400.
-	badTenantReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":5,mcpMethodKey:"tools/list"}`))
+	badTenantReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":5,"method":"tools/list"}`))
 	badTenantReq.Header.Set("Content-Type", "application/json")
 	badTenantReq.Header.Set("Accept", "application/json, text/event-stream")
 	badTenantReq.Header.Set("Authorization", "Bearer "+apiKeyTok)
@@ -155,7 +159,7 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	// GET /mcp/oauth/authorize renders login form.
 	authQ := url.Values{
 		"response_type":         {"code"},
-		"client_id":             {client.ClientID},
+		keyClientID:             {client.ClientID},
 		"redirect_uri":          {"http://127.0.0.1:4444/cb"},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
@@ -167,62 +171,44 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	body := authRec.Body.String()
 	require.Contains(t, body, `name="email"`)
 	require.Contains(t, body, `name="password"`)
+	binding := authRec.Result().Cookies()
 
 	// Extract hidden request token from HTML.
-	marker := `name="request" value="`
-	idx := strings.Index(body, marker)
-	require.Positive(t, idx)
-	rest := body[idx+len(marker):]
-	endIdx := strings.Index(rest, `"`)
-	require.NotEqual(t, -1, endIdx)
-	signedReq := rest[:endIdx]
+	signedReq := hiddenRequest(t, body)
 
 	// Wrong password fails with 401.
-	badForm := url.Values{"request": {signedReq}, "email": {usr.Email}, "password": {"wrong"}}
-	badLogin := httptest.NewRequest(http.MethodPost, "/mcp/oauth/login", strings.NewReader(badForm.Encode()))
-	badLogin.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	badRec := httptest.NewRecorder()
-	r.ServeHTTP(badRec, badLogin)
-	require.Equal(t, http.StatusUnauthorized, badRec.Code)
+	badForm := url.Values{"request": {signedReq}, keyEmail: {usr.Email}, keyPassword: {"wrong"}}
+	require.Equal(t, http.StatusUnauthorized, mcpForm(r, "/mcp/oauth/login", badForm, binding...).Code)
 
 	// Existing session consent works as an alternative.
-	consentForm := url.Values{"request": {signedReq}}
-	consentReq := httptest.NewRequest(http.MethodPost, "/mcp/oauth/consent", strings.NewReader(consentForm.Encode()))
-	consentReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	consentReq.AddCookie(&http.Cookie{Name: "hb_token", Value: sessionTok})
-	consentRec := httptest.NewRecorder()
-	r.ServeHTTP(consentRec, consentReq)
-	// Consent reads v1.GetCookies format; verify direct login next.
-	if consentRec.Code == http.StatusFound {
-		u, _ := url.Parse(consentRec.Header().Get("Location"))
-		code := u.Query().Get("code")
-		require.NotEmpty(t, code)
+	consentRec := mcpForm(r, "/mcp/oauth/consent", url.Values{"request": {signedReq}},
+		append(sessionCookies(sessionTok), binding...)...)
+	require.Equal(t, http.StatusFound, consentRec.Code, consentRec.Body.String())
+	u, err := url.Parse(consentRec.Header().Get("Location"))
+	require.NoError(t, err)
+	code := u.Query().Get("code")
+	require.NotEmpty(t, code)
 
-		tokForm := url.Values{
-			"grant_type":    {"authorization_code"},
-			"code":          {code},
-			"code_verifier": {verifier},
-			"client_id":     {client.ClientID},
-			"client_secret": {client.ClientSecret},
-			"redirect_uri":  {"http://127.0.0.1:4444/cb"},
-		}
-		tokReq := httptest.NewRequest(http.MethodPost, "/mcp/oauth/token", strings.NewReader(tokForm.Encode()))
-		tokReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		tokRec := httptest.NewRecorder()
-		r.ServeHTTP(tokRec, tokReq)
-		require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
-		var tokResp oauth.TokenResponse
-		require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tokResp))
+	tokRec := mcpForm(r, "/mcp/oauth/token", url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"code_verifier": {verifier},
+		keyClientID:     {client.ClientID},
+		"client_secret": {client.ClientSecret},
+		"redirect_uri":  {"http://127.0.0.1:4444/cb"},
+	})
+	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
+	var tokResp oauth.TokenResponse
+	require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tokResp))
 
-		mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
-			mcpJSONRPCKey: "2.0",
-			"id":          10,
-			mcpMethodKey:  mcpToolsCall,
-			mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
-		})
-		require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
-		require.Contains(t, mcpRec.Body.String(), usr.Email)
-	}
+	mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          10,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
+	require.Contains(t, mcpRec.Body.String(), usr.Email)
 }
 
 func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {

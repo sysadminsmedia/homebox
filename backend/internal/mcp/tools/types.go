@@ -10,10 +10,24 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
 // SafeIDRe matches a plain Homebox resource ID (UUID or asset ID like "000-001").
 var SafeIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+type originKey struct{}
+
+// WithOrigin records the external origin (scheme://host) of the request being
+// served, used to build absolute links when no public URL is configured.
+func WithOrigin(ctx context.Context, origin string) context.Context {
+	return context.WithValue(ctx, originKey{}, origin)
+}
+
+func originFrom(ctx context.Context) string {
+	origin, _ := ctx.Value(originKey{}).(string)
+	return origin
+}
 
 // ValidateSafeID rejects malformed or path-injection IDs.
 func ValidateSafeID(name, id string) error {
@@ -49,7 +63,13 @@ type Config struct {
 	LabelBrandingText  string
 	MaxBulkActionItems int
 	AllowRegistration  bool
+	AllowLocalLogin    bool
+	Demo               bool
 	NotifierConfig     *config.NotifierConf
+	// RegisterAttempt and NotifierTestAttempt apply the REST API's per-client
+	// rate limits, returning an error once a limit is reached. Both may be nil.
+	RegisterAttempt     func(ctx context.Context) error
+	NotifierTestAttempt func(ctx context.Context) error
 }
 
 // ToolUIMeta describes MCP Apps (io.modelcontextprotocol/ui) metadata for a tool.
@@ -129,6 +149,19 @@ func propSafeID(desc string) map[string]any {
 		p[keyDescription] = desc
 	}
 	return p
+}
+
+// propNullableID is an ID property where an explicit null clears the value.
+func propNullableID(desc string) map[string]any {
+	p := propSafeID(desc)
+	p["type"] = []string{"string", "null"}
+	return p
+}
+
+// isNull reports whether key was supplied as an explicit null.
+func isNull(args map[string]any, key string) bool {
+	v, ok := args[key]
+	return ok && v == nil
 }
 
 func propNum(desc string) map[string]any {
@@ -222,6 +255,25 @@ func getInt(args map[string]any, key string) (int, bool) {
 	return 0, false
 }
 
+func getFloat(args map[string]any, key string) (float64, bool) {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		if err == nil {
+			return f, true
+		}
+	}
+	return 0, false
+}
+
 func getStringSlice(args map[string]any, key string) []string {
 	v, ok := args[key]
 	if !ok || v == nil {
@@ -276,4 +328,13 @@ func decodeInto(args map[string]any, dst any) error {
 		return err
 	}
 	return json.Unmarshal(b, dst)
+}
+
+// decodeValid decodes args over dst and applies its `validate` struct tags, as
+// the REST adapters do for request bodies.
+func decodeValid(args map[string]any, dst any) error {
+	if err := decodeInto(args, dst); err != nil {
+		return err
+	}
+	return validate.Check(dst)
 }

@@ -4,21 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
 func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "items_list",
-			Description: "List or search items (and optionally locations) in the current group.",
+			Description: "List or search items in the current group. Returns items only; set isLocation=true to list locations instead.",
 			Write:       false,
 			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/inventory-explorer.html"},
 			InputSchema: schemaObj(map[string]any{
 				"q":                propStr("Search query text"),
-				"isLocation":       propBool("Filter by location (true) or item (false). Omit for all."),
+				"isLocation":       propBool("List locations (true) instead of items. Defaults to items only."),
 				"parentIds":        propStrArray("Filter by parent location UUIDs", 0),
 				keyTagIDs:          propStrArray("Filter by tag UUIDs", 0),
 				"entityTypeIds":    propStrArray("Filter by entity type UUIDs", 0),
@@ -157,7 +159,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				var in repo.EntityCreate
 				in.Quantity = 1
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(args, &in); err != nil {
 					return nil, err
 				}
 				return env.Services.Entities.Create(sc, in)
@@ -179,7 +181,8 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				"manufacturer":  propStr(""),
 				"purchasePrice": propNum(""),
 				"purchaseFrom":  propStr(""),
-				"purchaseTime":  propStr(""),
+				"purchaseDate":  propStr("YYYY-MM-DD"),
+				"purchaseTime":  propStr("Deprecated alias for purchaseDate"),
 				"estimatedMarketValue": map[string]any{
 					"type":         []string{"number", "null"},
 					keyDescription: "Estimated used-market value (null to clear)",
@@ -208,32 +211,13 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
-				// Round-trip existing entity into EntityUpdate so omitted fields are preserved.
-				var upd repo.EntityUpdate
-				if raw, err := json.Marshal(existing); err == nil {
-					_ = json.Unmarshal(raw, &upd)
-				}
-				upd.ID = id
-				if existing.Parent != nil {
-					upd.ParentID = existing.Parent.ID
-				}
-				if existing.Location != nil {
-					upd.LocationID = existing.Location.ID
-				}
-				if existing.EntityType != nil {
-					upd.EntityTypeID = existing.EntityType.ID
-				}
-				if len(existing.Tags) > 0 {
-					tagIDs := make([]uuid.UUID, 0, len(existing.Tags))
-					for _, t := range existing.Tags {
-						tagIDs = append(tagIDs, t.ID)
-					}
-					upd.TagIDs = tagIDs
-				}
-				if err := decodeInto(args, &upd); err != nil {
+				upd, err := entityUpdateFrom(existing)
+				if err != nil {
 					return nil, err
 				}
-				upd.ID = id
+				if err := applyItemUpdate(args, existing, &upd); err != nil {
+					return nil, err
+				}
 				return env.Repos.Entities.UpdateByGroup(ctx, sc.GID, upd)
 			},
 		},
@@ -259,7 +243,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 					return nil, err
 				}
 				var patch repo.EntityPatch
-				if err := decodeInto(args, &patch); err != nil {
+				if err := decodeValid(args, &patch); err != nil {
 					return nil, err
 				}
 				patch.ID = id
@@ -390,8 +374,16 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
+				// MaintenanceEntryCreate expects cost as a string (the REST
+				// contract), while the tool takes a number.
+				rest := maps.Clone(args)
+				delete(rest, "cost")
 				var in repo.MaintenanceEntryCreate
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(rest, &in); err != nil {
+					return nil, err
+				}
+				in.Cost, _ = getFloat(args, "cost")
+				if err := in.Validate(); err != nil {
 					return nil, err
 				}
 				return env.Repos.MaintEntry.Create(ctx, sc.GID, id, in)
@@ -420,4 +412,66 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			},
 		},
 	}
+}
+
+// entityUpdateFrom round-trips an entity into an update that changes nothing, so
+// that omitted tool arguments keep their current values.
+func entityUpdateFrom(existing repo.EntityOut) (repo.EntityUpdate, error) {
+	var upd repo.EntityUpdate
+	raw, err := json.Marshal(existing)
+	if err != nil {
+		return upd, fmt.Errorf("encode current entity: %w", err)
+	}
+	// LocationID round-trips here as the explicit override only. The resolved
+	// Location must not be copied in: that would pin an inherited location.
+	if err := json.Unmarshal(raw, &upd); err != nil {
+		return upd, fmt.Errorf("decode current entity: %w", err)
+	}
+	if existing.Parent != nil {
+		upd.ParentID = existing.Parent.ID
+	}
+	if existing.EntityType != nil {
+		upd.EntityTypeID = existing.EntityType.ID
+	}
+	upd.TagIDs = make([]uuid.UUID, 0, len(existing.Tags))
+	for _, t := range existing.Tags {
+		upd.TagIDs = append(upd.TagIDs, t.ID)
+	}
+	return upd, nil
+}
+
+// applyItemUpdate overlays the supplied arguments on upd.
+func applyItemUpdate(args map[string]any, existing repo.EntityOut, upd *repo.EntityUpdate) error {
+	args = maps.Clone(args)
+	if alias, ok := args["purchaseTime"]; ok {
+		if _, set := args["purchaseDate"]; !set {
+			args["purchaseDate"] = alias
+		}
+	}
+	// Decoding into a populated slice would merge old elements into new ones.
+	if _, ok := args["fields"]; ok {
+		upd.Fields = nil
+	}
+
+	oldParent := upd.ParentID
+	if err := decodeInto(args, upd); err != nil {
+		return err
+	}
+	upd.ID = existing.ID
+
+	_, hasParent := args[keyParentID]
+	_, hasLocation := args["locationId"]
+	switch {
+	case hasParent && !hasLocation && upd.ParentID != oldParent:
+		// A move takes the item with it; an old override would keep it behind.
+		upd.LocationID = uuid.Nil
+	case hasLocation && !hasParent:
+		// An item sitting directly in a location moves to the new one. Inside
+		// another item, the location stays an override.
+		if p := existing.Parent; p != nil && p.EntityType != nil && p.EntityType.IsLocation {
+			upd.ParentID = uuid.Nil
+		}
+	}
+
+	return validate.Check(upd)
 }

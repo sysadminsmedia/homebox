@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,8 @@ type ServerOptions struct {
 	AppBase        string
 	BodyLimitBytes int64
 	BaseURL        func(r *http.Request) string
+	// IsSecure reports whether r arrived over HTTPS (respecting TrustProxy).
+	IsSecure func(r *http.Request) bool
 }
 
 // ResultToContent converts a tool handler return value into MCP content blocks.
@@ -218,47 +221,67 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 				sdkTool.Meta = sdkmcp.Meta{"ui": uiMeta}
 			}
 		}
-		server.AddTool(sdkTool, func(ctx context.Context, req *sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
-			started := time.Now()
-			args := make(map[string]any)
-			if req != nil && req.Params != nil && len(req.Params.Arguments) > 0 {
-				if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-					msg := fmt.Sprintf("invalid arguments: %v", err)
-					log.Warn().Str("tool", tool.Name).Err(err).Msg("MCP tool invalid arguments")
-					return &sdkmcp.CallToolResult{
-						Content: []sdkmcp.Content{&sdkmcp.TextContent{Text: "Error: " + msg}},
-						IsError: true,
-					}, nil
-				}
-			}
+		server.AddTool(sdkTool, toolHandler(tool))
+	}
 
-			result, err := tool.Handler(ctx, args)
-			if err != nil {
-				log.Debug().
+	return server
+}
+
+func toolError(msg string) *sdkmcp.CallToolResult {
+	return &sdkmcp.CallToolResult{
+		Content: []sdkmcp.Content{&sdkmcp.TextContent{Text: "Error: " + msg}},
+		IsError: true,
+	}
+}
+
+// toolHandler adapts a ToolDef to the SDK. Server.AddTool leaves argument
+// validation to the caller, and the SDK runs handlers in its own goroutines, out
+// of reach of the router's recoverer, so both are handled here.
+func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
+	return func(ctx context.Context, req *sdkmcp.CallToolRequest) (res *sdkmcp.CallToolResult, _ error) {
+		started := time.Now()
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Error().
 					Str("tool", tool.Name).
-					Bool("write", tool.Write).
-					Dur("duration", time.Since(started)).
-					Err(err).
-					Msg("MCP tool call failed")
-				return &sdkmcp.CallToolResult{
-					Content: []sdkmcp.Content{&sdkmcp.TextContent{Text: "Error: " + err.Error()}},
-					IsError: true,
-				}, nil
+					Interface("panic", rec).
+					Bytes("stack", debug.Stack()).
+					Msg("MCP tool panicked")
+				res = toolError("internal error while running " + tool.Name)
 			}
+		}()
 
+		var raw json.RawMessage
+		if req != nil && req.Params != nil {
+			raw = req.Params.Arguments
+		}
+		args, err := parseArguments(tool, raw)
+		if err != nil {
+			log.Warn().Str("tool", tool.Name).Err(err).Msg("MCP tool invalid arguments")
+			return toolError("invalid arguments: " + err.Error()), nil
+		}
+
+		result, err := tool.Handler(ctx, args)
+		if err != nil {
 			log.Debug().
 				Str("tool", tool.Name).
 				Bool("write", tool.Write).
 				Dur("duration", time.Since(started)).
-				Msg("MCP tool call completed")
-			return &sdkmcp.CallToolResult{
-				Content:           ResultToContent(result),
-				StructuredContent: resultToStructured(result),
-			}, nil
-		})
-	}
+				Err(err).
+				Msg("MCP tool call failed")
+			return toolError(err.Error()), nil
+		}
 
-	return server
+		log.Debug().
+			Str("tool", tool.Name).
+			Bool("write", tool.Write).
+			Dur("duration", time.Since(started)).
+			Msg("MCP tool call completed")
+		return &sdkmcp.CallToolResult{
+			Content:           ResultToContent(result),
+			StructuredContent: resultToStructured(result),
+		}, nil
+	}
 }
 
 // BuildHTTPHandler builds the authenticated Streamable HTTP handler for /mcp.
@@ -276,17 +299,7 @@ func BuildHTTPHandler(opts ServerOptions) http.Handler {
 	resourcePath := oauth.ResourcePath(opts.AppBase)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := ""
-		if opts.BaseURL != nil {
-			origin = strings.TrimRight(opts.BaseURL(r), "/")
-		}
-		if origin == "" {
-			scheme := "http"
-			if r.TLS != nil {
-				scheme = "https"
-			}
-			origin = scheme + "://" + r.Host
-		}
+		origin := oauth.RequestOrigin(r, opts.BaseURL, opts.IsSecure)
 		expectedResource := origin + resourcePath
 		metadataURL := oauth.ProtectedResourceMetadataURL(origin, opts.AppBase)
 
@@ -357,7 +370,7 @@ func BuildHTTPHandler(opts ServerOptions) http.Handler {
 			return
 		}
 
-		ctx := services.SetUserCtx(r.Context(), authRes.User, hbToken)
+		ctx := services.SetUserCtx(tools.WithOrigin(r.Context(), origin), authRes.User, hbToken)
 		ctx = services.SetTenantCtx(ctx, tenantID)
 		if authRes.IsAPIKey {
 			ctx = services.SetAPIKeyAuth(ctx)

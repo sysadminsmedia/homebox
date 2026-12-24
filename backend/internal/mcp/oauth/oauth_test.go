@@ -34,6 +34,20 @@ func (s stubAuth) SessionFromRequest(_ context.Context, cookieToken string) (*Se
 	return nil, false
 }
 
+func (s stubAuth) NewGrantSession(_ context.Context, _ string) (string, error) {
+	return "grant-" + s.sessionToken, nil
+}
+
+func (s stubAuth) RenewSession(_ context.Context, token string) (bool, error) {
+	switch token {
+	case "dead":
+		return false, nil
+	case "broken":
+		return false, errors.New("database is down")
+	}
+	return true, nil
+}
+
 func pkceChallenge(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
@@ -159,34 +173,28 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 
 	client, err := p.RegisterClient(ClientMetadata{RedirectURIs: []string{"http://127.0.0.1:9999/cb"}, ClientName: "Demo"})
 	require.NoError(t, err)
-	pending := PendingRequest{
-		ClientID:      client.ClientID,
-		RedirectURI:   "http://127.0.0.1:9999/cb",
-		CodeChallenge: pkceChallenge("v123"),
-		Resource:      "https://hb.example/mcp",
-		State:         "st1",
-	}
-	signed := p.SignPendingRequest(pending)
+	signed, binding := authorize(t, r, client.ClientID, nil)
 
 	// Start OIDC sets intent cookie and redirects to existing /api/v1/users/login/oidc
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/oauth/oidc?request="+url.QueryEscape(signed), nil))
+	rec = serve(r, http.MethodGet, "/mcp/oauth/oidc?request="+url.QueryEscape(signed), nil, binding)
 	require.Equal(t, http.StatusFound, rec.Code)
-	require.Equal(t, "/api/v1/users/login/oidc", rec.Header().Get("Location"))
-	var intent *http.Cookie
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == IntentCookieName {
-			intent = c
-		}
-	}
+	require.True(t, strings.HasPrefix(rec.Header().Get("Location"), "/api/v1/users/login/oidc?mcp_intent="))
+	intent := findCookie(rec, IntentCookieName)
 	require.NotNil(t, intent)
 
-	// Complete OIDC consumes intent cookie, uses session cookie, redirects with code
-	completeReq := httptest.NewRequest(http.MethodGet, "/mcp/oauth/oidc/complete", nil)
-	completeReq.AddCookie(intent)
-	completeReq.AddCookie(&http.Cookie{Name: "hb_session", Value: "hb-oidc-tok"})
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, completeReq)
+	// Complete OIDC never issues a code: it consumes the intent cookie and asks
+	// the signed-in user for consent.
+	session := &http.Cookie{Name: "hb_session", Value: "hb-oidc-tok"}
+	rec = serve(r, http.MethodGet, "/mcp/oauth/oidc/complete", nil, binding, intent, session)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Empty(t, rec.Header().Get("Location"))
+	body := rec.Body.String()
+	require.Contains(t, body, "Continue as alice@example.com")
+	require.Contains(t, body, "Demo")
+	require.Contains(t, body, "127.0.0.1:9999")
+
+	// Only the consent submission issues the code.
+	rec = serve(r, http.MethodPost, "/mcp/oauth/consent", url.Values{formRequest: {hiddenRequest(t, body)}}, binding, session)
 	require.Equal(t, http.StatusFound, rec.Code)
 	loc := rec.Header().Get("Location")
 	require.True(t, strings.HasPrefix(loc, "http://127.0.0.1:9999/cb?"))

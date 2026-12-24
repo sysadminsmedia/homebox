@@ -14,30 +14,30 @@
   },
   "dependencies": {
     "@aria-ui/core": "^0.2.1",
-    "@astrojs/cloudflare": "^14.4.0",
-    "@astrojs/starlight": "^0.42.6",
+    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/starlight": "^0.42.11",
     "@astrojs/starlight-tailwind": "^5.0.0",
-    "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.0",
-    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.5.0",
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.3",
     "astro-icon": "^1.2.0",
     "astro-theme-toggle": "^0.8.2",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "starlight-auto-drafts": "^0.3.1",
-    "starlight-changelogs": "^0.7.1",
+    "starlight-changelogs": "^0.7.2",
     "starlight-github-alerts": "^0.5.0",
     "starlight-sidebar-topics": "^0.9.0",
     "starlight-theme-nova": "^0.12.3",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@iconify-json/fluent-emoji-flat": "^1.2.6",
-    "@iconify-json/material-symbols": "^1.2.95",
-    "@iconify-json/simple-icons": "^1.2.100",
-    "rollup-plugin-visualizer": "^7.1.1",
+    "@iconify-json/material-symbols": "^1.2.103",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "rollup-plugin-visualizer": "^7.3.0",
     "starlight-openapi": "^0.26.3",
-    "wrangler": "^4.151.1"
+    "wrangler": "^4.177.0"
   },
   "packageManager": "pnpm@10.34.6",
   "pnpm": {

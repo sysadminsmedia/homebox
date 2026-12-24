@@ -52,16 +52,11 @@ func (svc *EntityService) Create(ctx Context, entity repo.EntityCreate) (repo.En
 	defer span.End()
 	ctx.Context = spanCtx
 
-	if svc.autoIncrementAssetID {
-		highest, err := svc.repo.Entities.GetHighestAssetID(ctx, ctx.GID)
-		if err != nil {
-			recordServiceSpanError(span, err)
-			return repo.EntityOut{}, err
-		}
-
-		entity.AssetID = highest + 1
-		span.SetAttributes(attribute.Int64("entity.asset_id", int64(entity.AssetID)))
+	if err := svc.assignAssetID(ctx, &entity); err != nil {
+		recordServiceSpanError(span, err)
+		return repo.EntityOut{}, err
 	}
+	span.SetAttributes(attribute.Int64("entity.asset_id", int64(entity.AssetID)))
 
 	out, err := svc.repo.Entities.Create(ctx, ctx.GID, entity)
 	if err != nil {
@@ -70,6 +65,27 @@ func (svc *EntityService) Create(ctx Context, entity repo.EntityCreate) (repo.En
 	}
 	span.SetAttributes(attribute.String("entity.id", out.ID.String()))
 	return out, nil
+}
+
+// CreateContainer creates a location, giving it an asset ID the way Create does.
+func (svc *EntityService) CreateContainer(ctx Context, entity repo.EntityCreate) (repo.EntityOut, error) {
+	if err := svc.assignAssetID(ctx, &entity); err != nil {
+		return repo.EntityOut{}, err
+	}
+	return svc.repo.Entities.CreateContainer(ctx, ctx.GID, entity)
+}
+
+// assignAssetID gives entity the group's next asset ID when auto-increment is on.
+func (svc *EntityService) assignAssetID(ctx Context, entity *repo.EntityCreate) error {
+	if !svc.autoIncrementAssetID {
+		return nil
+	}
+	highest, err := svc.repo.Entities.GetHighestAssetID(ctx, ctx.GID)
+	if err != nil {
+		return err
+	}
+	entity.AssetID = highest + 1
+	return nil
 }
 
 func (svc *EntityService) Duplicate(ctx Context, gid, id uuid.UUID, options repo.DuplicateOptions) (repo.EntityOut, error) {
@@ -560,7 +576,7 @@ func (svc *EntityService) patchCSVParentRefs(ctx context.Context, gid uuid.UUID,
 		}
 
 		if err := svc.repo.Entities.Patch(ctx, gid, child.ID, repo.EntityPatch{ParentID: parent.ID}); err != nil {
-			return err
+			return fmt.Errorf("error setting the parent of entity with ref %q: %w", row.ImportRef, err)
 		}
 	}
 

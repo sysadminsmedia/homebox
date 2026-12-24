@@ -64,7 +64,9 @@ func miscTools(env *Env) []ToolDef {
 				}
 				size := 256
 				if s, ok := getInt(args, "size"); ok && s > 0 {
-					size = s
+					// The schema enforces these bounds too; an unbounded size
+					// would exhaust memory.
+					size = min(max(s, 64), 2048)
 				}
 				pngBytes, err := qrcode.Encode(data, qrcode.Medium, size)
 				if err != nil {
