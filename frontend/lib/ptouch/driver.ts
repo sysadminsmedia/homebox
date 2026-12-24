@@ -28,6 +28,9 @@ export interface LabelImage {
 export class PtouchError extends Error {
   /** Labels the printer confirmed before this failure. */
   printed = 0;
+  /** Bytes that crossed the port, to tell a silent printer from a garbled one. */
+  sent = 0;
+  received = 0;
   /** For a tape mismatch found on connecting: what is loaded, 0 for none. */
   loadedMm?: number;
 
@@ -87,6 +90,21 @@ export interface Batch {
   signal?: AbortSignal;
 }
 
+function counted(link: Link, bytes: { sent: number; received: number }): Link {
+  return {
+    async write(data) {
+      await link.write(data);
+      bytes.sent += data.length;
+    },
+    async read(timeoutMs) {
+      const data = await link.read(timeoutMs);
+      bytes.received += data?.length ?? 0;
+      return data;
+    },
+    close: () => link.close(),
+  };
+}
+
 export async function printBatch(batch: Batch): Promise<{ printed: number; cancelled: boolean }> {
   const { session, labels, tapeMm, signal } = batch;
   let printed = 0;
@@ -98,6 +116,9 @@ export async function printBatch(batch: Batch): Promise<{ printed: number; cance
   } catch (error) {
     throw new PtouchError("disconnected", String(error));
   }
+
+  const bytes = { sent: 0, received: 0 };
+  link = counted(link, bytes);
 
   try {
     const connected = await drive(link, session, session.connect(clock()));
@@ -116,7 +137,7 @@ export async function printBatch(batch: Batch): Promise<{ printed: number; cance
     }
     return { printed, cancelled: false };
   } catch (error) {
-    if (error instanceof PtouchError) error.printed = printed;
+    if (error instanceof PtouchError) Object.assign(error, bytes, { printed });
     throw error;
   } finally {
     await link.close();

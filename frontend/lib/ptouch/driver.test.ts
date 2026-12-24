@@ -144,6 +144,12 @@ describe("printBatch", () => {
     expect(label).not.toHaveBeenCalled();
   });
 
+  it("says how much crossed the port before a failure", async () => {
+    const failed: Action = { type: "failed", kind: "no_reply", message: "silent" };
+    const session = fakeSession([send, read, failed]);
+    await expect(run(session, fakeLink())).rejects.toMatchObject({ sent: 1, received: 1 });
+  });
+
   it("closes the port after a failure and counts what printed", async () => {
     const link = fakeLink();
     const session = fakeSession([connected, printed, { type: "failed", kind: "printer", message: "Tape end" }]);

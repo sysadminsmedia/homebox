@@ -484,7 +484,11 @@
         total > 1 && error instanceof PtouchError
           ? t("components.label_template.ptouch_error.count", { printed: error.printed, total })
           : "";
-      toast.error([message, count].filter(Boolean).join(" "), { duration: 10_000 });
+      // The underlying reason, for reporting a problem: the message above is general.
+      const detail =
+        error instanceof PtouchError ? `${error.message} (${error.sent} B sent, ${error.received} B received)` : "";
+      console.warn("P-touch print failed", error);
+      toast.error([message, count].filter(Boolean).join(" "), { description: detail, duration: 30_000 });
     } finally {
       ptouchProgress.value = "";
       ptouchAbort = undefined;
