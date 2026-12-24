@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -89,4 +90,26 @@ func TestValueHistoryImportAPI(t *testing.T) {
 	history := o.valueReport().History
 	require.Len(t, history, 1)
 	assert.InDelta(t, 2, history[0].Total, 0.001)
+}
+
+func TestValueSnapshotsTask(t *testing.T) {
+	ctx := context.Background()
+	o := newMCPOwner(t)
+	o.item("Drill", o.location("Garage", uuid.Nil))
+	id := o.valueReport().Items[0].ID
+	o.ok("items_update", map[string]any{"id": id, testKeyEMV: 40})
+
+	empty, err := o.a.repos.Groups.GroupCreate(ctx, "empty", uuid.Nil)
+	require.NoError(t, err)
+
+	recordValueSnapshots(ctx, o.a, time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC))
+
+	history := o.valueReport().History
+	require.Len(t, history, 1)
+	assert.Equal(t, "2026-03-04", history[0].Date)
+	assert.InDelta(t, 40, history[0].Total, 0.001)
+
+	none, err := o.a.repos.Value.Report(ctx, empty.ID)
+	require.NoError(t, err)
+	assert.Empty(t, none.History)
 }

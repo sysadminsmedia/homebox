@@ -82,6 +82,10 @@ func registerRecurringTasks(app *app, cfg *config.Config, runner *graceful.Runne
 		}
 	}))
 
+	runner.AddPlugin(NewTask("value-snapshots", 24*time.Hour, func(ctx context.Context) {
+		recordValueSnapshots(ctx, app, time.Now())
+	}))
+
 	runner.AddFunc("collection-export-subscription", func(ctx context.Context) error {
 		return runJobSubscription(ctx, cfg, "collection_export", func(ctx context.Context, msg *pubsub.Message) {
 			gid, err := uuid.Parse(msg.Metadata["group_id"])
@@ -222,6 +226,21 @@ func registerRecurringTasks(app *app, cfg *config.Config, runner *graceful.Runne
 		})
 		// Print the configuration to the console
 		cfg.Print()
+	}
+}
+
+// recordValueSnapshots brings each collection's monthly valuation point up to
+// date. One collection failing does not stop the rest.
+func recordValueSnapshots(ctx context.Context, app *app, now time.Time) {
+	groups, err := app.repos.Groups.GetAllGroups(ctx, uuid.Nil)
+	if err != nil {
+		log.Error().Err(err).Msg("failed to list collections for valuation history")
+		return
+	}
+	for _, g := range groups {
+		if err := app.repos.Value.RecordMonthly(ctx, g.ID, now); err != nil {
+			log.Error().Err(err).Stringer("group_id", g.ID).Msg("failed to record valuation history")
+		}
 	}
 }
 
