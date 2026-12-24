@@ -75,3 +75,6 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/playwright/.cache/
+
+# Built by ptouch-wasm/build.sh
+frontend/lib/ptouch/pkg/
