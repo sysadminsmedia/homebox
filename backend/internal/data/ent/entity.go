@@ -62,6 +62,12 @@ type Entity struct {
 	PurchaseFrom string `json:"purchase_from,omitempty"`
 	// PurchasePrice holds the value of the "purchase_price" field.
 	PurchasePrice float64 `json:"purchase_price,omitempty"`
+	// EstimatedMarketValue holds the value of the "estimated_market_value" field.
+	EstimatedMarketValue *float64 `json:"estimated_market_value,omitempty"`
+	// EstimatedMarketValueDate holds the value of the "estimated_market_value_date" field.
+	EstimatedMarketValueDate time.Time `json:"estimated_market_value_date,omitempty"`
+	// EstimatedMarketValueJustification holds the value of the "estimated_market_value_justification" field.
+	EstimatedMarketValueJustification string `json:"estimated_market_value_justification,omitempty"`
 	// SoldDate holds the value of the "sold_date" field.
 	SoldDate time.Time `json:"sold_date,omitempty"`
 	// SoldTo holds the value of the "sold_to" field.
@@ -212,13 +218,13 @@ func (*Entity) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case entity.FieldInsured, entity.FieldArchived, entity.FieldSyncChildEntityLocations, entity.FieldLifetimeWarranty, entity.FieldNotifyWarrantyExpiration:
 			values[i] = new(sql.NullBool)
-		case entity.FieldQuantity, entity.FieldPurchasePrice, entity.FieldSoldPrice:
+		case entity.FieldQuantity, entity.FieldPurchasePrice, entity.FieldEstimatedMarketValue, entity.FieldSoldPrice:
 			values[i] = new(sql.NullFloat64)
 		case entity.FieldAssetID:
 			values[i] = new(sql.NullInt64)
-		case entity.FieldName, entity.FieldDescription, entity.FieldImportRef, entity.FieldNotes, entity.FieldSerialNumber, entity.FieldModelNumber, entity.FieldManufacturer, entity.FieldWarrantyDetails, entity.FieldPurchaseFrom, entity.FieldSoldTo, entity.FieldSoldNotes:
+		case entity.FieldName, entity.FieldDescription, entity.FieldImportRef, entity.FieldNotes, entity.FieldSerialNumber, entity.FieldModelNumber, entity.FieldManufacturer, entity.FieldWarrantyDetails, entity.FieldPurchaseFrom, entity.FieldEstimatedMarketValueJustification, entity.FieldSoldTo, entity.FieldSoldNotes:
 			values[i] = new(sql.NullString)
-		case entity.FieldCreatedAt, entity.FieldUpdatedAt, entity.FieldWarrantyExpires, entity.FieldPurchaseDate, entity.FieldSoldDate:
+		case entity.FieldCreatedAt, entity.FieldUpdatedAt, entity.FieldWarrantyExpires, entity.FieldPurchaseDate, entity.FieldEstimatedMarketValueDate, entity.FieldSoldDate:
 			values[i] = new(sql.NullTime)
 		case entity.FieldID:
 			values[i] = new(uuid.UUID)
@@ -376,6 +382,25 @@ func (_m *Entity) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field purchase_price", values[i])
 			} else if value.Valid {
 				_m.PurchasePrice = value.Float64
+			}
+		case entity.FieldEstimatedMarketValue:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field estimated_market_value", values[i])
+			} else if value.Valid {
+				_m.EstimatedMarketValue = new(float64)
+				*_m.EstimatedMarketValue = value.Float64
+			}
+		case entity.FieldEstimatedMarketValueDate:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field estimated_market_value_date", values[i])
+			} else if value.Valid {
+				_m.EstimatedMarketValueDate = value.Time
+			}
+		case entity.FieldEstimatedMarketValueJustification:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field estimated_market_value_justification", values[i])
+			} else if value.Valid {
+				_m.EstimatedMarketValueJustification = value.String
 			}
 		case entity.FieldSoldDate:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -577,6 +602,17 @@ func (_m *Entity) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("purchase_price=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PurchasePrice))
+	builder.WriteString(", ")
+	if v := _m.EstimatedMarketValue; v != nil {
+		builder.WriteString("estimated_market_value=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("estimated_market_value_date=")
+	builder.WriteString(_m.EstimatedMarketValueDate.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("estimated_market_value_justification=")
+	builder.WriteString(_m.EstimatedMarketValueJustification)
 	builder.WriteString(", ")
 	builder.WriteString("sold_date=")
 	builder.WriteString(_m.SoldDate.Format(time.ANSIC))

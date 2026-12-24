@@ -87,6 +87,17 @@ func (Entity) Fields() []ent.Field {
 			Default(0),
 
 		// ------------------------------------
+		// Estimated Used-Market Value
+		field.Float("estimated_market_value").
+			Optional().
+			Nillable(),
+		field.Time("estimated_market_value_date").
+			Optional(),
+		field.String("estimated_market_value_justification").
+			MaxLen(1000).
+			Optional(),
+
+		// ------------------------------------
 		// Sold Details
 		field.Time("sold_date").
 			Optional(),
