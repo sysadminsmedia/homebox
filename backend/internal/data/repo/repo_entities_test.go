@@ -439,7 +439,7 @@ func TestEntityRepository_EstimatedMarketValue_ZeroVsNilAndDuplicate(t *testing.
 	got, err := tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, upd)
 	require.NoError(t, err)
 	require.NotNil(t, got.EstimatedMarketValue)
-	assert.Equal(t, 0.0, *got.EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *got.EstimatedMarketValue, 0.001)
 	assert.Equal(t, "2026-12-01", got.EstimatedMarketValueDate.String())
 	assert.Equal(t, "Broken screen", got.EstimatedMarketValueJustification)
 
@@ -447,7 +447,7 @@ func TestEntityRepository_EstimatedMarketValue_ZeroVsNilAndDuplicate(t *testing.
 	dup, err := tRepos.Entities.Duplicate(ctx, tGroup.ID, e.ID, DuplicateOptions{CopyPrefix: "Copy of "})
 	require.NoError(t, err)
 	require.NotNil(t, dup.EstimatedMarketValue)
-	assert.Equal(t, 0.0, *dup.EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *dup.EstimatedMarketValue, 0.001)
 	assert.Equal(t, "2026-12-01", dup.EstimatedMarketValueDate.String())
 	assert.Equal(t, "Broken screen", dup.EstimatedMarketValueJustification)
 

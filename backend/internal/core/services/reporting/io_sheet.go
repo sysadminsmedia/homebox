@@ -192,7 +192,7 @@ func (s *IOSheet) Read(data io.Reader) error {
 				Msg("parsed value")
 
 			// Nil values are not allowed except for pointer fields (e.g. optional floats).
-			if v == nil && field.Type.Kind() != reflect.Ptr {
+			if v == nil && field.Type.Kind() != reflect.Pointer {
 				return fmt.Errorf("could not convert %q to %s", val, field.Type)
 			}
 

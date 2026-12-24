@@ -137,13 +137,13 @@ type (
 		Notes string `json:"notes"`
 		// Edges
 		TagIDs               []uuid.UUID       `json:"tagIds"`
-		Fields               []EntityFieldData `json:"fields"        validate:"dive"`
-		AssetID              AssetID           `json:"assetId"       swaggertype:"string"`
+		Fields               []EntityFieldData `json:"fields"               validate:"dive"`
+		AssetID              AssetID           `json:"assetId"              swaggertype:"string"`
 		Quantity             float64           `json:"quantity"`
 		PurchasePrice        float64           `json:"purchasePrice"        extensions:"x-nullable,x-omitempty"`
 		EstimatedMarketValue *float64          `json:"estimatedMarketValue" extensions:"x-nullable,x-omitempty"`
 		SoldPrice            float64           `json:"soldPrice"            extensions:"x-nullable,x-omitempty"`
-		ParentID             uuid.UUID         `json:"parentId"      extensions:"x-nullable,x-omitempty"`
+		ParentID             uuid.UUID         `json:"parentId"             extensions:"x-nullable,x-omitempty"`
 		// Only needed when ParentID is another item and this lives elsewhere (#1688).
 		// Otherwise ParentID carries the location. See resolveLocationOverride.
 		LocationID               uuid.UUID `json:"locationId"               extensions:"x-nullable,x-omitempty"`

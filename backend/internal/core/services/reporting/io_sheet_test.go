@@ -343,7 +343,7 @@ func TestSheet_EstimatedMarketValueRoundTrip(t *testing.T) {
 
 	// Zero
 	require.NotNil(t, imported.Rows[1].EstimatedMarketValue)
-	assert.Equal(t, 0.0, *imported.Rows[1].EstimatedMarketValue)
+	assert.InDelta(t, 0.0, *imported.Rows[1].EstimatedMarketValue, 0.001)
 	assert.Equal(t, "2026-12-02", imported.Rows[1].EstimatedMarketValueDate.String())
 	assert.Equal(t, "Obsolete", imported.Rows[1].EstimatedMarketValueJustification)
 
@@ -390,6 +390,6 @@ func TestBillOfMaterialsCSV_EstimatedMarketValue(t *testing.T) {
 	assert.Equal(t, "0", records[2][8])
 	// Unset: Price=100, Estimated="", Total=300
 	assert.Equal(t, "100", records[3][6])
-	assert.Equal(t, "", records[3][7])
+	assert.Empty(t, records[3][7])
 	assert.Equal(t, "300", records[3][8])
 }
