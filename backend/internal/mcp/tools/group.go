@@ -7,7 +7,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
 
-func groupTools(env *Env) []ToolDef {
+func groupTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "group_get",
@@ -94,7 +94,7 @@ func groupTools(env *Env) []ToolDef {
 				if err := env.Services.Group.DeleteGroup(sc); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": sc.GID.String()}, nil
+				return map[string]any{resDeleted: true, "id": sc.GID.String()}, nil
 			},
 		},
 		{
@@ -250,7 +250,7 @@ func groupTools(env *Env) []ToolDef {
 				if err := env.Services.Group.DeleteInvitation(sc, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 		{

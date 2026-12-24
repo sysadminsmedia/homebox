@@ -48,6 +48,14 @@ type Config struct {
 }
 
 // Env holds the shared Homebox services and repositories passed to tool handlers.
+const (
+	keyDescription = "description"
+	keyParentID    = "parentId"
+	keyTagIDs      = "tagIds"
+	resUpdated     = "updated"
+	resDeleted     = "deleted"
+)
+
 type Env struct {
 	Services *services.AllServices
 	Repos    *repo.AllRepos
@@ -80,7 +88,7 @@ func schemaObj(props map[string]any, required ...string) map[string]any {
 func propStr(desc string) map[string]any {
 	p := map[string]any{"type": "string"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -92,7 +100,7 @@ func propSafeID(desc string) map[string]any {
 		"pattern":   `^[A-Za-z0-9-]+$`,
 	}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -100,7 +108,7 @@ func propSafeID(desc string) map[string]any {
 func propNum(desc string) map[string]any {
 	p := map[string]any{"type": "number"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -108,7 +116,7 @@ func propNum(desc string) map[string]any {
 func propInt(desc string, minVal, maxVal *int) map[string]any {
 	p := map[string]any{"type": "integer"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	if minVal != nil {
 		p["minimum"] = *minVal
@@ -122,7 +130,7 @@ func propInt(desc string, minVal, maxVal *int) map[string]any {
 func propBool(desc string) map[string]any {
 	p := map[string]any{"type": "boolean"}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	return p
 }
@@ -133,7 +141,7 @@ func propStrArray(desc string, maxItems int) map[string]any {
 		"items": map[string]any{"type": "string"},
 	}
 	if desc != "" {
-		p["description"] = desc
+		p[keyDescription] = desc
 	}
 	if maxItems > 0 {
 		p["maxItems"] = maxItems
@@ -150,14 +158,6 @@ func getString(args map[string]any, key string) (string, bool) {
 	}
 	s, ok := v.(string)
 	return s, ok
-}
-
-func getStringPtr(args map[string]any, key string) *string {
-	s, ok := getString(args, key)
-	if !ok {
-		return nil
-	}
-	return &s
 }
 
 func getBool(args map[string]any, key string) (bool, bool) {
@@ -196,33 +196,6 @@ func getInt(args map[string]any, key string) (int, bool) {
 	return 0, false
 }
 
-func getFloat(args map[string]any, key string) (float64, bool) {
-	v, ok := args[key]
-	if !ok || v == nil {
-		return 0, false
-	}
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case int:
-		return float64(n), true
-	case json.Number:
-		f, err := n.Float64()
-		if err == nil {
-			return f, true
-		}
-	}
-	return 0, false
-}
-
-func getFloatPtr(args map[string]any, key string) *float64 {
-	f, ok := getFloat(args, key)
-	if !ok {
-		return nil
-	}
-	return &f
-}
-
 func getStringSlice(args map[string]any, key string) []string {
 	v, ok := args[key]
 	if !ok || v == nil {
@@ -253,25 +226,6 @@ func requireUUID(args map[string]any, key string) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("%s must be a valid UUID: %w", key, err)
 	}
 	return id, nil
-}
-
-func optionalUUID(args map[string]any, key string) (*uuid.UUID, error) {
-	v, exists := args[key]
-	if !exists || v == nil {
-		return nil, nil
-	}
-	s, ok := v.(string)
-	if !ok {
-		return nil, fmt.Errorf("%s must be a string", key)
-	}
-	if s == "" {
-		return nil, nil
-	}
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return nil, fmt.Errorf("%s must be a valid UUID: %w", key, err)
-	}
-	return &id, nil
 }
 
 func parseUUIDSlice(args map[string]any, key string) ([]uuid.UUID, error) {

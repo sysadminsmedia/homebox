@@ -214,9 +214,9 @@ func RenderBarChartPNG(title string, buckets []SpendBucket) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer titleFace.Close()
-	defer labelFace.Close()
-	defer valueFace.Close()
+	defer func() { _ = titleFace.Close() }()
+	defer func() { _ = labelFace.Close() }()
+	defer func() { _ = valueFace.Close() }()
 
 	plotWidth := float64(chartWidth - chartMarginLeft - chartMarginRight)
 	plotHeight := float64(chartHeight - chartMarginTop - chartMarginBottom)
@@ -255,9 +255,9 @@ func RenderLineChartPNG(title string, buckets []SpendBucket) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer titleFace.Close()
-	defer labelFace.Close()
-	defer valueFace.Close()
+	defer func() { _ = titleFace.Close() }()
+	defer func() { _ = labelFace.Close() }()
+	defer func() { _ = valueFace.Close() }()
 
 	plotWidth := float64(chartWidth - chartMarginLeft - chartMarginRight)
 	plotHeight := float64(chartHeight - chartMarginTop - chartMarginBottom)

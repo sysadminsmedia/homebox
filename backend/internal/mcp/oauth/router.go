@@ -74,7 +74,7 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 		writeJSON(w, status, oe)
 		return
 	}
-	writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_request", Description: err.Error()})
+	writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: err.Error()})
 }
 
 func redirectHost(redirectURI string) string {
@@ -92,9 +92,15 @@ func isSecureRequest(r *http.Request, opts RouterOptions) bool {
 	return r.TLS != nil
 }
 
+const (
+	errCodeInvalidRequest        = "invalid_request"
+	errCodeInvalidClientMetadata = "invalid_client_metadata"
+	errCodeInvalidGrant          = "invalid_grant"
+)
+
 // MountRoutes registers RFC 9728 / RFC 8414 discovery endpoints at the origin
 // root and all interactive/API OAuth endpoints under <appBase>mcp/oauth/*.
-func MountRoutes(r chi.Router, opts RouterOptions) {
+func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declarative route mounting
 	base := strings.TrimRight(opts.AppBase, "/")
 	resourcePath := ResourcePath(opts.AppBase)
 	oauthPrefix := base + "/mcp/oauth"
@@ -153,7 +159,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 		req.Body = http.MaxBytesReader(w, req.Body, 64*1024)
 		var meta ClientMetadata
 		if err := json.NewDecoder(req.Body).Decode(&meta); err != nil {
-			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_client_metadata", Description: "Invalid JSON body"})
+			writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidClientMetadata, Description: "Invalid JSON body"})
 			return
 		}
 		info, err := opts.Provider.RegisterClient(meta)
@@ -202,11 +208,11 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 			if len(client.RedirectURIs) == 1 {
 				redirectURI = client.RedirectURIs[0]
 			} else {
-				writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_request", Description: "redirect_uri is required"})
+				writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "redirect_uri is required"})
 				return
 			}
 		} else if !slices.Contains(client.RedirectURIs, redirectURI) {
-			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_request", Description: "Unregistered redirect_uri"})
+			writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "Unregistered redirect_uri"})
 			return
 		}
 
@@ -216,7 +222,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 		}
 		codeChallenge := q.Get("code_challenge")
 		if codeChallenge == "" || q.Get("code_challenge_method") != "S256" {
-			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_request", Description: "PKCE S256 code_challenge is required"})
+			writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "PKCE S256 code_challenge is required"})
 			return
 		}
 
@@ -392,7 +398,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 		w.Header().Set("Cache-Control", "no-store")
 		req.Body = http.MaxBytesReader(w, req.Body, 64*1024)
 		if err := req.ParseForm(); err != nil {
-			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_request", Description: "Invalid form body"})
+			writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "Invalid form body"})
 			return
 		}
 

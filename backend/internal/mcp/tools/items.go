@@ -9,7 +9,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
 
-func itemTools(env *Env) []ToolDef {
+func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "items_list",
@@ -19,7 +19,7 @@ func itemTools(env *Env) []ToolDef {
 				"q":                propStr("Search query text"),
 				"isLocation":       propBool("Filter by location (true) or item (false). Omit for all."),
 				"parentIds":        propStrArray("Filter by parent location UUIDs", 0),
-				"tagIds":           propStrArray("Filter by tag UUIDs", 0),
+				keyTagIDs:          propStrArray("Filter by tag UUIDs", 0),
 				"entityTypeIds":    propStrArray("Filter by entity type UUIDs", 0),
 				"matchAllTags":     propBool("Require all specified tags (AND)"),
 				"negateTags":       propBool("Exclude specified tags"),
@@ -83,7 +83,7 @@ func itemTools(env *Env) []ToolDef {
 				} else {
 					q.ParentIDs = ids
 				}
-				if ids, err := parseUUIDSlice(args, "tagIds"); err != nil {
+				if ids, err := parseUUIDSlice(args, keyTagIDs); err != nil {
 					return nil, err
 				} else {
 					q.TagIDs = ids
@@ -140,14 +140,14 @@ func itemTools(env *Env) []ToolDef {
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"name":         propStr(""),
-				"description":  propStr(""),
+				keyDescription: propStr(""),
 				"quantity":     propNum(""),
-				"parentId":     propSafeID("Parent location or item UUID"),
+				keyParentID:    propSafeID("Parent location or item UUID"),
 				"locationId":   propSafeID("Optional explicit location UUID when parentId is another item"),
 				"entityTypeId": propSafeID("Optional entity type UUID"),
 				"modelNumber":  propStr(""),
 				"manufacturer": propStr(""),
-				"tagIds":       propStrArray("Tag UUIDs", 0),
+				keyTagIDs:      propStrArray("Tag UUIDs", 0),
 			}, "name"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -169,7 +169,7 @@ func itemTools(env *Env) []ToolDef {
 			InputSchema: schemaObj(map[string]any{
 				"id":            propSafeID("Entity UUID"),
 				"name":          propStr(""),
-				"description":   propStr(""),
+				keyDescription:  propStr(""),
 				"quantity":      propNum(""),
 				"insured":       propBool(""),
 				"archived":      propBool(""),
@@ -180,8 +180,8 @@ func itemTools(env *Env) []ToolDef {
 				"purchaseFrom":  propStr(""),
 				"purchaseTime":  propStr(""),
 				"estimatedMarketValue": map[string]any{
-					"type":        []string{"number", "null"},
-					"description": "Estimated used-market value (null to clear)",
+					"type":         []string{"number", "null"},
+					keyDescription: "Estimated used-market value (null to clear)",
 				},
 				"estimatedMarketValueDate":          propStr("YYYY-MM-DD date the used-market value was determined (empty string to clear)"),
 				"estimatedMarketValueJustification": propStr("Justification for the estimated used-market value (max 1000 chars)"),
@@ -189,10 +189,10 @@ func itemTools(env *Env) []ToolDef {
 				"lifetimeWarranty":                  propBool(""),
 				"warrantyDetails":                   propStr(""),
 				"warrantyExpires":                   propStr(""),
-				"parentId":                          propSafeID(""),
+				keyParentID:                         propSafeID(""),
 				"locationId":                        propSafeID(""),
 				"entityTypeId":                      propSafeID(""),
-				"tagIds":                            propStrArray("Tag UUIDs", 0),
+				keyTagIDs:                           propStrArray("Tag UUIDs", 0),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -243,10 +243,10 @@ func itemTools(env *Env) []ToolDef {
 			InputSchema: schemaObj(map[string]any{
 				"id":           propSafeID("Entity UUID"),
 				"quantity":     propNum(""),
-				"parentId":     propSafeID(""),
+				keyParentID:    propSafeID(""),
 				"locationId":   propSafeID(""),
 				"entityTypeId": propSafeID(""),
-				"tagIds":       propStrArray("Tag UUIDs", 0),
+				keyTagIDs:      propStrArray("Tag UUIDs", 0),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -287,7 +287,7 @@ func itemTools(env *Env) []ToolDef {
 				if err := env.Repos.Entities.DeleteByGroup(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 		{
@@ -375,7 +375,7 @@ func itemTools(env *Env) []ToolDef {
 			InputSchema: schemaObj(map[string]any{
 				"id":            propSafeID("Entity UUID"),
 				"name":          propStr(""),
-				"description":   propStr(""),
+				keyDescription:  propStr(""),
 				"cost":          propNum(""),
 				"scheduledDate": propStr("YYYY-MM-DD"),
 				"completedDate": propStr("YYYY-MM-DD"),
@@ -415,7 +415,7 @@ func itemTools(env *Env) []ToolDef {
 				if err := env.Repos.MaintEntry.Delete(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
-				return map[string]any{"deleted": true, "id": id.String()}, nil
+				return map[string]any{resDeleted: true, "id": id.String()}, nil
 			},
 		},
 	}
