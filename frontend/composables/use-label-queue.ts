@@ -1,36 +1,73 @@
-import { useLocalStorage } from "@vueuse/core";
-
-import { addEntries, consumeCopy, sanitize, setCopies, type NewEntry, type QueueEntry } from "~/lib/label-queue";
+import { addEntries, consumeCopy, sanitize, setCopies, type NewEntry, type QueueEntry } from "~~/lib/label-queue";
 
 // crypto.randomUUID needs a secure context, which a plain-HTTP server is not.
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-/** The print queue of the signed-in user in the current collection, kept in this browser. */
+/** Bumped whenever a stored queue changes, here or in another tab. */
+let revision: Ref<number> | undefined;
+
+function changes() {
+  if (!revision) {
+    revision = ref(0);
+    globalThis.addEventListener?.("storage", () => revision!.value++);
+  }
+  return revision;
+}
+
+function read(key: string): QueueEntry[] {
+  try {
+    return sanitize(JSON.parse(localStorage.getItem(key) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The print queue of the signed-in user in the current collection, kept in this
+ * browser. Storage is written directly, not through a watcher, so that a
+ * confirmation still counts after the page that started the print is gone.
+ */
 export function useLabelQueue() {
   const auth = useAuthContext();
   const preferences = useViewPreferences();
+  const changed = changes();
 
-  const key = computed(() => {
+  const currentKey = () => {
     const user = auth.user;
-    const collection = preferences.value.collectionId || user?.defaultGroupId;
-    return user ? `homebox/label-queue/v1/${user.id}/${collection}` : "homebox/label-queue/v1/signed-out";
-  });
-  const stored = useLocalStorage<unknown[]>(key, [], { writeDefaults: false });
+    if (!user) return undefined;
+    return `homebox/label-queue/v1/${user.id}/${preferences.value.collectionId || user.defaultGroupId}`;
+  };
 
-  const entries = computed(() => (auth.user ? sanitize(stored.value) : []));
-  const count = computed(() => entries.value.reduce((sum, e) => sum + e.copies, 0));
-
-  function update(change: (queue: QueueEntry[]) => QueueEntry[]) {
-    if (auth.user) stored.value = change(entries.value);
+  // Each change starts from what is stored now: another tab may have written since.
+  function update(key: string | undefined, change: (queue: QueueEntry[]) => QueueEntry[]) {
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify(change(read(key))));
+    changed.value++;
   }
 
+  const key = computed(() => {
+    void changed.value; // the user is not reactive, so look again after any change
+    return currentKey();
+  });
+  const entries = computed(() => {
+    void changed.value;
+    const at = currentKey();
+    return at ? read(at) : [];
+  });
+  const count = computed(() => entries.value.reduce((sum, e) => sum + e.copies, 0));
+
   return {
+    key,
     entries,
     count,
-    add: (added: NewEntry[]) => update(queue => addEntries(queue, added, newId)),
-    setCopies: (id: string, copies: number) => update(queue => setCopies(queue, id, copies)),
-    consume: (id: string) => update(queue => consumeCopy(queue, id)),
-    remove: (id: string) => update(queue => queue.filter(e => e.id !== id)),
-    clear: () => update(() => []),
+    add: (added: NewEntry[]) => update(currentKey(), queue => addEntries(queue, added, newId)),
+    setCopies: (id: string, copies: number) => update(currentKey(), queue => setCopies(queue, id, copies)),
+    remove: (id: string) => update(currentKey(), queue => queue.filter(e => e.id !== id)),
+    clear: () => update(currentKey(), () => []),
+    /** For a print run: keeps removing from the queue it started on. */
+    bind() {
+      const at = currentKey();
+      return { consume: (id: string) => update(at, queue => consumeCopy(queue, id)) };
+    },
   };
 }

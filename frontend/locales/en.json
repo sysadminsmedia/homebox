@@ -1329,7 +1329,8 @@
                 "render_failed": "Couldn't render this label. Remove it and print again.",
                 "check_last": "Check that the last label came out; if not, feed and cut it on the printer.",
                 "stopped": "Stopped. Labels that didn't print are still queued.",
-                "done": "Print queue finished"
+                "done": "Print queue finished",
+                "busy_elsewhere": "This queue is already printing in another tab."
             }
         }
     },

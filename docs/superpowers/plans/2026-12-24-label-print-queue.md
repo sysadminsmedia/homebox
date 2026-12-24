@@ -6,7 +6,7 @@
 
 **Architecture:** The queue lives in `localStorage`, and all logic over it is pure TypeScript. Each width group is one call to the existing `printLabels`, which is already one printer job. A new queue page drives the groups. No backend or WASM change.
 
-**Tech Stack:** Nuxt 4 / Vue 3, `@vueuse/core` `useLocalStorage`, vitest, Playwright.
+**Tech Stack:** Nuxt 4 / Vue 3, `localStorage` (written directly: a `useLocalStorage` watcher stops with its page and lost confirmations, found in review), vitest, Playwright.
 
 **Spec:** the Design section below (extends `docs/superpowers/specs/2026-12-23-ptouch-web-printing-design.md`).
 

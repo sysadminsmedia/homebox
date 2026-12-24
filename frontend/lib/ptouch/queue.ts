@@ -15,6 +15,8 @@ export interface QueueRun {
   confirmSwap(tapeMm: number, loadedMm?: number): Promise<boolean>;
   /** Once for each label the printer confirmed. */
   confirmed(entryId: string): void;
+  /** Aborting ends the run without another prompt or job. */
+  signal?: AbortSignal;
 }
 
 export async function runQueue(run: QueueRun): Promise<"done" | "stopped"> {
@@ -25,7 +27,9 @@ export async function runQueue(run: QueueRun): Promise<"done" | "stopped"> {
 
   while (pending.length) {
     const group = pending[0]!;
+    if (run.signal?.aborted) return "stopped";
     if (ask && !(await run.confirmSwap(group.tapeMm, found))) return "stopped";
+    if (run.signal?.aborted) return "stopped";
 
     const labels = group.entries.flatMap(entry => Array<QueueEntry>(entry.copies).fill(entry));
     let reported = 0;
@@ -42,6 +46,7 @@ export async function runQueue(run: QueueRun): Promise<"done" | "stopped"> {
         error.printed === 0 &&
         error.loadedMm !== undefined;
       if (!mismatch) throw error;
+      if (run.signal?.aborted) return "stopped";
       const loaded = pending.findIndex(g => g.tapeMm === error.loadedMm);
       if (first && loaded > 0) {
         // Start with what is already in the printer.

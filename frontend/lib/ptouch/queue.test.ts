@@ -117,4 +117,33 @@ describe("runQueue", () => {
     await expect(runQueue(run)).rejects.toBe(error);
     expect(run.print).toHaveBeenCalledTimes(1);
   });
+
+  it("does not ask for a swap after Cancel on the last label of a width", async () => {
+    const { run, log } = fake(12, { swapTo: [24] });
+    const abort = new AbortController();
+    run.signal = abort.signal;
+    run.confirmed = () => abort.abort(); // too late for the driver to stop this job
+    await expect(runQueue(run)).resolves.toBe("stopped");
+    expect(log).toEqual(["print 12: a,a,b"]);
+  });
+
+  it("does not ask for a swap when cancelled while connecting", async () => {
+    const { run, log } = fake(0, { swapTo: [12] });
+    const abort = new AbortController();
+    run.signal = abort.signal;
+    const print = run.print;
+    run.print = (...args) => {
+      abort.abort();
+      return print(...args);
+    };
+    await expect(runQueue(run)).resolves.toBe("stopped");
+    expect(log).toEqual(["refused 12"]);
+  });
+
+  it("prints nothing when already cancelled", async () => {
+    const { run, log } = fake(12);
+    run.signal = AbortSignal.abort();
+    await expect(runQueue(run)).resolves.toBe("stopped");
+    expect(log).toEqual([]);
+  });
 });

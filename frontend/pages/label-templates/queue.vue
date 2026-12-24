@@ -8,7 +8,7 @@
   import { Button } from "@/components/ui/button";
   import { Input } from "~/components/ui/input";
   import BaseContainer from "@/components/Base/Container.vue";
-  import { groupByWidth, type QueueEntry } from "~/lib/label-queue";
+  import { groupByWidth, type QueueEntry, type WidthGroup } from "~/lib/label-queue";
   import { PtouchError } from "~/lib/ptouch/driver";
   import { batchLabels } from "~/lib/ptouch/labels";
   import { runQueue } from "~/lib/ptouch/queue";
@@ -84,23 +84,45 @@
   async function printQueue() {
     const { groups } = grouped.value;
     if (running.value || !groups.length) return;
-    let device;
-    try {
-      // First, while the click still counts as a user gesture.
-      device = await ptouch.chooseDevice();
-    } catch {
-      return; // the user closed the device chooser
-    }
-
+    // Before the first await, so that leaving or cancelling can stop the run.
     running.value = true;
     failedId.value = "";
     abort = new AbortController();
+    const { signal } = abort;
+    const lockName = queue.key.value!;
+    const { consume } = queue.bind();
+    try {
+      let device;
+      try {
+        // First, while the click still counts as a user gesture.
+        device = await ptouch.chooseDevice();
+      } catch {
+        return; // the user closed the device chooser
+      }
+      // One run per queue: a second tab would print the same labels again.
+      await navigator.locks.request(lockName, { ifAvailable: true }, async lock => {
+        if (!lock) toast.error(t("pages.label_templates.queue.busy_elsewhere"));
+        else await printGroups(device, groups, signal, consume);
+      });
+    } finally {
+      running.value = false;
+      abort = undefined;
+    }
+  }
+
+  async function printGroups(
+    device: Awaited<ReturnType<typeof ptouch.chooseDevice>>,
+    groups: WidthGroup[],
+    signal: AbortSignal,
+    consume: (id: string) => void
+  ) {
     let width = groups[0]!.tapeMm;
     try {
       const outcome = await runQueue({
         groups,
+        signal,
         confirmSwap,
-        confirmed: queue.consume,
+        confirmed: consume,
         print(tapeMm, labels, onProgress) {
           width = tapeMm;
           const byId = new Map(labels.map(entry => [entry.id, entry]));
@@ -114,7 +136,7 @@
               labels.map(entry => entry.id),
               id => renderEntry(byId.get(id)!)
             ),
-            signal: abort!.signal,
+            signal,
             onProgress: printed => {
               onProgress(printed);
               show(Math.min(printed + 1, labels.length));
@@ -138,9 +160,7 @@
         });
       }
     } finally {
-      running.value = false;
       progress.value = "";
-      abort = undefined;
     }
   }
 
@@ -155,6 +175,8 @@
     if (running.value) event.preventDefault();
   });
   onBeforeUnmount(cancel);
+  // Another tab switched collection: this page no longer shows the queue being printed.
+  watch(queue.key, cancel);
 </script>
 
 <template>

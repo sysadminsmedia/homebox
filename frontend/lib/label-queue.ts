@@ -27,7 +27,8 @@ const sameLabel = (a: NewEntry, b: NewEntry) =>
 /** What was stored, without anything that is not an entry. */
 export function sanitize(raw: unknown): QueueEntry[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
+  const seen = new Set<string>();
+  const entries = raw.filter(
     (e): e is QueueEntry =>
       !!e &&
       [e.id, e.templateId, e.entityId, e.name].every(value => typeof value === "string") &&
@@ -36,6 +37,8 @@ export function sanitize(raw: unknown): QueueEntry[] {
       e.copies >= 1 &&
       e.copies <= MAX_COPIES
   );
+  // Confirmations are by id, so two entries cannot share one.
+  return entries.filter(e => e.id !== "" && !seen.has(e.id) && !!seen.add(e.id));
 }
 
 export function addEntries(queue: QueueEntry[], added: NewEntry[], newId: () => string): QueueEntry[] {

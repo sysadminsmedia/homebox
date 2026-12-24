@@ -59,4 +59,9 @@ describe("sanitize", () => {
     expect(sanitize("nonsense")).toEqual([]);
     expect(sanitize([null, { id: "1" }, { ...valid, copies: -3 }, { ...valid, kind: "tag" }, valid])).toEqual([valid]);
   });
+
+  it("drops empty and repeated ids, which would share one confirmation", () => {
+    const valid = { id: "9", ...a(2) };
+    expect(sanitize([{ ...valid, id: "" }, valid, { ...valid, entityId: "b" }])).toEqual([valid]);
+  });
 });

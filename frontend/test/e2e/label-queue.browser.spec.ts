@@ -4,6 +4,14 @@ import { expect, test } from "@playwright/test";
 const EMAIL = "demo@example.com";
 const PASSWORD = process.env.E2E_PASSWORD || "demodemo";
 
+declare global {
+  interface Window {
+    /** Hold back the completion report for this page, counting from 1, until released. */
+    holdPage?: number;
+    releasePage?: () => void;
+  }
+}
+
 /** What the fake printer holds and was sent. */
 interface Printer {
   loaded: number;
@@ -66,8 +74,12 @@ function installPrinter() {
       if (data.length === 1 && (data[0] === 0x0c || data[0] === 0x1a)) {
         const state = read();
         sessionStorage.setItem("printer", JSON.stringify({ ...state, ends: [...state.ends, data[0]] }));
-        send(0x01); // printing completed
-        send(0x06); // ready for the next page
+        const complete = () => {
+          send(0x01); // printing completed
+          send(0x06); // ready for the next page
+        };
+        if (state.ends.length + 1 === window.holdPage) window.releasePage = complete;
+        else complete();
       }
       return { status: "ok" };
     },
@@ -165,4 +177,53 @@ test("keeps what did not print", async ({ page }) => {
   await page.reload();
   await expect(page.getByText(`Wide thing ${run}`)).toBeVisible();
   await expect(page.getByText(`Narrow thing ${run}`)).toBeHidden();
+});
+
+test("removes the label that was printing when the page was left", async ({ page }) => {
+  const run = await queueBothWidths(page);
+  await page.evaluate(() => (window.holdPage = 2)); // the first label, after the empty lead page
+  await page.getByRole("button", { name: "Print queue", exact: true }).click();
+  await page.waitForFunction(() => !!window.releasePage);
+
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/label-templates$/);
+  await page.evaluate(() => window.releasePage!());
+  // The job is closed behind the label in progress.
+  await expect.poll(async () => (await printer(page)).ends.length).toBe(3);
+
+  await page.reload();
+  await page.goto("/label-templates/queue");
+  await expect(page.getByRole("spinbutton", { name: `Copies of Narrow thing ${run}` })).toHaveValue("1");
+});
+
+test("still queues a label when its name cannot be fetched", async ({ page }) => {
+  const run = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  await login(page);
+  await template(page, `narrow ${run}`, 12);
+  const id = await create(page, "/api/v1/entities", { name: `Thing ${run}`, description: "", quantity: 1 });
+  await page.goto(`/item/${id}`);
+  await expect(page.getByRole("button", { name: "More print options" })).toBeVisible();
+  await page.route(`**/api/v1/entities/${id}`, route => route.abort());
+
+  await page.getByRole("button", { name: "More print options" }).click();
+  await page.getByRole("menuitem", { name: /Choose template/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: new RegExp(`narrow ${run}`) }).click();
+  await dialog.getByRole("button", { name: "Add to queue" }).click();
+
+  await expect(page.getByText("Labels added to the print queue: 1")).toBeVisible();
+});
+
+test("does not let a second tab print the same queue", async ({ page, context }) => {
+  await queueBothWidths(page);
+  await page.getByRole("button", { name: "Print queue", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+
+  const second = await context.newPage();
+  await second.addInitScript(installPrinter);
+  await second.goto("/label-templates/queue");
+  await second.getByRole("button", { name: "Print queue", exact: true }).click();
+
+  await expect(second.getByText("This queue is already printing in another tab.")).toBeVisible();
+  expect((await printer(second)).ends).toEqual([]);
 });

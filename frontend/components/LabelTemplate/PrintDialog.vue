@@ -264,7 +264,8 @@
   // Resolve display names for the entities being printed
   async function loadNames(ids: string[]) {
     const missing = ids.filter(id => !names.value[id]);
-    await Promise.all(
+    // A name that cannot be fetched falls back to the id; it must not stop anything.
+    await Promise.allSettled(
       missing.map(async id => {
         const { data } = await api.items.get(id);
         if (data?.name) names.value[id] = data.name;
