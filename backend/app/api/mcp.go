@@ -204,7 +204,7 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		toolLimiter = newMCPToolRateLimiter(a.conf.MCP.RateLimitRPM, a.conf.MCP.RateLimitBurst)
 	}
 
-	maxUploadBytes := a.conf.Options.MaxUploadSize * 1024 * 1024
+	maxUploadBytes := a.conf.Web.MaxUploadSize * 1024 * 1024
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = 10 * 1024 * 1024
 	}

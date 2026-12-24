@@ -112,7 +112,17 @@ func buildAttachmentInfo(ctx context.Context, env *Env, bucket *blob.Bucket, ent
 }
 
 func buildAttachmentInfoFromEnt(ctx context.Context, env *Env, bucket *blob.Bucket, entityID uuid.UUID, a *ent.Attachment) attachmentInfo {
-	return buildAttachmentInfo(ctx, env, bucket, entityID, repo.ToItemAttachment(a))
+	return buildAttachmentInfo(ctx, env, bucket, entityID, repo.ItemAttachment{
+		ID:        a.ID,
+		CreatedAt: a.CreatedAt,
+		UpdatedAt: a.UpdatedAt,
+		Type:      a.Type.String(),
+		Primary:   a.Primary,
+		Path:      a.Path,
+		Title:     a.Title,
+		MimeType:  a.MimeType,
+		Thumbnail: a.Edges.Thumbnail,
+	})
 }
 
 func readAttachmentBlob(ctx context.Context, env *Env, relPath string, maxBytes int64) ([]byte, error) {

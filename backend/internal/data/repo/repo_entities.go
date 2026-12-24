@@ -1297,6 +1297,9 @@ func (r *EntityRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]EntityO
 		}).
 		WithEntityType().
 		WithFields().
+		WithAttachments(func(aq *ent.AttachmentQuery) {
+			aq.WithThumbnail()
+		}).
 		All(ctx))
 	if err != nil {
 		recordSpanError(span, err)
