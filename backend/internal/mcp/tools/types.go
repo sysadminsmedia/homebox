@@ -31,9 +31,13 @@ type BinaryContent struct {
 }
 
 // ToolContentResult carries a JSON value alongside binary MCP content blocks.
+// When TextSummary is non-empty, it is used for the MCP text content block
+// instead of JSON-marshaling Value (keeping large payloads like thumbnails out
+// of LLM text context while still exposing Value in structuredContent).
 type ToolContentResult struct {
-	Value    any
-	Binaries []BinaryContent
+	Value       any
+	TextSummary string
+	Binaries    []BinaryContent
 }
 
 // Config holds runtime settings needed by tool handlers.

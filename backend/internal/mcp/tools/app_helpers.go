@@ -23,9 +23,6 @@ var allowedThumbnailMIMETypes = map[string]bool{
 	"image/webp": true,
 	"image/gif":  true,
 	"image/avif": true,
-	"image/heic": true,
-	"image/heif": true,
-	"image/jxl":  true,
 }
 
 func appHelperTools(env *Env) []ToolDef {
@@ -82,9 +79,12 @@ func appHelperTools(env *Env) []ToolDef {
 					attID = *ent.ImageID
 				}
 				if attID == uuid.Nil {
-					return map[string]any{
-						"entityId": id.String(),
-						"dataUrl":  "",
+					return ToolContentResult{
+						TextSummary: "No thumbnail available",
+						Value: map[string]any{
+							"entityId": id.String(),
+							"dataUrl":  "",
+						},
 					}, nil
 				}
 				att, err := env.Services.Entities.AttachmentPath(ctx, sc.GID, attID)
@@ -118,10 +118,13 @@ func appHelperTools(env *Env) []ToolDef {
 					return nil, fmt.Errorf("image exceeds maximum inline thumbnail size (%d bytes)", maxThumbnailBytes)
 				}
 				encoded := base64.StdEncoding.EncodeToString(data)
-				return map[string]any{
-					"entityId": id.String(),
-					"mimeType": mimeType,
-					"dataUrl":  fmt.Sprintf("data:%s;base64,%s", mimeType, encoded),
+				return ToolContentResult{
+					TextSummary: fmt.Sprintf("Thumbnail loaded for %s (%s, %d bytes)", id.String(), mimeType, len(data)),
+					Value: map[string]any{
+						"entityId": id.String(),
+						"mimeType": mimeType,
+						"dataUrl":  fmt.Sprintf("data:%s;base64,%s", mimeType, encoded),
+					},
 				}, nil
 			},
 		},

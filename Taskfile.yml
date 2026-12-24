@@ -272,6 +272,8 @@ tasks:
     desc: Runs all tasks required for a PR
     cmds:
       - task: generate
+      - task: mcp-apps:build
+      - task: mcp-apps:check
       - task: go:all
       - task: ui:check
       - task: ui:fix

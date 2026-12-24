@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 )
 
@@ -74,6 +75,47 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					return nil, err
 				}
 
+				byID := make(map[uuid.UUID]repo.EntityOut, len(entities))
+				for _, ent := range entities {
+					byID[ent.ID] = ent
+				}
+				resolveLocation := func(ent repo.EntityOut) (uuid.UUID, string) {
+					if ent.Location != nil {
+						return ent.Location.ID, ent.Location.Name
+					}
+					if ent.LocationID != nil {
+						if loc, ok := byID[*ent.LocationID]; ok {
+							return loc.ID, loc.Name
+						}
+					}
+					seen := map[uuid.UUID]bool{ent.ID: true}
+					cur := ent
+					for cur.Parent != nil {
+						pid := cur.Parent.ID
+						if seen[pid] {
+							break
+						}
+						seen[pid] = true
+						parent, ok := byID[pid]
+						if !ok {
+							break
+						}
+						if parent.EntityType != nil && parent.EntityType.IsLocation {
+							return parent.ID, parent.Name
+						}
+						if parent.Location != nil {
+							return parent.Location.ID, parent.Location.Name
+						}
+						if parent.LocationID != nil {
+							if loc, ok := byID[*parent.LocationID]; ok {
+								return loc.ID, loc.Name
+							}
+						}
+						cur = parent
+					}
+					return uuid.Nil, "(none)"
+				}
+
 				type bucket struct {
 					Key   string  `json:"key"`
 					Label string  `json:"label"`
@@ -100,6 +142,43 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					}
 					return list
 				}
+				chronologicalMonths := func(m map[string]*bucket) []bucket {
+					if len(m) == 0 {
+						return []bucket{}
+					}
+					keys := make([]string, 0, len(m))
+					for k := range m {
+						keys = append(keys, k)
+					}
+					sort.Strings(keys)
+					first, err1 := time.Parse("2006-01", keys[0])
+					last, err2 := time.Parse("2006-01", keys[len(keys)-1])
+					if err1 == nil && err2 == nil {
+						// Fill empty months when the span is reasonable (<= 120 months).
+						months := (last.Year()-first.Year())*12 + int(last.Month()-first.Month()) + 1
+						if months > 0 && months <= 120 {
+							list := make([]bucket, 0, months)
+							for cur := first; !cur.After(last); cur = cur.AddDate(0, 1, 0) {
+								mk := cur.Format("2006-01")
+								if b, ok := m[mk]; ok {
+									cp := *b
+									cp.Total = math.Round(cp.Total*100) / 100
+									list = append(list, cp)
+								} else {
+									list = append(list, bucket{Key: mk, Label: mk, Total: 0, Count: 0})
+								}
+							}
+							return list
+						}
+					}
+					list := make([]bucket, 0, len(keys))
+					for _, k := range keys {
+						cp := *m[k]
+						cp.Total = math.Round(cp.Total*100) / 100
+						list = append(list, cp)
+					}
+					return list
+				}
 
 				locFilter := make(map[string]bool, len(locIDs))
 				for _, id := range locIDs {
@@ -121,7 +200,8 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					if e.EntityType != nil && e.EntityType.IsLocation {
 						continue
 					}
-					if len(locFilter) > 0 && (e.Location == nil || !locFilter[e.Location.ID.String()]) {
+					locID, locLabel := resolveLocation(e)
+					if len(locFilter) > 0 && (locID == uuid.Nil || !locFilter[locID.String()]) {
 						continue
 					}
 					if len(tagFilter) > 0 {
@@ -153,9 +233,9 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					}
 					add(byVendor, vendor, vendor, amt)
 
-					locKey, locLabel := "(none)", "(none)"
-					if e.Location != nil {
-						locKey, locLabel = e.Location.ID.String(), e.Location.Name
+					locKey := "(none)"
+					if locID != uuid.Nil {
+						locKey = locID.String()
 					}
 					add(byLocation, locKey, locLabel, amt)
 
@@ -176,7 +256,7 @@ func reportingTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					"byVendor":   top(byVendor),
 					"byLocation": top(byLocation),
 					"byTag":      top(byTag),
-					"byMonth":    top(byMonth),
+					"byMonth":    chronologicalMonths(byMonth),
 				}, nil
 			},
 		},

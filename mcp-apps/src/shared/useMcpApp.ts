@@ -74,10 +74,17 @@ export function useMcpApp<TResult = unknown>(appName: string) {
 
   async function openLink(url: string) {
     if (!url) return;
-    if (app.value) {
-      await app.value.openLink({ url });
-    } else {
-      window.open(url, "_blank", "noopener,noreferrer");
+    try {
+      if (app.value) {
+        const res = (await app.value.openLink({ url })) as { isError?: boolean } | undefined;
+        if (res?.isError) {
+          error.value = `Host refused to open link: ${url}`;
+        }
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : String(err);
     }
   }
 

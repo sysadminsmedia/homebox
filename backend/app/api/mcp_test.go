@@ -347,3 +347,130 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotContains(t, rec.Body.String(), "ui://homebox/")
 }
+
+func TestMCPRegressionFixes(t *testing.T) {
+	a, r, sessionTok, apiKeyTok := newMCPTestRouter(t)
+	usr, err := a.services.User.GetSelf(context.Background(), sessionTok)
+	require.NoError(t, err)
+	gid := usr.DefaultGroupID
+
+	// 1. #3: List-returning tool (tags_list) must NOT emit structuredContent ([] breaks strict clients).
+	rec := mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          100,
+		mcpMethodKey:  "tools/call",
+		"params":      map[string]any{"name": "tags_list", "arguments": map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var rawResp struct {
+		Result map[string]any `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rawResp))
+	_, hasStructured := rawResp.Result["structuredContent"]
+	require.False(t, hasStructured, "array-returning tool must not emit structuredContent")
+
+	// 2. #5 & #9: Create a location, nested item with purchase date, and verify spend summary resolves location + chronological months.
+	loc, err := a.repos.Entities.CreateContainer(context.Background(), gid, repo.EntityCreate{Name: "Garage"})
+	require.NoError(t, err)
+
+	item1, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:     "Air Compressor",
+		Quantity: 1,
+		ParentID: loc.ID,
+	})
+	require.NoError(t, err)
+	upd := repo.EntityUpdate{
+		ID:            item1.ID,
+		Name:          item1.Name,
+		Quantity:      1,
+		ParentID:      loc.ID,
+		PurchasePrice: 250,
+		PurchaseFrom:  "Harbor Freight",
+	}
+	require.NoError(t, upd.PurchaseDate.UnmarshalJSON([]byte(`"2025-01-15"`)))
+	_, err = a.repos.Entities.UpdateByGroup(context.Background(), gid, upd)
+	require.NoError(t, err)
+
+	item2, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:     "Impact Wrench",
+		Quantity: 1,
+		ParentID: loc.ID,
+	})
+	require.NoError(t, err)
+	upd2 := repo.EntityUpdate{
+		ID:            item2.ID,
+		Name:          item2.Name,
+		Quantity:      1,
+		ParentID:      loc.ID,
+		PurchasePrice: 150,
+		PurchaseFrom:  "Harbor Freight",
+	}
+	require.NoError(t, upd2.PurchaseDate.UnmarshalJSON([]byte(`"2025-03-10"`)))
+	_, err = a.repos.Entities.UpdateByGroup(context.Background(), gid, upd2)
+	require.NoError(t, err)
+
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          101,
+		mcpMethodKey:  "tools/call",
+		"params": map[string]any{
+			"name":      "reporting_spend_summary",
+			"arguments": map[string]any{"locationIds": []string{loc.ID.String()}, "topN": 1},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var spendResp struct {
+		Result struct {
+			StructuredContent struct {
+				Matched    int     `json:"matched"`
+				TotalSpend float64 `json:"totalSpend"`
+				ByLocation []struct {
+					Key   string  `json:"key"`
+					Label string  `json:"label"`
+					Total float64 `json:"total"`
+				} `json:"byLocation"`
+				ByMonth []struct {
+					Key   string  `json:"key"`
+					Total float64 `json:"total"`
+				} `json:"byMonth"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &spendResp))
+	sc := spendResp.Result.StructuredContent
+	require.Equal(t, 2, sc.Matched)
+	require.Equal(t, 400.0, sc.TotalSpend)
+	require.Len(t, sc.ByLocation, 1)
+	require.Equal(t, loc.ID.String(), sc.ByLocation[0].Key)
+	require.Equal(t, "Garage", sc.ByLocation[0].Label)
+	// Chronological months must NOT be truncated by topN=1, and must include the empty 2025-02 gap.
+	require.Len(t, sc.ByMonth, 3)
+	require.Equal(t, "2025-01", sc.ByMonth[0].Key)
+	require.Equal(t, "2025-02", sc.ByMonth[1].Key)
+	require.Equal(t, 0.0, sc.ByMonth[1].Total)
+	require.Equal(t, "2025-03", sc.ByMonth[2].Key)
+
+	// 3. #4 & #10: items_thumbnail_get returns short text in content and dataUrl only in structuredContent.
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          102,
+		mcpMethodKey:  "tools/call",
+		"params": map[string]any{
+			"name":      "items_thumbnail_get",
+			"arguments": map[string]any{"id": item1.ID.String()},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var thumbResp struct {
+		Result struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+			StructuredContent map[string]any `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &thumbResp))
+	require.NotEmpty(t, thumbResp.Result.Content)
+	require.Equal(t, "No thumbnail available", thumbResp.Result.Content[0].Text)
+	require.Equal(t, item1.ID.String(), thumbResp.Result.StructuredContent["entityId"])
+}

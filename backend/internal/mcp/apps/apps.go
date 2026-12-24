@@ -50,6 +50,16 @@ func Registry() []AppResource {
 	}
 }
 
+// HasBundle reports whether the given filename is embedded under dist/.
+func HasBundle(file string) bool {
+	clean := path.Base(file)
+	if clean == "." || clean == "/" || clean != file {
+		return false
+	}
+	info, err := fs.Stat(distFS, path.Join("dist", clean))
+	return err == nil && !info.IsDir() && info.Size() > 0
+}
+
 // ReadHTML returns the embedded HTML content for the given filename under dist/.
 func ReadHTML(file string) (string, error) {
 	clean := path.Base(file)

@@ -24,7 +24,7 @@ const { config, toolInput, toolResult, error, callTool, openLink } =
 const items = ref<InventoryItem[]>([]);
 const total = ref(0);
 const page = ref(1);
-const pageSize = ref(20);
+const pageSize = ref(50);
 const query = ref("");
 const viewMode = ref<"table" | "grid">("table");
 const includeArchived = ref(false);
@@ -32,12 +32,18 @@ const showThumbnails = ref(true);
 const loading = ref(false);
 const busyId = ref<string | null>(null);
 const localError = ref<string | null>(null);
+const baseArgs = ref<Record<string, unknown>>({});
+const isAssetLookup = ref(false);
 const thumbnails = reactive<Record<string, string>>({});
+const loadingThumbIds = reactive<Record<string, boolean>>({});
 
 watch(
   toolInput,
   inp => {
     if (!inp) return;
+    // assets_get_by_id passes only { id: "..." }
+    isAssetLookup.value = typeof inp.id === "string" && Object.keys(inp).every(k => k === "id");
+    baseArgs.value = { ...inp };
     if (typeof inp.q === "string") query.value = inp.q;
     if (typeof inp.page === "number" && inp.page > 0) page.value = inp.page;
     if (typeof inp.pageSize === "number" && inp.pageSize > 0) pageSize.value = inp.pageSize;
@@ -52,6 +58,8 @@ watch(
     if (!res) return;
     items.value = res.items ?? [];
     total.value = res.total ?? items.value.length;
+    if (typeof res.page === "number" && res.page > 0) page.value = res.page;
+    if (typeof res.pageSize === "number" && res.pageSize > 0) pageSize.value = res.pageSize;
     localError.value = null;
     if (showThumbnails.value) {
       void loadVisibleThumbnails();
@@ -62,22 +70,35 @@ watch(
 
 const currency = computed(() => config.value.currency || "USD");
 const canEdit = computed(() => !config.value.readonly);
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
+const totalPages = computed(() => (isAssetLookup.value ? 1 : Math.max(1, Math.ceil(total.value / pageSize.value))));
 
 async function fetchItems(nextPage = page.value) {
   loading.value = true;
   localError.value = null;
+  isAssetLookup.value = false;
   page.value = nextPage;
   try {
+    // Preserve original items_list filters (tagIds, parentIds, isLocation, entityTypeIds, sort, etc.)
+    const preserved = { ...baseArgs.value };
+    delete preserved.id;
     const args: Record<string, unknown> = {
+      ...preserved,
       page: page.value,
       pageSize: pageSize.value,
       includeArchived: includeArchived.value,
     };
-    if (query.value.trim()) args.q = query.value.trim();
+    const trimmed = query.value.trim();
+    if (trimmed) {
+      args.q = trimmed;
+    } else {
+      delete args.q;
+    }
+    baseArgs.value = args;
     const res = await callTool<EntityQueryResult>("items_list", args);
     items.value = res.items ?? [];
     total.value = res.total ?? items.value.length;
+    if (typeof res.page === "number" && res.page > 0) page.value = res.page;
+    if (typeof res.pageSize === "number" && res.pageSize > 0) pageSize.value = res.pageSize;
     if (showThumbnails.value) {
       void loadVisibleThumbnails();
     }
@@ -90,15 +111,17 @@ async function fetchItems(nextPage = page.value) {
 
 async function loadVisibleThumbnails() {
   for (const item of items.value) {
-    if ((!item.thumbnailId && !item.imageId) || item.id in thumbnails) continue;
-    thumbnails[item.id] = "";
+    if ((!item.thumbnailId && !item.imageId) || thumbnails[item.id] !== undefined || loadingThumbIds[item.id]) {
+      continue;
+    }
+    loadingThumbIds[item.id] = true;
     try {
       const res = await callTool<{ entityId: string; dataUrl?: string }>("items_thumbnail_get", { id: item.id });
-      if (res.dataUrl) {
-        thumbnails[item.id] = res.dataUrl;
-      }
+      thumbnails[item.id] = res.dataUrl ?? "";
     } catch {
-      // Ignore individual thumbnail failures so the list stays usable.
+      // Do not cache failures so toggling thumbnails or refetching can retry.
+    } finally {
+      delete loadingThumbIds[item.id];
     }
   }
 }

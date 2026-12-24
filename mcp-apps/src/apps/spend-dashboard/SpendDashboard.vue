@@ -33,12 +33,15 @@ const hoveredBucket = ref<SpendBucket | null>(null);
 const drillBucket = ref<SpendBucket | null>(null);
 const drillDim = ref<Dimension | null>(null);
 const drillItems = ref<InventoryItem[]>([]);
+const drillTotal = ref(0);
 const drillLoading = ref(false);
+const baseArgs = ref<Record<string, unknown>>({});
 
 watch(
   toolInput,
   inp => {
     if (!inp) return;
+    baseArgs.value = { ...inp };
     if (typeof inp.startDate === "string") startDate.value = inp.startDate;
     if (typeof inp.endDate === "string") endDate.value = inp.endDate;
   },
@@ -114,16 +117,34 @@ const lineChart = computed(() => {
   return { w, h, padL, padR, padT, padB, plotH, pts, path, areaPath, yTicks };
 });
 
+function canDrillDown(bucket: SpendBucket): boolean {
+  if (activeDim.value === "month") return false;
+  if (activeDim.value === "location" && bucket.key === "(none)") return false;
+  if (activeDim.value === "vendor" && bucket.key === "(unspecified)") return false;
+  return true;
+}
+
 async function refreshSummary() {
   loading.value = true;
   localError.value = null;
   try {
-    const args: Record<string, unknown> = { topN: 20 };
-    if (startDate.value) args.startDate = startDate.value;
-    if (endDate.value) args.endDate = endDate.value;
+    // Preserve original filters (locationIds, tagIds, topN) when updating dates.
+    const args: Record<string, unknown> = { topN: 20, ...baseArgs.value };
+    if (startDate.value) {
+      args.startDate = startDate.value;
+    } else {
+      delete args.startDate;
+    }
+    if (endDate.value) {
+      args.endDate = endDate.value;
+    } else {
+      delete args.endDate;
+    }
+    baseArgs.value = args;
     summary.value = await callTool<SpendSummary>("reporting_spend_summary", args);
     drillBucket.value = null;
     drillItems.value = [];
+    drillTotal.value = 0;
   } catch (err) {
     localError.value = err instanceof Error ? err.message : String(err);
   } finally {
@@ -132,23 +153,37 @@ async function refreshSummary() {
 }
 
 async function onSelectBucket(bucket: SpendBucket) {
-  if (activeDim.value === "month") return;
+  if (!canDrillDown(bucket)) return;
   drillBucket.value = bucket;
   drillDim.value = activeDim.value;
   drillItems.value = [];
+  drillTotal.value = 0;
   drillLoading.value = true;
   localError.value = null;
   try {
-    const args: Record<string, unknown> = { isLocation: false, page: 1, pageSize: 25 };
-    if (activeDim.value === "location" && bucket.key !== "(none)") {
+    const args: Record<string, unknown> = {
+      isLocation: false,
+      includeArchived: true,
+      page: 1,
+      pageSize: 25,
+    };
+    if (activeDim.value === "location") {
       args.parentIds = [bucket.key];
     } else if (activeDim.value === "tag") {
       args.tagIds = [bucket.key];
-    } else if (activeDim.value === "vendor" && bucket.key !== "(unspecified)") {
+    } else if (activeDim.value === "vendor") {
       args.q = bucket.key;
+    }
+    // Preserve active location/tag filters from the summary when drilling down another dimension.
+    if (!args.parentIds && Array.isArray(baseArgs.value.locationIds) && baseArgs.value.locationIds.length > 0) {
+      args.parentIds = baseArgs.value.locationIds;
+    }
+    if (!args.tagIds && Array.isArray(baseArgs.value.tagIds) && baseArgs.value.tagIds.length > 0) {
+      args.tagIds = baseArgs.value.tagIds;
     }
     const res = await callTool<EntityQueryResult>("items_list", args);
     drillItems.value = res.items ?? [];
+    drillTotal.value = res.total ?? drillItems.value.length;
   } catch (err) {
     localError.value = err instanceof Error ? err.message : String(err);
   } finally {
@@ -368,7 +403,13 @@ const tabs: Array<{ id: Dimension; label: string; icon: typeof MapPin }> = [
             v-for="bucket in activeBuckets"
             :key="bucket.key"
             type="button"
-            class="group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted/60"
+            :disabled="!canDrillDown(bucket)"
+            :class="
+              cn(
+                'group flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors',
+                canDrillDown(bucket) ? 'hover:bg-muted/60 cursor-pointer' : 'cursor-default opacity-80',
+              )
+            "
             @mouseenter="hoveredBucket = bucket"
             @mouseleave="hoveredBucket = null"
             @click="onSelectBucket(bucket)"
@@ -406,6 +447,7 @@ const tabs: Array<{ id: Dimension; label: string; icon: typeof MapPin }> = [
             <Package class="h-3.5 w-3.5 text-primary" />
             <span>
               Items for {{ drillDim }}: <span class="text-primary">{{ drillBucket.label }}</span>
+              <span v-if="drillDim === 'vendor'" class="ml-1 font-normal text-muted-foreground">(search match)</span>
             </span>
           </div>
           <button
@@ -453,6 +495,9 @@ const tabs: Array<{ id: Dimension; label: string; icon: typeof MapPin }> = [
             </div>
           </li>
         </ul>
+        <p v-if="!drillLoading && drillTotal > drillItems.length" class="text-[11px] text-muted-foreground">
+          Showing {{ drillItems.length }} of {{ drillTotal }} matching items.
+        </p>
       </section>
     </template>
   </div>

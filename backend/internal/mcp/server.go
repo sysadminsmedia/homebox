@@ -73,10 +73,13 @@ func ResultToContent(result any) []sdkmcp.Content {
 }
 
 func toolContentToBlocks(tcr tools.ToolContentResult) []sdkmcp.Content {
-	b, err := json.MarshalIndent(tcr.Value, "", "  ")
-	text := string(b)
-	if err != nil {
-		text = fmt.Sprint(tcr.Value)
+	text := tcr.TextSummary
+	if text == "" {
+		b, err := json.MarshalIndent(tcr.Value, "", "  ")
+		text = string(b)
+		if err != nil {
+			text = fmt.Sprint(tcr.Value)
+		}
 	}
 	blocks := make([]sdkmcp.Content, 0, 1+len(tcr.Binaries))
 	blocks = append(blocks, &sdkmcp.TextContent{Text: text})
@@ -102,8 +105,9 @@ func binaryToBlocks(bin tools.BinaryContent) []sdkmcp.Content {
 	}}
 }
 
-// resultToStructured extracts structuredContent from a tool result when it
-// represents structured JSON data (objects, arrays, or ToolContentResult.Value).
+// resultToStructured extracts structuredContent from a tool result only when
+// it marshals to a JSON object ({...}). Per MCP 2025-06-18 CallToolResultSchema,
+// arrays and null are rejected by strict clients such as the TypeScript SDK.
 func resultToStructured(result any) any {
 	if result == nil {
 		return nil
@@ -119,21 +123,35 @@ func resultToStructured(result any) any {
 		}
 		return resultToStructured(v.Value)
 	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		trimmed := strings.TrimSpace(string(b))
+		if !strings.HasPrefix(trimmed, "{") {
+			return nil
+		}
 		return v
 	}
 }
 
 // BuildServer creates an MCP server instance registered with all active tools
-// and (when AppsEnabled) MCP App UI resources.
+// and (when AppsEnabled and bundles are embedded) MCP App UI resources.
 func BuildServer(env *tools.Env) *sdkmcp.Server {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    ServerName,
 		Version: ServerVersion,
 	}, nil)
 
+	availableApps := map[string]bool{}
 	if env.Config.AppsEnabled {
 		for _, app := range apps.Registry() {
+			if !apps.HasBundle(app.File) {
+				log.Warn().Str("uri", app.URI).Str("file", app.File).Msg("MCP App bundle not embedded; skipping UI resource")
+				continue
+			}
 			res := app
+			availableApps[res.URI] = true
 			server.AddResource(&sdkmcp.Resource{
 				URI:         res.URI,
 				Name:        res.Name,
@@ -160,8 +178,14 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 		}
 	}
 
+	hasAnyApp := len(availableApps) > 0
+
 	for _, t := range tools.ActiveTools(env) {
 		tool := t
+		// If no MCP App bundles are embedded in this binary, omit app-only tools cleanly.
+		if tool.UI.IsAppOnly() && !hasAnyApp {
+			continue
+		}
 		desc := tool.Description
 		if tool.Write {
 			desc = "[write] " + desc
@@ -175,10 +199,10 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 		}
 		if env.Config.AppsEnabled && tool.UI != nil {
 			uiMeta := map[string]any{}
-			if tool.UI.ResourceURI != "" {
+			if tool.UI.ResourceURI != "" && availableApps[tool.UI.ResourceURI] {
 				uiMeta["resourceUri"] = tool.UI.ResourceURI
 			}
-			if len(tool.UI.Visibility) > 0 {
+			if len(tool.UI.Visibility) > 0 && hasAnyApp {
 				uiMeta["visibility"] = tool.UI.Visibility
 			}
 			if len(uiMeta) > 0 {
