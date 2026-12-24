@@ -145,3 +145,27 @@ func TestRecommendedRichRanking(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []uuid.UUID{a.ID}, ids)
 }
+
+func TestExperimentalCustomNativeDimensions(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	item, err := db.Entity.Create().SetName("Camera").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "custom-native", dims: 0, maxBatch: 4, minScore: .2, vecFor: func(string) []float32 { return []float32{1, 0, 0} }}
+	for _, strategy := range []string{"legacy", "recommended"} {
+		e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ExperimentalStrategy: strategy, MinScore: -1, SemanticWeight: 2, MaxHits: 10, IdentityWeight: .5}, db, nil, false)
+		require.NoError(t, e.ReindexGroup(ctx, g.ID))
+		cache, err := e.loadGroupCache(ctx, g.ID)
+		require.NoError(t, err)
+		want := 3
+		if strategy == "legacy" {
+			want = 6
+		}
+		require.Len(t, cache.byID[item.ID], want)
+		_, ids, err := e.RankEligible(ctx, g.ID, "optics", nil)
+		require.NoError(t, err)
+		require.Equal(t, []uuid.UUID{item.ID}, ids)
+		require.NoError(t, e.Close())
+	}
+}

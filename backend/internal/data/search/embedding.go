@@ -686,8 +686,14 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 			err = fmt.Errorf("embedding provider returned wrong vector count")
 		}
 		if err == nil && e.experimental {
+			dims := e.provider.Dimensions()
+			// Custom models can report dimension 0 until inference. Validate
+			// consistency within the batch, preserving native dimensions.
+			if dims == 0 && len(vecs) > 0 {
+				dims = len(vecs[0])
+			}
 			for _, v := range vecs {
-				if len(v) != e.provider.Dimensions() {
+				if dims <= 0 || len(v) != dims {
 					err = fmt.Errorf("embedding provider returned wrong vector length")
 					break
 				}

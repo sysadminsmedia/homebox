@@ -146,6 +146,10 @@ scan:
 		}
 		if !hasVector && identities != nil {
 			vectors, err := engine.JointTextVector(ctx, gid, row.ID, identities[row.ID])
+			if ctx.Err() != nil {
+				scanErr = ctx.Err()
+				break scan
+			}
 			if err == nil {
 				best = embed.BestRegionScore(qvec, vectors)
 			}
