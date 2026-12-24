@@ -14,8 +14,9 @@ type ExportItemFields struct {
 }
 
 type ExportCSVRow struct {
-	PurchaseDate     types.Date         `csv:"HB.purchase_date|HB.purchase_time"`
-	WarrantyExpires  types.Date         `csv:"HB.warranty_expires"`
+	PurchaseDate                      types.Date         `csv:"HB.purchase_date|HB.purchase_time"`
+	EstimatedMarketValueDate          types.Date         `csv:"HB.estimated_market_value_date"`
+	WarrantyExpires                   types.Date         `csv:"HB.warranty_expires"`
 	SoldDate         types.Date         `csv:"HB.sold_date|HB.sold_time"`
 	ImportRef        string             `csv:"HB.import_ref"`
 	ParentImportRef  string             `csv:"HB.parent_import_ref"`
@@ -23,7 +24,8 @@ type ExportCSVRow struct {
 	Name             string             `csv:"HB.name"`
 	Description      string             `csv:"HB.description"`
 	Notes            string             `csv:"HB.notes"`
-	PurchaseFrom     string             `csv:"HB.purchase_from"`
+	PurchaseFrom                      string             `csv:"HB.purchase_from"`
+	EstimatedMarketValueJustification string             `csv:"HB.estimated_market_value_justification"`
 	Manufacturer     string             `csv:"HB.manufacturer"`
 	ModelNumber      string             `csv:"HB.model_number"`
 	SerialNumber     string             `csv:"HB.serial_number"`
@@ -35,7 +37,8 @@ type ExportCSVRow struct {
 	Fields           []ExportItemFields `csv:"-"`
 	AssetID          repo.AssetID       `csv:"HB.asset_id"`
 	Quantity         float64            `csv:"HB.quantity"`
-	PurchasePrice    float64            `csv:"HB.purchase_price"`
+	PurchasePrice                     float64            `csv:"HB.purchase_price"`
+	EstimatedMarketValue              *float64           `csv:"HB.estimated_market_value"`
 	SoldPrice        float64            `csv:"HB.sold_price"`
 	Archived         bool               `csv:"HB.archived"`
 	Insured          bool               `csv:"HB.insured"`
