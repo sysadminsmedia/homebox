@@ -65,7 +65,7 @@ Price research in Homebox, charts beyond the bars and history list, filters save
 - 25 table rows per page. Default sort: value, high to low. Unvalued items sort last in both value orders.
 - UI strings go in `frontend/locales/en.json` only, under `value.*` and `menu.value`.
 - Currency formatting uses the collection's currency via the existing formatters.
-- Schema changes ship goose migrations for both `sqlite3` and `postgres`, named `20261226000000_add_value_page.sql`.
+- Schema changes ship goose migrations for both `sqlite3` and `postgres`, named `20261227000000_add_value_page.sql`.
 - `task` and `swag` were not on the PATH when this plan was reviewed. Before Task 1, install Task (`go install github.com/go-task/task/v3/cmd/task@latest`) and run `task setup`.
 - Response fields that can be absent are Go pointers tagged `extensions:"x-nullable"`. Without the tag the type generator makes them required and non-null.
 - Never commit real inventory data (names, values, history figures) to the repo. Tests use made-up data.
@@ -85,7 +85,7 @@ Price research in Homebox, charts beyond the bars and history list, filters save
 **Files:**
 - Modify: `backend/internal/data/ent/schema/tag.go`, `group.go`
 - Create: `backend/internal/data/ent/schema/value_snapshot.go`
-- Create: `backend/internal/data/migrations/{sqlite3,postgres}/20261226000000_add_value_page.sql`
+- Create: `backend/internal/data/migrations/{sqlite3,postgres}/20261227000000_add_value_page.sql`
 - Modify: `backend/internal/data/repo/repo_tags.go`
 - Modify: `backend/internal/core/services/service_exports.go` (`exportTables`)
 - Test: `repo_tags_test.go`, `service_exports_test.go`, `backend/internal/data/migrations/value_page_test.go`
