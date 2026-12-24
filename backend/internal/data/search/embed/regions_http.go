@@ -27,7 +27,7 @@ func (p *HTTPRegionProvider) Regions(ctx context.Context, data []byte) ([]Region
 		return nil, err
 	}
 	t := p.transport
-	raw, err := json.Marshal(map[string]string{"model": t.model, "imageBase64": base64.StdEncoding.EncodeToString(data)})
+	raw, err := json.Marshal(map[string]string{requestModelKey: t.model, "imageBase64": base64.StdEncoding.EncodeToString(data)})
 	if err != nil {
 		return nil, err
 	}

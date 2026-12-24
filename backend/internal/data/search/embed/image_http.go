@@ -52,7 +52,7 @@ func (p *HTTPImageProvider) EmbedImage(ctx context.Context, data []byte) ([]floa
 	if _, err := (LocalImageProvider{}).EmbedImage(ctx, data); err != nil {
 		return nil, err
 	}
-	return p.embed(ctx, map[string]string{"model": p.model, "imageBase64": base64.StdEncoding.EncodeToString(data)})
+	return p.embed(ctx, map[string]string{requestModelKey: p.model, "imageBase64": base64.StdEncoding.EncodeToString(data)})
 }
 
 // EmbedText uses exactly the same configured model and projection dimensions.
@@ -60,7 +60,7 @@ func (p *HTTPImageProvider) EmbedText(ctx context.Context, text string) ([]float
 	if len(text) == 0 || len(text) > 8192 {
 		return nil, fmt.Errorf("invalid image text query length")
 	}
-	return p.embed(ctx, map[string]string{"model": p.model, "text": text})
+	return p.embed(ctx, map[string]string{requestModelKey: p.model, "text": text})
 }
 
 func (p *HTTPImageProvider) EmbedJoint(ctx context.Context, text string, data []byte) ([]float32, error) {
@@ -70,7 +70,7 @@ func (p *HTTPImageProvider) EmbedJoint(ctx context.Context, text string, data []
 	if _, err := (LocalImageProvider{}).EmbedImage(ctx, data); err != nil {
 		return nil, err
 	}
-	return p.embed(ctx, map[string]string{"model": p.model, "text": text, "imageBase64": base64.StdEncoding.EncodeToString(data)})
+	return p.embed(ctx, map[string]string{requestModelKey: p.model, "text": text, "imageBase64": base64.StdEncoding.EncodeToString(data)})
 }
 
 func (p *HTTPImageProvider) embed(ctx context.Context, input map[string]string) ([]float32, error) {

@@ -161,20 +161,20 @@ const httpsScheme = "https"
 // per provider when omitted or left at their sentinel values.
 type EmbeddingConf struct {
 	// Provider selects the embeddings backend: "openrouter", "cloudflare", or "openai".
-	Provider        string        `yaml:"provider"              conf:"default:openrouter"`
+	Provider        string        `yaml:"provider"         conf:"default:openrouter"`
 	APIKey          string        `yaml:"api_key"`
-	AccountID       string        `yaml:"account_id"`                             // Cloudflare Workers AI only
-	BaseURL         string        `yaml:"base_url"`                               // optional override per provider
-	Model           string        `yaml:"model"`                                  // optional override per provider
-	Dimensions      int           `yaml:"dimensions"            conf:"default:0"` // 0 = provider default (or native for custom models)
-	BatchSize       int           `yaml:"batch_size"            conf:"default:32"`
-	QueryTimeout    time.Duration `yaml:"query_timeout"         conf:"default:2s"`
-	IndexTimeout    time.Duration `yaml:"index_timeout"         conf:"default:30s"`
-	CircuitCooldown time.Duration `yaml:"circuit_cooldown"      conf:"default:30s"`
-	MaxHits         int           `yaml:"max_hits"              conf:"default:1000"`
+	AccountID       string        `yaml:"account_id"`                        // Cloudflare Workers AI only
+	BaseURL         string        `yaml:"base_url"`                          // optional override per provider
+	Model           string        `yaml:"model"`                             // optional override per provider
+	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default (or native for custom models)
+	BatchSize       int           `yaml:"batch_size"       conf:"default:32"`
+	QueryTimeout    time.Duration `yaml:"query_timeout"    conf:"default:2s"`
+	IndexTimeout    time.Duration `yaml:"index_timeout"    conf:"default:30s"`
+	CircuitCooldown time.Duration `yaml:"circuit_cooldown" conf:"default:30s"`
+	MaxHits         int           `yaml:"max_hits"         conf:"default:1000"`
 	// MinScore filters vector hits by cosine similarity. A negative value
 	// selects the active provider/model's calibrated default.
-	MinScore float64 `yaml:"min_score"             conf:"default:-1"`
+	MinScore float64 `yaml:"min_score" conf:"default:-1"`
 	// Hybrid unions semantic vector hits with DatabaseEngine keyword matches.
 	Hybrid               bool    `yaml:"hybrid"                conf:"default:true"`
 	Experimental         bool    `yaml:"experimental"          conf:"default:false"`
@@ -351,7 +351,7 @@ func (c EmbeddingConf) Validate() error {
 	if provider == "cloudflare" && strings.TrimSpace(c.AccountID) == "" {
 		return errors.New("search.embedding.account_id is required for cloudflare provider")
 	}
-	if !allowKeyless && strings.TrimSpace(c.APIKey) == "" && !(c.RecommendedSearch() && c.BaseURL == "" && provider != "cloudflare") {
+	if !allowKeyless && strings.TrimSpace(c.APIKey) == "" && (!c.RecommendedSearch() || c.BaseURL != "" || provider == "cloudflare") {
 		return fmt.Errorf("search.embedding.api_key is required for %s provider", provider)
 	}
 	return nil

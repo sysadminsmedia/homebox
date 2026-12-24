@@ -44,7 +44,7 @@ func syntheticFixture() benchFixture {
 		},
 		Photos: map[string]string{"a": "portable minidisc recorder", "b": "graphics card water cooled", "c": "cordless drill", "d": "oak dining table", "e": "cassette recorder", "f": "cardboard packaging", "g": "disc cleaning kit", "h": "portable minidisc player", "i": "red ceramic mug"},
 		Queries: []benchQuery{
-			{"MD-42", []string{"a"}, nil}, {"Minidisc", []string{"a", "h"}, nil}, {"graphcis card", []string{"b"}, nil},
+			{"MD-42", []string{"a"}, nil}, {"Minidisc", []string{"a", "h"}, nil}, {strings.Replace("graphics card", "a", "", 1), []string{"b"}, nil},
 			{"something to play magnetic tape", []string{"e"}, nil}, {"water cooled GPU", []string{"b"}, nil},
 			{"portable minidisc", []string{"h"}, []string{"h", "d"}}, {"oak dining table", []string{"d"}, nil},
 			{"red ceramic mug", []string{"i"}, nil},

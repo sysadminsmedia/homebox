@@ -17,6 +17,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 )
 
+const requestModelKey = "model"
 const geminiModel = "google/gemini-embedding-2"
 const geminiEndpoint = "https://openrouter.ai/api/v1/embeddings"
 
@@ -81,7 +82,7 @@ func (p *GeminiImageProvider) embed(ctx context.Context, input any) ([]float32, 
 	if p.key == "" {
 		return nil, fmt.Errorf("%w: Gemini credentials unavailable", ErrImageProvider)
 	}
-	payload, err := json.Marshal(map[string]any{"model": geminiModel, "input": input, "encoding_format": "float", "dimensions": p.dimensions, "provider": openRouterProviderConfig{DataCollection: "deny", ZDR: true}})
+	payload, err := json.Marshal(map[string]any{requestModelKey: geminiModel, "input": input, "encoding_format": "float", "dimensions": p.dimensions, "provider": openRouterProviderConfig{DataCollection: "deny", ZDR: true}})
 	if err != nil {
 		return nil, fmt.Errorf("%w: encode Gemini request", ErrImageProvider)
 	}
