@@ -645,11 +645,18 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				} else {
 					newUpd.Name = existing.Name
 				}
-				if hasParent {
-					newUpd.ParentID = targetParentID
-				}
-				if hasLoc {
-					newUpd.LocationID = targetLocID
+				if hasParent || hasLoc {
+					moveArgs := map[string]any{}
+					if hasParent {
+						moveArgs[keyParentID] = targetParentID.String()
+					}
+					if hasLoc {
+						moveArgs[keyLocationID] = targetLocID.String()
+					}
+					if err := applyItemUpdate(moveArgs, created, &newUpd); err != nil {
+						_ = env.Repos.Entities.DeleteByGroup(ctx, sc.GID, created.ID)
+						return nil, err
+					}
 				}
 				if n, ok := getString(args, keyNotes); ok {
 					newUpd.Notes = n
