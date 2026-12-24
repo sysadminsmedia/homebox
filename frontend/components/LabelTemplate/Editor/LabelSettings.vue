@@ -30,6 +30,7 @@
   const settings = defineModel<EditorSettings>({ required: true });
   const display = defineModel<DisplaySettings>("display", { required: true });
   const border = defineModel<LabelBorder>("border", { required: true });
+  const autoLength = defineModel<boolean>("autoLength", { required: true });
 
   const props = defineProps<{
     presets: LabelmakerLabelPreset[];
@@ -83,8 +84,12 @@
   });
 
   const selectedPreset = computed(() => props.presets.find(p => p.key === settings.value.preset) ?? null);
-  const isWidthLocked = computed(() => !!selectedPreset.value);
-  const isHeightLocked = computed(() => (selectedPreset.value ? !selectedPreset.value.continuous : false));
+  // Tape presets fix the height (the printable width of the tape) and leave the length free.
+  const isTape = computed(() => !!selectedPreset.value?.tapeMm);
+  const isWidthLocked = computed(() => !!selectedPreset.value && !isTape.value);
+  const isHeightLocked = computed(() =>
+    selectedPreset.value ? isTape.value || !selectedPreset.value.continuous : false
+  );
 
   function handlePresetChange(value: unknown) {
     const v = String(value ?? "");
@@ -108,7 +113,7 @@
     settings.value.height = w;
   }
 
-  const dpiOptions = [150, 203, 300, 600];
+  const dpiOptions = [150, 180, 203, 300, 600];
 </script>
 
 <template>
@@ -142,7 +147,7 @@
               <span class="ml-1 text-muted-foreground">
                 ({{
                   preset.continuous
-                    ? measurement.format(preset.width)
+                    ? measurement.format(preset.tapeMm || preset.width)
                     : measurement.formatSize(preset.width, preset.height)
                 }})
               </span>
@@ -181,7 +186,17 @@
       </div>
     </div>
 
-    <div v-if="!isWidthLocked && !isHeightLocked" class="flex items-center justify-between">
+    <div v-if="isTape || autoLength" class="flex items-center justify-between gap-4 rounded-md border p-3">
+      <div class="space-y-0.5">
+        <Label for="ls-auto-length">{{ $t("components.label_template.form.auto_length") }}</Label>
+        <p class="text-xs text-muted-foreground">
+          {{ $t("components.label_template.form.auto_length_description") }}
+        </p>
+      </div>
+      <Switch id="ls-auto-length" v-model="autoLength" />
+    </div>
+
+    <div v-if="!selectedPreset" class="flex items-center justify-between">
       <Label class="text-sm">{{ $t("components.label_template.editor.display.orientation") }}</Label>
       <Button variant="outline" size="sm" @click="toggleOrientation">
         {{
