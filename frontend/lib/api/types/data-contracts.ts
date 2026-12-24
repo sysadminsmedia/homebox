@@ -1001,6 +1001,20 @@ export interface BarcodeProduct {
   search_engine_name: string;
 }
 
+export interface CoverageItem {
+  id: string;
+  insured: boolean;
+  lifetimeWarranty: boolean;
+  name: string;
+  quantity: number;
+  value: number;
+  warrantyExpires: Date | string;
+}
+
+export interface CoverageReport {
+  items: CoverageItem[];
+}
+
 export interface DuplicateOptions {
   copyAttachments: boolean;
   copyCustomFields: boolean;
@@ -1040,6 +1054,7 @@ export interface EntityFieldData {
   name: string;
   numberValue: number;
   textValue: string;
+  timeValue: FieldTime;
   type: string;
 }
 
@@ -1399,6 +1414,10 @@ export interface FederatedCredentialOut {
   name: string;
   subject: string;
   userId: string;
+}
+
+export interface FieldTime {
+  "time.Time": string;
 }
 
 export interface Group {

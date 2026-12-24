@@ -1470,6 +1470,30 @@ definitions:
       search_engine_name:
         type: string
     type: object
+  repo.CoverageItem:
+    properties:
+      id:
+        type: string
+      insured:
+        type: boolean
+      lifetimeWarranty:
+        type: boolean
+      name:
+        type: string
+      quantity:
+        type: number
+      value:
+        type: number
+      warrantyExpires:
+        type: string
+    type: object
+  repo.CoverageReport:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/repo.CoverageItem'
+        type: array
+    type: object
   repo.DuplicateOptions:
     properties:
       copyAttachments:
@@ -3510,6 +3534,22 @@ paths:
       summary: Get Item by Asset ID
       tags:
       - Items
+  /v1/coverage:
+    get:
+      description: Items that are neither archived nor sold, with their value, insurance
+        and warranty fields.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.CoverageReport'
+      security:
+      - Bearer: []
+      summary: Get Coverage Report
+      tags:
+      - Coverage
   /v1/currencies:
     get:
       produces:
@@ -3572,6 +3612,10 @@ paths:
           type: string
         name: entityTypeIds
         type: array
+      - description: only archived entities
+        in: query
+        name: onlyArchived
+        type: boolean
       - description: 'field to order by; valid values: relevance, name, createdAt,
           updatedAt, assetId, purchasePrice, estimatedMarketValue, location, quantity,
           insured, archived'

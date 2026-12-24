@@ -124,6 +124,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/repo.PaginationResult-repo_EntitySummary"
+  /v1/coverage:
+    get:
+      security:
+        - Bearer: []
+      description: Items that are neither archived nor sold, with their value,
+        insurance and warranty fields.
+      tags:
+        - Coverage
+      summary: Get Coverage Report
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.CoverageReport"
   /v1/currencies:
     get:
       tags:
@@ -200,6 +216,11 @@ paths:
             type: array
             items:
               type: string
+        - description: only archived entities
+          name: onlyArchived
+          in: query
+          schema:
+            type: boolean
         - description: "field to order by; valid values: relevance, name, createdAt,
             updatedAt, assetId, purchasePrice, estimatedMarketValue, location,
             quantity, insured, archived"
@@ -4141,6 +4162,30 @@ components:
           type: string
         search_engine_name:
           type: string
+    repo.CoverageItem:
+      type: object
+      properties:
+        id:
+          type: string
+        insured:
+          type: boolean
+        lifetimeWarranty:
+          type: boolean
+        name:
+          type: string
+        quantity:
+          type: number
+        value:
+          type: number
+        warrantyExpires:
+          type: string
+    repo.CoverageReport:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.CoverageItem"
     repo.DuplicateOptions:
       type: object
       properties:

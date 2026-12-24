@@ -21,6 +21,7 @@ export type ItemsQuery = {
   orderBy?: string;
   orderDirection?: string;
   includeArchived?: boolean;
+  onlyArchived?: boolean;
   page?: number;
   pageSize?: number;
   parentIds?: string[];

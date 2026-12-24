@@ -77,6 +77,7 @@ type (
 		OnlyWithoutPhoto bool    `json:"onlyWithoutPhoto"`
 		OnlyWithPhoto    bool    `json:"onlyWithPhoto"`
 		IncludeArchived  bool    `json:"includeArchived"`
+		OnlyArchived     bool    `json:"onlyArchived"`   // only archived entities; overrides IncludeArchived
 		FilterChildren   bool    `json:"filterChildren"` // when true, only return root entities (no parent)
 	}
 
@@ -727,6 +728,7 @@ func entityQuerySpanAttrs(gid uuid.UUID, q EntityQuery) []attribute.KeyValue {
 		attribute.Bool("query.only_with_photo", q.OnlyWithPhoto),
 		attribute.Bool("query.only_without_photo", q.OnlyWithoutPhoto),
 		attribute.Bool("query.include_archived", q.IncludeArchived),
+		attribute.Bool("query.only_archived", q.OnlyArchived),
 		attribute.Bool("query.filter_children", q.FilterChildren),
 		attribute.String("query.order_by", q.OrderBy),
 		attribute.String("query.order_direction", q.OrderDirection),
@@ -996,7 +998,9 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 		qb = qb.Where(entity.Not(entity.HasParent()))
 	}
 
-	if q.IncludeArchived {
+	if q.OnlyArchived {
+		qb = qb.Where(entity.Archived(true))
+	} else if q.IncludeArchived {
 		qb = qb.Where(
 			entity.Or(
 				entity.Archived(true),
