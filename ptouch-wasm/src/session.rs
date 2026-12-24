@@ -138,7 +138,10 @@ impl Session {
             Err(message) => return self.fail(FailKind::WrongTape, message),
         };
         self.label = Some(Label { lines, tape_mm });
-        self.request_status()
+        // Each job needs a fresh reset: without one the PT-D610BT prints the
+        // next label blank.
+        self.phase = Phase::SendInit;
+        Action::Send(protocol::cmd_init())
     }
 
     pub fn sent(&mut self, now: f64) -> Action {

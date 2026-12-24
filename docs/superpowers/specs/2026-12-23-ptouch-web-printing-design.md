@@ -117,8 +117,9 @@ The sequence follows the USB path of `session.rs` for this printer:
 5. Read status packets until the printer reports printing completed. A phase
    change alone does not count. Give up after 10 minutes.
 
-Each label repeats steps 3 to 5 and re-reads status first, so a cassette swapped
-mid-batch stops the batch.
+Each label sends init again, re-reads status and repeats steps 3 to 5. Without
+the init the PT-D610BT prints the label after the first one blank; the status
+check stops the batch if the cassette was swapped.
 
 ### 3. Browser transport and printing
 

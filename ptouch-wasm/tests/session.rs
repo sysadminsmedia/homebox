@@ -77,7 +77,8 @@ fn start_print(s: &mut Session) -> Action {
     let mut img = white(3, 76);
     black_pixel(&mut img, 3, 1, 0);
     s.print(&img, 3, 76, 12, 1_000.0);
-    s.sent(1_000.0);
+    s.sent(1_000.0); // reset
+    s.sent(1_000.0); // status request
     s.data(&reply(), 1_000.0)
 }
 
@@ -152,6 +153,7 @@ fn wrong_model_fails() {
 fn wrong_tape_sends_no_job() {
     let mut s = connected();
     s.print(&white(3, 128), 3, 128, 24, 1_000.0);
+    s.sent(1_000.0);
     s.sent(1_000.0);
     let (kind, message) = failed(s.data(&reply(), 1_000.0));
     assert_eq!(kind, FailKind::WrongTape);
@@ -248,14 +250,20 @@ fn total_job_deadline() {
     );
 }
 
+/// The PT-D610BT prints a blank label for a job that follows another without a
+/// reset in between.
 #[test]
-fn second_label_rechecks_the_printer() {
+fn every_label_resets_and_rechecks_the_printer() {
     let mut s = connected();
     let first = start_print(&mut s);
     send_job(&mut s, first);
     s.data(&done(), 3_000.0);
     assert_eq!(
         s.print(&white(3, 76), 3, 76, 12, 4_000.0),
+        Action::Send(ptouch_core::protocol::cmd_init())
+    );
+    assert_eq!(
+        s.sent(4_000.0),
         Action::Send(ptouch_core::protocol::cmd_status_request())
     );
     assert!(!s.job_started());
