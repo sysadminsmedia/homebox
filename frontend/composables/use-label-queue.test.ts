@@ -85,6 +85,13 @@ describe("useLabelQueue", () => {
     expect(() => queue.add([item("a")])).toThrow("QuotaExceededError");
   });
 
+  it("says how many copies fitted under the cap", () => {
+    const queue = useLabelQueue();
+    expect(queue.add([item("a", 99)])).toBe(99);
+    expect(queue.add([item("a", 10), item("b", 2)])).toBe(3);
+    expect(queue.add([item("a")])).toBe(0);
+  });
+
   it("writes nothing when signed out", () => {
     auth.user = undefined;
     const queue = useLabelQueue();

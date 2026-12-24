@@ -58,6 +58,7 @@ function installPrinter() {
       ],
     },
     async open() {
+      if (sessionStorage.getItem("printerOff")) throw new Error("off");
       replies.length = 0;
       waiting = undefined;
     },
@@ -226,4 +227,120 @@ test("does not let a second tab print the same queue", async ({ page, context })
 
   await expect(second.getByText("This queue is already printing in another tab.")).toBeVisible();
   expect((await printer(second)).ends).toEqual([]);
+});
+
+/** A template and items for it, with the items put straight into the stored queue. */
+async function seed(page: Page, copies: number[], height = 10.8) {
+  const run = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  await login(page);
+  const res = await page.request.get("/api/v1/users/self");
+  const { item: user } = (await res.json()) as { item: { id: string; defaultGroupId: string } };
+  const templateId = await create(page, "/api/v1/label-templates", {
+    name: `seeded ${run}`,
+    description: "",
+    width: 25,
+    height,
+    dpi: 180,
+    isShared: false,
+    outputFormat: "png",
+    preset: "brother_tze_12mm",
+    canvasData: { version: "6.0.0", objects: [] },
+  });
+  const entries = [];
+  for (const [index, count] of copies.entries()) {
+    const name = `Seeded ${index} ${run}`;
+    const entityId = await create(page, "/api/v1/entities", { name, description: "", quantity: 1 });
+    entries.push({ id: `${run}-${index}`, templateId, kind: "item", entityId, name, copies: count });
+  }
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [`homebox/label-queue/v1/${user.id}/${user.defaultGroupId}`, JSON.stringify(entries)]
+  );
+  await page.goto("/label-templates/queue");
+  await expect(page.getByText(entries[0]!.name)).toBeVisible();
+  return { run, templateId, entries };
+}
+
+const printButton = (page: Page) => page.getByRole("button", { name: "Print queue", exact: true });
+
+test("prints nothing of a group when one label cannot be rendered", async ({ page }) => {
+  const { entries } = await seed(page, [1, 1]);
+  await page.route("**/label-templates/*/render", route =>
+    route.request().postData()?.includes(entries[1]!.entityId) ? route.abort() : route.continue()
+  );
+  await printButton(page).click();
+
+  const row = page.getByRole("listitem").filter({ hasText: entries[1]!.name });
+  await expect(row).toContainText("Try again, or remove it if the item was deleted.");
+  expect((await printer(page)).ends).toEqual([]);
+});
+
+test("names the label whose height does not fit the tape, before printing", async ({ page }) => {
+  const { entries } = await seed(page, [1], 12);
+  await printButton(page).click();
+
+  const row = page.getByRole("listitem").filter({ hasText: entries[0]!.name });
+  await expect(row).toContainText("doesn't fit 12 mm tape");
+  expect((await printer(page)).ends).toEqual([]);
+});
+
+test("asks again when Continue is pressed before the printer is ready", async ({ page }) => {
+  await queueBothWidths(page);
+  await printButton(page).click();
+  const prompt = page.getByRole("alertdialog");
+  const proceed = prompt.getByRole("button", { name: "Continue" });
+  await expect(proceed).toBeFocused();
+
+  await page.evaluate(() => sessionStorage.setItem("printerOff", "1"));
+  await proceed.click();
+  await expect(prompt).toContainText("Couldn't reach the printer");
+
+  await page.evaluate(() => sessionStorage.removeItem("printerOff"));
+  await load(page, 24);
+  await proceed.click();
+  await expect(page.getByText("The queue is empty.")).toBeVisible();
+});
+
+test("keeps Print disabled while a label is still printing", async ({ page }) => {
+  await seed(page, [2]);
+  await page.evaluate(() => (window.holdPage = 2));
+  await printButton(page).click();
+  await page.waitForFunction(() => !!window.releasePage);
+
+  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: /Print queue/ }).click();
+  await expect(printButton(page)).toBeDisabled();
+  await page.evaluate(() => window.releasePage!());
+  await expect(printButton(page)).toBeEnabled();
+});
+
+test("shows the number of copies that will print", async ({ page }) => {
+  const { entries } = await seed(page, [100]);
+  const field = page.getByRole("spinbutton", { name: `Copies of ${entries[0]!.name}` });
+  await field.fill("500");
+  await field.blur();
+  await expect(field).toHaveValue("100");
+});
+
+test("says when an addition is over the 100 copy limit", async ({ page }) => {
+  const { run, entries } = await seed(page, [100]);
+  await page.goto(`/item/${entries[0]!.entityId}`);
+  await page.getByRole("button", { name: "More print options" }).click();
+  await page.getByRole("menuitem", { name: /Choose template/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: new RegExp(`seeded ${run}`) }).click();
+  await dialog.getByRole("button", { name: "Add to queue" }).click();
+  await expect(page.getByText("A queued label holds at most 100 copies.")).toBeVisible();
+});
+
+test("offers to retry when the templates cannot be loaded", async ({ page }) => {
+  const { entries } = await seed(page, [1]);
+  await page.route("**/api/v1/label-templates", route => route.abort());
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+
+  await page.unroute("**/api/v1/label-templates");
+  await retry.click();
+  await expect(page.getByText(entries[0]!.name)).toBeVisible();
 });

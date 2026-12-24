@@ -5,14 +5,18 @@ import { PtouchError } from "./driver";
 export interface QueueRun {
   /** A snapshot; later queue edits do not affect the run. */
   groups: WidthGroup[];
-  /** One printer job; `labels` holds one element per copy. */
+  /**
+   * One printer job; `labels` holds one element per copy. `onConnected` is
+   * called once the printer has answered, before the first label is sent.
+   */
   print(
     tapeMm: number,
     labels: QueueEntry[],
-    onProgress: (printed: number) => void
+    onProgress: (printed: number) => void,
+    onConnected: () => void
   ): Promise<{ printed: number; cancelled: boolean }>;
-  /** Resolves false to stop. `loadedMm` is set when the printer reported another tape. */
-  confirmSwap(tapeMm: number, loadedMm?: number): Promise<boolean>;
+  /** Resolves false to stop. `problem` is why the last attempt after a prompt did not start. */
+  confirmSwap(tapeMm: number, problem?: PtouchError): Promise<boolean>;
   /** Once for each label the printer confirmed. */
   confirmed(entryId: string): void;
   /** Aborting ends the run without another prompt or job. */
@@ -23,38 +27,43 @@ export async function runQueue(run: QueueRun): Promise<"done" | "stopped"> {
   const pending = [...run.groups];
   let first = true;
   let ask = false;
-  let found: number | undefined;
+  let problem: PtouchError | undefined;
 
   while (pending.length) {
     const group = pending[0]!;
     if (run.signal?.aborted) return "stopped";
-    if (ask && !(await run.confirmSwap(group.tapeMm, found))) return "stopped";
+    const prompted = ask;
+    if (prompted && !(await run.confirmSwap(group.tapeMm, problem))) return "stopped";
     if (run.signal?.aborted) return "stopped";
 
     const labels = group.entries.flatMap(entry => Array<QueueEntry>(entry.copies).fill(entry));
     let reported = 0;
+    let connected = false;
     try {
-      const result = await run.print(group.tapeMm, labels, printed => {
-        while (reported < printed) run.confirmed(labels[reported++]!.id);
-      });
+      const result = await run.print(
+        group.tapeMm,
+        labels,
+        printed => {
+          while (reported < printed) run.confirmed(labels[reported++]!.id);
+        },
+        () => (connected = true)
+      );
       if (result.cancelled) return "stopped";
     } catch (error) {
+      if (!(error instanceof PtouchError)) throw error;
       // A mismatch found on connecting: nothing was sent.
-      const mismatch =
-        error instanceof PtouchError &&
-        error.kind === "wrong_tape" &&
-        error.printed === 0 &&
-        error.loadedMm !== undefined;
-      if (!mismatch) throw error;
+      const mismatch = error.kind === "wrong_tape" && error.printed === 0 && error.loadedMm !== undefined;
+      // Nothing was sent either if Continue came before the printer was ready.
+      if (!mismatch && !(prompted && !connected)) throw error;
       if (run.signal?.aborted) return "stopped";
-      const loaded = pending.findIndex(g => g.tapeMm === error.loadedMm);
+      const loaded = mismatch ? pending.findIndex(g => g.tapeMm === error.loadedMm) : -1;
       if (first && loaded > 0) {
         // Start with what is already in the printer.
         pending.unshift(...pending.splice(loaded, 1));
         ask = false;
       } else {
         ask = true;
-        found = error.loadedMm;
+        problem = error;
       }
       first = false;
       continue;
@@ -63,7 +72,7 @@ export async function runQueue(run: QueueRun): Promise<"done" | "stopped"> {
     pending.shift();
     first = false;
     ask = true;
-    found = undefined;
+    problem = undefined;
   }
   return "done";
 }

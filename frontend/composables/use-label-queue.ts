@@ -60,7 +60,17 @@ export function useLabelQueue() {
     key,
     entries,
     count,
-    add: (added: NewEntry[]) => update(currentKey(), queue => addEntries(queue, added, newId)),
+    /** Returns how many copies fitted; an entry holds only so many. */
+    add(added: NewEntry[]) {
+      const total = (queue: QueueEntry[]) => queue.reduce((sum, e) => sum + e.copies, 0);
+      let accepted = 0;
+      update(currentKey(), queue => {
+        const next = addEntries(queue, added, newId);
+        accepted = total(next) - total(queue);
+        return next;
+      });
+      return accepted;
+    },
     setCopies: (id: string, copies: number) => update(currentKey(), queue => setCopies(queue, id, copies)),
     remove: (id: string) => update(currentKey(), queue => queue.filter(e => e.id !== id)),
     clear: () => update(currentKey(), () => []),

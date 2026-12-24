@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { addEntries, consumeCopy, groupByWidth, sanitize, setCopies, type NewEntry } from "./label-queue";
+import { addEntries, consumeCopy, groupByWidth, sanitize, setCopies, tapeDots, type NewEntry } from "./label-queue";
 
 let ids = 0;
 const newId = () => String(++ids);
@@ -50,6 +50,12 @@ describe("groupByWidth", () => {
       [24, ["wide"], 1],
     ]);
     expect(unprintable.map(e => e.templateId)).toEqual(["deleted"]);
+  });
+});
+
+describe("tapeDots", () => {
+  it("is the dots the printer takes across each preset tape, at 180 dpi", () => {
+    expect([tapeDots(10.8), tapeDots(18.1)]).toEqual([76, 128]);
   });
 });
 

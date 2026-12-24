@@ -19,7 +19,7 @@ export interface WidthGroup {
 
 const MAX_COPIES = 100;
 
-const clamp = (copies: number) => Math.max(1, Math.min(MAX_COPIES, Math.trunc(copies) || 1));
+export const clampCopies = (copies: number) => Math.max(1, Math.min(MAX_COPIES, Math.trunc(copies) || 1));
 
 const sameLabel = (a: NewEntry, b: NewEntry) =>
   a.templateId === b.templateId && a.kind === b.kind && a.entityId === b.entityId;
@@ -46,14 +46,14 @@ export function addEntries(queue: QueueEntry[], added: NewEntry[], newId: () => 
   for (const entry of added) {
     const index = result.findIndex(existing => sameLabel(existing, entry));
     const existing = result[index];
-    if (existing) result[index] = { ...existing, copies: clamp(existing.copies + entry.copies) };
-    else result.push({ ...entry, id: newId(), copies: clamp(entry.copies) });
+    if (existing) result[index] = { ...existing, copies: clampCopies(existing.copies + entry.copies) };
+    else result.push({ ...entry, id: newId(), copies: clampCopies(entry.copies) });
   }
   return result;
 }
 
 export function setCopies(queue: QueueEntry[], id: string, copies: number): QueueEntry[] {
-  return queue.map(e => (e.id === id ? { ...e, copies: clamp(copies) } : e));
+  return queue.map(e => (e.id === id ? { ...e, copies: clampCopies(copies) } : e));
 }
 
 /** One printed label: take a copy off, and the entry with the last one. */
@@ -83,3 +83,6 @@ export function groupByWidth(
   }
   return { groups: [...byWidth.values()].sort((a, b) => a.tapeMm - b.tapeMm), unprintable };
 }
+
+/** The height a label must have to print on a tape preset of this printable height. */
+export const tapeDots = (heightMm: number) => Math.floor((heightMm * 180) / 25.4);

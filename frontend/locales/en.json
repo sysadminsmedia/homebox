@@ -837,7 +837,9 @@
             "queue": {
                 "add": "Add to queue",
                 "added": "Labels added to the print queue: {count}",
-                "view": "View queue"
+                "view": "View queue",
+                "nothing_added": "Nothing added to the print queue",
+                "capped": "A queued label holds at most 100 copies."
             }
         }
     },
@@ -1326,11 +1328,14 @@
                 "continue": "Continue",
                 "stop": "Stop",
                 "progress": "Printing label {label} of {total} ({width} mm)",
-                "render_failed": "Couldn't render this label. Remove it and print again.",
+                "render_failed": "Couldn't render this label. Try again, or remove it if the item was deleted.",
                 "check_last": "Check that the last label came out; if not, feed and cut it on the printer.",
                 "stopped": "Stopped. Labels that didn't print are still queued.",
                 "done": "Print queue finished",
-                "busy_elsewhere": "This queue is already printing in another tab."
+                "busy_elsewhere": "This queue is already printing in another tab.",
+                "wrong_height": "This label doesn't fit {width} mm tape. Check the template's height.",
+                "load_failed": "Couldn't load the label templates.",
+                "retry": "Retry"
             }
         }
     },

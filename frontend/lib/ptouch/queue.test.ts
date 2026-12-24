@@ -30,13 +30,14 @@ function fake(loadedMm: number, options: { swapTo?: number[]; failAfter?: number
   const confirmed: string[] = [];
   const run: QueueRun = {
     groups: [narrow, wide],
-    async print(tapeMm, labels, onProgress) {
+    async print(tapeMm, labels, onProgress, onConnected) {
       if (tapeMm !== state.loadedMm) {
         log.push(`refused ${tapeMm}`);
         const error = new PtouchError("wrong_tape", "The wrong tape is loaded");
         error.loadedMm = state.loadedMm;
         throw error;
       }
+      onConnected();
       log.push(`print ${tapeMm}: ${labels.map(l => l.id).join(",")}`);
       for (let printed = 1; printed <= labels.length; printed++) {
         onProgress(printed);
@@ -49,7 +50,8 @@ function fake(loadedMm: number, options: { swapTo?: number[]; failAfter?: number
       }
       return { printed: labels.length, cancelled: false };
     },
-    async confirmSwap(tapeMm, found) {
+    async confirmSwap(tapeMm, problem) {
+      const found = problem?.loadedMm ?? problem?.kind;
       log.push(found === undefined ? `confirm ${tapeMm}` : `confirm ${tapeMm}, found ${found}`);
       const next = swaps.shift();
       if (next === undefined) return false;
@@ -144,6 +146,37 @@ describe("runQueue", () => {
     const { run, log } = fake(12);
     run.signal = AbortSignal.abort();
     await expect(runQueue(run)).resolves.toBe("stopped");
+    expect(log).toEqual([]);
+  });
+
+  /** The printer cannot be reached for the second job, as when its cover is still open. */
+  function notReady(connects: boolean, at: number) {
+    const printer = fake(12, { swapTo: [24, 24] });
+    const print = printer.run.print;
+    let calls = 0;
+    printer.run.print = (tapeMm, labels, onProgress, onConnected) => {
+      if (++calls !== at) return print(tapeMm, labels, onProgress, onConnected);
+      if (connects) onConnected();
+      return Promise.reject(new PtouchError(connects ? "unconfirmed" : "disconnected", "gone"));
+    };
+    return printer;
+  }
+
+  it("asks again when the printer is not ready after a swap", async () => {
+    const { run, log } = notReady(false, 2);
+    await expect(runQueue(run)).resolves.toBe("done");
+    expect(log).toEqual(["print 12: a,a,b", "confirm 24", "confirm 24, found disconnected", "print 24: c"]);
+  });
+
+  it("does not offer to retry once the printer was connected", async () => {
+    const { run, log } = notReady(true, 2);
+    await expect(runQueue(run)).rejects.toThrow("gone");
+    expect(log).toEqual(["print 12: a,a,b", "confirm 24"]);
+  });
+
+  it("fails at once when the printer cannot be reached to begin with", async () => {
+    const { run, log } = notReady(false, 1);
+    await expect(runQueue(run)).rejects.toThrow("gone");
     expect(log).toEqual([]);
   });
 });
