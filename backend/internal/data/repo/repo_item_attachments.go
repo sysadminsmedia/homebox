@@ -275,6 +275,94 @@ func (r *AttachmentRepo) GetFullPath(relativePath string) string {
 	return r.fullPath(relativePath)
 }
 
+// ComputeContentPath computes the exact content-addressed relative blob path
+// and hex blake3 key used by UploadFile for deduplication checks.
+func (r *AttachmentRepo) ComputeContentPath(gid uuid.UUID, content []byte) (string, string) {
+	hashOut := make([]byte, 32)
+	blake3.DeriveKey(gid.String(), content, hashOut)
+	hashHex := fmt.Sprintf("%x", hashOut)
+	return r.path(gid, hashHex), hashHex
+}
+
+// FindByEntityAndPath returns an existing attachment row on the specified entity
+// and group whose stored relative path matches relPath, or nil if none exists.
+func (r *AttachmentRepo) FindByEntityAndPath(ctx context.Context, gid, entityID uuid.UUID, relPath string) (*ent.Attachment, error) {
+	att, err := r.db.Attachment.Query().
+		Where(
+			attachment.Path(relPath),
+			attachment.HasEntityWith(entity.ID(entityID), entity.HasGroupWith(group.ID(gid))),
+		).
+		WithThumbnail().
+		First(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return att, nil
+}
+
+// UpdateMetadata partially updates an attachment's title, type, and/or primary
+// status within the given group and entity, leaving nil fields unchanged.
+func (r *AttachmentRepo) UpdateMetadata(ctx context.Context, gid, entityID, id uuid.UUID, title *string, typ *string, primary *bool) (*ent.Attachment, error) {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	existing, err := tx.Attachment.Query().
+		Where(
+			attachment.ID(id),
+			attachment.HasEntityWith(entity.ID(entityID), entity.HasGroupWith(group.ID(gid))),
+		).
+		Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	nextType := existing.Type
+	if typ != nil {
+		nextType = attachment.Type(*typ)
+	}
+	nextPrimary := existing.Primary
+	if primary != nil {
+		nextPrimary = *primary
+	}
+	if nextType != attachment.TypePhoto {
+		nextPrimary = false
+	}
+
+	upd := tx.Attachment.UpdateOneID(id).
+		SetType(nextType).
+		SetPrimary(nextPrimary)
+	if title != nil {
+		upd.SetTitle(*title)
+	}
+	if _, err := upd.Save(ctx); err != nil {
+		return nil, err
+	}
+
+	if nextType == attachment.TypePhoto && nextPrimary {
+		if err := tx.Attachment.Update().
+			Where(
+				attachment.HasEntityWith(entity.ID(entityID), entity.HasGroupWith(group.ID(gid))),
+				attachment.IDNEQ(id),
+				attachment.TypeEQ(attachment.TypePhoto),
+			).
+			SetPrimary(false).
+			Exec(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return r.Get(ctx, gid, id)
+}
+
 func (r *AttachmentRepo) GetConnString() string {
 	// Handle the default case for file storage
 	// which is file:///./ meaning relative to the current working directory

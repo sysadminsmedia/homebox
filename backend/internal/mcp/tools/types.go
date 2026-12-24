@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
@@ -54,26 +55,60 @@ type ToolContentResult struct {
 	Binaries    []BinaryContent
 }
 
+// StructuredError carries a machine-readable error code and optional retry/detail
+// metadata so MCP clients can branch programmatically on failures.
+type StructuredError struct {
+	Code              string         `json:"code"`
+	Message           string         `json:"error"`
+	RetryAfterSeconds int            `json:"retryAfterSeconds,omitempty"`
+	Details           map[string]any `json:"details,omitempty"`
+}
+
+func (e *StructuredError) Error() string {
+	return e.Message
+}
+
+func NewStructuredError(code, msg string, details ...map[string]any) *StructuredError {
+	se := &StructuredError{Code: code, Message: msg}
+	if len(details) > 0 && details[0] != nil {
+		se.Details = details[0]
+	}
+	return se
+}
+
+// ToolAnnotations mirrors MCP 2025-06-18 tool annotation hints.
+type ToolAnnotations struct {
+	ReadOnly    bool
+	Destructive bool
+	Idempotent  bool
+	OpenWorld   bool
+}
+
 // Config holds runtime settings needed by tool handlers.
 type Config struct {
-	Readonly               bool
-	AppsEnabled            bool
-	WebURL                 string
-	AppBase                string
-	LabelBrandingText      string
-	MaxBulkActionItems     int
-	CodemodeTimeoutSeconds int
-	CodemodeMaxCalls       int
-	CodemodeMaxLogBytes    int
-	CodemodeMaxResultBytes int
-	AllowRegistration      bool
-	AllowLocalLogin        bool
-	Demo                   bool
-	NotifierConfig         *config.NotifierConf
+	Readonly                 bool
+	AppsEnabled              bool
+	WebURL                   string
+	AppBase                  string
+	LabelBrandingText        string
+	MaxBulkActionItems       int
+	MaxUploadBytes           int64
+	MaxInlineAttachmentBytes int64
+	CodemodeTimeoutSeconds   int
+	CodemodeMaxCalls         int
+	CodemodeMaxLogBytes      int
+	CodemodeMaxResultBytes   int
+	AllowRegistration        bool
+	AllowLocalLogin          bool
+	Demo                     bool
+	NotifierConfig           *config.NotifierConf
 	// RegisterAttempt and NotifierTestAttempt apply the REST API's per-client
 	// rate limits, returning an error once a limit is reached. Both may be nil.
 	RegisterAttempt     func(ctx context.Context) error
 	NotifierTestAttempt func(ctx context.Context) error
+	// ToolAttempt optionally enforces a per-user/IP rate limit for MCP tool
+	// calls. When throttled it returns a non-nil err and suggested retry delay.
+	ToolAttempt func(ctx context.Context, toolName string, write bool) (time.Duration, error)
 }
 
 // ToolUIMeta describes MCP Apps (io.modelcontextprotocol/ui) metadata for a tool.
@@ -97,11 +132,49 @@ func (u *ToolUIMeta) IsAppOnly() bool {
 
 // Env holds the shared Homebox services and repositories passed to tool handlers.
 const (
-	keyDescription = "description"
-	keyParentID    = "parentId"
-	keyTagIDs      = "tagIds"
-	resUpdated     = "updated"
-	resDeleted     = "deleted"
+	keyDescription                       = "description"
+	keyParentID                          = "parentId"
+	keyTagIDs                            = "tagIds"
+	keyLocationID                        = "locationId"
+	keyEntityTypeID                      = "entityTypeId"
+	keyItemID                            = "itemId"
+	keyIfUpdatedAt                       = "ifUpdatedAt"
+	keyDryRun                            = "dryRun"
+	keyIncludeArchived                   = "includeArchived"
+	keyIsLocation                        = "isLocation"
+	keyItems                             = "items"
+	keyCount                             = "count"
+	keyInsured                           = "insured"
+	keyArchived                          = "archived"
+	keyLifetimeWarranty                  = "lifetimeWarranty"
+	keyEstimatedMarketValue              = "estimatedMarketValue"
+	keyEstimatedMarketValueDate          = "estimatedMarketValueDate"
+	keyEstimatedMarketValueJustification = "estimatedMarketValueJustification"
+	keyTotal                             = "total"
+	keyQuantity                          = "quantity"
+	keySerialNumber                      = "serialNumber"
+	keyManufacturer                      = "manufacturer"
+	keyPurchasePrice                     = "purchasePrice"
+	keyPurchaseFrom                      = "purchaseFrom"
+	keyPurchaseDate                      = "purchaseDate"
+	keyNotes                             = "notes"
+	keyWarrantyDetails                   = "warrantyDetails"
+	keyWarrantyExpires                   = "warrantyExpires"
+	keyUpdatedAt                         = "updatedAt"
+	labelNone                            = "(none)"
+	schemaTypeArray                      = "array"
+	schemaTypeObject                     = "object"
+	schemaTypeString                     = "string"
+	schemaKeyProperties                  = "properties"
+	attTypeAttachment                    = "attachment"
+	fieldTypeBoolean                     = "boolean"
+	fieldTypeNumber                      = "number"
+	errCodeConflict                      = "conflict"
+	errCodeError                         = "error"
+	errCodeValidation                    = "validation_error"
+	errCodeNotFound                      = "not_found"
+	resUpdated                           = "updated"
+	resDeleted                           = "deleted"
 )
 
 type Env struct {
@@ -115,6 +188,7 @@ type ToolDef struct {
 	Name         string
 	Description  string
 	Write        bool
+	Annotations  *ToolAnnotations
 	InputSchema  map[string]any
 	OutputSchema map[string]any
 	UI           *ToolUIMeta
@@ -126,8 +200,8 @@ func schemaObj(props map[string]any, required ...string) map[string]any {
 		props = map[string]any{}
 	}
 	s := map[string]any{
-		"type":       "object",
-		"properties": props,
+		"type":              schemaTypeObject,
+		schemaKeyProperties: props,
 	}
 	if len(required) > 0 {
 		s["required"] = required
@@ -136,7 +210,7 @@ func schemaObj(props map[string]any, required ...string) map[string]any {
 }
 
 func propStr(desc string) map[string]any {
-	p := map[string]any{"type": "string"}
+	p := map[string]any{"type": schemaTypeString}
 	if desc != "" {
 		p[keyDescription] = desc
 	}
@@ -145,7 +219,7 @@ func propStr(desc string) map[string]any {
 
 func propSafeID(desc string) map[string]any {
 	p := map[string]any{
-		"type":      "string",
+		"type":      schemaTypeString,
 		"minLength": 1,
 		"pattern":   `^[A-Za-z0-9-]+$`,
 	}
@@ -158,7 +232,7 @@ func propSafeID(desc string) map[string]any {
 // propNullableID is an ID property where an explicit null clears the value.
 func propNullableID(desc string) map[string]any {
 	p := propSafeID(desc)
-	p["type"] = []string{"string", "null"}
+	p["type"] = []string{schemaTypeString, "null"}
 	return p
 }
 
@@ -169,7 +243,7 @@ func isNull(args map[string]any, key string) bool {
 }
 
 func propNum(desc string) map[string]any {
-	p := map[string]any{"type": "number"}
+	p := map[string]any{"type": fieldTypeNumber}
 	if desc != "" {
 		p[keyDescription] = desc
 	}
@@ -191,7 +265,39 @@ func propInt(desc string, minVal, maxVal *int) map[string]any {
 }
 
 func propBool(desc string) map[string]any {
-	p := map[string]any{"type": "boolean"}
+	p := map[string]any{"type": fieldTypeBoolean}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableNum(desc string) map[string]any {
+	p := map[string]any{"type": []string{fieldTypeNumber, "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableStr(desc string) map[string]any {
+	p := map[string]any{"type": []string{schemaTypeString, "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propNullableBool(desc string) map[string]any {
+	p := map[string]any{"type": []string{fieldTypeBoolean, "null"}}
+	if desc != "" {
+		p[keyDescription] = desc
+	}
+	return p
+}
+
+func propEnum(desc string, values ...string) map[string]any {
+	p := map[string]any{"type": schemaTypeString, "enum": values}
 	if desc != "" {
 		p[keyDescription] = desc
 	}
@@ -200,8 +306,8 @@ func propBool(desc string) map[string]any {
 
 func propStrArray(desc string, maxItems int) map[string]any {
 	p := map[string]any{
-		"type":  "array",
-		"items": map[string]any{"type": "string"},
+		"type":   schemaTypeArray,
+		keyItems: map[string]any{"type": schemaTypeString},
 	}
 	if desc != "" {
 		p[keyDescription] = desc

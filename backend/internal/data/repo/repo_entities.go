@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -86,12 +87,13 @@ type (
 	}
 
 	EntityFieldData struct {
-		ID           uuid.UUID `json:"id,omitempty"`
-		Type         string    `json:"type"         validate:"entity_field_type"`
-		Name         string    `json:"name"         validate:"required,max_bytes=255"`
-		TextValue    string    `json:"textValue"    validate:"max_bytes=500"`
-		NumberValue  int       `json:"numberValue"`
-		BooleanValue bool      `json:"booleanValue"`
+		ID           uuid.UUID  `json:"id,omitempty"`
+		Type         string     `json:"type"                validate:"entity_field_type"`
+		Name         string     `json:"name"                validate:"required,max_bytes=255"`
+		TextValue    string     `json:"textValue"           validate:"max_bytes=500"`
+		NumberValue  int        `json:"numberValue"`
+		BooleanValue bool       `json:"booleanValue"`
+		TimeValue    *FieldTime `json:"timeValue,omitempty"`
 	}
 
 	EntityCreate struct {
@@ -330,9 +332,43 @@ var (
 	mapEntitiesOutErr = mapTEachErrFunc(mapEntityOut)
 )
 
+// FieldTime is a JSON-friendly timestamp for EntityFieldData that accepts
+// null, empty string (""), YYYY-MM-DD, RFC3339, or RFC3339Nano without failing
+// legacy clients that send "" for unused timeValue fields.
+type FieldTime struct {
+	time.Time
+}
+
+func (ft *FieldTime) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "null" || s == `""` {
+		ft.Time = time.Time{}
+		return nil
+	}
+	unquoted := strings.Trim(s, `"`)
+	if unquoted == "" {
+		ft.Time = time.Time{}
+		return nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, unquoted); err == nil {
+			ft.Time = t.UTC()
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid timeValue %q", unquoted)
+}
+
+func (ft FieldTime) MarshalJSON() ([]byte, error) {
+	if ft.IsZero() {
+		return []byte("null"), nil
+	}
+	return []byte(`"` + ft.UTC().Format(time.RFC3339) + `"`), nil
+}
+
 func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 	return lo.Map(fields, func(f *ent.EntityField, _ int) EntityFieldData {
-		return EntityFieldData{
+		d := EntityFieldData{
 			ID:           f.ID,
 			Type:         f.Type.String(),
 			Name:         f.Name,
@@ -340,6 +376,11 @@ func mapEntityFields(fields []*ent.EntityField) []EntityFieldData {
 			NumberValue:  f.NumberValue,
 			BooleanValue: f.BooleanValue,
 		}
+		if f.Type == entityfield.TypeTime && !f.TimeValue.IsZero() {
+			t := FieldTime{Time: f.TimeValue.UTC()}
+			d.TimeValue = &t
+		}
+		return d
 	})
 }
 
@@ -1291,6 +1332,9 @@ func (r *EntityRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]EntityO
 		}).
 		WithEntityType().
 		WithFields().
+		WithAttachments(func(aq *ent.AttachmentQuery) {
+			aq.WithThumbnail()
+		}).
 		All(ctx))
 	if err != nil {
 		recordSpanError(span, err)
@@ -1497,6 +1541,12 @@ func (r *EntityRepository) Create(ctx context.Context, gid uuid.UUID, data Entit
 			builder.SetNumberValue(field.NumberValue)
 		case "boolean":
 			builder.SetBooleanValue(field.BooleanValue)
+		case "time":
+			if field.TimeValue != nil {
+				builder.SetTimeValue(field.TimeValue.Time)
+			} else {
+				builder.SetTimeValue(time.Time{})
+			}
 		default:
 			builder.SetTextValue(field.TextValue)
 		}
@@ -1937,7 +1987,7 @@ func (r *EntityRepository) WipeInventory(ctx context.Context, gid uuid.UUID, wip
 	return deleted, nil
 }
 
-func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, data EntityUpdate) (EntityOut, error) {
+func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, data EntityUpdate) (EntityOut, error) { //nolint:gocyclo // updates all entity fields, edges, and custom fields
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.UpdateByGroup",
 		trace.WithAttributes(
 			attribute.String("group.id", gid.String()),
@@ -2145,14 +2195,19 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	// Update Existing Fields
 	for _, f := range data.Fields {
 		if f.ID == uuid.Nil {
-			_, err = r.db.EntityField.Create().
+			create := r.db.EntityField.Create().
 				SetEntityID(data.ID).
 				SetType(entityfield.Type(f.Type)).
 				SetName(f.Name).
 				SetTextValue(f.TextValue).
 				SetNumberValue(f.NumberValue).
-				SetBooleanValue(f.BooleanValue).
-				Save(fieldsCtx)
+				SetBooleanValue(f.BooleanValue)
+			if f.TimeValue != nil {
+				create.SetTimeValue(f.TimeValue.Time)
+			} else if entityfield.Type(f.Type) == entityfield.TypeTime {
+				create.SetTimeValue(time.Time{})
+			}
+			_, err = create.Save(fieldsCtx)
 			if err != nil {
 				recordSpanError(fieldsSpan, err)
 				fieldsSpan.End()
@@ -2160,6 +2215,7 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 				return EntityOut{}, err
 			}
 			createdFields++
+			continue
 		}
 
 		opt := r.db.EntityField.Update().
@@ -2172,6 +2228,11 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 			SetTextValue(f.TextValue).
 			SetNumberValue(f.NumberValue).
 			SetBooleanValue(f.BooleanValue)
+		if f.TimeValue != nil {
+			opt.SetTimeValue(f.TimeValue.Time)
+		} else if entityfield.Type(f.Type) == entityfield.TypeTime {
+			opt.SetTimeValue(time.Time{})
+		}
 
 		_, err = opt.Save(fieldsCtx)
 		if err != nil {
@@ -2183,7 +2244,6 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 		updatedFields++
 
 		fieldIds.Remove(f.ID)
-		continue
 	}
 
 	deletedFields := 0
@@ -2215,6 +2275,42 @@ func (r *EntityRepository) UpdateByGroup(ctx context.Context, gid uuid.UUID, dat
 	out, err := r.GetOneByGroup(ctx, gid, data.ID)
 	recordSpanError(span, err)
 	return out, err
+}
+
+// ErrOptimisticConflict is returned when an atomic updated_at precondition fails.
+var ErrOptimisticConflict = errors.New("optimistic concurrency conflict: entity was modified concurrently")
+
+// ClaimEntityUpdate atomically checks that the entity's updated_at matches
+// expected (at millisecond precision) and bumps updated_at so concurrent
+// callers holding the same precondition cannot both pass.
+func (r *EntityRepository) ClaimEntityUpdate(ctx context.Context, gid, id uuid.UUID, expected time.Time) error {
+	base := expected.UTC().Truncate(time.Millisecond)
+	affected, err := r.db.Entity.Update().
+		Where(
+			entity.ID(id),
+			entity.HasGroupWith(group.ID(gid)),
+			entity.UpdatedAtGTE(base),
+			entity.UpdatedAtLT(base.Add(time.Millisecond)),
+		).
+		SetUpdatedAt(time.Now().UTC()).
+		Save(ctx)
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrOptimisticConflict
+	}
+	return nil
+}
+
+// TouchUpdatedAt bumps an entity's updated_at timestamp within the given group
+// so incremental sync consumers observe field and attachment mutations.
+func (r *EntityRepository) TouchUpdatedAt(ctx context.Context, gid, id uuid.UUID) error {
+	_, err := r.db.Entity.Update().
+		Where(entity.ID(id), entity.HasGroupWith(group.ID(gid))).
+		SetUpdatedAt(time.Now().UTC()).
+		Save(ctx)
+	return err
 }
 
 func (r *EntityRepository) GetAllZeroImportRef(ctx context.Context, gid uuid.UUID) ([]uuid.UUID, error) {
@@ -2691,7 +2787,7 @@ func (r *EntityRepository) SetPrimaryPhotos(ctx context.Context, gid uuid.UUID) 
 }
 
 // Duplicate creates a copy of an entity with configurable options for what data to copy.
-func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, options DuplicateOptions) (EntityOut, error) {
+func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, options DuplicateOptions) (EntityOut, error) { //nolint:gocyclo // copies entity, fields, attachments, and maintenance
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.Duplicate",
 		trace.WithAttributes(
 			attribute.String("group.id", gid.String()),
@@ -2825,14 +2921,19 @@ func (r *EntityRepository) Duplicate(ctx context.Context, gid, id uuid.UUID, opt
 			trace.WithAttributes(attribute.Int("fields.count", len(originalEntity.Fields))))
 		copied := 0
 		for _, field := range originalEntity.Fields {
-			_, err = tx.EntityField.Create().
+			fb := tx.EntityField.Create().
 				SetEntityID(newEntityID).
 				SetType(entityfield.Type(field.Type)).
 				SetName(field.Name).
 				SetTextValue(field.TextValue).
 				SetNumberValue(field.NumberValue).
-				SetBooleanValue(field.BooleanValue).
-				Save(fieldsCtx)
+				SetBooleanValue(field.BooleanValue)
+			if field.TimeValue != nil {
+				fb.SetTimeValue(field.TimeValue.Time)
+			} else if entityfield.Type(field.Type) == entityfield.TypeTime {
+				fb.SetTimeValue(time.Time{})
+			}
+			_, err = fb.Save(fieldsCtx)
 			if err != nil {
 				recordSpanError(fieldsSpan, err)
 				log.Warn().Err(err).Str("field_name", field.Name).Msg("failed to copy custom field during duplication")

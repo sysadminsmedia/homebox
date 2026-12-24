@@ -4,6 +4,11 @@ package tools
 func AllTools(env *Env) []ToolDef {
 	var all []ToolDef
 	all = append(all, itemTools(env)...)
+	all = append(all, attachmentTools(env)...)
+	all = append(all, customFieldTools(env)...)
+	all = append(all, inventoryTools(env)...)
+	all = append(all, bulkTools(env)...)
+	all = append(all, identityTools(env)...)
 	all = append(all, locationTools(env)...)
 	all = append(all, tagTools(env)...)
 	all = append(all, entityTypeTools(env)...)

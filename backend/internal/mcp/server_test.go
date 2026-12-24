@@ -15,7 +15,7 @@ const testSchemaTypeObject = "object"
 // The SDK runs handlers in its own goroutines, so an unrecovered panic would
 // take down the whole server.
 func TestToolHandlerRecoversPanics(t *testing.T) {
-	handler := toolHandler(tools.ToolDef{
+	handler := toolHandler(nil, tools.ToolDef{
 		Name:        "test_panics",
 		InputSchema: map[string]any{"type": testSchemaTypeObject},
 		Handler: func(context.Context, map[string]any) (any, error) {

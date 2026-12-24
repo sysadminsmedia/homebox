@@ -321,7 +321,7 @@ func TestMCPItemsUpdateMarketValue(t *testing.T) {
 	id := o.item("Drill", o.location("Garage", uuid.Nil))
 
 	o.ok("items_update", map[string]any{
-		"id": id, "estimatedMarketValue": 40, "estimatedMarketValueDate": "2026-05-01",
+		"id": id, testKeyEMV: 40, testKeyEMVDate: "2026-05-01",
 		"estimatedMarketValueJustification": "recent sales",
 	})
 	// An update that does not mention the value leaves it alone.
@@ -332,7 +332,7 @@ func TestMCPItemsUpdateMarketValue(t *testing.T) {
 	assert.Equal(t, "2026-05-01", got.EstimatedMarketValueDate.String())
 	assert.Equal(t, "recent sales", got.EstimatedMarketValueJustification)
 
-	o.ok("items_update", map[string]any{"id": id, "estimatedMarketValue": nil, "estimatedMarketValueDate": ""})
+	o.ok("items_update", map[string]any{"id": id, testKeyEMV: nil, testKeyEMVDate: ""})
 	got = o.entity(id)
 	assert.Nil(t, got.EstimatedMarketValue)
 	assert.True(t, got.EstimatedMarketValueDate.Time().IsZero())
@@ -459,7 +459,7 @@ func TestMCPReportingAndDates(t *testing.T) {
 	box := o.item("Box", garage)
 	nested := o.item("Nested", box)
 
-	o.ok("items_update", map[string]any{"id": nested, "purchasePrice": 10, "purchaseTime": "2025-03-04"})
+	o.ok("items_update", map[string]any{"id": nested, testKeyPurchasePrice: 10, "purchaseTime": "2025-03-04"})
 	assert.Equal(t, "2025-03-04", o.entity(nested).PurchaseDate.String())
 	o.fails("items_update", map[string]any{"id": nested, "purchaseDate": "last spring"}, "invalid date")
 

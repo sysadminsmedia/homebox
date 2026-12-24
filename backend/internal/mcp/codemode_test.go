@@ -447,12 +447,13 @@ func TestBuildServerRegistersCodemodeTools(t *testing.T) {
 
 func TestMCPConfValidateCodemodeBounds(t *testing.T) {
 	valid := config.MCPConf{
-		MaxBulkActionItems:     500,
-		BodyLimitBytes:         1024,
-		CodemodeTimeoutSeconds: 30,
-		CodemodeMaxCalls:       100,
-		CodemodeMaxLogBytes:    65536,
-		CodemodeMaxResultBytes: 1048576,
+		MaxBulkActionItems:       500,
+		BodyLimitBytes:           1024,
+		MaxInlineAttachmentBytes: 20 * 1024 * 1024,
+		CodemodeTimeoutSeconds:   30,
+		CodemodeMaxCalls:         100,
+		CodemodeMaxLogBytes:      65536,
+		CodemodeMaxResultBytes:   1048576,
 	}
 	require.NoError(t, valid.Validate())
 

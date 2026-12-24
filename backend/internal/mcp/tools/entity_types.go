@@ -29,7 +29,7 @@ func entityTypeTools(env *Env) []ToolDef {
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"name":              propStr(""),
-				"isLocation":        propBool(""),
+				keyIsLocation:       propBool(""),
 				"icon":              propStr(""),
 				"defaultTemplateId": propSafeID(""),
 			}, "name"),
@@ -52,7 +52,7 @@ func entityTypeTools(env *Env) []ToolDef {
 			InputSchema: schemaObj(map[string]any{
 				"id":                propSafeID(""),
 				"name":              propStr(""),
-				"isLocation":        propBool(""),
+				keyIsLocation:       propBool(""),
 				"icon":              propStr(""),
 				"defaultTemplateId": propNullableID("Template UUID; null removes the default template"),
 			}, "id"),

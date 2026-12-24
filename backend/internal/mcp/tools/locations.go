@@ -9,7 +9,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
-func locationTools(env *Env) []ToolDef {
+func locationTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool registration
 	return []ToolDef{
 		{
 			Name:        "locations_list",
@@ -29,10 +29,13 @@ func locationTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "locations_tree",
-			Description: "Get the hierarchical location tree (optionally including items).",
+			Description: "Get the hierarchical location tree (optionally including items or enriched metadata: parentId, assetId, canonical path, direct and subtree counts).",
 			Write:       false,
+			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"withItems": propBool("Include items inside locations"),
+				"withItems":        propBool("Include items inside locations"),
+				"includeMetadata":  propBool("When true, enrich each node with parentId, assetId, canonical path, directCount, and subtreeCount"),
+				keyIncludeArchived: propBool("When includeMetadata is true, include archived items in counts (default false)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -40,7 +43,74 @@ func locationTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				wi, _ := getBool(args, "withItems")
-				return env.Repos.Entities.Tree(ctx, sc.GID, repo.TreeQuery{WithItems: wi})
+				tree, err := env.Repos.Entities.Tree(ctx, sc.GID, repo.TreeQuery{WithItems: wi})
+				if err != nil {
+					return nil, err
+				}
+				includeMeta, _ := getBool(args, "includeMetadata")
+				if !includeMeta {
+					return tree, nil
+				}
+				includeArchived, _ := getBool(args, keyIncludeArchived)
+				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
+				if err != nil {
+					return nil, err
+				}
+				byID := indexEntities(entities)
+				directCounts := map[uuid.UUID]int{}
+				for _, e := range entities {
+					if isLocationEntity(e) || (!includeArchived && e.Archived) {
+						continue
+					}
+					if loc := effectiveLocation(byID, e); loc != nil {
+						directCounts[loc.ID]++
+					}
+				}
+				type enrichedNode struct {
+					ID           string          `json:"id"`
+					ParentID     string          `json:"parentId,omitempty"`
+					AssetID      string          `json:"assetId,omitempty"`
+					Name         string          `json:"name"`
+					Type         string          `json:"type"`
+					Path         string          `json:"path"`
+					DirectCount  int             `json:"directCount"`
+					SubtreeCount int             `json:"subtreeCount"`
+					Children     []*enrichedNode `json:"children"`
+				}
+				var enrich func(n *repo.TreeItem, prefix string) *enrichedNode
+				enrich = func(n *repo.TreeItem, prefix string) *enrichedNode {
+					p := n.Name
+					if prefix != "" {
+						p = prefix + " / " + n.Name
+					}
+					out := &enrichedNode{
+						ID:          n.ID.String(),
+						Name:        n.Name,
+						Type:        n.Type,
+						Path:        p,
+						DirectCount: directCounts[n.ID],
+						Children:    make([]*enrichedNode, 0, len(n.Children)),
+					}
+					if e, ok := byID[n.ID]; ok {
+						if e.Parent != nil {
+							out.ParentID = e.Parent.ID.String()
+						}
+						out.AssetID = e.AssetID.String()
+					}
+					subtree := out.DirectCount
+					for _, ch := range n.Children {
+						cn := enrich(ch, p)
+						out.Children = append(out.Children, cn)
+						subtree += cn.SubtreeCount
+					}
+					out.SubtreeCount = subtree
+					return out
+				}
+				out := make([]*enrichedNode, 0, len(tree))
+				for i := range tree {
+					out = append(out, enrich(&tree[i], ""))
+				}
+				return out, nil
 			},
 		},
 		{
