@@ -1,0 +1,200 @@
+import { describe, expect, test } from "vitest";
+import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-contracts";
+import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
+import { draftFrom } from "./fields";
+import { findBoxEntities, type BoxApi } from "./match";
+import { createScanGuard, resolveScan, scannedDraft } from "./scan";
+
+type Entry = { id: string; code?: string; raw?: string; location?: boolean };
+
+const fieldsOf = (e: Entry) =>
+  [
+    ["Box Code", e.code],
+    ["Box Code Raw Value", e.raw],
+  ].flatMap(([name, textValue]) => (textValue ? [{ name, type: "text", textValue }] : []));
+
+/** Matches the server: exact values, any of them, items unless locations are asked for. */
+function fakeApi(entries: Entry[]): BoxApi {
+  return {
+    async getAll(q) {
+      const items = entries.filter(
+        e => !!e.location === !!q.isLocation && fieldsOf(e).some(f => q.fields!.includes(`${f.name}=${f.textValue}`))
+      );
+      return { data: { items: items as unknown as EntitySummary[] }, error: false };
+    },
+    async get(id) {
+      return { data: { fields: fieldsOf(entries.find(e => e.id === id)!) as never }, error: false };
+    },
+    fields: {
+      async getAllValues() {
+        return { data: [...new Set(entries.flatMap(e => (e.code ? [e.code] : [])))], error: false };
+      },
+    },
+  };
+}
+
+const ids = async (result: Promise<EntitySummary[]>) => (await result).map(e => e.id).sort();
+
+describe("matching modes", () => {
+  const api = fakeApi([
+    { id: "scanned", code: "A1", raw: "L|A1" },
+    { id: "typed", code: "a1" },
+    { id: "crate", code: "A1", location: true },
+    { id: "renamed", code: "Z", raw: "L|B2" },
+    { id: "coded", code: "B2" },
+    { id: "other", code: "C3" },
+  ]);
+  const scan = { raw: "L|A1", codes: ["A1"] };
+
+  test("compatible includes the whole box of a raw match", async () => {
+    expect(await ids(findBoxEntities(api, scan, "compatible"))).toEqual(["crate", "scanned", "typed"]);
+  });
+
+  test("compatible lets the raw match decide what the label means", async () => {
+    expect(await ids(findBoxEntities(api, { raw: "L|B2", codes: ["B2"] }, "compatible"))).toEqual(["renamed"]);
+  });
+
+  test("compatible falls back to the normalised code", async () => {
+    expect(await ids(findBoxEntities(api, { raw: "new", codes: [" c3 "] }, "compatible"))).toEqual(["other"]);
+  });
+
+  test("strict is the raw value only", async () => {
+    expect(await ids(findBoxEntities(api, scan, "strict"))).toEqual(["scanned"]);
+    expect(await ids(findBoxEntities(api, { raw: "A1", codes: ["A1"] }, "strict"))).toEqual([]);
+  });
+
+  test("code only ignores raw values", async () => {
+    expect(await ids(findBoxEntities(api, { raw: "L|B2", codes: ["B2"] }, "code"))).toEqual(["coded"]);
+  });
+
+  test("an API error is not reported as an empty box", async () => {
+    const broken = { ...api, getAll: async () => ({ data: { items: [] }, error: true }) };
+    await expect(findBoxEntities(broken, scan, "strict")).rejects.toThrow();
+  });
+});
+
+describe("scan resolution", () => {
+  const rules = [
+    {
+      id: "r",
+      name: "r",
+      enabled: true,
+      pattern: { type: "query" as const, host: "labels.example.com", path: "/box", param: "id" },
+      samples: [],
+    },
+  ];
+  const origin = "https://home.example.org";
+
+  test("this server's links open directly", () => {
+    expect(resolveScan(`${origin}/item/abc`, rules, origin)).toEqual({ kind: "navigate", path: "/item/abc" });
+  });
+
+  test("a configured label is a box, even though it is a web address", () => {
+    expect(resolveScan("https://labels.example.com/box?id=2ZQJ9", rules, origin)).toMatchObject({
+      kind: "box",
+      ruleMatched: true,
+      codes: ["2ZQJ9"],
+    });
+  });
+
+  test("another host's address is looked up first and can still be followed", () => {
+    expect(resolveScan("https://old.example.org/item/abc", rules, origin)).toMatchObject({
+      kind: "box",
+      ruleMatched: false,
+      path: "/item/abc",
+    });
+  });
+
+  test("a scan fills in the code and keeps the exact payload", () => {
+    const { draft, unknownUrl } = scannedDraft("https://labels.example.com/box?id=2ZQJ9", rules);
+    expect(draft.code).toBe("2ZQJ9");
+    expect(draft.anchor.raw).toBe("https://labels.example.com/box?id=2ZQJ9");
+    expect(unknownUrl).toBe(false);
+    expect(scannedDraft("https://unknown.example.com/q", rules).unknownUrl).toBe(true);
+  });
+
+  test("the guard ignores a label that led nowhere and stale lookups", () => {
+    const guard = createScanGuard();
+    const current = guard.ticket();
+    guard.markMissed("x");
+    expect(guard.shouldProcess("x")).toBe(false);
+    expect(guard.shouldProcess("y")).toBe(true);
+    guard.reset();
+    expect(current()).toBe(false);
+    expect(guard.shouldProcess("x")).toBe(true);
+  });
+});
+
+describe("bulk assignment", () => {
+  const entity = (id: string, raw: string, extra: Record<string, unknown> = {}) =>
+    ({
+      id,
+      name: id,
+      parent: { id: "p" },
+      locationId: "loc",
+      entityType: { id: "type" },
+      tags: [{ id: "t" }],
+      fields: [
+        { id: "c", name: "Colour", type: "text", textValue: "red" },
+        { id: "b", name: "Box Code", type: "text", textValue: "A1" },
+        { id: "r", name: "Box Code Raw Value", type: "text", textValue: raw },
+      ],
+      ...extra,
+    }) as unknown as EntityOut;
+
+  function bulkApi(entities: EntityOut[], children: Partial<EntitySummary>[] = []) {
+    const saved: EntityUpdate[] = [];
+    const api: BulkApi = {
+      get: async id => ({ data: entities.find(e => e.id === id)!, error: false }),
+      getAll: async () => ({ data: { items: children as EntitySummary[] }, error: false }),
+      update: async (_, body) => {
+        saved.push(body);
+        return { data: null, error: false };
+      },
+    };
+    return { api, saved };
+  }
+
+  test("round-trips parent, own location, type and tags", () => {
+    expect(toEntityUpdate(entity("a", "x"))).toMatchObject({
+      parentId: "p",
+      locationId: "loc",
+      entityTypeId: "type",
+      tagIds: ["t"],
+    });
+  });
+
+  test("entries sharing a code keep their own raw values", async () => {
+    const { api, saved } = bulkApi([entity("a", "one"), entity("b", "two")]);
+    const draft = draftFrom({ code: "A1", raw: "" });
+    expect(await applyBoxCode(api, [{ id: "a", name: "a" }], { draft })).toMatchObject({ updated: 0 });
+    expect(saved).toHaveLength(0);
+    expect(plannedPair({ code: "A1", raw: "two" }, { draft: draftFrom({ code: "B", raw: "" }) })).toEqual({
+      code: "B",
+      raw: "",
+    });
+  });
+
+  test("a scanned label is given to every entry", () => {
+    const draft = { code: "A1", anchor: { code: "A1", raw: "scan" } };
+    expect(plannedPair({ code: "A1", raw: "old" }, { draft })).toEqual({ code: "A1", raw: "scan" });
+  });
+
+  test("removal keeps unrelated fields", async () => {
+    const { api, saved } = bulkApi([entity("a", "one")]);
+    await applyBoxCode(api, [{ id: "a", name: "a" }], { remove: true });
+    expect(saved[0]!.fields.map(f => f.name)).toEqual(["Colour"]);
+  });
+
+  test("skips an entry whose save would move its children", async () => {
+    const synced = entity("a", "one", { syncChildEntityLocations: true });
+    const moved = bulkApi([synced], [{ id: "kid", location: { id: "elsewhere" } as EntitySummary }]);
+    expect(await applyBoxCode(moved.api, [{ id: "a", name: "a" }], { remove: true })).toMatchObject({
+      updated: 0,
+      skipped: ["a"],
+    });
+    expect(moved.saved).toHaveLength(0);
+    const following = bulkApi([synced], [{ id: "kid" }]);
+    expect(await applyBoxCode(following.api, [{ id: "a", name: "a" }], { remove: true })).toMatchObject({ updated: 1 });
+  });
+});

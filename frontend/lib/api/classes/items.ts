@@ -33,6 +33,7 @@ export type ItemsQuery = {
   onlyWithPhoto?: boolean;
   q?: string;
   fields?: string[];
+  isLocation?: boolean;
 };
 
 export type LocationsQuery = {
