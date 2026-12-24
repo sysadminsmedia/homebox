@@ -1015,6 +1015,13 @@ func createItemWithFullArgs(sc services.Context, env *Env, args map[string]any) 
 	if err != nil {
 		return repo.EntityOut{}, err
 	}
+	if in.ImportRef != "" {
+		if exists, _ := env.Repos.Entities.CheckRef(sc.Context, sc.GID, in.ImportRef); exists {
+			if existing, gErr := env.Repos.Entities.GetByRef(sc.Context, sc.GID, in.ImportRef); gErr == nil {
+				return existing, nil
+			}
+		}
+	}
 	created, err := env.Services.Entities.Create(sc, in)
 	if err != nil {
 		return repo.EntityOut{}, err
