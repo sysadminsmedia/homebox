@@ -26,7 +26,7 @@ type (
 		ID         uuid.UUID   `json:"id"`
 		Name       string      `json:"name"`
 		Quantity   float64     `json:"quantity"`
-		Value      *float64    `json:"value"      extensions:"x-nullable"`
+		Value      *float64    `json:"value"                extensions:"x-nullable"`
 		AsOf       types.Date  `json:"asOf"`
 		LocationID *uuid.UUID  `json:"locationId,omitempty" extensions:"x-nullable,x-omitempty"`
 		TagIDs     []uuid.UUID `json:"tagIds"`
@@ -51,7 +51,7 @@ type (
 	ValueSnapshot struct {
 		Date      string   `json:"date"      validate:"required,datetime=2006-01-02"`
 		Total     float64  `json:"total"     validate:"gte=0"`
-		Household *float64 `json:"household" validate:"omitempty,gte=0" extensions:"x-nullable"`
+		Household *float64 `json:"household" validate:"omitempty,gte=0"              extensions:"x-nullable"`
 		ItemCount int      `json:"itemCount" validate:"gte=0"`
 	}
 

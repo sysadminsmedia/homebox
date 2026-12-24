@@ -1080,6 +1080,12 @@ type sqlQuerier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+// sqlExecQuerier can both read and write, as a transaction can.
+type sqlExecQuerier interface {
+	sqlExecer
+	sqlQuerier
+}
+
 // boolColumns returns the columns of table that the destination database
 // stores as booleans.
 //
@@ -1223,6 +1229,18 @@ func valueToBool(v any) (bool, error) {
 	default:
 		return false, fmt.Errorf("cannot interpret %T as a boolean", v)
 	}
+}
+
+// insertImportRow inserts one archive row, skipping it when spec merges and the
+// group already has one with the same mergeKey value.
+func insertImportRow(ctx context.Context, db sqlExecQuerier, dialect string, spec tableSpec, gid uuid.UUID, row map[string]any) error {
+	if spec.mergeKey != "" {
+		exists, err := rowExists(ctx, db, dialect, spec, gid, row[spec.mergeKey])
+		if err != nil || exists {
+			return err
+		}
+	}
+	return insertRow(ctx, db, dialect, spec.name, row)
 }
 
 // rowExists reports whether the group already has a row in spec's table with
@@ -1479,16 +1497,7 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 					row[col] = nil
 				}
 			}
-			if spec.mergeKey != "" {
-				exists, err := rowExists(ctx, tx, s.dialect, spec, gid, row[spec.mergeKey])
-				if err != nil {
-					return nil, fmt.Errorf("insert %s: %w", spec.name, err)
-				}
-				if exists {
-					continue
-				}
-			}
-			if err := insertRow(ctx, tx, s.dialect, spec.name, row); err != nil {
+			if err := insertImportRow(ctx, tx, s.dialect, spec, gid, row); err != nil {
 				return nil, fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 		}

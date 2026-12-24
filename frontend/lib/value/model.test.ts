@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vitest";
 import type { ValueItem, ValueReport } from "../api/types/data-contracts";
-import { type Filters, buildIndex, filterItems, groupByLocation, groupByTag, summarize, toCsv } from "./model";
+import {
+  type Filters,
+  buildIndex,
+  filterItems,
+  groupByLocation,
+  groupByTag,
+  summarize,
+  toCsv,
+  treeOptions,
+} from "./model";
 
 const tag = (id: string, name: string, parentId?: string, isVehicle = false) => ({
   id,
@@ -171,4 +180,18 @@ test("toCsv quotes, neutralizes formulas in text and links under a sub-path", ()
     `"'=SUM(""A1"")","Home / Garage / Shelf","Tools","1","-2","2026-03-01","https://host/homebox/item/id1"`,
     `"'@x","","","1","","","https://host/homebox/item/id2"`,
   ]);
+});
+
+test("treeOptions lists each node under its parent, by name", () => {
+  expect(treeOptions(index.locations)).toEqual([
+    { id: "home", name: "Home", depth: 0 },
+    { id: "garage", name: "Garage", depth: 1 },
+    { id: "shelf", name: "Shelf", depth: 2 },
+    { id: "office", name: "Office", depth: 1 },
+  ]);
+  const cycle = new Map([
+    ["x", { id: "x", name: "X", parentId: "y" }],
+    ["y", { id: "y", name: "Y", parentId: "x" }],
+  ]);
+  expect(treeOptions(cycle)).toHaveLength(2);
 });

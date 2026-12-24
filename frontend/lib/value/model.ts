@@ -202,3 +202,26 @@ export function toCsv(index: Index, items: ValueItem[], baseUrl: string): string
   ];
   return rows.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
 }
+
+/** A tree flattened for a select: each node after its parent, siblings by name. */
+export function treeOptions(map: Map<string, { id: string; name: string; parentId?: string | null }>) {
+  const nodes = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const children = new Map<string, typeof nodes>();
+  for (const node of nodes) {
+    const parent = node.parentId && map.has(node.parentId) ? node.parentId : "";
+    children.set(parent, [...(children.get(parent) ?? []), node]);
+  }
+
+  const out: { id: string; name: string; depth: number }[] = [];
+  const seen = new Set<string>();
+  const visit = (node: (typeof nodes)[number], depth: number) => {
+    if (seen.has(node.id)) return;
+    seen.add(node.id);
+    out.push({ id: node.id, name: node.name, depth });
+    for (const child of children.get(node.id) ?? []) visit(child, depth + 1);
+  };
+  for (const root of children.get("") ?? []) visit(root, 0);
+  // Anything left is in a cycle and has no root; list it anyway.
+  for (const node of nodes) visit(node, 0);
+  return out;
+}
