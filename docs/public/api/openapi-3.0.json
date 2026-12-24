@@ -2960,6 +2960,45 @@
                 }
             }
         },
+        "/v1/public/contact": {
+            "get": {
+                "description": "Contact details to show on the login screen to someone who followed a link to an item. No authentication.",
+                "tags": [
+                    "Base"
+                ],
+                "summary": "Public contact details",
+                "parameters": [
+                    {
+                        "description": "Item or location ID from the link",
+                        "name": "entity",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Asset ID from the link",
+                        "name": "assetId",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/repo.PublicContact"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/qrcode": {
             "get": {
                 "security": [
@@ -5211,6 +5250,14 @@
             "ent.Group": {
                 "type": "object",
                 "properties": {
+                    "contact_details": {
+                        "description": "ContactDetails holds the value of the \"contact_details\" field.",
+                        "type": "string"
+                    },
+                    "contact_message": {
+                        "description": "ContactMessage holds the value of the \"contact_message\" field.",
+                        "type": "string"
+                    },
                     "created_at": {
                         "description": "CreatedAt holds the value of the \"created_at\" field.",
                         "type": "string"
@@ -6396,6 +6443,9 @@
                     "textValue": {
                         "type": "string"
                     },
+                    "timeValue": {
+                        "$ref": "#/components/schemas/repo.FieldTime"
+                    },
                     "type": {
                         "type": "string"
                     }
@@ -7338,9 +7388,23 @@
                     }
                 }
             },
+            "repo.FieldTime": {
+                "type": "object",
+                "properties": {
+                    "time.Time": {
+                        "type": "string"
+                    }
+                }
+            },
             "repo.Group": {
                 "type": "object",
                 "properties": {
+                    "contactDetails": {
+                        "type": "string"
+                    },
+                    "contactMessage": {
+                        "type": "string"
+                    },
                     "createdAt": {
                         "type": "string"
                     },
@@ -7401,6 +7465,19 @@
             "repo.GroupUpdate": {
                 "type": "object",
                 "properties": {
+                    "contactDetails": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "x-omitempty": true,
+                        "nullable": true
+                    },
+                    "contactMessage": {
+                        "description": "Nil leaves the stored value alone, so callers that only know about\nname and currency do not erase it.",
+                        "type": "string",
+                        "maxLength": 1000,
+                        "x-omitempty": true,
+                        "nullable": true
+                    },
                     "currency": {
                         "type": "string"
                     },
@@ -7900,6 +7977,17 @@
                     },
                     "total": {
                         "type": "integer"
+                    }
+                }
+            },
+            "repo.PublicContact": {
+                "type": "object",
+                "properties": {
+                    "details": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
                     }
                 }
             },

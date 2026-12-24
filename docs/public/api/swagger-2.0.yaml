@@ -649,6 +649,12 @@ definitions:
     type: object
   ent.Group:
     properties:
+      contact_details:
+        description: ContactDetails holds the value of the "contact_details" field.
+        type: string
+      contact_message:
+        description: ContactMessage holds the value of the "contact_message" field.
+        type: string
       created_at:
         description: CreatedAt holds the value of the "created_at" field.
         type: string
@@ -1487,6 +1493,8 @@ definitions:
         type: integer
       textValue:
         type: string
+      timeValue:
+        $ref: '#/definitions/repo.FieldTime'
       type:
         type: string
     required:
@@ -2162,8 +2170,17 @@ definitions:
       userId:
         type: string
     type: object
+  repo.FieldTime:
+    properties:
+      time.Time:
+        type: string
+    type: object
   repo.Group:
     properties:
+      contactDetails:
+        type: string
+      contactMessage:
+        type: string
       createdAt:
         type: string
       currency:
@@ -2203,6 +2220,19 @@ definitions:
     type: object
   repo.GroupUpdate:
     properties:
+      contactDetails:
+        maxLength: 500
+        type: string
+        x-nullable: true
+        x-omitempty: true
+      contactMessage:
+        description: |-
+          Nil leaves the stored value alone, so callers that only know about
+          name and currency do not erase it.
+        maxLength: 1000
+        type: string
+        x-nullable: true
+        x-omitempty: true
       currency:
         type: string
       name:
@@ -2546,6 +2576,13 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  repo.PublicContact:
+    properties:
+      details:
+        type: string
+      message:
+        type: string
     type: object
   repo.TagCreate:
     properties:
@@ -4876,6 +4913,29 @@ paths:
       summary: Search EAN from Barcode
       tags:
       - Items
+  /v1/public/contact:
+    get:
+      description: Contact details to show on the login screen to someone who followed
+        a link to an item. No authentication.
+      parameters:
+      - description: Item or location ID from the link
+        in: query
+        name: entity
+        type: string
+      - description: Asset ID from the link
+        in: query
+        name: assetId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.PublicContact'
+      summary: Public contact details
+      tags:
+      - Base
   /v1/qrcode:
     get:
       parameters:
