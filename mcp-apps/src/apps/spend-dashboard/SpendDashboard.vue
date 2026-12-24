@@ -158,8 +158,11 @@ async function refreshSummary() {
   }
 }
 
+let drillRequestSeq = 0;
+
 async function onSelectBucket(bucket: SpendBucket) {
   if (!canDrillDown(bucket)) return;
+  const reqId = ++drillRequestSeq;
   drillBucket.value = bucket;
   drillDim.value = activeDim.value;
   drillItems.value = [];
@@ -167,13 +170,18 @@ async function onSelectBucket(bucket: SpendBucket) {
   drillLoading.value = true;
   localError.value = null;
   try {
+    // Use the last applied filters from baseArgs (not unapplied date input edits).
     const args: Record<string, unknown> = {
       dimension: activeDim.value,
       key: bucket.key,
       limit: 25,
     };
-    if (startDate.value) args.startDate = startDate.value;
-    if (endDate.value) args.endDate = endDate.value;
+    if (typeof baseArgs.value.startDate === "string" && baseArgs.value.startDate) {
+      args.startDate = baseArgs.value.startDate;
+    }
+    if (typeof baseArgs.value.endDate === "string" && baseArgs.value.endDate) {
+      args.endDate = baseArgs.value.endDate;
+    }
     if (Array.isArray(baseArgs.value.locationIds) && baseArgs.value.locationIds.length > 0) {
       args.locationIds = baseArgs.value.locationIds;
     }
@@ -181,12 +189,16 @@ async function onSelectBucket(bucket: SpendBucket) {
       args.tagIds = baseArgs.value.tagIds;
     }
     const res = await callTool<{ items: DrillItem[]; total: number }>("reporting_spend_items", args);
+    if (reqId !== drillRequestSeq) return;
     drillItems.value = res.items ?? [];
     drillTotal.value = res.total ?? drillItems.value.length;
   } catch (err) {
+    if (reqId !== drillRequestSeq) return;
     localError.value = err instanceof Error ? err.message : String(err);
   } finally {
-    drillLoading.value = false;
+    if (reqId === drillRequestSeq) {
+      drillLoading.value = false;
+    }
   }
 }
 
@@ -379,9 +391,15 @@ const tabs: Array<{ id: Dimension; label: string; icon: typeof MapPin }> = [
                 fill="hsl(var(--card))"
                 stroke="currentColor"
                 stroke-width="2"
+                role="button"
+                tabindex="0"
+                :aria-label="`${pt.bucket.label}: ${formatMoney(pt.bucket.total, currency)}`"
                 class="cursor-pointer transition-all"
                 @mouseenter="hoveredBucket = pt.bucket"
                 @mouseleave="hoveredBucket = null"
+                @click="onSelectBucket(pt.bucket)"
+                @keydown.enter.prevent="onSelectBucket(pt.bucket)"
+                @keydown.space.prevent="onSelectBucket(pt.bucket)"
               />
               <text
                 :x="pt.x"

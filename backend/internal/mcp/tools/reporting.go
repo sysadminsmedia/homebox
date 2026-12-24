@@ -49,18 +49,16 @@ func parseSpendFilter(args map[string]any) (spendFilter, error) {
 }
 
 // resolveEffectiveLocation resolves an entity's effective location from the
-// in-memory GetAll result. GetAll populates the embedded EntitySummary.Location
-// (not the outer shadowed EntityOut.Location), so we check EntitySummary.Location
-// first, then walk parent pointers to the nearest location ancestor or override.
+// in-memory GetAll result, matching Homebox's resolveEntityLocation semantics:
+// use the entity's own location override (from EntitySummary.Location, since
+// GetAll does not populate the outer shadowed EntityOut.Location), then walk
+// parent pointers to the nearest ancestor whose EntityType.IsLocation is true.
 func resolveEffectiveLocation(ent repo.EntityOut, byID map[uuid.UUID]repo.EntityOut) (uuid.UUID, string) {
-	summaryLoc := func(e repo.EntityOut) *repo.EntitySummary {
-		if e.Location != nil {
-			return e.Location
-		}
-		return e.EntitySummary.Location
+	if ent.Location != nil {
+		return ent.Location.ID, ent.Location.Name
 	}
-	if loc := summaryLoc(ent); loc != nil {
-		return loc.ID, loc.Name
+	if ent.EntitySummary.Location != nil {
+		return ent.EntitySummary.Location.ID, ent.EntitySummary.Location.Name
 	}
 	if ent.LocationID != nil {
 		if loc, ok := byID[*ent.LocationID]; ok {
@@ -81,14 +79,6 @@ func resolveEffectiveLocation(ent repo.EntityOut, byID map[uuid.UUID]repo.Entity
 		}
 		if parent.EntityType != nil && parent.EntityType.IsLocation {
 			return parent.ID, parent.Name
-		}
-		if loc := summaryLoc(parent); loc != nil {
-			return loc.ID, loc.Name
-		}
-		if parent.LocationID != nil {
-			if loc, ok := byID[*parent.LocationID]; ok {
-				return loc.ID, loc.Name
-			}
 		}
 		cur = parent
 	}

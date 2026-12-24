@@ -536,6 +536,64 @@ func TestMCPRegressionFixes(t *testing.T) {
 	require.Equal(t, "Holiday Lights", drillResp.Result.StructuredContent.Items[0].Name)
 	require.Equal(t, "Attic", drillResp.Result.StructuredContent.Items[0].LocationName)
 
+	// Child inside a box overridden to Attic (without its own override) inherits Garage,
+	// matching Homebox's resolveEntityLocation semantics.
+	overriddenBox, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:       "Overridden Box",
+		Quantity:   1,
+		ParentID:   box.ID,
+		LocationID: attic.ID,
+	})
+	require.NoError(t, err)
+	childInOverriddenBox, err := a.repos.Entities.Create(context.Background(), gid, repo.EntityCreate{
+		Name:     "Cable Bundle",
+		Quantity: 1,
+		ParentID: overriddenBox.ID,
+	})
+	require.NoError(t, err)
+	updChild := repo.EntityUpdate{
+		ID:            childInOverriddenBox.ID,
+		Name:          childInOverriddenBox.Name,
+		Quantity:      1,
+		ParentID:      overriddenBox.ID,
+		PurchasePrice: 25,
+	}
+	_, err = a.repos.Entities.UpdateByGroup(context.Background(), gid, updChild)
+	require.NoError(t, err)
+
+	rec = mcpPost(r, apiKeyTok, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          105,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey: map[string]any{
+			"name": "reporting_spend_items",
+			mcpArgumentsKey: map[string]any{
+				"dimension": "location",
+				"key":       loc.ID.String(),
+			},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var garageDrillResp struct {
+		Result struct {
+			StructuredContent struct {
+				Items []struct {
+					Name         string `json:"name"`
+					LocationName string `json:"locationName"`
+				} `json:"items"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &garageDrillResp))
+	foundCable := false
+	for _, it := range garageDrillResp.Result.StructuredContent.Items {
+		if it.Name == "Cable Bundle" {
+			foundCable = true
+			require.Equal(t, "Garage", it.LocationName)
+		}
+	}
+	require.True(t, foundCable, "child in box overridden to Attic should inherit Garage")
+
 	// 3. #4 & #10: items_thumbnail_get returns short text in content and dataUrl only in structuredContent.
 	rec = mcpPost(r, apiKeyTok, map[string]any{
 		mcpJSONRPCKey: "2.0",
