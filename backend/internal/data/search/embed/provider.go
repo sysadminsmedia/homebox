@@ -131,6 +131,14 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 	}
 
 	model := defs.model
+	if cfg.RecommendedSearch() && cfg.BaseURL == "" {
+		switch name {
+		case ProviderOpenAI:
+			model = "text-embedding-3-large"
+		case ProviderOpenRouter:
+			model = "openai/text-embedding-3-large"
+		}
+	}
 	if m := strings.TrimSpace(cfg.Model); m != "" {
 		model = m
 	}
@@ -162,7 +170,7 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 
 	requestDims := cfg.Dimensions > 0 || (known && supportsMRL && name == ProviderOpenRouter)
 
-	return newOpenAICompatProvider(openAICompatOptions{
+	prov := newOpenAICompatProvider(openAICompatOptions{
 		name:             name,
 		endpoint:         endpoint,
 		apiKey:           strings.TrimSpace(cfg.APIKey),
@@ -178,7 +186,23 @@ func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
 		timeout:          cfg.IndexTimeout,
 		queryTimeout:     cfg.QueryTimeout,
 		sendDataDeny:     name == ProviderOpenRouter,
-	}), nil
+		zdr:              cfg.RecommendedSearch() && name == ProviderOpenRouter,
+	})
+	if cfg.RecommendedSearch() && cfg.BaseURL == "" && strings.TrimSpace(cfg.APIKey) == "" {
+		return unavailableProvider{Provider: prov}, nil
+	}
+	return prov, nil
+}
+
+// unavailableProvider intentionally makes no network requests when the optional
+// recommended text provider lacks credentials; lexical and visual search remain.
+type unavailableProvider struct{ Provider }
+
+func (p unavailableProvider) EmbedQuery(context.Context, string) ([]float32, error) {
+	return nil, fmt.Errorf("text embedding credentials unavailable")
+}
+func (p unavailableProvider) EmbedDocuments(context.Context, []string) ([][]float32, error) {
+	return nil, fmt.Errorf("text embedding credentials unavailable")
 }
 
 // normalizeEmbeddingsURL turns a base URL (e.g. https://example.com/v1 or an

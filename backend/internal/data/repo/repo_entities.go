@@ -60,6 +60,7 @@ type (
 	EntityQuery struct {
 		IsLocation       *bool        `json:"isLocation"` // nil=all, true=locations only, false=items only
 		Search           string       `json:"search"`
+		ImageQuery       []byte       `json:"-"`
 		SortBy           string       `json:"sortBy"`
 		OrderBy          string       `json:"orderBy"`
 		OrderDirection   string       `json:"orderDirection"`
@@ -715,7 +716,7 @@ func entityQuerySpanAttrs(gid uuid.UUID, q EntityQuery) []attribute.KeyValue {
 		attribute.String("group.id", gid.String()),
 		attribute.Int("query.page", q.Page),
 		attribute.Int("query.page_size", q.PageSize),
-		attribute.String("query.search", q.Search),
+		attribute.Int("query.search.length", len(q.Search)),
 		attribute.Int("query.tag_ids.count", len(q.TagIDs)),
 		attribute.Bool("query.negate_tags", q.NegateTags),
 		attribute.Bool("query.match_all_tags", q.MatchAllTags),
@@ -961,6 +962,8 @@ func applyEntityOrder(qb *ent.EntityQuery, gid uuid.UUID, q EntityQuery) (*ent.E
 }
 
 // QueryByGroup returns a list of entities that belong to a specific group based on the provided query.
+//
+//nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q EntityQuery) (PaginationResult[EntitySummary], error) {
 	ctx, span := entityTracer().Start(ctx, "repo.EntityRepository.QueryByGroup",
 		trace.WithAttributes(entityQuerySpanAttrs(gid, q)...))
@@ -1002,15 +1005,6 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 		)
 	} else {
 		qb = qb.Where(entity.Archived(false))
-	}
-
-	searchPred, rankedIDs, err := r.resolveSearchPredicate(ctx, gid, q)
-	if err != nil {
-		recordSpanError(span, err)
-		return PaginationResult[EntitySummary]{}, err
-	}
-	if searchPred != nil {
-		qb = qb.Where(searchPred)
 	}
 
 	if !q.AssetID.Nil() {
@@ -1070,6 +1064,34 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 
 	if len(andPredicates) > 0 {
 		qb = qb.Where(entity.And(andPredicates...))
+	}
+
+	var searchPred predicate.Entity
+	var rankedIDs []uuid.UUID
+	var err error
+	if len(q.ImageQuery) > 0 {
+		rankedIDs, err = r.rankImages(ctx, gid, qb, q.ImageQuery)
+		searchPred = entity.IDIn(rankedIDs...)
+		q.OrderBy = "relevance"
+	} else if ranker, ok := r.search.(*search.EmbeddingEngine); ok && ranker.Experimental() && q.Search != "" {
+		eligible, eligibleErr := qb.Clone().IDs(ctx)
+		if eligibleErr != nil {
+			return PaginationResult[EntitySummary]{}, eligibleErr
+		}
+		if eligible == nil {
+			eligible = []uuid.UUID{}
+		}
+		searchPred, rankedIDs, err = ranker.RankEligibleWithImages(ctx, gid, q.Search, eligible, func(photoCtx context.Context, text string, identities map[uuid.UUID]string) (search.PhotoRankings, error) {
+			return r.rankTextPhotos(photoCtx, gid, qb.Clone(), text, identities)
+		})
+	} else {
+		searchPred, rankedIDs, err = r.resolveSearchPredicate(ctx, gid, q)
+	}
+	if err != nil {
+		return PaginationResult[EntitySummary]{}, err
+	}
+	if searchPred != nil {
+		qb = qb.Where(searchPred)
 	}
 
 	span.SetAttributes(attribute.Int("query.predicates.and.count", len(andPredicates)))

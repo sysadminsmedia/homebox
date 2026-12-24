@@ -6,9 +6,11 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search/embed"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/adapters"
 	"go.opentelemetry.io/otel"
@@ -119,8 +122,52 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 
 	return func(w http.ResponseWriter, r *http.Request) error {
 		query := extractQuery(r)
+		if r.Method == http.MethodPost {
+			if !ctrl.repo.Entities.ImageSearchEnabled() {
+				return validate.NewRequestError(repo.ErrImageSearchDisabled, http.StatusNotFound)
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, embed.MaxImageBytes+65536)
+			if err := r.ParseMultipartForm(embed.MaxImageBytes + 65536); err != nil {
+				return validate.NewRequestError(errors.New("invalid or oversized image upload"), http.StatusBadRequest)
+			}
+			if r.MultipartForm != nil {
+				defer func() { _ = r.MultipartForm.RemoveAll() }()
+			}
+			file, _, err := r.FormFile("file")
+			if err != nil {
+				return validate.NewRequestError(errors.New("image file required"), http.StatusBadRequest)
+			}
+			defer func() { _ = file.Close() }()
+			data, err := io.ReadAll(io.LimitReader(file, embed.MaxImageBytes+1))
+			if err != nil || len(data) > embed.MaxImageBytes {
+				return validate.NewRequestError(errors.New("image exceeds 8 MiB"), http.StatusBadRequest)
+			}
+			if _, err = (embed.LocalImageProvider{}).EmbedImage(r.Context(), data); err != nil {
+				return validate.NewRequestError(err, http.StatusBadRequest)
+			}
+			if roi := r.FormValue("roi"); roi != "" {
+				parts := strings.Split(roi, ",")
+				if len(parts) != 4 {
+					return validate.NewRequestError(errors.New("roi must be normalized x,y,width,height"), http.StatusBadRequest)
+				}
+				coords := make([]float64, 4)
+				for i, p := range parts {
+					coords[i], err = strconv.ParseFloat(p, 64)
+					if err != nil {
+						return validate.NewRequestError(errors.New("invalid roi"), http.StatusBadRequest)
+					}
+				}
+				data, err = embed.CropImage(data, embed.Region{X: coords[0], Y: coords[1], Width: coords[2], Height: coords[3]})
+				if err != nil {
+					return validate.NewRequestError(err, http.StatusBadRequest)
+				}
+			}
+			query.ImageQuery = data
+			query.Search = ""
+			query.OrderBy = "relevance"
+		}
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntitiesGetAll",
-			attribute.String("query.search", query.Search),
+			attribute.Int("query.search.length", len(query.Search)),
 			attribute.Int("query.page", query.Page),
 			attribute.Int("query.page_size", query.PageSize),
 			attribute.Int("query.tag_ids.count", len(query.TagIDs)),
@@ -144,6 +191,9 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 
 		items, err := ctrl.repo.Entities.QueryByGroup(ctx, ctx.GID, query)
 		if err != nil {
+			if errors.Is(err, repo.ErrImageSearchBusy) {
+				return validate.NewRequestError(err, http.StatusTooManyRequests)
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				span.SetAttributes(attribute.Int("response.items.count", 0))
 				return server.JSON(w, http.StatusOK, repo.PaginationResult[repo.EntitySummary]{
@@ -596,5 +646,12 @@ func (ctrl *V1Controller) HandleEntitiesExport() errchain.HandlerFunc {
 			log.Err(err).Msg("failed to write CSV export response")
 		}
 		return nil
+	}
+}
+
+// HandleImageSearchCapability exposes only the opt-in feature flag.
+func (ctrl *V1Controller) HandleImageSearchCapability() errchain.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		return server.JSON(w, http.StatusOK, map[string]bool{"enabled": ctrl.repo.Entities.ImageSearchEnabled()})
 	}
 }

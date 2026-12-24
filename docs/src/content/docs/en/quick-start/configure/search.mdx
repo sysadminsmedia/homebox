@@ -154,3 +154,256 @@ Notes:
 - **Scaling:** Vector caches and mutation events are in-process per replica.
   Multi-replica PostgreSQL deployments may temporarily serve stale vectors on
   other replicas until refreshed.
+
+### Experimental hybrid and visual search
+
+Set `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL=true` to try the new ranking with
+the existing embedding driver. It is off by default. The original driver
+and ranking remain available by disabling the option; switching modes
+automatically replaces incompatible cached vectors at the next reindex.
+No schema migration or external vector database is required.
+
+The experiment uses weighted field-aware lexical ranking (name and model
+stronger than descriptions, one-edit typo tolerance), reciprocal-rank
+fusion (RRF), and a rich-text semantic score. The optional legacy strategy
+embeds identity and contextual detail separately; both include selected attributes,
+custom aliases/specifications, ancestor tags and non-root, non-address-like
+location names. Administrative fields, notes, purchase source, serial
+numbers, known private field values, obvious URLs/emails and secret-like
+strings are omitted or sanitized before embedding. Exact names, model, serial,
+barcode and box-code queries take the deterministic local route; asset ID
+lookups use the existing `#` syntax. Quoted searches and identifier-like
+queries also stay local. User-entered free text can still be sensitive;
+prefer a trusted local provider for private collections. Filtering by
+group, location, tags, archived state, entity type, and other existing
+repository predicates precedes ranking and the candidate cap. Unavailable
+text providers fall back to the weighted lexical scorer.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL` | false | Enable experimental text search |
+| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Rich text + joint-model strategy; set legacy for the earlier dual-text vector experiment |
+| `HBOX_SEARCH_EMBEDDING_LEXICAL_WEIGHT` | 1.2 | Lexical contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_SEMANTIC_WEIGHT` | 2 | Semantic contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_IDENTITY_WEIGHT` | 0.65 | Weight of identity vector relative to detail vector (0–1) |
+| `HBOX_SEARCH_EMBEDDING_RERANK_WEIGHT` | 0 | Optional lexical second-stage reranker of the top 20 (0–1) |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH` | false | Enable experimental image similarity, with a file picker on the search page |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_CROSS_MODAL` | true | When a learned shared-space endpoint is explicitly configured, also search photo content with ordinary text queries |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_SEMANTIC_WEIGHT` | 0.8 | Photo-semantic contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT` | false | Automatically enabled for recommended Gemini mode; manually enable for custom adapters. Also request joint item identity + photo/region vectors from the learned provider |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_JOINT_WEIGHT` | 1 | Joint multimodal ranking contribution to RRF |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_TEXT_MIN_SCORE` | 0.25 | Minimum cosine score for text-to-photo candidates |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_REGIONS` | true | Embed whole photo plus bounded region crops |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_MAX_REGIONS` | 3 | Maximum additional crops per photo (0–8) |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_REGION_ENDPOINT` | empty | Optional object detector returning normalized boxes |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_REGION_MODEL` | empty | Detector model identity |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_REGION_API_KEY` | empty | Optional detector bearer token |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_ENDPOINT` | empty | Explicit image model inference endpoint (see below) |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_MODEL` | empty | Model identity returned by the configured inference endpoint |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_DIMENSIONS` | 512 | Expected learned image vector size (1–8192) |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_API_KEY` | empty | Optional bearer token for the image endpoint or OpenRouter multimodal request |
+| `HBOX_SEARCH_EMBEDDING_GEMINI_DIMENSIONS` | 3072 | Gemini joint vector dimension |
+| `HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE` | false | Explicit consent to send image data to the configured external HTTPS service |
+
+### Recommended profile
+
+The experimental default strategy is benchmark-informed. With the normal
+OpenRouter endpoint and no explicit text model override, the text model is
+`openai/text-embedding-3-large` (3072 dimensions). The direct OpenAI provider
+defaults to the same model. Explicit providers, endpoints, models, and reduced
+dimensions remain supported. The rich-text index uses a versioned model
+identity so previously stored packed vectors are rebuilt rather than mixed.
+The secondary model is `google/gemini-embedding-2` (3072 dimensions) via
+OpenRouter, if **both image search and remote image transfer are explicitly
+enabled** and an OpenRouter key is configured. A separate image API key can
+be specified; an existing OpenRouter key is reused only for the standard
+OpenRouter endpoint. Both OpenRouter requests require no data collection and
+zero data retention. The image endpoint override continues to support local
+learned providers instead. Missing/failed providers fall back to existing
+text, lexical, or local image mechanisms; no external image transmission
+occurs by default.
+
+Example (explicitly authorizes remote photo processing):
+
+```sh
+HBOX_SEARCH_DRIVER=embedding
+HBOX_SEARCH_EMBEDDING_PROVIDER=openrouter
+HBOX_SEARCH_EMBEDDING_EXPERIMENTAL=true
+HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH=true
+HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE=true
+# Set HBOX_SEARCH_EMBEDDING_API_KEY securely in the deployment environment.
+```
+
+The recommended Gemini mode ranks rich text and joint photo + rich text
+vectors independently, then combines their rank positions at 2:1. Items
+without usable photos use Gemini rich text instead; multiple photos or
+regions use the best matching vector. Exact names and identifiers take
+priority and stay local; remaining lexical-only hits preserve recall.
+A cold image cache respects the request deadline for both text and uploaded-image
+queries, then can warm in one bounded background pass; initial results may lack
+uncached image matches. Only the uploaded query vector may remain temporarily
+in memory during that pass, never the photo itself.
+The in-memory cache is capped and does not survive a restart. A visual pass
+processes at most 4,096 scoped items/photo-or-text-document candidates.
+Foreground visual searches share bounded concurrency and token-bucket rate
+limits per collection and process, with duplicate cached-document inference
+coalesced; busy text searches fall back to text-only results, and uploads
+may receive a retryable HTTP 429 response. Set
+`image_cross_modal=false` or disable remote consent to opt out, or disable
+experimental mode entirely for the stable search path.
+
+An exploratory 63-query disjoint evaluation measured nDCG@10 **0.901**,
+top-1 hit rate **77.8%**, and top-10 hit rate **100%** for the 2:1 combination;
+21 of 22 appearance queries hit at rank 1 versus 17 of 22 with OpenAI text
+alone. These are aggregate evaluation results, not guarantees of production
+accuracy: tuning used a small set, the implementation omits more private
+metadata, and region crops and cold-cache performance were not measured
+in that evaluation. The repository's synthetic benchmark remains an offline
+test independent of any live inventory or paid provider.
+
+With image search enabled, Homebox compares the uploaded JPEG/PNG/GIF
+to existing photo attachments in the user's current matching inventory.
+Uploads are limited to 8 MiB and 16 megapixels, are not retained, and
+external-link attachments are not downloaded. Existing thumbnails are
+preferred to originals. No images are sent to the text embedding provider.
+Without a configured/authorized learned model, local image embeddings use color histograms,
+spatial averages and gradients. These are a visual matching baseline,
+**not** pretrained semantic recognition.
+
+For learned visual embeddings, explicitly configure an inference endpoint
+running a CLIP, SigLIP, or compatible image encoder. Homebox POSTs JSON to
+the configured URL with model identity and base64 image bytes, and expects
+a normalized or normalizable numeric embedding and the same model identity:
+
+```json
+{"model":"clip-vit-b32","imageBase64":"<base64 JPEG, PNG or GIF>"}
+```
+
+```json
+{"model":"clip-vit-b32","embedding":[0.3,0.4,0.5]}
+```
+
+The same endpoint accepts a text-only modality for ordinary inventory
+searches, using the **same model and projection space** as the image tower:
+
+```json
+{"model":"clip-vit-b32","text":"a red ceramic mug"}
+```
+
+A photo-only matching item can therefore be found even when its name and
+description don't contain the query. The photo retrieval contributes a third
+weighted RRF ranking, after the same repository filters. Exact identifiers
+and quoted/local-only queries never call the photo encoder. The additional
+stage is bounded by the embedding query timeout and may yield only already
+scored photo candidates on cold collections; lexical/text retrieval still
+works when the learned image model is unavailable. Disabling cross-modal
+search keeps the uploaded-image query feature. The handcrafted local baseline
+cannot perform text-to-image retrieval.
+
+Enable the optional joint modality to also embed each sanitized item
+identity together with its whole photo or relevant crop in a **single**
+provider request:
+
+```json
+{"model":"clip-vit-b32","text":"Name: ceramic mug\nManufacturer: Example","imageBase64":"<base64 image>"}
+```
+
+The returned joint vector must use the same projection dimensions. Its
+rank is a fourth independent contribution to RRF, not an uncalibrated
+cosine average with the main text model. The cache keys joint vectors by
+item identity content hash as well as the image content path, so name
+changes invalidate the joint embedding. The reference CLIP adapter uses
+a normalized interpolation of its paired image and text projections;
+it is not a cross-attention joint encoder. A configured compatible
+multimodal model service can implement a genuinely joint encoder instead.
+An unsupported joint modality leaves the independent photo ranking and
+ordinary text retrieval intact. Additional joint requests increase cold
+inference work and share the bounded photo query budget.
+
+The vector length must match the configured model dimensions (the example
+above is illustrative, not a CLIP vector). The local network is enforced
+even for resolved hostnames unless remote transmission is explicitly
+enabled; remote endpoints require HTTPS. The provider cannot redirect
+requests. A compatible local CLIP reference adapter is included at
+`backend/tools/image_embedding_adapter.py`; install its optional PyTorch,
+Transformers and Pillow dependencies separately, supply an already
+downloaded compatible model directory, and run it on the Homebox host
+with `python image_embedding_adapter.py --model-path /path/to/model
+--model-id clip-vit-b32`. The adapter listens only on localhost.
+Set `HBOX_SEARCH_EMBEDDING_IMAGE_ENDPOINT=http://127.0.0.1:8989/embed`,
+`HBOX_SEARCH_EMBEDDING_IMAGE_MODEL=clip-vit-b32`, and
+`HBOX_SEARCH_EMBEDDING_IMAGE_DIMENSIONS` to the model projection dimension.
+For containers use a separately isolated inference service reachable on
+their private network. If learned inference fails, the entire query falls
+back to the local vector space rather than mixing incomparable scores.
+The learned adapter contract is covered by mocked HTTP tests; actual model
+quality and latency require testing with a separately installed model.
+
+Image comparison uses an authenticated multipart `POST
+/api/v1/entities/search/image` with a `file` part and the usual location,
+tag and archive query filters. `GET /api/v1/entities/search/image` reports
+whether the feature is enabled. The cache holds only bounded image vectors
+per collection and content-addressed photo, not query images or raw photo
+bytes. The first search is cold and may be slow on a large photo collection;
+later searches reuse the in-process cache. Text-to-photo retrieval uses the learned visual tower's paired text encoder,
+not the ordinary Homebox text embedding space.
+
+#### Object-focused region embeddings
+
+By default the opt-in image search retains a whole-photo vector and up to
+three bounded crops. A local geometric foreground proxy (pixels differing
+from the border average), central crop and overlapping side crops suppress
+some background clutter, but are not semantic object detection. If desired,
+configure a genuine detector service (e.g. one wrapping a pretrained
+object detector) using the independent region endpoint/model. It receives the
+same `{"model":"detector","imageBase64":"..."}` request and returns:
+
+```json
+{"model":"detector","boxes":[{"x":0.1,"y":0.2,"width":0.6,"height":0.5,"score":0.9}]}
+```
+
+Coordinates are normalized to the source image; invalid boxes are ignored,
+results are bounded, and crops are resized to at most 512 pixels on each
+side. A failed detector falls back to local geometry; the fully local
+embedding fallback does not call it. The best whole-photo or relevant
+crop score wins, with a small crop penalty to reduce incidental matches.
+No item attachment is replaced or modified. Multivector indexing increases
+cold inference cost, controlled by the crop count and query time budget.
+To focus an uploaded query on a particular object, drag a rectangle in
+the UI preview (or submit multipart field `roi=x,y,width,height` with
+normalized values). This affects only the transient query image.
+
+The detector contract and synthetic clutter/region improvements are tested;
+a real detector/model workload and quality need separately configured local
+inference services. The geometric baseline cannot distinguish object
+identity from background with certainty.
+
+#### Reproducible ablation
+
+From `backend/`, run:
+
+```sh
+go test -count=1 -v ./internal/data/search -run TestExperimentalBenchmark
+```
+
+The built-in synthetic fixture reports Recall@10, MRR@10, nDCG@10,
+no-match accuracy, p95 elapsed query time, provider query/document counts,
+submitted characters and actual provider spend (zero for the deterministic
+mock). It compares the legacy cosine tiers, lexical retrieval, text-only RRF,
+RRF with the optional second stage, image-only, independent text/image
+late fusion, joint-only, and RRF with joint + independent vectors. The
+fixture includes a photo-only match whose label is generic. Synthetic
+photo concepts substitute for learned features in this benchmark; the
+authenticated API test separately exercises image/text/joint model
+requests using generated image files and a mocked endpoint.
+This tests ranking and filter plumbing,
+not the quality of Qwen, OpenAI, CLIP or any real trained model. Optionally
+set `HBOX_BENCH_FIXTURE` to a **local** JSON file with
+`Items` containing `ID`, `Name`, `Description`, `Manufacturer`, `Model`;
+and `Queries` containing `Query`, relevant item IDs in `Relevant`,
+and an optional list of scoped candidate IDs in `Eligible`. The optional
+`Photos` map associates item IDs with synthetic visual concept descriptions
+for photo/joint variants. Nothing is
+uploaded and the benchmark prints only aggregate metrics; do not commit
+private data fixtures. For production model evaluation, use a trusted local
+provider and measure real latency/cost separately.

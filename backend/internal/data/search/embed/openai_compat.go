@@ -35,6 +35,7 @@ type openAICompatOptions struct {
 	timeout          time.Duration
 	queryTimeout     time.Duration
 	sendDataDeny     bool
+	zdr              bool
 }
 
 type openAICompatProvider struct {
@@ -94,6 +95,7 @@ type openAIEmbedRequest struct {
 
 type openRouterProviderConfig struct {
 	DataCollection string `json:"data_collection,omitempty"`
+	ZDR            bool   `json:"zdr,omitempty"`
 }
 
 type openAIEmbedResponse struct {
@@ -112,7 +114,7 @@ func (p *openAICompatProvider) embed(ctx context.Context, client *http.Client, t
 		reqBody.Dimensions = p.opts.dimensions
 	}
 	if p.opts.sendDataDeny {
-		reqBody.Provider = &openRouterProviderConfig{DataCollection: "deny"}
+		reqBody.Provider = &openRouterProviderConfig{DataCollection: "deny", ZDR: p.opts.zdr}
 	}
 
 	payload, err := json.Marshal(reqBody)

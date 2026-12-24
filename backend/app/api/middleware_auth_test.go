@@ -56,7 +56,7 @@ func newAuthTestApp(t *testing.T) (*app, services.UserAuthTokenDetail) {
 	require.NotEmpty(t, tokens.Raw)
 	require.NotEmpty(t, tokens.AttachmentToken)
 
-	return &app{conf: &config.Config{}, repos: repos, services: svc}, tokens
+	return &app{conf: &config.Config{}, db: client, repos: repos, services: svc}, tokens
 }
 
 func TestAuthTokenQueryStringOnlyAcceptsAttachmentTokens(t *testing.T) {

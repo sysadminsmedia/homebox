@@ -14,6 +14,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
 
+const testEmbeddingKey = "embedding"
+
 func TestOpenRouterProvider_QueryDocPrefixAndReordering(t *testing.T) {
 	var lastAuth, lastReferer, lastTitle string
 	var lastReq openAIEmbedRequest
@@ -30,7 +32,7 @@ func TestOpenRouterProvider_QueryDocPrefixAndReordering(t *testing.T) {
 		if len(lastReq.Input) == 1 {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"data": []map[string]any{
-					{"index": 0, "embedding": []float32{3, 4, 0, 0}},
+					{"index": 0, testEmbeddingKey: []float32{3, 4, 0, 0}},
 				},
 			})
 			return
@@ -38,8 +40,8 @@ func TestOpenRouterProvider_QueryDocPrefixAndReordering(t *testing.T) {
 		// Return out of order to verify index reordering.
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
-				{"index": 1, "embedding": []float32{0, 2, 0, 0}},
-				{"index": 0, "embedding": []float32{2, 0, 0, 0}},
+				{"index": 1, testEmbeddingKey: []float32{0, 2, 0, 0}},
+				{"index": 0, testEmbeddingKey: []float32{2, 0, 0, 0}},
 			},
 		})
 	}))
@@ -108,7 +110,7 @@ func TestProvider_RejectsDimensionMismatchForNonMRL(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data": []map[string]any{
-				{"index": 0, "embedding": []float32{1, 2, 3, 4}},
+				{"index": 0, testEmbeddingKey: []float32{1, 2, 3, 4}},
 			},
 		})
 	}))
