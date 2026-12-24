@@ -13,7 +13,10 @@ export type Action =
 export interface Session {
   jobStarted(): boolean;
   connect(now: number): Action;
-  print(rgba: Uint8Array, width: number, height: number, tapeMm: number, now: number): Action;
+  /** A batch is one printer job; `last` ends it. */
+  print(rgba: Uint8Array, width: number, height: number, tapeMm: number, last: boolean, now: number): Action;
+  /** Closes a job left open, which pushes out and cuts its last label. */
+  finish(now: number): Action;
   sent(now: number): Action;
   data(bytes: Uint8Array, now: number): Action;
   timeout(now: number): Action;
@@ -120,6 +123,14 @@ export async function printBatch(batch: Batch): Promise<{ printed: number; cance
   const bytes = { sent: 0, received: 0 };
   link = counted(link, bytes);
 
+  // Cancelled or a label would not render: the printer is fine, but holds the
+  // last label until the job is closed.
+  const finish = () => drive(link, session, session.finish(clock()));
+  const cancel = async () => {
+    await finish();
+    return { printed, cancelled: true };
+  };
+
   try {
     const connected = await drive(link, session, session.connect(clock()));
     if (connected.type === "connected" && connected.tapeMm !== tapeMm) {
@@ -127,17 +138,19 @@ export async function printBatch(batch: Batch): Promise<{ printed: number; cance
       error.loadedMm = connected.tapeMm;
       throw error;
     }
-    for (const label of labels) {
-      if (signal?.aborted) return { printed, cancelled: true };
+    for (const [index, label] of labels.entries()) {
+      if (signal?.aborted) return await cancel();
       const image = await label();
-      if (signal?.aborted) return { printed, cancelled: true };
-      await drive(link, session, session.print(image.rgba, image.width, image.height, tapeMm, clock()));
+      if (signal?.aborted) return await cancel();
+      const last = index === labels.length - 1;
+      await drive(link, session, session.print(image.rgba, image.width, image.height, tapeMm, last, clock()));
       printed++;
       batch.onProgress?.(printed, labels.length);
     }
     return { printed, cancelled: false };
   } catch (error) {
     if (error instanceof PtouchError) Object.assign(error, bytes, { printed });
+    else await finish().catch(() => {});
     throw error;
   } finally {
     await link.close();

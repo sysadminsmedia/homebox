@@ -43,9 +43,14 @@ impl PtouchSession {
         width: u32,
         height: u32,
         tape_mm: u8,
+        last: bool,
         now: f64,
     ) -> Result<JsValue, JsValue> {
-        to_js(self.0.print(rgba, width, height, tape_mm, now))
+        to_js(self.0.print(rgba, width, height, tape_mm, last, now))
+    }
+
+    pub fn finish(&mut self, now: f64) -> Result<JsValue, JsValue> {
+        to_js(self.0.finish(now))
     }
 
     pub fn sent(&mut self, now: f64) -> Result<JsValue, JsValue> {

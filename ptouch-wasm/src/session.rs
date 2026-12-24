@@ -8,16 +8,22 @@
 
 //! The PT-D610BT USB print sequence with no I/O.
 //!
-//! The host calls [`Session::connect`] or [`Session::print`], then carries out
+//! A batch of labels is one printer job: a page per label, after an empty one
+//! (see `job`). The job stays open until a label is printed as the last one, or
+//! [`Session::finish`] closes it.
+//!
+//! The host calls [`Session::connect`], [`Session::print`] or
+//! [`Session::finish`], then carries out
 //! the returned [`Action`] and reports back: [`Session::sent`] after a `Send`,
 //! [`Session::data`] or [`Session::timeout`] after a `Read`. `now` is any
 //! monotonic clock in milliseconds.
 
 use std::collections::VecDeque;
 
-use ptouch_core::protocol::{self, JobOptions};
+use ptouch_core::protocol;
 use ptouch_core::status::{PrinterStatus, STATUS_PACKET_SIZE};
 
+use crate::job::{self, Position};
 use crate::raster::raster_lines;
 
 const DRAIN_TIMEOUT_MS: u32 = 100;
@@ -50,10 +56,23 @@ pub enum Action {
     Failed { kind: FailKind, message: String },
 }
 
-/// A label waiting for the printer to report that it can take it.
+/// A label that has not been sent yet.
 struct Label {
     lines: Vec<Vec<u8>>,
     tape_mm: u8,
+    last: bool,
+}
+
+/// What the page being printed is.
+#[derive(Debug, Clone, Copy)]
+enum Page {
+    /// The empty page that opens a job.
+    Lead,
+    Label {
+        last: bool,
+    },
+    /// An empty page that closes a job early.
+    Closing,
 }
 
 enum Phase {
@@ -67,20 +86,25 @@ enum Phase {
         deadline: f64,
         reply: Option<PrinterStatus>,
     },
-    SendJob {
+    SendPage {
         rest: VecDeque<Vec<u8>>,
+        page: Page,
         started: f64,
     },
-    AwaitDone {
+    AwaitPage {
+        page: Page,
         started: f64,
+        completed: bool,
     },
 }
 
 pub struct Session {
     phase: Phase,
     frames: Vec<u8>,
-    /// Set while a print is in progress; `None` while connecting.
+    /// The label waiting to be sent; `None` while connecting.
     label: Option<Label>,
+    /// The tape width of the job the printer is in the middle of.
+    open: Option<u8>,
     job_started: bool,
 }
 
@@ -96,6 +120,7 @@ impl Session {
             phase: Phase::Idle,
             frames: Vec::new(),
             label: None,
+            open: None,
             job_started: false,
         }
     }
@@ -108,6 +133,7 @@ impl Session {
     /// Reset the printer and check what it is.
     pub fn connect(&mut self, _now: f64) -> Action {
         self.label = None;
+        self.open = None;
         self.job_started = false;
         self.frames.clear();
         self.phase = Phase::Drain { seen: 0 };
@@ -116,14 +142,16 @@ impl Session {
         }
     }
 
-    /// Print one label on a connected printer. `rgba` is the label image.
+    /// Print one label on a connected printer. `rgba` is the label image;
+    /// `last` ends the job after it.
     pub fn print(
         &mut self,
         rgba: &[u8],
         width: u32,
         height: u32,
         tape_mm: u8,
-        _now: f64,
+        last: bool,
+        now: f64,
     ) -> Action {
         self.job_started = false;
         self.frames.clear();
@@ -137,11 +165,37 @@ impl Session {
             Ok(lines) => lines,
             Err(message) => return self.fail(FailKind::WrongTape, message),
         };
-        self.label = Some(Label { lines, tape_mm });
-        // Each job needs a fresh reset: without one the PT-D610BT prints the
-        // next label blank.
-        self.phase = Phase::SendInit;
-        Action::Send(protocol::cmd_init())
+        self.label = Some(Label {
+            lines,
+            tape_mm,
+            last,
+        });
+        match self.open {
+            // Mid-job: the next page follows directly, with no reset.
+            Some(open) if open == tape_mm => self.send_label(now),
+            Some(open) => self.fail(
+                FailKind::WrongTape,
+                format!("The job was started on {open} mm tape"),
+            ),
+            // A reset before every job: without one the PT-D610BT can print
+            // the job blank.
+            None => {
+                self.phase = Phase::SendInit;
+                Action::Send(protocol::cmd_init())
+            }
+        }
+    }
+
+    /// Close a job that was left open, pushing out the last label. Reports
+    /// printed at once if there is none.
+    pub fn finish(&mut self, now: f64) -> Action {
+        let Some(tape_mm) = self.open else {
+            return Action::Printed;
+        };
+        self.label = None;
+        self.frames.clear();
+        let chunks = job::empty_page(tape_mm, Position::Last);
+        self.send_page(chunks, Page::Closing, now, now)
     }
 
     pub fn sent(&mut self, now: f64) -> Action {
@@ -154,7 +208,11 @@ impl Session {
                 };
                 read(STATUS_TIMEOUT_MS)
             }
-            Phase::SendJob { rest, started } => self.send_next(rest, started, now),
+            Phase::SendPage {
+                rest,
+                page,
+                started,
+            } => self.send_next(rest, page, started, now),
             _ => self.fail(FailKind::Printer, "Nothing was being sent".into()),
         }
     }
@@ -175,9 +233,13 @@ impl Session {
                 }
             }
             Phase::AwaitStatus { deadline, reply } => self.status_data(bytes, deadline, reply, now),
-            Phase::AwaitDone { started } => {
+            Phase::AwaitPage {
+                page,
+                started,
+                completed,
+            } => {
                 self.frames.extend_from_slice(bytes);
-                self.completion(started, now)
+                self.completion(page, started, completed, now)
             }
             _ => self.fail(FailKind::Printer, "No data was expected".into()),
         }
@@ -194,13 +256,14 @@ impl Session {
                 ..
             } => self.accept(status, now),
             Phase::AwaitStatus { .. } => self.no_reply(),
-            Phase::AwaitDone { .. } => self.unconfirmed(),
+            Phase::AwaitPage { .. } => self.unconfirmed(),
             _ => self.fail(FailKind::Printer, "No reply was expected".into()),
         }
     }
 
     fn fail(&mut self, kind: FailKind, message: String) -> Action {
         self.phase = Phase::Idle;
+        self.open = None;
         Action::Failed { kind, message }
     }
 
@@ -299,59 +362,77 @@ impl Session {
             return failed;
         }
         let loaded = status.media_width;
-        let Some(label) = self.label.take() else {
+        let Some(label) = &self.label else {
             return Action::Connected { tape_mm: loaded };
         };
         if loaded != label.tape_mm {
+            let needed = label.tape_mm;
             let found = match loaded {
                 0 => "no tape".to_string(),
                 mm => format!("{mm} mm tape"),
             };
             return self.fail(
                 FailKind::WrongTape,
-                format!(
-                    "The printer has {found}, but this label needs {} mm",
-                    label.tape_mm
-                ),
+                format!("The printer has {found}, but this label needs {needed} mm"),
             );
         }
-        let mut job = protocol::build_print_job(
-            &label.lines,
-            ptouch_core::pt_d610bt_flags(),
-            &JobOptions {
-                media_width: loaded,
-                ..JobOptions::default()
-            },
-        );
-        // Without this the PT-D610BT sends nothing over USB after a job, not
-        // even "printing completed". ptouch-core only sends it for other models.
-        job.insert(1, protocol::cmd_auto_status_notification(true));
-        self.job_started = true;
-        let mut rest: VecDeque<_> = job.into();
-        let first = rest.pop_front().unwrap_or_default();
-        self.phase = Phase::SendJob { rest, started: now };
-        Action::Send(first)
+        let mut chunks = job::header();
+        chunks.extend(job::empty_page(loaded, Position::First));
+        self.send_page(chunks, Page::Lead, now, now)
     }
 
-    fn send_next(&mut self, mut rest: VecDeque<Vec<u8>>, started: f64, now: f64) -> Action {
+    /// Send the page for the label that is waiting.
+    fn send_label(&mut self, now: f64) -> Action {
+        let Some(label) = self.label.take() else {
+            return self.fail(FailKind::Printer, "No label to print".into());
+        };
+        let position = if label.last {
+            Position::Last
+        } else {
+            Position::Middle
+        };
+        self.job_started = true;
+        let chunks = job::page(&label.lines, label.tape_mm, position);
+        self.open = Some(label.tape_mm);
+        self.send_page(chunks, Page::Label { last: label.last }, now, now)
+    }
+
+    fn send_page(&mut self, chunks: Vec<Vec<u8>>, page: Page, started: f64, now: f64) -> Action {
+        self.send_next(chunks.into(), page, started, now)
+    }
+
+    fn send_next(
+        &mut self,
+        mut rest: VecDeque<Vec<u8>>,
+        page: Page,
+        started: f64,
+        now: f64,
+    ) -> Action {
         if now - started >= JOB_TIMEOUT_MS {
             return self.unconfirmed();
         }
         match rest.pop_front() {
             Some(chunk) => {
-                self.phase = Phase::SendJob { rest, started };
+                self.phase = Phase::SendPage {
+                    rest,
+                    page,
+                    started,
+                };
                 Action::Send(chunk)
             }
             None => {
                 self.frames.clear();
-                self.completion(started, now)
+                self.completion(page, started, false, now)
             }
         }
     }
 
-    /// Only the "printing completed" report confirms a label: the printer can
-    /// look ready between internal buffers, before the last lines print.
-    fn completion(&mut self, started: f64, now: f64) -> Action {
+    /// Only the "printing completed" report confirms a page: the printer can
+    /// look ready between internal buffers, before the last lines print. A page
+    /// with more to follow also waits for the printer to be ready for it.
+    fn completion(&mut self, page: Page, started: f64, mut completed: bool, now: f64) -> Action {
+        let ends_job = matches!(page, Page::Label { last: true } | Page::Closing);
+        let mut ready = false;
         while let Some(popped) = self.pop_status() {
             let status = match popped {
                 Ok(status) => status,
@@ -361,15 +442,29 @@ impl Session {
                 return failed;
             }
             if status.status_type == 0x01 {
-                self.label = None;
-                return Action::Printed;
+                completed = true;
+            } else if completed && status.is_waiting_to_receive() {
+                ready = true;
             }
+        }
+        if completed && (ends_job || ready) {
+            if ends_job {
+                self.open = None;
+            }
+            return match page {
+                Page::Lead => self.send_label(now),
+                Page::Label { .. } | Page::Closing => Action::Printed,
+            };
         }
         let remaining = JOB_TIMEOUT_MS - (now - started);
         if remaining <= 0.0 {
             return self.unconfirmed();
         }
-        self.phase = Phase::AwaitDone { started };
+        self.phase = Phase::AwaitPage {
+            page,
+            started,
+            completed,
+        };
         read(remaining)
     }
 }

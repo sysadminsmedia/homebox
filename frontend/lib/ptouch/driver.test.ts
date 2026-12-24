@@ -40,6 +40,7 @@ function fakeSession(script: Action[]) {
     }),
     data: vi.fn(() => next()),
     timeout: vi.fn(() => next()),
+    finish: vi.fn(() => printed),
   } satisfies Session;
 }
 
@@ -157,5 +158,36 @@ describe("printBatch", () => {
     expect(error).toBeInstanceOf(PtouchError);
     expect(error).toMatchObject({ kind: "printer", printed: 1 });
     expect(link.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the session which label ends the job", async () => {
+    const session = fakeSession([connected, printed, printed]);
+    await run(session, fakeLink());
+    expect(session.print.mock.calls.map(call => (call as unknown[])[4])).toEqual([false, true]);
+    expect(session.finish).not.toHaveBeenCalled();
+  });
+
+  it("closes the job when cancelled part way", async () => {
+    const abort = new AbortController();
+    const session = fakeSession([connected, printed]);
+    await run(session, fakeLink(), { signal: abort.signal, onProgress: () => abort.abort() });
+    expect(session.finish).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the job when a label fails to render", async () => {
+    const link = fakeLink();
+    const session = fakeSession([connected, printed]);
+    const broken = async () => {
+      throw new Error("render failed");
+    };
+    await expect(run(session, link, { labels: [image, broken] })).rejects.toThrow("render failed");
+    expect(session.finish).toHaveBeenCalledTimes(1);
+    expect(link.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a failed printer alone", async () => {
+    const session = fakeSession([connected, printed, { type: "failed", kind: "printer", message: "Tape end" }]);
+    await run(session, fakeLink()).catch(() => {});
+    expect(session.finish).not.toHaveBeenCalled();
   });
 });
