@@ -2,8 +2,11 @@ package tools
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
 func locationTools(env *Env) []ToolDef {
@@ -74,7 +77,7 @@ func locationTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				var in repo.EntityCreate
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(args, &in); err != nil {
 					return nil, err
 				}
 				return env.Repos.Entities.CreateContainer(ctx, sc.GID, in)
@@ -82,14 +85,14 @@ func locationTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "locations_update",
-			Description: "Update an existing location/container by UUID.",
+			Description: "Update an existing location/container by UUID. Only provided fields are changed.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"id":          propSafeID("Location UUID"),
 				"name":        propStr(""),
 				"description": propStr(""),
-				"parentId":    propSafeID(""),
-			}, "id", "name"),
+				"parentId":    propNullableID("Parent location UUID; null moves to the top level"),
+			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
@@ -99,11 +102,24 @@ func locationTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				var upd repo.EntityUpdate
+				existing, err := requireLocation(ctx, env, sc.GID, id)
+				if err != nil {
+					return nil, err
+				}
+				upd := repo.EntityUpdate{Name: existing.Name, Description: existing.Description}
+				if existing.Parent != nil {
+					upd.ParentID = existing.Parent.ID
+				}
 				if err := decodeInto(args, &upd); err != nil {
 					return nil, err
 				}
 				upd.ID = id
+				if isNull(args, "parentId") {
+					upd.ParentID = uuid.Nil
+				}
+				if err := validate.Check(upd); err != nil {
+					return nil, err
+				}
 				return env.Repos.Entities.UpdateContainer(ctx, sc.GID, id, upd)
 			},
 		},
@@ -123,11 +139,28 @@ func locationTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				if err := env.Repos.Entities.DeleteContainerByGroup(ctx, sc.GID, id); err != nil {
+				if _, err := requireLocation(ctx, env, sc.GID, id); err != nil {
+					return nil, err
+				}
+				// DeleteByGroup also removes the attachments' files.
+				if err := env.Repos.Entities.DeleteByGroup(ctx, sc.GID, id); err != nil {
 					return nil, err
 				}
 				return map[string]any{"deleted": true, "id": id.String()}, nil
 			},
 		},
 	}
+}
+
+// requireLocation loads an entity of the group and refuses anything that is not
+// a location, so location tools cannot alter or delete items.
+func requireLocation(ctx context.Context, env *Env, gid, id uuid.UUID) (repo.EntityOut, error) {
+	out, err := env.Repos.Entities.GetOneByGroup(ctx, gid, id)
+	if err != nil {
+		return repo.EntityOut{}, err
+	}
+	if out.EntityType == nil || !out.EntityType.IsLocation {
+		return repo.EntityOut{}, fmt.Errorf("%s is not a location", id)
+	}
+	return out, nil
 }

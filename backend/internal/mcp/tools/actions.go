@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/google/uuid"
@@ -80,7 +82,7 @@ func actionTools(env *Env) []ToolDef {
 		},
 		{
 			Name:        "actions_tag_subtree",
-			Description: "Apply a tag to every item under a root location (and its descendant locations).",
+			Description: "Apply a tag to every item under a root location, including descendant locations and items nested inside items. At most a fixed number of items are tagged per call; if truncated is true, call again.",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
 				"locationId": propSafeID("Root location UUID"),
@@ -111,25 +113,38 @@ func actionTools(env *Env) []ToolDef {
 					return nil, err
 				}
 
-				// Discover descendant locations using the tree API.
-				tree, err := env.Repos.Entities.Tree(ctx, sc.GID, repo.TreeQuery{WithItems: false})
+				entities, err := env.Repos.Entities.GetAll(ctx, sc.GID)
 				if err != nil {
 					return nil, err
 				}
-				locIDs := collectSubtreeIDsPtr(tree, rootID)
-				if len(locIDs) == 0 {
-					locIDs = []uuid.UUID{rootID}
+				byID := indexEntities(entities)
+				if root, ok := byID[rootID]; !ok || !isLocationEntity(root) {
+					return nil, fmt.Errorf("locationId %s is not a location in this group", rootID)
 				}
 
-				isLoc := false
-				res, err := env.Repos.Entities.QueryByGroup(ctx, sc.GID, repo.EntityQuery{
-					IsLocation: &isLoc,
-					ParentIDs:  locIDs,
-					Page:       1,
-					PageSize:   maxItems,
+				var matched []repo.EntityOut
+				for _, e := range entities {
+					if !isLocationEntity(e) && !e.Archived && isUnder(byID, e, rootID) {
+						matched = append(matched, e)
+					}
+				}
+				tagged := func(e repo.EntityOut) bool {
+					return slices.ContainsFunc(e.Tags, func(t repo.TagSummary) bool { return t.ID == tagID })
+				}
+				// Untagged items go first so repeated calls work through a
+				// subtree larger than the limit.
+				slices.SortFunc(matched, func(a, b repo.EntityOut) int {
+					if at, bt := tagged(a), tagged(b); at != bt {
+						if at {
+							return 1
+						}
+						return -1
+					}
+					return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID.String(), b.ID.String()))
 				})
-				if err != nil {
-					return nil, err
+				totalMatched := len(matched)
+				if len(matched) > maxItems {
+					matched = matched[:maxItems]
 				}
 
 				type bulkResult struct {
@@ -138,13 +153,13 @@ func actionTools(env *Env) []ToolDef {
 					Status string `json:"status"`
 					Error  string `json:"error,omitempty"`
 				}
-				results := make([]bulkResult, 0, len(res.Items))
-				for _, item := range res.Items {
+				results := make([]bulkResult, 0, len(matched))
+				for _, item := range matched {
 					existingTagIDs := make([]uuid.UUID, 0, len(item.Tags))
 					for _, t := range item.Tags {
 						existingTagIDs = append(existingTagIDs, t.ID)
 					}
-					if slices.Contains(existingTagIDs, tagID) {
+					if tagged(item) {
 						results = append(results, bulkResult{ID: item.ID.String(), Name: item.Name, Status: "already-tagged"})
 						continue
 					}
@@ -163,51 +178,13 @@ func actionTools(env *Env) []ToolDef {
 					results = append(results, bulkResult{ID: item.ID.String(), Name: item.Name, Status: "tagged"})
 				}
 				return map[string]any{
-					"dryRun":  dryRun,
-					"total":   len(results),
-					"results": results,
+					"dryRun":       dryRun,
+					"total":        len(results),
+					"totalMatched": totalMatched,
+					"truncated":    totalMatched > len(results),
+					"results":      results,
 				}, nil
 			},
 		},
-	}
-}
-
-func collectSubtreeIDsPtr(nodes []repo.TreeItem, target uuid.UUID) []uuid.UUID {
-	for i := range nodes {
-		if nodes[i].ID == target {
-			var out []uuid.UUID
-			flattenTree(&nodes[i], &out)
-			return out
-		}
-		if found := collectSubtreeIDsSlice(nodes[i].Children, target); len(found) > 0 {
-			return found
-		}
-	}
-	return nil
-}
-
-func collectSubtreeIDsSlice(nodes []*repo.TreeItem, target uuid.UUID) []uuid.UUID {
-	for _, n := range nodes {
-		if n == nil {
-			continue
-		}
-		if n.ID == target {
-			var out []uuid.UUID
-			flattenTree(n, &out)
-			return out
-		}
-		if found := collectSubtreeIDsSlice(n.Children, target); len(found) > 0 {
-			return found
-		}
-	}
-	return nil
-}
-
-func flattenTree(node *repo.TreeItem, out *[]uuid.UUID) {
-	*out = append(*out, node.ID)
-	for _, child := range node.Children {
-		if child != nil {
-			flattenTree(child, out)
-		}
 	}
 }

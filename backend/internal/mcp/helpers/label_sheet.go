@@ -8,11 +8,14 @@ import (
 	"image/png"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
 	"codeberg.org/go-pdf/fpdf"
 	qrcode "github.com/skip2/go-qrcode"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -35,6 +38,9 @@ const (
 	footerFontSize      = 8.0
 	textBaselineBelowPt = 9.921
 	emojiBottomBelowPt  = 12.291
+	captionBelowPt      = 21.5
+	captionDescentPt    = 2.0
+	captionFont         = "caption"
 )
 
 // LabelEntry describes a single QR label on a generated PDF sheet.
@@ -97,6 +103,24 @@ func truncateToWidthMM(pdf *fpdf.Fpdf, text string, maxWidthMM float64) string {
 	return string(r) + "..."
 }
 
+// printableText replaces runes the caption font cannot draw, which would
+// otherwise render as blanks or corrupt the PDF text stream.
+func printableText(font *sfnt.Font, text string) string {
+	var buf sfnt.Buffer
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if r > 0xFFFF {
+			return '?'
+		}
+		if glyph, err := font.GlyphIndex(&buf, r); err != nil || glyph == 0 {
+			return '?'
+		}
+		return r
+	}, norm.NFC.String(text))
+}
+
 // GenerateLabelSheetPDF renders a printable A4 PDF of QR code labels using
 // pure Go (go-qrcode + codeberg.org/go-pdf/fpdf).
 func GenerateLabelSheetPDF(entries []LabelEntry, cols int, brandingText string) ([]byte, error) {
@@ -112,7 +136,12 @@ func GenerateLabelSheetPDF(entries []LabelEntry, cols int, brandingText string) 
 
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetAutoPageBreak(false, 0)
-	pdf.SetFont("Helvetica", "", footerFontSize)
+	// An embedded Unicode font, as the built-in PDF fonts garble non-ASCII text.
+	captionGlyphs, err := sfnt.Parse(goregular.TTF)
+	if err != nil {
+		return nil, fmt.Errorf("parse caption font: %w", err)
+	}
+	pdf.AddUTF8FontFromBytes(captionFont, "", slices.Clone(goregular.TTF))
 	pdf.SetTextColor(0, 0, 0)
 
 	emojiBytes, err := base64.StdEncoding.DecodeString(LabelEmojiPNGBase64)
@@ -123,7 +152,7 @@ func GenerateLabelSheetPDF(entries []LabelEntry, cols int, brandingText string) 
 
 	cellWidth := (a4WidthMM - marginLeftMM - marginRightMM) / float64(cols)
 	qrSide := math.Min(qrSideMM, cellWidth-2.0)
-	footerDepthMM := emojiBottomBelowPt * mmPerPt
+	footerDepthMM := (captionBelowPt + captionDescentPt) * mmPerPt
 	usableHeight := a4HeightMM - firstQRTopMM - marginBottomMM - qrSideMM - footerDepthMM
 	rows := int(math.Floor(usableHeight/rowPitchMM)) + 1
 	if rows < 1 {
@@ -167,6 +196,7 @@ func GenerateLabelSheetPDF(entries []LabelEntry, cols int, brandingText string) 
 
 		footer := ""
 		textWidth := 0.0
+		pdf.SetFont("Helvetica", "", footerFontSize)
 		if branding != "" {
 			footer = truncateToWidthMM(pdf, branding, maxTextWidth)
 			textWidth = pdf.GetStringWidth(footer)
@@ -183,6 +213,12 @@ func GenerateLabelSheetPDF(entries []LabelEntry, cols int, brandingText string) 
 		if footer != "" {
 			baselineY := qrBottom + textBaselineBelowPt*mmPerPt
 			pdf.Text(startX+emojiSideMM+emojiGapMM, baselineY, footer)
+		}
+
+		if entry.Caption != "" {
+			pdf.SetFont(captionFont, "", footerFontSize)
+			caption := truncateToWidthMM(pdf, printableText(captionGlyphs, entry.Caption), cellWidth-2.0)
+			pdf.Text(centerX-pdf.GetStringWidth(caption)/2.0, qrBottom+captionBelowPt*mmPerPt, caption)
 		}
 	}
 

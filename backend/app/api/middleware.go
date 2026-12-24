@@ -647,6 +647,20 @@ func (l *authRateLimiter) shouldAllow(key string, now time.Time) (time.Duration,
 	return 0, true
 }
 
+// reserve is shouldAllow and a recorded failure in one atomic step, for callers
+// that must not let concurrent attempts all pass the check before any of them is
+// recorded. A successful attempt is cleared with record(key, now, true).
+func (l *authRateLimiter) reserve(key string, now time.Time) (time.Duration, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if attempt, ok := l.state[key]; ok && now.Sub(attempt.lastAttempt) <= l.cfg.Window && now.Before(attempt.lockedUntil) {
+		return attempt.lockedUntil.Sub(now), false
+	}
+	l.recordFailureLocked(key, now)
+	return 0, true
+}
+
 // record updates the authentication attempt state for the given client.
 func (l *authRateLimiter) record(key string, now time.Time, success bool) {
 	l.mu.Lock()
@@ -657,6 +671,10 @@ func (l *authRateLimiter) record(key string, now time.Time, success bool) {
 		return
 	}
 
+	l.recordFailureLocked(key, now)
+}
+
+func (l *authRateLimiter) recordFailureLocked(key string, now time.Time) {
 	attempt, ok := l.state[key]
 	if !ok {
 		l.state[key] = &authAttempt{attempts: 1, lastAttempt: now}

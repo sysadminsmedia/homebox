@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -76,6 +77,9 @@ func groupTools(env *Env) []ToolDef {
 					upd.Name = n
 				}
 				if c, ok := getString(args, "currency"); ok {
+					if !env.Services.Currencies.IsSupported(c) {
+						return nil, fmt.Errorf("currency %q is not supported", c)
+					}
 					upd.Currency = c
 				}
 				return env.Services.Group.UpdateGroup(sc, upd)
@@ -89,6 +93,9 @@ func groupTools(env *Env) []ToolDef {
 			Handler: func(ctx context.Context, _ map[string]any) (any, error) {
 				sc, err := requireGroupOwner(ctx, env)
 				if err != nil {
+					return nil, err
+				}
+				if err := env.Services.Group.EnsureCanDeleteGroup(sc); err != nil {
 					return nil, err
 				}
 				if err := env.Services.Group.DeleteGroup(sc); err != nil {
@@ -149,16 +156,14 @@ func groupTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
-				var start, end time.Time
-				if s, ok := getString(args, "start"); ok && s != "" {
-					if t, err := parseFlexibleTime(s); err == nil {
-						start = t
-					}
+				// Same defaults as GET /groups/statistics/purchase-price.
+				start, err := timeArg(args, "start", time.Now().AddDate(0, -1, 0))
+				if err != nil {
+					return nil, err
 				}
-				if s, ok := getString(args, "end"); ok && s != "" {
-					if t, err := parseFlexibleTime(s); err == nil {
-						end = t
-					}
+				end, err := timeArg(args, "end", time.Now())
+				if err != nil {
+					return nil, err
 				}
 				return env.Repos.Groups.StatsPurchasePrice(ctx, sc.GID, start, end)
 			},
@@ -203,7 +208,7 @@ func groupTools(env *Env) []ToolDef {
 			Description: "Create a group invitation token (owner only).",
 			Write:       true,
 			InputSchema: schemaObj(map[string]any{
-				"uses":      propInt("Number of allowed uses", intPtr(1), nil),
+				"uses":      propInt("Number of allowed uses", intPtr(1), intPtr(100)),
 				"expiresAt": propStr("Optional RFC3339 expiration timestamp (defaults to 7 days)"),
 			}),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -213,13 +218,11 @@ func groupTools(env *Env) []ToolDef {
 				}
 				uses := 1
 				if u, ok := getInt(args, "uses"); ok && u > 0 {
-					uses = u
+					uses = min(u, 100)
 				}
-				expiresAt := time.Now().Add(7 * 24 * time.Hour)
-				if s, ok := getString(args, "expiresAt"); ok && s != "" {
-					if t, err := parseFlexibleTime(s); err == nil {
-						expiresAt = t
-					}
+				expiresAt, err := timeArg(args, "expiresAt", time.Now().Add(7*24*time.Hour))
+				if err != nil {
+					return nil, err
 				}
 				inv, rawToken, err := env.Services.Group.NewInvitation(sc, uses, expiresAt)
 				if err != nil {

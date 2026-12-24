@@ -1223,6 +1223,7 @@ func (r *EntityRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]EntityO
 		Where(entity.HasGroupWith(group.ID(gid))).
 		WithTag().
 		WithParent().
+		WithLocation().
 		WithEntityType().
 		WithFields().
 		All(ctx))

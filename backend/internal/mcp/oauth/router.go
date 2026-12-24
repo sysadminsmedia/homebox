@@ -2,9 +2,11 @@ package oauth
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +45,12 @@ type RouterOptions struct {
 	Provider *Provider
 	// IsSecure reports whether r arrived over HTTPS (respecting TrustProxy).
 	IsSecure func(r *http.Request) bool
+	// ClientIP returns the trusted client address used to key rate limits.
+	ClientIP func(r *http.Request) string
+	// ReserveLogin counts a password attempt against the instance's
+	// authentication rate limiter before it is checked. When ok, done must be
+	// called with the outcome.
+	ReserveLogin func(r *http.Request) (done func(success bool), retryAfter time.Duration, ok bool)
 }
 
 // ResourcePath returns the normalized MCP resource path (e.g. "/mcp" or "/homebox/mcp").
@@ -100,21 +108,52 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 	oauthPrefix := base + "/mcp/oauth"
 	oidcLoginPath := base + "/api/v1/users/login/oidc"
 
-	authLimiter := NewFailureLimiter(100, 15*time.Minute)
-	regLimiter := NewFailureLimiter(20, 15*time.Minute)
-	loginLimiter := NewFailureLimiter(loginMaxFailures, loginFailureWindow)
+	authLimiter := NewKeyedLimiter(100, 15*time.Minute)
+	regLimiter := NewKeyedLimiter(20, 15*time.Minute)
+	loginLimiter := NewKeyedLimiter(loginMaxFailures, loginFailureWindow)
+
+	clientIP := func(req *http.Request) string {
+		if opts.ClientIP != nil {
+			return opts.ClientIP(req)
+		}
+		host, _, err := net.SplitHostPort(req.RemoteAddr)
+		if err != nil {
+			return req.RemoteAddr
+		}
+		return host
+	}
 
 	originFor := func(req *http.Request) string {
-		if opts.BaseURL != nil {
-			if o := strings.TrimRight(opts.BaseURL(req), "/"); o != "" {
-				return o
-			}
+		return RequestOrigin(req, opts.BaseURL, opts.IsSecure)
+	}
+
+	secureCookies := func(req *http.Request) bool {
+		return isSecureRequest(req, opts) || strings.HasPrefix(originFor(req), "https://")
+	}
+
+	sessionUser := func(req *http.Request) (*SessionUser, string) {
+		if opts.ReadSessionCookie == nil || opts.Auth == nil {
+			return nil, ""
 		}
-		scheme := "http"
-		if isSecureRequest(req, opts) {
-			scheme = "https"
+		cookieTok := opts.ReadSessionCookie(req)
+		if cookieTok == "" {
+			return nil, ""
 		}
-		return scheme + "://" + req.Host
+		su, ok := opts.Auth.SessionFromRequest(req.Context(), cookieTok)
+		if !ok || su == nil {
+			return nil, ""
+		}
+		return su, cookieTok
+	}
+
+	// verifyPending accepts a signed request only from the browser that started it.
+	verifyPending := func(w http.ResponseWriter, req *http.Request, token string) (*PendingRequest, bool) {
+		pending, ok := opts.Provider.VerifyPendingRequest(token)
+		if !ok || !bindingMatches(req, pending) {
+			sendHTMLPage(w, http.StatusBadRequest, "<p>This sign-in link is invalid or has expired. Start again from your application.</p>")
+			return nil, false
+		}
+		return pending, true
 	}
 
 	// RFC 9728 Protected Resource Metadata
@@ -146,7 +185,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 
 	// RFC 7591 Dynamic Client Registration
 	r.Post(oauthPrefix+"/register", func(w http.ResponseWriter, req *http.Request) {
-		if !regLimiter.Allow() {
+		if !regLimiter.Allow(clientIP(req)) {
 			writeJSON(w, http.StatusTooManyRequests, OAuthError{Code: "too_many_requests"})
 			return
 		}
@@ -185,7 +224,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 
 	// Authorization Endpoint
 	r.Get(oauthPrefix+"/authorize", func(w http.ResponseWriter, req *http.Request) {
-		if !authLimiter.Allow() {
+		if !authLimiter.Allow(clientIP(req)) {
 			writeJSON(w, http.StatusTooManyRequests, OAuthError{Code: "too_many_requests"})
 			return
 		}
@@ -232,16 +271,13 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 			CodeChallenge: codeChallenge,
 			Resource:      expectedResource,
 			State:         q.Get("state"),
+			Binding:       ensureBinding(w, req, opts.AppBase, secureCookies(req)),
 		}
 		signedReq := opts.Provider.SignPendingRequest(pending)
 
 		sessionEmail := ""
-		if opts.ReadSessionCookie != nil && opts.Auth != nil {
-			if cookieTok := opts.ReadSessionCookie(req); cookieTok != "" {
-				if su, ok := opts.Auth.SessionFromRequest(req.Context(), cookieTok); ok && su != nil {
-					sessionEmail = su.Email
-				}
-			}
+		if su, _ := sessionUser(req); su != nil {
+			sessionEmail = su.Email
 		}
 
 		if sessionEmail == "" && opts.OIDCEnabled && opts.OIDCAutoRedirect && !opts.AllowLocalLogin {
@@ -258,11 +294,6 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 			sendHTMLPage(w, http.StatusForbidden, "<p>Local login is disabled.</p>")
 			return
 		}
-		if loginLimiter.Blocked() {
-			log.Warn().Msg("MCP OAuth sign-in rate limited")
-			sendHTMLPage(w, http.StatusTooManyRequests, "<p>Too many failed attempts. Try again later.</p>")
-			return
-		}
 		req.Body = http.MaxBytesReader(w, req.Body, 16*1024)
 		if err := req.ParseForm(); err != nil {
 			sendHTMLPage(w, http.StatusBadRequest, "<p>Invalid form submission.</p>")
@@ -270,17 +301,42 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 		}
 
 		reqToken := req.PostFormValue("request")
-		pending, ok := opts.Provider.VerifyPendingRequest(reqToken)
+		pending, ok := verifyPending(w, req, reqToken)
 		if !ok {
-			sendHTMLPage(w, http.StatusBadRequest, "<p>This sign-in link is invalid or has expired. Start again from your application.</p>")
 			return
+		}
+
+		tooMany := func() {
+			log.Warn().Msg("MCP OAuth sign-in rate limited")
+			sendHTMLPage(w, http.StatusTooManyRequests, "<p>Too many failed attempts. Try again later.</p>")
+		}
+		// Attempts are counted before the password is checked, so concurrent
+		// guesses cannot all pass the cap.
+		ip := clientIP(req)
+		if !loginLimiter.Allow(ip) {
+			tooMany()
+			return
+		}
+		done := func(bool) {}
+		if opts.ReserveLogin != nil {
+			record, retryAfter, allowed := opts.ReserveLogin(req)
+			if !allowed {
+				loginLimiter.Release(ip)
+				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Round(time.Second).Seconds())))
+				tooMany()
+				return
+			}
+			done = record
 		}
 
 		email := strings.TrimSpace(req.PostFormValue("email"))
 		password := req.PostFormValue("password")
 		hbToken, err := opts.Auth.Login(req.Context(), email, password)
+		done(err == nil)
+		if err == nil {
+			loginLimiter.Release(ip)
+		}
 		if err != nil {
-			loginLimiter.RecordFailure()
 			log.Warn().Str("email", email).Msg("MCP OAuth login failed")
 			clientName := ""
 			if c, ok := opts.Provider.GetClient(pending.ClientID); ok {
@@ -294,34 +350,33 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 		redirectWithCode(w, req, opts.Provider, pending, hbToken)
 	})
 
-	// Existing browser session consent submission
+	// Existing browser session consent submission. This is the only place a
+	// browser session turns into an authorization code.
 	r.Post(oauthPrefix+"/consent", func(w http.ResponseWriter, req *http.Request) {
 		req.Body = http.MaxBytesReader(w, req.Body, 16*1024)
 		if err := req.ParseForm(); err != nil {
 			sendHTMLPage(w, http.StatusBadRequest, "<p>Invalid form submission.</p>")
 			return
 		}
-		reqToken := req.PostFormValue("request")
-		pending, ok := opts.Provider.VerifyPendingRequest(reqToken)
+		pending, ok := verifyPending(w, req, req.PostFormValue("request"))
 		if !ok {
-			sendHTMLPage(w, http.StatusBadRequest, "<p>This sign-in link is invalid or has expired. Start again from your application.</p>")
 			return
 		}
 
-		var su *SessionUser
-		if opts.ReadSessionCookie != nil && opts.Auth != nil {
-			if cookieTok := opts.ReadSessionCookie(req); cookieTok != "" {
-				if s, ok := opts.Auth.SessionFromRequest(req.Context(), cookieTok); ok {
-					su = s
-				}
-			}
-		}
+		su, cookieTok := sessionUser(req)
 		if su == nil {
 			sendHTMLPage(w, http.StatusUnauthorized, "<p>Your session has expired. Please start again from your application.</p>")
 			return
 		}
 
-		redirectWithCode(w, req, opts.Provider, pending, su.Token)
+		grant, err := opts.Auth.NewGrantSession(req.Context(), cookieTok)
+		if err != nil {
+			log.Error().Err(err).Msg("failed to create MCP grant session")
+			sendHTMLPage(w, http.StatusInternalServerError, "<p>Something went wrong. Please try again.</p>")
+			return
+		}
+
+		redirectWithCode(w, req, opts.Provider, pending, grant)
 	})
 
 	// Start OIDC login via Homebox's existing /api/v1/users/login/oidc endpoint
@@ -331,60 +386,43 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 			return
 		}
 		reqToken := req.URL.Query().Get("request")
-		if _, ok := opts.Provider.VerifyPendingRequest(reqToken); !ok {
-			sendHTMLPage(w, http.StatusBadRequest, "<p>This sign-in link is invalid or has expired. Start again from your application.</p>")
+		if _, ok := verifyPending(w, req, reqToken); !ok {
 			return
 		}
 
-		http.SetCookie(w, &http.Cookie{
-			Name:     IntentCookieName,
-			Value:    reqToken,
-			Path:     "/",
-			MaxAge:   int(signInTTLSeconds),
-			HttpOnly: true,
-			SameSite: http.SameSiteLaxMode,
-			Secure:   isSecureRequest(req, opts),
-		})
-		http.Redirect(w, req, oidcLoginPath, http.StatusFound)
+		setIntentCookie(w, opts.AppBase, reqToken, int(signInTTLSeconds), secureCookies(req))
+		http.Redirect(w, req, oidcLoginPath+"?"+intentQueryParam+"="+hashValue(reqToken), http.StatusFound)
 	})
 
-	// Complete OIDC login after HandleOIDCCallback sets the Homebox session cookie
+	// Return from OIDC login, after HandleOIDCCallback set the session cookie.
+	// Signing in with the identity provider is not consent, and can happen
+	// without any interaction, so this only renders the consent page.
 	r.Get(oauthPrefix+"/oidc/complete", func(w http.ResponseWriter, req *http.Request) {
 		intentCookie, err := req.Cookie(IntentCookieName)
 		// Clear the intent cookie immediately regardless of outcome.
-		http.SetCookie(w, &http.Cookie{
-			Name:     IntentCookieName,
-			Value:    "",
-			Path:     "/",
-			MaxAge:   -1,
-			HttpOnly: true,
-			SameSite: http.SameSiteLaxMode,
-			Secure:   isSecureRequest(req, opts),
-		})
+		setIntentCookie(w, opts.AppBase, "", -1, secureCookies(req))
 		if err != nil || intentCookie.Value == "" {
 			sendHTMLPage(w, http.StatusBadRequest, "<p>Missing OAuth sign-in state. Please start again from your application.</p>")
 			return
 		}
-		pending, ok := opts.Provider.VerifyPendingRequest(intentCookie.Value)
+		pending, ok := verifyPending(w, req, intentCookie.Value)
 		if !ok {
-			sendHTMLPage(w, http.StatusBadRequest, "<p>This sign-in link is invalid or has expired. Start again from your application.</p>")
 			return
 		}
 
-		var su *SessionUser
-		if opts.ReadSessionCookie != nil && opts.Auth != nil {
-			if cookieTok := opts.ReadSessionCookie(req); cookieTok != "" {
-				if s, ok := opts.Auth.SessionFromRequest(req.Context(), cookieTok); ok {
-					su = s
-				}
-			}
-		}
+		su, _ := sessionUser(req)
 		if su == nil {
 			sendHTMLPage(w, http.StatusUnauthorized, "<p>OIDC sign-in did not establish a Homebox session. Please try again.</p>")
 			return
 		}
 
-		redirectWithCode(w, req, opts.Provider, pending, su.Token)
+		clientName := ""
+		if c, ok := opts.Provider.GetClient(pending.ClientID); ok {
+			clientName = c.ClientName
+		}
+		page := pageOpts(req, pending, intentCookie.Value, clientName, "", su.Email)
+		page.AllowLocalLogin, page.OIDCURL = false, ""
+		RenderAuthPage(w, page, http.StatusOK)
 	})
 
 	// Token Endpoint
@@ -424,6 +462,25 @@ func MountRoutes(r chi.Router, opts RouterOptions) {
 			}
 			writeJSON(w, http.StatusOK, tok)
 		case "refresh_token":
+			hbToken, err := opts.Provider.RefreshSessionToken(
+				client,
+				req.PostFormValue("refresh_token"),
+				req.PostFormValue("resource"),
+			)
+			if err != nil {
+				writeOAuthError(w, err)
+				return
+			}
+			alive, err := opts.Auth.RenewSession(req.Context(), hbToken)
+			if err != nil {
+				log.Error().Err(err).Msg("failed to renew MCP grant session")
+				writeJSON(w, http.StatusInternalServerError, OAuthError{Code: "server_error"})
+				return
+			}
+			if !alive {
+				writeJSON(w, http.StatusBadRequest, OAuthError{Code: errInvalidGrant, Description: "The Homebox session for this grant has ended"})
+				return
+			}
 			tok, err := opts.Provider.ExchangeRefreshToken(
 				client,
 				req.PostFormValue("refresh_token"),

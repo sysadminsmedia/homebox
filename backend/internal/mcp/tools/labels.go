@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -35,10 +36,7 @@ func labelTools(env *Env) []ToolDef {
 					cols = c
 				}
 
-				webBase := strings.TrimRight(env.Config.WebURL, "/") + strings.TrimRight(env.Config.AppBase, "/")
-				if webBase == "" {
-					webBase = "http://localhost:7745"
-				}
+				webBase := labelBaseURL(ctx, env.Config)
 
 				var entries []helpers.LabelEntry
 				var notFound []string
@@ -120,4 +118,11 @@ func labelTools(env *Env) []ToolDef {
 			},
 		},
 	}
+}
+
+// labelBaseURL is the absolute base of the links encoded in QR labels: the
+// configured public URL or hostname, else the origin of this request.
+func labelBaseURL(ctx context.Context, cfg Config) string {
+	origin := cmp.Or(cfg.WebURL, originFrom(ctx), "http://localhost:7745")
+	return strings.TrimRight(origin, "/") + strings.TrimRight(cfg.AppBase, "/")
 }

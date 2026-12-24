@@ -60,6 +60,9 @@ func userTools(env *Env) []ToolDef {
 				if err != nil {
 					return nil, err
 				}
+				if env.Config.Demo {
+					return nil, errors.New("deleting accounts is disabled in demo mode")
+				}
 				if err := env.Services.User.DeleteSelf(ctx, sc.UID); err != nil {
 					return nil, err
 				}
@@ -78,6 +81,9 @@ func userTools(env *Env) []ToolDef {
 				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
+				}
+				if env.Config.Demo {
+					return nil, errors.New("changing passwords is disabled in demo mode")
 				}
 				current, _ := getString(args, "current")
 				next, _ := getString(args, "new")
@@ -103,6 +109,14 @@ func userTools(env *Env) []ToolDef {
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				if _, err := denyWorkloadIdentity(ctx); err != nil {
 					return nil, err
+				}
+				if !env.Config.AllowLocalLogin {
+					return nil, errors.New("local login is not enabled")
+				}
+				if attempt := env.Config.RegisterAttempt; attempt != nil {
+					if err := attempt(ctx); err != nil {
+						return nil, err
+					}
 				}
 				if !env.Config.AllowRegistration {
 					return nil, fmt.Errorf("user registration is disabled on this instance")

@@ -58,7 +58,7 @@ func tagTools(env *Env) []ToolDef {
 					return nil, err
 				}
 				var in repo.TagCreate
-				if err := decodeInto(args, &in); err != nil {
+				if err := decodeValid(args, &in); err != nil {
 					return nil, err
 				}
 				return env.Repos.Tags.Create(ctx, sc.GID, in)
@@ -74,8 +74,8 @@ func tagTools(env *Env) []ToolDef {
 				"description": propStr(""),
 				"color":       propStr(""),
 				"icon":        propStr(""),
-				"parentId":    propSafeID(""),
-			}, "id", "name"),
+				"parentId":    propNullableID("Parent tag UUID; null clears the parent"),
+			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
 				if err != nil {
@@ -97,11 +97,11 @@ func tagTools(env *Env) []ToolDef {
 					Icon:        existing.Icon,
 					ParentID:    existing.ParentID,
 				}
-				if err := decodeInto(args, &upd); err != nil {
+				if err := decodeValid(args, &upd); err != nil {
 					return nil, err
 				}
 				upd.ID = id
-				if _, hasParent := args["parentId"]; hasParent && args["parentId"] == nil {
+				if isNull(args, "parentId") {
 					upd.ParentID = uuid.Nil
 				}
 				return env.Repos.Tags.UpdateByGroup(ctx, sc.GID, upd)

@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
+	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 	"go.opentelemetry.io/otel/attribute"
@@ -604,6 +605,8 @@ func (ctrl *V1Controller) HandleOIDCLogin() errchain.HandlerFunc {
 			return validate.NewRequestError(errors.New("OIDC provider not available"), http.StatusInternalServerError)
 		}
 
+		oauth.ClearStaleIntentCookie(w, r, ctrl.config.Web.AppBase, ctrl.secureCookies(r))
+
 		_, err := ctrl.oidcProvider.InitiateOIDCFlow(w, r.WithContext(spanCtx))
 		if err != nil {
 			recordCtrlSpanError(span, err)
@@ -664,7 +667,7 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
-		if c, err := r.Cookie("homebox_mcp_oauth_req"); err == nil && c.Value != "" {
+		if c, err := r.Cookie(oauth.IntentCookieName); ctrl.config.MCP.Enabled && err == nil && c.Value != "" {
 			http.Redirect(w, r, strings.TrimRight(ctrl.config.Web.AppBase, "/")+"/mcp/oauth/oidc/complete", http.StatusFound)
 			return nil
 		}
