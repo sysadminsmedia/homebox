@@ -283,6 +283,8 @@
   import MdiAccount from "~icons/mdi/account";
   import MdiCog from "~icons/mdi/cog";
   import MdiWrench from "~icons/mdi/wrench";
+  import MdiShieldCheck from "~icons/mdi/shield-check";
+  import MdiCalendarClock from "~icons/mdi/calendar-clock";
   import MdiPlus from "~icons/mdi/plus";
   import MdiLogout from "~icons/mdi/logout";
   import MdiFileDocumentMultiple from "~icons/mdi/file-document-multiple";
@@ -471,6 +473,20 @@
       active: computed(() => route.path === "/maintenance"),
       name: computed(() => t("menu.maintenance")),
       to: "/maintenance",
+    },
+    {
+      icon: MdiCalendarClock,
+      id: 9,
+      active: computed(() => route.path === "/warranties"),
+      name: computed(() => t("menu.warranties")),
+      to: "/warranties",
+    },
+    {
+      icon: MdiShieldCheck,
+      id: 10,
+      active: computed(() => route.path === "/insurance"),
+      name: computed(() => t("menu.insurance")),
+      to: "/insurance",
     },
     {
       icon: MdiAccount,

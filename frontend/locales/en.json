@@ -841,6 +841,10 @@
                 "nothing_added": "Nothing added to the print queue",
                 "capped": "A queued label holds at most 100 copies."
             }
+        },
+        "overview": {
+            "retry": "Retry",
+            "show_more": "Show more ({count})"
         }
     },
     "errors": {
@@ -925,7 +929,27 @@
         "total_items": "Total Items",
         "total_locations": "Total Locations",
         "total_tags": "Total Tags",
-        "total_value": "Total Value"
+        "total_value": "Total Value",
+        "recently_modified": "Recently Modified",
+        "recently_archived": "Recently Archived",
+        "recent_switcher": "Recent items",
+        "recent_mode": {
+            "added": "Added",
+            "modified": "Modified",
+            "archived": "Archived"
+        },
+        "quick_links": "Quick links",
+        "server": {
+            "checking": "Checking…",
+            "custom": "Custom name",
+            "custom_placeholder": "Name to show",
+            "hostname": "Hostname",
+            "latency": "{ms} ms",
+            "online": "Online",
+            "refresh": "Check again",
+            "settings": "Server name settings",
+            "unreachable": "Unreachable"
+        }
     },
     "index": {
         "back_to_login": "Back to login",
@@ -969,6 +993,30 @@
             "oidc_token_invalid": "OIDC token signature is invalid",
             "problem_registering": "Problem registering user",
             "user_registered": "User registered"
+        }
+    },
+    "insurance": {
+        "cards": {
+            "insured": "Insured value",
+            "items": "{count, plural, =1 {1 item} other {# items}}",
+            "percent": "Items insured",
+            "percent_hint": "Share of items",
+            "uninsured": "Uninsured value"
+        },
+        "intro": "Items you own, excluding archived and sold ones. Value is the market estimate, or else the purchase price.",
+        "load_failed": "Could not load the insurance overview.",
+        "not_insured": "Not insured",
+        "search": "Search items",
+        "sort": {
+            "asc": "Value: low to high",
+            "desc": "Value: high to low",
+            "label": "Sort",
+            "name": "Name: A to Z"
+        },
+        "tabs": {
+            "all": "All",
+            "insured": "Insured",
+            "uninsured": "Uninsured"
         }
     },
     "items": {
@@ -1229,7 +1277,12 @@
             "failed_to_update": "Failed to update entry"
         },
         "total_cost": "Total Cost",
-        "total_entries": "Total Entries"
+        "total_entries": "Total Entries",
+        "urgency": {
+            "completed": "Completed",
+            "overdue": "Overdue",
+            "upcoming": "Upcoming"
+        }
     },
     "menu": {
         "collection": "Collection",
@@ -1245,7 +1298,9 @@
         "search": "Search",
         "templates": "Templates",
         "label_templates": "Label Templates",
-        "value": "Value"
+        "value": "Value",
+        "insurance": "Insurance",
+        "warranties": "Warranties"
     },
     "pages": {
         "templates": {
@@ -1703,5 +1758,21 @@
         },
         "tag_hint": "Parent tags include child tags. An item with several tags appears under each, so rows can add up to more than the total.",
         "untagged": "Untagged"
+    },
+    "warranty_overview": {
+        "days_left": "{days, plural, =1 {1 day left} other {# days left}}",
+        "empty": "No warranties here.",
+        "expired_ago": "Expired {days, plural, =1 {1 day} other {# days}} ago",
+        "lifetime": "Lifetime",
+        "load_failed": "Could not load the warranty overview.",
+        "tabs": {
+            "active": "Active",
+            "expired": "Expired",
+            "expiring": "Expiring soon",
+            "lifetime": "Lifetime"
+        },
+        "today": "Expires today",
+        "window": "Expiring soon means within",
+        "window_days": "{days} days"
     }
 }
