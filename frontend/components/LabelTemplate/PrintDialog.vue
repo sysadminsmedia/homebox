@@ -218,7 +218,6 @@
   const { labelPrinting } = useServerLabelPrinting();
   const ptouch = usePtouch();
   const queueLabels = useQueueLabels();
-  const labelQueue = useLabelQueue();
   const ptouchMessage = usePtouchMessage();
 
   const mode = ref<PrintMode>("item");
@@ -490,13 +489,9 @@
     const kind = mode.value;
     const picked = currentIds.value.map(id => ({ id, copies: getQuantity(id) }));
     if (!templateId || !picked.length) return;
-    const into = labelQueue.bind();
     closeDialog(DialogID.PrintLabelTemplate);
     await loadNames(picked.map(p => p.id));
-    queueLabels(
-      picked.map(({ id, copies }) => ({ templateId, kind, entityId: id, name: nameFor(id), copies })),
-      into
-    );
+    queueLabels(picked.map(({ id, copies }) => ({ templateId, kind, entityId: id, name: nameFor(id), copies })));
   }
 
   function handleCancel() {

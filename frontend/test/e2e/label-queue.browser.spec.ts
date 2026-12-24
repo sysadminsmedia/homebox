@@ -449,3 +449,18 @@ test("stays on its own collection's queue when another tab switches", async ({ p
   await expect(page.getByText("The queue is empty.")).toBeVisible();
   expect((await printer(page)).ends).toEqual([0x0c, 0x1a]);
 });
+
+test("queues into the dialog's collection when another tab switched while it was open", async ({ page }) => {
+  const { run, entries } = await seed(page, [1]);
+  const [collection] = Object.keys(await queued(page));
+  await page.goto(`/item/${entries[0]!.entityId}`);
+  await page.getByRole("button", { name: "More print options" }).click();
+  await page.getByRole("menuitem", { name: /Choose template/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: new RegExp(`seeded ${run}`) }).click();
+  await switchCollectionElsewhere(page);
+  await dialog.getByRole("button", { name: "Add to queue" }).click();
+
+  await expect(page.getByText("Labels added to the print queue: 1")).toBeVisible();
+  expect(await queued(page)).toEqual({ [collection!]: 2 });
+});
