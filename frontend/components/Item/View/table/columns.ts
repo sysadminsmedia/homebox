@@ -155,11 +155,7 @@ export function makeColumns({
         ),
       cell: ({ row }) => {
         const val = row.getValue("estimatedMarketValue") as number | null | undefined;
-        return h(
-          "div",
-          { class: "text-center" },
-          val != null ? h(Currency, { amount: Number(val) }) : "—"
-        );
+        return h("div", { class: "text-center" }, val != null ? h(Currency, { amount: Number(val) }) : "—");
       },
     },
     {
