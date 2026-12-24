@@ -61,6 +61,15 @@ describe("useLabelQueue", () => {
     expect(queue.entries.value.map(e => e.entityId)).toEqual(["b"]);
   });
 
+  it("adds to the queue of the moment it was bound, after the collection changes", () => {
+    const queue = useLabelQueue();
+    const into = queue.bind();
+    preferences.value = { collectionId: "other" };
+    expect(into.add([item("a")])).toBe(1);
+    expect(stored()).toEqual(["ax1"]);
+    expect(stored("other")).toEqual([]);
+  });
+
   it("applies a change to what another tab saved, not to what it last read", () => {
     const queue = useLabelQueue();
     queue.add([item("a")]);

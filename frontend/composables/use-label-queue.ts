@@ -54,32 +54,35 @@ export function useLabelQueue() {
     const at = currentKey();
     return at ? read(at) : [];
   });
+  /** Returns how many copies fitted; an entry holds only so many. */
+  function addTo(key: string | undefined, added: NewEntry[]) {
+    const total = (queue: QueueEntry[]) => queue.reduce((sum, e) => sum + e.copies, 0);
+    let accepted = 0;
+    update(key, queue => {
+      const next = addEntries(queue, added, newId);
+      accepted = total(next) - total(queue);
+      return next;
+    });
+    return accepted;
+  }
+
   const count = computed(() => entries.value.reduce((sum, e) => sum + e.copies, 0));
 
   return {
     key,
     entries,
     count,
-    /** Returns how many copies fitted; an entry holds only so many. */
-    add(added: NewEntry[]) {
-      const total = (queue: QueueEntry[]) => queue.reduce((sum, e) => sum + e.copies, 0);
-      let accepted = 0;
-      update(currentKey(), queue => {
-        const next = addEntries(queue, added, newId);
-        accepted = total(next) - total(queue);
-        return next;
-      });
-      return accepted;
-    },
+    add: (added: NewEntry[]) => addTo(currentKey(), added),
     setCopies: (id: string, copies: number) => update(currentKey(), queue => setCopies(queue, id, copies)),
     remove: (id: string) => update(currentKey(), queue => queue.filter(e => e.id !== id)),
     clear: () => update(currentKey(), () => []),
-    /** For a print run: keeps to the queue it started on. */
+    /** Keeps to the queue of this moment, for work that outlasts it. */
     bind() {
       const at = currentKey();
       return {
         /** Read afresh, so a change not yet announced to this tab counts. */
         read: () => (at ? read(at) : []),
+        add: (added: NewEntry[]) => addTo(at, added),
         consume: (id: string) => update(at, queue => consumeCopy(queue, id)),
       };
     },

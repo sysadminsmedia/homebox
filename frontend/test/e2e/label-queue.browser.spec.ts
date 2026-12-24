@@ -373,3 +373,69 @@ test("does not reprint what another tab printed while the printer was being foun
   // One job of one label: the lead page and that label.
   expect((await printer(page)).ends).toEqual([0x0c, 0x1a]);
 });
+
+/** What switching collection in another tab looks like from this one. */
+const switchCollectionElsewhere = (page: Page) =>
+  page.evaluate(() => {
+    const key = "homebox/preferences/location";
+    const newValue = JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), collectionId: "elsewhere" });
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+  });
+
+/** The stored queues, as collection to number of copies. */
+const queued = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      Object.keys(localStorage)
+        .filter(key => key.startsWith("homebox/label-queue/"))
+        .map(key => [
+          key.split("/").pop()!,
+          (JSON.parse(localStorage.getItem(key)!) as { copies: number }[]).reduce((sum, e) => sum + e.copies, 0),
+        ])
+    )
+  );
+
+test("queues from the dialog into the collection it was opened in", async ({ page }) => {
+  const { run, entries } = await seed(page, [1]);
+  const before = await queued(page);
+  const id = entries[0]!.entityId;
+  await page.goto(`/item/${id}`);
+  await expect(page.getByRole("button", { name: "More print options" })).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => (release = resolve));
+  await page.route(`**/api/v1/entities/${id}`, async route => {
+    await held;
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "More print options" }).click();
+  await page.getByRole("menuitem", { name: /Choose template/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: new RegExp(`seeded ${run}`) }).click();
+  await dialog.getByRole("button", { name: "Add to queue" }).click();
+  await switchCollectionElsewhere(page);
+  release();
+
+  await expect(page.getByText("Labels added to the print queue: 1")).toBeVisible();
+  const [collection] = Object.keys(before);
+  expect(await queued(page)).toEqual({ [collection!]: 2 });
+});
+
+test("queues from batch print into the collection the page shows", async ({ page }) => {
+  const { entries } = await seed(page, [1]);
+  const [collection] = Object.keys(await queued(page));
+  await page.goto("/label-templates/batch");
+  await page.getByPlaceholder("Search").last().fill(entries[0]!.name);
+  await page.getByRole("checkbox", { name: entries[0]!.name }).click();
+  await page.getByRole("combobox", { name: "Choose a template" }).click();
+  await page
+    .getByRole("option", { name: /seeded/ })
+    .first()
+    .click();
+  await switchCollectionElsewhere(page);
+  await page.getByRole("button", { name: "Add to queue" }).click();
+
+  await expect(page.getByText("Labels added to the print queue: 1")).toBeVisible();
+  expect(await queued(page)).toEqual({ [collection!]: 2 });
+});

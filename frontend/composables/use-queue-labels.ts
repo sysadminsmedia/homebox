@@ -7,9 +7,11 @@ import type { NewEntry } from "~/lib/label-queue";
 export function useQueueLabels() {
   const queue = useLabelQueue();
   const { t } = useI18n();
+  // The collection the caller's page shows: another tab can change the current one.
+  const shown = queue.bind();
 
-  return (added: NewEntry[]) => {
-    const count = queue.add(added);
+  return (added: NewEntry[], into: Pick<typeof shown, "add"> = shown) => {
+    const count = into.add(added);
     const capped = count < added.reduce((sum, entry) => sum + entry.copies, 0);
     const message = count
       ? t("components.label_template.queue.added", { count })
