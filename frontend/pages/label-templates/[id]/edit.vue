@@ -34,6 +34,7 @@
     withLabelBorder,
     type LabelBorder,
   } from "~/components/LabelTemplate/Editor/label-border";
+  import { changePreset } from "~/lib/label-preset";
   import { readAutoLength, withAutoLength } from "~/components/LabelTemplate/auto-length";
   import type { EntitySummary, LabelmakerSheetLayout } from "~/lib/api/types/data-contracts";
 
@@ -123,17 +124,18 @@
   watch(
     () => settings.preset,
     preset => {
-      if (preset === (template.value?.preset || "")) return;
-      sheetLayout.value = null;
-      // Tape has one printable height and resolution, and its length follows the content.
-      const tape = presets.value?.find(p => p.key === preset);
-      if (tape?.tapeMm) {
-        settings.height = tape.height;
-        settings.dpi = 180;
-        autoLength.value = true;
-      } else {
-        autoLength.value = false;
-      }
+      const tpl = template.value;
+      const saved = {
+        preset: tpl?.preset || "",
+        width: tpl?.width ?? settings.width,
+        height: tpl?.height ?? settings.height,
+        dpi: tpl?.dpi ?? settings.dpi,
+        autoLength: readAutoLength(tpl?.canvasData),
+      };
+      const change = changePreset(preset, saved, presets.value ?? []);
+      Object.assign(settings, change.settings);
+      autoLength.value = change.autoLength;
+      if (change.dropSheetLayout) sheetLayout.value = null;
     }
   );
 

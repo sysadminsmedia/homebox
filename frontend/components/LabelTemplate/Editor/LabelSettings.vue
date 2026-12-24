@@ -210,7 +210,11 @@
     <div class="grid grid-cols-2 gap-3">
       <div class="space-y-2">
         <Label>{{ $t("components.label_template.form.dpi") }}</Label>
-        <Select :model-value="String(settings.dpi)" @update:model-value="v => (settings.dpi = Number(v))">
+        <Select
+          :model-value="String(settings.dpi)"
+          :disabled="isTape"
+          @update:model-value="v => (settings.dpi = Number(v))"
+        >
           <SelectTrigger :aria-label="$t('components.label_template.form.dpi')">
             <SelectValue />
           </SelectTrigger>

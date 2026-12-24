@@ -195,6 +195,20 @@ func (r *LabelTemplatesRepository) GetOne(ctx context.Context, gid, uid, id uuid
 	return mapLabelTemplateOut(template, uid), nil
 }
 
+// tapeDPI is the resolution of the printer that P-touch tape presets are for.
+const tapeDPI = 180
+
+// resolutionFor is the resolution to save a template at. The printer takes one
+// image height per tape, so tape templates cannot use any other.
+func resolutionFor(preset *string, dpi int) int {
+	if preset != nil {
+		if p := labelmaker.GetPresetByKey(*preset); p != nil && p.TapeMM > 0 {
+			return tapeDPI
+		}
+	}
+	return dpi
+}
+
 // Create creates a new template owned by the user
 func (r *LabelTemplatesRepository) Create(ctx context.Context, gid, uid uuid.UUID, data LabelTemplateCreate) (LabelTemplateOut, error) {
 	q := r.db.LabelTemplate.Create().
@@ -204,7 +218,7 @@ func (r *LabelTemplatesRepository) Create(ctx context.Context, gid, uid uuid.UUI
 		SetHeight(data.Height).
 		SetIsShared(data.IsShared).
 		SetOutputFormat(data.OutputFormat).
-		SetDpi(data.DPI).
+		SetDpi(resolutionFor(data.Preset, data.DPI)).
 		SetOffsetX(data.OffsetX).
 		SetOffsetY(data.OffsetY).
 		SetOwnerID(uid).
@@ -254,7 +268,7 @@ func (r *LabelTemplatesRepository) Update(ctx context.Context, gid, uid uuid.UUI
 		SetHeight(data.Height).
 		SetIsShared(data.IsShared).
 		SetOutputFormat(data.OutputFormat).
-		SetDpi(data.DPI).
+		SetDpi(resolutionFor(data.Preset, data.DPI)).
 		SetOffsetX(data.OffsetX).
 		SetOffsetY(data.OffsetY)
 

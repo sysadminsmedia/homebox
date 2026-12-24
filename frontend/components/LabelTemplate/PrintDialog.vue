@@ -195,6 +195,7 @@
   import { useDialog, DialogID } from "@/components/ui/dialog-provider/utils";
   import BaseModal from "@/components/App/CreateModal.vue";
   import { PtouchError } from "~/lib/ptouch/driver";
+  import { batchLabels } from "~/lib/ptouch/labels";
 
   type PrintMode = "item" | "location";
   const BROWSER = "_browser";
@@ -331,11 +332,14 @@
   const previewUrl = ref<string | null>(null);
   const isLoadingPreview = ref(false);
 
-  async function renderBlob(format: "png" | "pdf", ids: string[]): Promise<Blob> {
+  /** What to render from; a running print job keeps the one it started with. */
+  const renderSource = () => ({ templateId: selectedTemplateId.value, mode: mode.value });
+
+  async function renderBlob(format: "png" | "pdf", ids: string[], source = renderSource()): Promise<Blob> {
     const body = { format, pageSize: "Letter", showCutGuides: false, canvasData: "", skipLabels: 0 };
-    return mode.value === "location"
-      ? api.labelTemplates.renderLocations(selectedTemplateId.value, { ...body, locationIds: ids })
-      : api.labelTemplates.render(selectedTemplateId.value, { ...body, itemIds: ids });
+    return source.mode === "location"
+      ? api.labelTemplates.renderLocations(source.templateId, { ...body, locationIds: ids })
+      : api.labelTemplates.render(source.templateId, { ...body, itemIds: ids });
   }
 
   async function updatePreview() {
@@ -417,7 +421,7 @@
   const ptouchProgress = ref("");
   let ptouchAbort: AbortController | undefined;
 
-  function ptouchMessage(error: unknown): string {
+  function ptouchMessage(error: unknown, needed: number): string {
     if (!(error instanceof PtouchError)) return t("components.label_template.toast.print_failed");
     const key = "components.label_template.ptouch_error";
     switch (error.kind) {
@@ -425,8 +429,8 @@
         // Found on connecting, we know what is loaded; later, the printer's own words say it.
         if (error.loadedMm === undefined) return error.message;
         return error.loadedMm === 0
-          ? t(`${key}.no_tape`, { needed: tapeMm.value })
-          : t(`${key}.wrong_tape`, { loaded: error.loadedMm, needed: tapeMm.value });
+          ? t(`${key}.no_tape`, { needed })
+          : t(`${key}.wrong_tape`, { loaded: error.loadedMm, needed });
       case "printer":
         return t(`${key}.printer`, { detail: error.message });
       case "unconfirmed":
@@ -441,6 +445,9 @@
   async function handlePtouchPrint() {
     const needed = tapeMm.value;
     if (!needed) return;
+    // The dialog stays usable while printing, so fix the design and ids now.
+    const source = renderSource();
+    const ids = [...expandedIds.value];
 
     let device;
     try {
@@ -450,13 +457,7 @@
       return; // the user closed the device chooser
     }
 
-    // Render each entity once, however many copies it needs.
-    const rendered = new Map<string, Promise<Blob>>();
-    const labels = expandedIds.value.map(id => () => {
-      const blob = rendered.get(id) ?? renderBlob("png", [id]);
-      rendered.set(id, blob);
-      return blob;
-    });
+    const labels = batchLabels(ids, id => renderBlob("png", [id], source));
     const total = labels.length;
     const progress = (label: number) => t("components.label_template.print_dialog.ptouch_progress", { label, total });
 
@@ -479,7 +480,7 @@
         closeDialog(DialogID.PrintLabelTemplate);
       }
     } catch (error) {
-      const message = ptouchMessage(error);
+      const message = ptouchMessage(error, needed);
       const count =
         total > 1 && error instanceof PtouchError
           ? t("components.label_template.ptouch_error.count", { printed: error.printed, total })

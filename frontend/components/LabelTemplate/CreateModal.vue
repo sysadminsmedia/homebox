@@ -101,7 +101,7 @@
 
       <div class="space-y-2">
         <Label for="dpi">{{ $t("components.label_template.form.dpi") }}</Label>
-        <Select :model-value="String(form.dpi)" @update:model-value="v => (form.dpi = Number(v))">
+        <Select :model-value="String(form.dpi)" :disabled="isTape" @update:model-value="v => (form.dpi = Number(v))">
           <SelectTrigger id="dpi">
             <SelectValue />
           </SelectTrigger>
@@ -278,6 +278,7 @@
     if (!form.preset) return null;
     return labelPresets.value.find(p => p.key === form.preset) || null;
   });
+  const isTape = computed(() => !!selectedPreset.value?.tapeMm);
 
   // Determine if width should be locked (preset selected)
   const isWidthLocked = computed(() => {
