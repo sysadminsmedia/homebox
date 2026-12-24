@@ -70,6 +70,15 @@ describe("useLabelQueue", () => {
     expect(stored("other")).toEqual([]);
   });
 
+  it("can stay on the collection it was opened in", () => {
+    const queue = useLabelQueue({ pinned: true });
+    queue.add([item("a")]);
+    preferences.value = { collectionId: "other" };
+    queue.add([item("b")]);
+    expect(queue.entries.value.map(e => e.entityId)).toEqual(["a", "b"]);
+    expect(stored("other")).toEqual([]);
+  });
+
   it("applies a change to what another tab saved, not to what it last read", () => {
     const queue = useLabelQueue();
     queue.add([item("a")]);

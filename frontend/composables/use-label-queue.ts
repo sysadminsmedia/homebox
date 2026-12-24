@@ -26,17 +26,24 @@ function read(key: string): QueueEntry[] {
  * The print queue of the signed-in user in the current collection, kept in this
  * browser. Storage is written directly, not through a watcher, so that a
  * confirmation still counts after the page that started the print is gone.
+ *
+ * `pinned` keeps to the collection that was current on creation. A page needs
+ * that: its templates and API client stay on that collection, whichever one
+ * another tab switches to.
  */
-export function useLabelQueue() {
+export function useLabelQueue({ pinned = false } = {}) {
   const auth = useAuthContext();
   const preferences = useViewPreferences();
   const changed = changes();
 
-  const currentKey = () => {
+  const liveKey = () => {
     const user = auth.user;
     if (!user) return undefined;
     return `homebox/label-queue/v1/${user.id}/${preferences.value.collectionId || user.defaultGroupId}`;
   };
+
+  const opened = pinned ? liveKey() : undefined;
+  const currentKey = () => (pinned ? opened : liveKey());
 
   // Each change starts from what is stored now: another tab may have written since.
   function update(key: string | undefined, change: (queue: QueueEntry[]) => QueueEntry[]) {

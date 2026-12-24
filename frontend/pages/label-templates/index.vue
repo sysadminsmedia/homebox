@@ -102,7 +102,7 @@
     }
   }
 
-  const { count: queuedLabels } = useLabelQueue();
+  const { count: queuedLabels } = useLabelQueue({ pinned: true });
 
   const sharedCount = computed(() => (templates.value ?? []).filter(tpl => tpl.isShared).length);
 </script>

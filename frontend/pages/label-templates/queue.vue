@@ -22,7 +22,7 @@
     title: computed(() => `HomeBox | ${t("pages.label_templates.queue.title")}`),
   });
 
-  const queue = useLabelQueue();
+  const queue = useLabelQueue({ pinned: true });
   const confirm = useConfirm();
   const ptouch = usePtouch();
   const ptouchMessage = usePtouchMessage();
@@ -210,8 +210,6 @@
     if (running.value) event.preventDefault();
   });
   onBeforeUnmount(cancel);
-  // Another tab switched collection: this page no longer shows the queue being printed.
-  watch(queue.key, cancel);
 </script>
 
 <template>

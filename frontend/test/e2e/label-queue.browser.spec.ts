@@ -439,3 +439,13 @@ test("queues from batch print into the collection the page shows", async ({ page
   await expect(page.getByText("Labels added to the print queue: 1")).toBeVisible();
   expect(await queued(page)).toEqual({ [collection!]: 2 });
 });
+
+test("stays on its own collection's queue when another tab switches", async ({ page }) => {
+  const { entries } = await seed(page, [1]);
+  await switchCollectionElsewhere(page);
+
+  await expect(page.getByText(entries[0]!.name)).toBeVisible();
+  await printButton(page).click();
+  await expect(page.getByText("The queue is empty.")).toBeVisible();
+  expect((await printer(page)).ends).toEqual([0x0c, 0x1a]);
+});
