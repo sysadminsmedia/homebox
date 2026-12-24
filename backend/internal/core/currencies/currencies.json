@@ -504,6 +504,13 @@
         "decimals": 2
     },
     {
+        "code": "GBP",
+        "local": "England",
+        "symbol": "£",
+        "name": "British pound",
+        "decimals": 2
+    },
+    {
         "code": "XAF",
         "local": "Equatorial Guinea",
         "symbol": "Fr",
@@ -1232,6 +1239,13 @@
         "decimals": 2
     },
     {
+        "code": "GBP",
+        "local": "Northern Ireland",
+        "symbol": "£",
+        "name": "British pound",
+        "decimals": 2
+    },
+    {
         "code": "USD",
         "local": "Northern Mariana Islands",
         "symbol": "$",
@@ -1474,6 +1488,13 @@
         "local": "Saudi Arabia",
         "symbol": "ر.س",
         "name": "Saudi riyal",
+        "decimals": 2
+    },
+    {
+        "code": "GBP",
+        "local": "Scotland",
+        "symbol": "£",
+        "name": "British pound",
         "decimals": 2
     },
     {
@@ -1839,6 +1860,13 @@
         "symbol": "₫",
         "name": "Vietnamese đồng",
         "decimals": 0
+    },
+    {
+        "code": "GBP",
+        "local": "Wales",
+        "symbol": "£",
+        "name": "British pound",
+        "decimals": 2
     },
     {
         "code": "XPF",
