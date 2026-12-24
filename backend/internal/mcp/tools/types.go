@@ -45,14 +45,19 @@ type BinaryContent struct {
 }
 
 // ToolContentResult carries a JSON value alongside binary MCP content blocks.
+// When TextSummary is non-empty, it is used for the MCP text content block
+// instead of JSON-marshaling Value (keeping large payloads like thumbnails out
+// of LLM text context while still exposing Value in structuredContent).
 type ToolContentResult struct {
-	Value    any
-	Binaries []BinaryContent
+	Value       any
+	TextSummary string
+	Binaries    []BinaryContent
 }
 
 // Config holds runtime settings needed by tool handlers.
 type Config struct {
 	Readonly           bool
+	AppsEnabled        bool
 	WebURL             string
 	AppBase            string
 	LabelBrandingText  string
@@ -65,6 +70,25 @@ type Config struct {
 	// rate limits, returning an error once a limit is reached. Both may be nil.
 	RegisterAttempt     func(ctx context.Context) error
 	NotifierTestAttempt func(ctx context.Context) error
+}
+
+// ToolUIMeta describes MCP Apps (io.modelcontextprotocol/ui) metadata for a tool.
+type ToolUIMeta struct {
+	ResourceURI string
+	Visibility  []string
+}
+
+// IsAppOnly reports whether this tool is intended only for MCP App UIs (hidden from the model).
+func (u *ToolUIMeta) IsAppOnly() bool {
+	if u == nil || len(u.Visibility) == 0 {
+		return false
+	}
+	for _, v := range u.Visibility {
+		if v == "model" {
+			return false
+		}
+	}
+	return true
 }
 
 // Env holds the shared Homebox services and repositories passed to tool handlers.
@@ -84,11 +108,13 @@ type Env struct {
 
 // ToolDef defines a single MCP tool with its JSON Schema and direct handler.
 type ToolDef struct {
-	Name        string
-	Description string
-	Write       bool
-	InputSchema map[string]any
-	Handler     func(ctx context.Context, args map[string]any) (any, error)
+	Name         string
+	Description  string
+	Write        bool
+	InputSchema  map[string]any
+	OutputSchema map[string]any
+	UI           *ToolUIMeta
+	Handler      func(ctx context.Context, args map[string]any) (any, error)
 }
 
 func schemaObj(props map[string]any, required ...string) map[string]any {

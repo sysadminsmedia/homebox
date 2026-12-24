@@ -202,6 +202,7 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		Repos:    a.repos,
 		Config: tools.Config{
 			Readonly:           a.conf.MCP.Readonly,
+			AppsEnabled:        a.conf.MCP.AppsEnabled,
 			WebURL:             webURL,
 			AppBase:            base,
 			LabelBrandingText:  a.conf.MCP.LabelBrandingText,

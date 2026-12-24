@@ -74,6 +74,7 @@ type Config struct {
 // at /mcp (respecting Web.AppBase).
 type MCPConf struct {
 	Enabled            bool   `yaml:"enabled"               conf:"default:true"`
+	AppsEnabled        bool   `yaml:"apps_enabled"          conf:"default:true"`
 	Readonly           bool   `yaml:"readonly"              conf:"default:false"`
 	PublicURL          string `yaml:"public_url"`
 	LabelBrandingText  string `yaml:"label_branding_text"   conf:"default:Homebox"`

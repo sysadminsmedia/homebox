@@ -517,7 +517,9 @@ func (r *EntityRepository) getOneTx(ctx context.Context, tx *ent.Tx, where ...pr
 				s.OrderBy(sql.Lower(s.C(entity.FieldName)), s.C(entity.FieldID))
 			})
 		}).
-		WithAttachments().
+		WithAttachments(func(aq *ent.AttachmentQuery) {
+			aq.WithThumbnail()
+		}).
 		Only(ctx)
 	if err != nil {
 		recordSpanError(span, err)
@@ -1214,6 +1216,9 @@ func (r *EntityRepository) QueryByAssetID(ctx context.Context, gid uuid.UUID, as
 			}).
 			WithLocation().
 			WithEntityType().
+			WithAttachments(func(aq *ent.AttachmentQuery) {
+				aq.WithThumbnail()
+			}).
 			All(ctx),
 	)
 	if err != nil {
@@ -1278,8 +1283,12 @@ func (r *EntityRepository) GetAll(ctx context.Context, gid uuid.UUID) ([]EntityO
 	out, err := mapEntitiesOutErr(r.db.Entity.Query().
 		Where(entity.HasGroupWith(group.ID(gid))).
 		WithTag().
-		WithParent().
-		WithLocation().
+		WithParent(func(eq *ent.EntityQuery) {
+			eq.WithEntityType()
+		}).
+		WithLocation(func(eq *ent.EntityQuery) {
+			eq.WithEntityType()
+		}).
 		WithEntityType().
 		WithFields().
 		All(ctx))

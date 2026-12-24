@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
+	"github.com/sysadminsmedia/homebox/backend/internal/mcp/apps"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/tools"
 )
@@ -75,10 +77,13 @@ func ResultToContent(result any) []sdkmcp.Content {
 }
 
 func toolContentToBlocks(tcr tools.ToolContentResult) []sdkmcp.Content {
-	b, err := json.MarshalIndent(tcr.Value, "", "  ")
-	text := string(b)
-	if err != nil {
-		text = fmt.Sprint(tcr.Value)
+	text := tcr.TextSummary
+	if text == "" {
+		b, err := json.MarshalIndent(tcr.Value, "", "  ")
+		text = string(b)
+		if err != nil {
+			text = fmt.Sprint(tcr.Value)
+		}
 	}
 	blocks := make([]sdkmcp.Content, 0, 1+len(tcr.Binaries))
 	blocks = append(blocks, &sdkmcp.TextContent{Text: text})
@@ -104,25 +109,119 @@ func binaryToBlocks(bin tools.BinaryContent) []sdkmcp.Content {
 	}}
 }
 
-// BuildServer creates an MCP server instance registered with all active tools.
+// resultToStructured extracts structuredContent from a tool result only when
+// it marshals to a JSON object ({...}). Per MCP 2025-06-18 CallToolResultSchema,
+// arrays and null are rejected by strict clients such as the TypeScript SDK.
+func resultToStructured(result any) any {
+	if result == nil {
+		return nil
+	}
+	switch v := result.(type) {
+	case string, tools.BinaryContent, *tools.BinaryContent:
+		return nil
+	case tools.ToolContentResult:
+		return resultToStructured(v.Value)
+	case *tools.ToolContentResult:
+		if v == nil {
+			return nil
+		}
+		return resultToStructured(v.Value)
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		trimmed := strings.TrimSpace(string(b))
+		if !strings.HasPrefix(trimmed, "{") {
+			return nil
+		}
+		return v
+	}
+}
+
+var missingBundleWarnOnce sync.Once
+
+// BuildServer creates an MCP server instance registered with all active tools
+// and (when AppsEnabled and bundles are embedded) MCP App UI resources.
 func BuildServer(env *tools.Env) *sdkmcp.Server {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    ServerName,
 		Version: ServerVersion,
 	}, nil)
 
+	availableApps := map[string]bool{}
+	var missingBundles []string
+	if env.Config.AppsEnabled {
+		for _, app := range apps.Registry() {
+			if !apps.HasBundle(app.File) {
+				missingBundles = append(missingBundles, app.File)
+				continue
+			}
+			res := app
+			availableApps[res.URI] = true
+			server.AddResource(&sdkmcp.Resource{
+				URI:         res.URI,
+				Name:        res.Name,
+				Title:       res.Title,
+				Description: res.Description,
+				MIMEType:    apps.MIMEType,
+				Meta:        sdkmcp.Meta(apps.DefaultCSPMeta(res.PrefersBorder)),
+			}, func(_ context.Context, req *sdkmcp.ReadResourceRequest) (*sdkmcp.ReadResourceResult, error) {
+				html, err := apps.ReadHTML(res.File)
+				if err != nil {
+					return nil, err
+				}
+				return &sdkmcp.ReadResourceResult{
+					Contents: []*sdkmcp.ResourceContents{
+						{
+							URI:      req.Params.URI,
+							MIMEType: apps.MIMEType,
+							Text:     html,
+							Meta:     sdkmcp.Meta(apps.DefaultCSPMeta(res.PrefersBorder)),
+						},
+					},
+				}, nil
+			})
+		}
+		if len(missingBundles) > 0 {
+			missingBundleWarnOnce.Do(func() {
+				log.Warn().Strs("files", missingBundles).Msg("MCP App bundle(s) not embedded; skipping UI resources")
+			})
+		}
+	}
+
+	hasAnyApp := len(availableApps) > 0
+
 	for _, t := range tools.ActiveTools(env) {
 		tool := t
+		// If no MCP App bundles are embedded in this binary, omit app-only tools cleanly.
+		if tool.UI.IsAppOnly() && !hasAnyApp {
+			continue
+		}
 		desc := tool.Description
 		if tool.Write {
 			desc = "[write] " + desc
 		}
-		server.AddTool(&sdkmcp.Tool{
-			Name:        tool.Name,
-			Title:       tool.Name,
-			Description: desc,
-			InputSchema: tool.InputSchema,
-		}, toolHandler(tool))
+		sdkTool := &sdkmcp.Tool{
+			Name:         tool.Name,
+			Title:        tool.Name,
+			Description:  desc,
+			InputSchema:  tool.InputSchema,
+			OutputSchema: tool.OutputSchema,
+		}
+		if env.Config.AppsEnabled && tool.UI != nil {
+			uiMeta := map[string]any{}
+			if tool.UI.ResourceURI != "" && availableApps[tool.UI.ResourceURI] {
+				uiMeta["resourceUri"] = tool.UI.ResourceURI
+			}
+			if len(tool.UI.Visibility) > 0 && hasAnyApp {
+				uiMeta["visibility"] = tool.UI.Visibility
+			}
+			if len(uiMeta) > 0 {
+				sdkTool.Meta = sdkmcp.Meta{"ui": uiMeta}
+			}
+		}
+		server.AddTool(sdkTool, toolHandler(tool))
 	}
 
 	return server
@@ -179,7 +278,8 @@ func toolHandler(tool tools.ToolDef) sdkmcp.ToolHandler {
 			Dur("duration", time.Since(started)).
 			Msg("MCP tool call completed")
 		return &sdkmcp.CallToolResult{
-			Content: ResultToContent(result),
+			Content:           ResultToContent(result),
+			StructuredContent: resultToStructured(result),
 		}, nil
 	}
 }

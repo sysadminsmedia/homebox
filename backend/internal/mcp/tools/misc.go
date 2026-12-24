@@ -26,6 +26,7 @@ func miscTools(env *Env) []ToolDef {
 			Name:        "assets_get_by_id",
 			Description: "Look up entities matching a Homebox asset ID (e.g. '000-001').",
 			Write:       false,
+			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/inventory-explorer.html"},
 			InputSchema: schemaObj(map[string]any{
 				"id": propSafeID("Asset ID such as 000-001 or numeric"),
 			}, "id"),

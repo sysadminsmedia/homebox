@@ -213,6 +213,19 @@ tasks:
     cmds:
       - pnpm run typecheck
 
+  mcp-apps:build:
+    desc: Builds embedded single-file MCP Apps HTML bundles
+    dir: mcp-apps
+    cmds:
+      - pnpm install --frozen-lockfile
+      - pnpm run build
+
+  mcp-apps:check:
+    desc: Runs type checking for MCP Apps
+    dir: mcp-apps
+    cmds:
+      - pnpm run typecheck
+
   test:ci:
     env:
       UNSAFE_DISABLE_PASSWORD_PROJECTION: "yes_i_am_sure"
@@ -260,6 +273,8 @@ tasks:
     desc: Runs all tasks required for a PR
     cmds:
       - task: generate
+      - task: mcp-apps:build
+      - task: mcp-apps:check
       - task: go:all
       - task: ui:check
       - task: ui:fix
