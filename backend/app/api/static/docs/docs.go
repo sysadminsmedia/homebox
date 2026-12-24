@@ -6145,9 +6145,6 @@ const docTemplate = `{
                 "textValue": {
                     "type": "string"
                 },
-                "timeValue": {
-                    "$ref": "#/definitions/repo.FieldTime"
-                },
                 "type": {
                     "type": "string"
                 }
@@ -7086,14 +7083,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "userId": {
-                    "type": "string"
-                }
-            }
-        },
-        "repo.FieldTime": {
-            "type": "object",
-            "properties": {
-                "time.Time": {
                     "type": "string"
                 }
             }

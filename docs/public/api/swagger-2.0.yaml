@@ -1493,8 +1493,6 @@ definitions:
         type: integer
       textValue:
         type: string
-      timeValue:
-        $ref: '#/definitions/repo.FieldTime'
       type:
         type: string
     required:
@@ -2168,11 +2166,6 @@ definitions:
       subject:
         type: string
       userId:
-        type: string
-    type: object
-  repo.FieldTime:
-    properties:
-      time.Time:
         type: string
     type: object
   repo.Group:

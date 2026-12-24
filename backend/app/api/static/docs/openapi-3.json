@@ -6443,9 +6443,6 @@
                     "textValue": {
                         "type": "string"
                     },
-                    "timeValue": {
-                        "$ref": "#/components/schemas/repo.FieldTime"
-                    },
                     "type": {
                         "type": "string"
                     }
@@ -7384,14 +7381,6 @@
                         "type": "string"
                     },
                     "userId": {
-                        "type": "string"
-                    }
-                }
-            },
-            "repo.FieldTime": {
-                "type": "object",
-                "properties": {
-                    "time.Time": {
                         "type": "string"
                     }
                 }

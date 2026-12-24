@@ -4114,8 +4114,6 @@ components:
           type: integer
         textValue:
           type: string
-        timeValue:
-          $ref: "#/components/schemas/repo.FieldTime"
         type:
           type: string
     repo.EntityListResult:
@@ -4796,11 +4794,6 @@ components:
         subject:
           type: string
         userId:
-          type: string
-    repo.FieldTime:
-      type: object
-      properties:
-        time.Time:
           type: string
     repo.Group:
       type: object
