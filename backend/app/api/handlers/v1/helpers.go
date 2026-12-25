@@ -105,7 +105,7 @@ func getScheme(r *http.Request, trustProxy bool) string {
 // field, trimmed. RFC 7230 §3.2.2 allows multiple instances of a field to
 // be combined with commas; net/http's Header.Get returns only the first
 // occurrence but does NOT split combined values, so a header like
-// `X-Forwarded-Host: a, b` would otherwise be embedded verbatim into URLs.
+// `X-Forwarded-Proto: https, http` would otherwise fail HTTPS detection.
 func firstHeaderValue(v string) string {
 	if i := strings.IndexByte(v, ','); i >= 0 {
 		v = v[:i]
@@ -113,65 +113,23 @@ func firstHeaderValue(v string) string {
 	return strings.TrimSpace(v)
 }
 
-// validProxyHost reports whether s is a syntactically valid host:port (or
-// host) value, with no scheme, path, query, fragment, whitespace, or control
-// characters. Callers building URLs from untrusted X-Forwarded-Host must run
-// this check — without it, a misconfigured proxy that forwards client-set
-// headers could let an attacker inject path/CRLF/full-URL payloads into a
-// password-reset email link.
-func validProxyHost(s string) bool {
-	if s == "" {
-		return false
-	}
-	// Reject control characters, whitespace, and structural URL characters
-	// outright. Hosts legitimately include letters, digits, dot, dash, colon
-	// (port separator), and brackets (IPv6).
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
-			return false
-		}
-	}
-	if strings.ContainsAny(s, " \t/?#\\") {
-		return false
-	}
-	if strings.Contains(s, "://") {
-		return false
-	}
-	// Final structural check: url.Parse should round-trip the string as the
-	// authority component. If it doesn't, something funny is going on.
-	u, err := url.Parse("http://" + s)
-	if err != nil || u.Host != s || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
-		return false
-	}
-	return true
-}
-
 // SecureBaseURL returns a base URL safe to embed in security-sensitive emails
-// (password reset, etc.). Unlike GetHBURL it deliberately omits the Referer
-// fallback, since Referer is unauthenticated client input — an attacker who
-// can reach /forgot-password could otherwise poison the link in the victim's
-// reset email and phish the new password.
+// and metadata (password reset, OAuth discovery, etc.). Unlike GetHBURL it
+// requires the operator-configured public hostname: request authorities such
+// as Referer, Host, and X-Forwarded-Host are unauthenticated client input and
+// must not choose the destination of a credential-bearing link.
 //
-// X-Forwarded-Host is honored only when the operator has opted into
-// TrustProxy. Even then, the value is parsed via firstHeaderValue (multi-hop
-// safe) and validated via validProxyHost so a misconfigured proxy that
-// forwards client-supplied headers can't inject schemes, paths, CRLF, or
-// extra hosts into the link.
+// TrustProxy may still supply X-Forwarded-Proto when a configured hostname has
+// no scheme, preserving HTTPS detection behind a reverse proxy. It never makes
+// a forwarded host canonical.
 //
-// Returns "" when no trusted source is available; callers must refuse the
-// operation in that case.
+// Returns "" when no canonical hostname is configured; security-sensitive
+// callers must refuse the operation or use their own configured public URL.
 func SecureBaseURL(r *http.Request, options *config.Options) string {
-	if options.Hostname != "" {
-		return ensureScheme(options.Hostname, r, options.TrustProxy)
+	if options.Hostname == "" {
+		return ""
 	}
-	if options.TrustProxy {
-		host := firstHeaderValue(r.Header.Get("X-Forwarded-Host"))
-		if !validProxyHost(host) {
-			return ""
-		}
-		return getScheme(r, options.TrustProxy) + "://" + host
-	}
-	return ""
+	return ensureScheme(options.Hostname, r, options.TrustProxy)
 }
 
 // stripPathFromURL removes the path from a URL.
