@@ -91,6 +91,28 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   expect(saved).toMatchObject({ archived: true, quantity: 2 });
   await page.unroute(itemApi);
   await page.getByRole("link", { name: "Details", exact: true }).click();
+
+  // A change still waiting its turn must survive leaving the page. The one ahead of it fails, so nothing
+  // refills the unmounted page before it runs, as when a bulk run on the sub-items is ahead.
+  held = new Promise<void>(resolve => (release = resolve));
+  let patches = 0;
+  await page.route(itemApi, async route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    if (patches++ > 0) return route.continue();
+    await held;
+    await route.abort();
+  });
+  await banner.getByRole("button", { name: "Restore from Archive" }).click();
+  await increase.click();
+  await page.getByRole("link", { name: "Home" }).first().click();
+  await expect(page).toHaveURL("/home");
+  await expect(increase).toBeHidden();
+  release();
+  await expect
+    .poll(async () => (await page.request.get(`/api/v1/entities/${firstId}`)).json())
+    .toMatchObject({ archived: true, quantity: 3 });
+  await page.unroute(itemApi);
+  await page.goto(`/item/${firstId}`);
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
   await expect(banner).toBeHidden();
 

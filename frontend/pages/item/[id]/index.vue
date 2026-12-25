@@ -97,35 +97,41 @@
     }
   });
 
+  // A change can wait its turn until after the page is left, which clears `item`, so it carries its
+  // target and only shows the result if that is still listed here.
   function adjustQuantity(amount: number) {
-    return itemWrites.run(() => patchQuantity(amount));
+    const id = item.value?.id;
+    if (id) {
+      return itemWrites.run(() => patchQuantity(id, amount));
+    }
   }
 
-  async function patchQuantity(amount: number) {
-    if (!item.value) {
-      return;
+  async function patchQuantity(id: string, amount: number) {
+    let current = item.value?.id === id ? item.value : undefined;
+    if (!current) {
+      const resp = await api.items.get(id).catch(() => null);
+      if (!resp || resp.error) {
+        toast.error(t("items.toast.failed_adjust_quantity"));
+        return;
+      }
+      current = resp.data;
     }
 
-    const newQuantity = item.value.quantity + amount;
+    const newQuantity = current.quantity + amount;
     if (newQuantity < 0) {
       toast.error(t("items.toast.quantity_cannot_negative"));
       return;
     }
 
     // A dropped connection rejects rather than returning an error.
-    const resp = await api.items
-      .patch(item.value.id, {
-        id: item.value.id,
-        quantity: newQuantity,
-      })
-      .catch(() => null);
+    const resp = await api.items.patch(id, { id, quantity: newQuantity }).catch(() => null);
 
     if (!resp || resp.error) {
       toast.error(t("items.toast.failed_adjust_quantity"));
       return;
     }
 
-    if (resp.data) {
+    if (resp.data && item.value?.id === id) {
       item.value = resp.data;
     }
   }
@@ -135,31 +141,30 @@
   const canArchive = computed(() => !isEditing.value);
 
   async function setArchived(archived: boolean) {
-    if (archiving.value) {
+    const id = item.value?.id;
+    if (!id || archiving.value) {
       return;
     }
 
     archiving.value = true;
     try {
-      await itemWrites.run(() => patchArchived(archived));
+      await itemWrites.run(() => patchArchived(id, archived));
     } finally {
       archiving.value = false;
     }
   }
 
-  async function patchArchived(archived: boolean) {
-    if (!item.value) {
-      return;
-    }
-
+  async function patchArchived(id: string, archived: boolean) {
     // A dropped connection rejects rather than returning an error.
-    const resp = await api.items.patch(item.value.id, { id: item.value.id, archived }).catch(() => null);
+    const resp = await api.items.patch(id, { id, archived }).catch(() => null);
     if (!resp || resp.error) {
       toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
       return;
     }
 
-    item.value = resp.data;
+    if (item.value?.id === id) {
+      item.value = resp.data;
+    }
     toast.success(t(archived ? "items.toast.item_archived" : "items.toast.item_restored"));
   }
 
