@@ -80,13 +80,13 @@ export function createScanGuard(now: () => number = Date.now) {
   }
 
   return {
-    /** Refreshes visibility timestamps for every code present in the current frame. */
+    /** Expires unseen labels, then refreshes visibility timestamps for codes in the current frame. */
     observe(raws: Iterable<string>) {
       const t = now();
+      prune(t);
       for (const raw of raws) {
         if (missed.has(raw)) missed.set(raw, t);
       }
-      prune(t);
     },
     shouldProcess(raw: string) {
       const t = now();
