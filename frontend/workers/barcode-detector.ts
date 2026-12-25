@@ -1,5 +1,6 @@
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
+import { createDeskewReader } from "../lib/scan/deskew";
 import { DEFAULT_READER_OPTIONS, mapReadResults, type DetectedBarcode } from "../lib/scan/result";
 
 interface DetectBitmapRequest {
@@ -46,6 +47,11 @@ export type WorkerResponse = ReadyMessage | ConfiguredMessage | DetectResult | E
 
 let ready = false;
 let readerOptions: ReaderOptions = { ...DEFAULT_READER_OPTIONS };
+const decodeFrame = createDeskewReader(async frame => {
+  // ZXing accepts ImageData-shaped RGBA input; the fallback does not need a canvas.
+  const results = await readBarcodes(frame as ImageData, readerOptions);
+  return mapReadResults(results);
+});
 
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
@@ -110,8 +116,8 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
       }
 
       const imageData = bitmap ? bitmapToImageData(bitmap) : (msg as DetectImageDataRequest).imageData;
-      const results = await readBarcodes(imageData, readerOptions);
-      self.postMessage({ type: "result", id: msg.id, barcodes: mapReadResults(results) } satisfies DetectResult);
+      const barcodes = await decodeFrame(imageData);
+      self.postMessage({ type: "result", id: msg.id, barcodes } satisfies DetectResult);
     } catch (e) {
       self.postMessage({ type: "result", id: msg.id, barcodes: [], error: String(e) } satisfies DetectResult);
     } finally {
