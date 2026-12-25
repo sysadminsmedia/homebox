@@ -174,3 +174,13 @@ test("a dismissed target picker can be opened again", async ({ page }) => {
   await page.getByRole("button", { name: "Choose target" }).click();
   await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
 });
+
+test("an item that cannot be loaded does not claim to be scanning for it", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  await login(page);
+
+  await page.goto("/box-finder?item=00000000-0000-0000-0000-000000000000");
+  await expect(page.getByRole("alert")).toContainText("Could not load the target.");
+  await expect(page.getByRole("alert")).not.toContainText("still matches");
+  await expect(page.getByTestId("box-finder-status")).toHaveText("");
+});

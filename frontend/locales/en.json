@@ -126,6 +126,7 @@
             "found": "Found {target}!",
             "looking_up": "Looking up the target…",
             "lookup_failed": "Could not load the target. Scanning still matches its label.",
+            "lookup_failed_no_target": "Could not load the target.",
             "no_target": "Choose what to look for.",
             "not_in_inventory": "Nothing in your inventory matches. Scanning for the label text.",
             "scanning": "{count, plural, =0 {Pan the camera across your boxes} one {Checked # other label} other {Checked # other labels}}",

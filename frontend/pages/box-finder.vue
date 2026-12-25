@@ -52,7 +52,9 @@
           <Button variant="outline" size="sm" @click="camera.start()">{{ t("box_finder.retry") }}</Button>
         </div>
         <div v-if="failed" class="flex flex-col items-center gap-2 text-center" role="alert">
-          <p class="text-sm text-foreground">{{ t("box_finder.status.lookup_failed") }}</p>
+          <p class="text-sm text-foreground">
+            {{ t(resolved ? "box_finder.status.lookup_failed" : "box_finder.status.lookup_failed_no_target") }}
+          </p>
           <Button variant="outline" size="sm" @click="apply">{{ t("box_finder.retry") }}</Button>
         </div>
         <p class="text-center text-sm text-foreground" aria-live="polite" data-testid="box-finder-status">
@@ -86,7 +88,7 @@
       @keydown.esc="panel = null"
     >
       <div class="flex items-center gap-2">
-        <h2 class="grow text-base font-semibold">{{ panelTitle }}</h2>
+        <h2 class="min-w-0 grow truncate text-base font-semibold">{{ panelTitle }}</h2>
         <Button variant="ghost" size="icon" :aria-label="t('box_finder.close')" @click="panel = null">
           <MdiClose class="size-5" />
         </Button>
@@ -234,7 +236,9 @@
     }
   }
 
-  watch(() => JSON.stringify(route.query), apply);
+  // Recorded labels are ruled out using these settings, so a change in another
+  // tab needs the target read again.
+  watch(() => JSON.stringify([route.query, rules.value, mode.value]), apply);
 
   function label(ref: TargetRef): string {
     if (ref.type === "code") return t("box_finder.target.box_code", { code: ref.code });
@@ -248,6 +252,8 @@
   const status = computed(() => {
     if (camera.isStarting.value) return t("box_finder.status.starting");
     if (!camera.isScanning.value) return "";
+    // Nothing is being matched, and the error above says why.
+    if (failed.value && !resolved.value) return "";
     if (!targetRef.value) return param("item") ? t("box_finder.status.looking_up") : t("box_finder.status.no_target");
     if (!resolved.value) return t("box_finder.status.looking_up");
     if (matched.value) return t("box_finder.status.found", { target: targetLabel.value });
