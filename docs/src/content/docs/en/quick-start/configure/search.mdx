@@ -580,7 +580,7 @@ Other independently selectable Workers AI stages:
 | HBOX_SEARCH_EMBEDDING_IMAGE_PROVIDER | cloudflare | [EmbeddingGemma 2](https://developers.cloudflare.com/workers-ai/models/embeddinggemma-2/) shared-space text, image and joint embeddings |
 | HBOX_SEARCH_EMBEDDING_IMAGE_DIMENSIONS | 512 | EmbeddingGemma dimensions: 128, 256, 512 or 768 |
 | HBOX_SEARCH_EMBEDDING_IMAGE_REGION_PROVIDER | cloudflare | Moondream language-conditioned photo regions |
-| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_PROVIDER | cloudflare | [BGE reranker v2](https://developers.cloudflare.com/workers-ai/models/bge-reranker-base-v2/); optional `@cf/baai/bge-reranker-base` override |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_PROVIDER | cloudflare | [BGE reranker base](https://developers.cloudflare.com/workers-ai/models/bge-reranker-base/); optional `@cf/baai/bge-reranker-base-v2` override where available |
 | HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ALLOW_REMOTE | true | Explicit consent for Cloudflare reranking of sanitized text |
 
 The dedicated Workers AI account and API key are never sent to OpenRouter or

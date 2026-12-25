@@ -40,7 +40,7 @@ func TestWorkersAIGroundingRequest(t *testing.T) {
 		require.InDelta(t, 16, input["max_objects"], 1e-8)
 		require.True(t, strings.HasPrefix(input["image"].(string), "data:image/jpeg;base64,"))
 		rec := httptest.NewRecorder()
-		body := `{"success":true,"result":{"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.7,"y_max":0.8},{"x_min":0.2,"y_min":0.1,"x_max":2,"y_max":0.9},{"y_min":0.1,"x_max":0.9,"y_max":0.9}]}}`
+		body := `{"success":true,"errors":[],"messages":[],"result":{"result":{"answer":null,"caption":null,"finish_reason":"stop","metrics":{"input_tokens":737,"output_tokens":4},"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.7,"y_max":0.8},{"x_min":0.2,"y_min":0.1,"x_max":2,"y_max":0.9},{"y_min":0.1,"x_max":0.9,"y_max":0.9}],"points":null,"reasoning":null},"usage":{"prompt_tokens":737,"completion_tokens":4,"total_tokens":741,"neurons":20.46}}}`
 		if calls == 2 {
 			body = `{"success":true,"result":{"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.11,"y_max":0.8}]}}`
 		}
@@ -129,4 +129,47 @@ func TestWorkersAIQuotaPreservesPendingGrounding(t *testing.T) {
 	_, err = PersistentRegionImages(context.Background(), data, 3, detector)
 	require.ErrorIs(t, err, errWorkersAICooldown)
 	require.Equal(t, 1, calls, "avoid retrying the exhausted free quota")
+}
+
+func TestWorkersAIGroundingResponseShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		result    string
+		wantError bool
+		wantCount int
+	}{
+		{"direct", `{"objects":[{"x_min":0.15,"y_min":0.21,"x_max":0.83,"y_max":0.81}]}`, false, 1},
+		{"live wrapped", `{"result":{"objects":[{"x_min":0.15,"y_min":0.21,"x_max":0.83,"y_max":0.81}]},"usage":{"neurons":20.46}}`, false, 1},
+		{"wrapped empty", `{"result":{"objects":[]},"usage":{"neurons":20.46}}`, false, 0},
+		{"wrapped missing", `{"result":{"answer":"unexpected"}}`, true, 0},
+		{"wrapped null", `{"result":{"objects":null}}`, true, 0},
+		{"wrapped malformed coordinates", `{"result":{"objects":[{"x_min":0.2,"y_min":0.1,"x_max":2,"y_max":0.9}]}}`, true, 0},
+		{"ambiguous", `{"objects":[],"result":{"objects":[]}}`, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewWorkersAIRegionProvider(workersFixtureConfig())
+			p.inference.client.Transport = geminiRoundTrip(func(_ *http.Request) (*http.Response, error) {
+				rec := httptest.NewRecorder()
+				_, _ = rec.WriteString(`{"success":true,"result":` + tc.result + `}`)
+				return rec.Result(), nil
+			})
+			regions, err := p.RegionsForIdentity(context.Background(), fixtureImage(t, color.White), "red rectangle")
+			if tc.wantError {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				require.Len(t, regions, tc.wantCount)
+			}
+		})
+	}
+}
+
+func TestWorkersAIRerankerDefaultsToReachableModel(t *testing.T) {
+	cfg := workersFixtureConfig()
+	require.Equal(t, "@cf/baai/bge-reranker-base", cfg.WorkersAIRerankerModel())
+	_, _, err := cfg.WorkersAIEndpoint(cfg.WorkersAIRerankerModel())
+	require.NoError(t, err)
+	cfg.RobustRerankModel = "@cf/baai/bge-reranker-base-v2"
+	_, _, err = cfg.WorkersAIEndpoint(cfg.WorkersAIRerankerModel())
+	require.NoError(t, err, "explicit v2 remains supported where available")
 }

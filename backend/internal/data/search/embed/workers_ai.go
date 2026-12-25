@@ -146,7 +146,7 @@ func (p *WorkersAIRegionProvider) RegionsForIdentity(ctx context.Context, data [
 		return nil, err
 	}
 	const maxObjects = 16
-	var response struct {
+	type detection struct {
 		Objects *[]struct {
 			XMin *float64 `json:"x_min"`
 			YMin *float64 `json:"y_min"`
@@ -154,8 +154,20 @@ func (p *WorkersAIRegionProvider) RegionsForIdentity(ctx context.Context, data [
 			YMax *float64 `json:"y_max"`
 		} `json:"objects"`
 	}
+	var response struct {
+		detection
+		// The REST endpoint actually returns {result:{result:{objects:...},usage:...}}.
+		// Also accept the documented direct result form.
+		Result *detection `json:"result"`
+	}
 	if err = p.inference.Call(ctx, map[string]any{"task": "detect", "image": uri, "target": identity, "max_objects": maxObjects, "stream": false}, &response); err != nil {
 		return nil, err
+	}
+	if response.Result != nil {
+		if response.Objects != nil {
+			return nil, fmt.Errorf("ambiguous Workers AI detection response")
+		}
+		response.detection = *response.Result
 	}
 	if response.Objects == nil || len(*response.Objects) > maxObjects {
 		return nil, fmt.Errorf("invalid Workers AI detection response")
