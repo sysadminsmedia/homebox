@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -121,6 +122,53 @@ func TestAttachmentRepo_CreateReportsFailedSave(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Nil(t, got)
+}
+
+type failKey struct{}
+
+// Every step that can fail has to say so, also when the rollback after it works.
+func TestAttachmentRepo_CreateReportsEveryFailure(t *testing.T) {
+	entity := useEntities(t, 1)[0]
+	broken := errors.New("database is locked")
+	// Inert for every other test: they only act on a context that asks for it.
+	tClient.Attachment.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if ctx.Value(failKey{}) == "update" && m.Op().Is(ent.OpUpdate) {
+				return nil, broken
+			}
+			return next.Mutate(ctx, m)
+		})
+	})
+	tClient.Attachment.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			if ctx.Value(failKey{}) == "count" {
+				return nil, broken
+			}
+			return next.Query(ctx, q)
+		})
+	}))
+
+	create := func(ctx context.Context, entityID uuid.UUID, primary bool) (*ent.Attachment, error) {
+		return tRepos.Attachments.Create(ctx, entityID, ItemCreateAttachment{Title: "Test", Content: strings.NewReader("Test String")}, attachment.TypePhoto, primary)
+	}
+
+	for name, run := range map[string]func() (*ent.Attachment, error){
+		"clearing the old primary": func() (*ent.Attachment, error) {
+			return create(context.WithValue(context.Background(), failKey{}, "update"), entity.ID, true)
+		},
+		"counting photos": func() (*ent.Attachment, error) {
+			return create(context.WithValue(context.Background(), failKey{}, "count"), entity.ID, false)
+		},
+		"finding the group": func() (*ent.Attachment, error) {
+			return create(context.Background(), uuid.New(), false)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := run()
+			require.Error(t, err)
+			assert.Nil(t, got)
+		})
+	}
 }
 
 func TestAttachmentRepo_Update(t *testing.T) {

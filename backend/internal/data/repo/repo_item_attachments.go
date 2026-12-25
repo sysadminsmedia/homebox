@@ -411,6 +411,15 @@ func (r *AttachmentRepo) Create(ctx context.Context, itemID uuid.UUID, doc ItemC
 		}
 	}()
 
+	// Gives up without losing why: returning the rollback's result would report success,
+	// and the caller would believe the file was kept.
+	abort := func(cause error) (*ent.Attachment, error) {
+		if err := tx.Rollback(); err != nil {
+			log.Err(err).Msg("failed to roll back attachment creation")
+		}
+		return nil, cause
+	}
+
 	bldrId := uuid.New()
 
 	bldr := tx.Attachment.Create().
@@ -432,11 +441,7 @@ func (r *AttachmentRepo) Create(ctx context.Context, itemID uuid.UUID, doc ItemC
 			Exec(ctx)
 		if err != nil {
 			log.Err(err).Msg("failed to remove primary from other attachments")
-			err := tx.Rollback()
-			if err != nil {
-				return nil, err
-			}
-			return nil, err
+			return abort(err)
 		}
 	} else if typ == attachment.TypePhoto {
 		// Autoset primary to true if this is the first attachment
@@ -449,11 +454,7 @@ func (r *AttachmentRepo) Create(ctx context.Context, itemID uuid.UUID, doc ItemC
 			Count(ctx)
 		if err != nil {
 			log.Err(err).Msg("failed to count attachments")
-			err := tx.Rollback()
-			if err != nil {
-				return nil, err
-			}
-			return nil, err
+			return abort(err)
 		}
 
 		if cnt == 0 {
@@ -465,20 +466,13 @@ func (r *AttachmentRepo) Create(ctx context.Context, itemID uuid.UUID, doc ItemC
 	itemGroup, err := tx.Entity.Query().QueryGroup().Where(group.HasEntitiesWith(entity.ID(itemID))).First(ctx)
 	if err != nil {
 		log.Err(err).Msg("failed to get item group")
-		err := tx.Rollback()
-		if err != nil {
-			return nil, err
-		}
-		return nil, err
+		return abort(err)
 	}
 
 	// Upload the file to the storage bucket
 	uploadResult, err := r.UploadFile(ctx, itemGroup, doc)
 	if err != nil {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			return nil, rollbackErr
-		}
-		return nil, err
+		return abort(err)
 	}
 
 	bldr = bldr.SetMimeType(uploadResult.ContentType)
@@ -487,11 +481,7 @@ func (r *AttachmentRepo) Create(ctx context.Context, itemID uuid.UUID, doc ItemC
 	attachmentDb, err := bldr.Save(ctx)
 	if err != nil {
 		log.Err(err).Msg("failed to save attachment to database")
-		// Keep the save error: assigning the rollback's result to err would report success.
-		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			return nil, rollbackErr
-		}
-		return nil, err
+		return abort(err)
 	}
 
 	if err := tx.Commit(); err != nil {
