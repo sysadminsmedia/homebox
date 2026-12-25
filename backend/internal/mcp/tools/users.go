@@ -16,7 +16,7 @@ func userTools(env *Env) []ToolDef {
 			Write:       false,
 			InputSchema: schemaObj(nil),
 			Handler: func(ctx context.Context, _ map[string]any) (any, error) {
-				sc, err := authContext(ctx)
+				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
 				}

@@ -1,5 +1,6 @@
 import { PublicApi } from "~~/lib/api/public";
 import { UserClient } from "~~/lib/api/user";
+import { apiLog } from "~~/lib/diagnostics/api-log";
 import { Requests } from "~~/lib/requests";
 
 export type Observer = {
@@ -25,6 +26,7 @@ function logger(r: Response) {
 
 export function usePublicApi(): PublicApi {
   const requests = new Requests("", "", {});
+  requests.addExchangeListener(apiLog.record);
   return new PublicApi(requests);
 }
 
@@ -38,6 +40,9 @@ export function useUserApi(): UserClient {
   }
 
   const requests = new Requests("", "", headers);
+  // Records nothing unless switched on in Diagnostics. A listener rather than an observer:
+  // observers miss requests that never get a response.
+  requests.addExchangeListener(apiLog.record);
   requests.addResponseInterceptor(logger);
   requests.addResponseInterceptor(async r => {
     if (r.status === 401) {

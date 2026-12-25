@@ -144,26 +144,10 @@ func (e *EmbeddingEngine) experimentalDocs(ctx context.Context, gid uuid.UUID, r
 				t = tagByID[t.Edges.Parent.ID]
 			}
 		}
-		seen = map[uuid.UUID]bool{}
-		parent := row.Edges.Location
-		if parent == nil {
-			parent = row.Edges.Parent
-		}
-		for parent != nil && !seen[parent.ID] {
-			seen[parent.ID] = true
-			cur := byID[parent.ID]
-			if cur == nil {
-				break
-			}
-			if cur.Edges.Parent == nil {
-				break
-			} // root names often identify a household
-			if cur.Edges.EntityType != nil && cur.Edges.EntityType.IsLocation {
-				if s := semanticLocation(clean(cur.Name)); s != "" {
-					details = append(details, "Location: "+s)
-				}
-			}
-			parent = cur.Edges.Parent
+		if locPath := buildLocationPath(row, byID, true, func(s string) string {
+			return semanticLocation(clean(s))
+		}); locPath != "" {
+			details = append(details, "Location: "+locPath)
 		}
 		sort.Strings(identity)
 		sort.Strings(details)

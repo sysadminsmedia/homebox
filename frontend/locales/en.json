@@ -150,6 +150,17 @@
                 "enter": "Enter",
                 "shift": "Shift"
             },
+            "error_boundary": {
+                "build": "Build",
+                "component": "Component",
+                "copy": "Copy error report",
+                "details": "Technical details",
+                "info": "Where it happened",
+                "retry": "Try again",
+                "route": "Page",
+                "stack": "Stack trace",
+                "title": "Something went wrong"
+            },
             "import_dialog": {
                 "change_warning": "Behavior for imports with existing import_refs has changed. If an import_ref is present in the CSV file, the \nitem will be updated with the values in the CSV file.",
                 "description": "Import a CSV file containing your items, labels, and locations. See documentation for more information on the \nrequired format.",
@@ -932,6 +943,56 @@
                 "nothing_added": "Nothing added to the print queue",
                 "capped": "A queued label holds at most 100 copies."
             }
+        }
+    },
+    "diagnostics": {
+        "back": "Back to HomeBox",
+        "copied": "Copied",
+        "copy_manually": "Copying is not available here. Select and copy this text:",
+        "copy_report": "Copy diagnostic report",
+        "fail": "Fail",
+        "guidance": {
+            "client_error": "The server rejected the request. See the details.",
+            "forbidden": "Signed in, but not allowed. Your access to this collection may have been removed.",
+            "network": "No answer. The server address may not resolve (DNS), the server may be down, its certificate may be rejected, or a CORS rule or a login proxy redirecting elsewhere blocked the request. The browser does not say which.",
+            "not_found": "Not found. The server may run a different version than this app, or a reverse proxy may not forward this path.",
+            "offline": "This device is offline. Check Wi-Fi or mobile data.",
+            "ok": "Working.",
+            "rate_limited": "Too many requests. Wait a minute and try again.",
+            "server_error": "The server or a proxy in front of it failed. Check the server logs.",
+            "timeout": "No answer in time. The server is very slow or the connection is being dropped.",
+            "unauthorized": "Not signed in, or the session expired. Sign in again.",
+            "unexpected_content": "Answered, but not with HomeBox data. A captive portal or a proxy login page may be in the way."
+        },
+        "no_response": "No response",
+        "open": "Open diagnostics",
+        "pass": "Pass",
+        "probes": {
+            "group": "Current collection",
+            "groups": "Your collections",
+            "items": "Items",
+            "locations": "Locations",
+            "self": "Signed-in user",
+            "status": "Server status",
+            "tags": "Tags"
+        },
+        "report_note": "Tokens, cookies and passwords are removed. The report does include this server's address.",
+        "run": "Run diagnostics",
+        "running": "Running…",
+        "subtitle": "Check the connection to your server",
+        "title": "Connection diagnostics",
+        "log": {
+            "clear": "Clear history",
+            "description": "The last 100 requests, kept until the app is reloaded. Images loaded by the page and the contents of uploaded files are not recorded.",
+            "empty": "Nothing recorded.",
+            "enable": "Record API requests",
+            "outcome": {
+                "aborted": "Cancelled",
+                "http_error": "Error response",
+                "network_error": "Network failure",
+                "ok": "Success"
+            },
+            "title": "API request log"
         }
     },
     "errors": {

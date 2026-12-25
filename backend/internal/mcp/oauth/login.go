@@ -13,6 +13,7 @@ type PageOptions struct {
 	Request         string
 	ClientName      string
 	RedirectHost    string
+	Scopes          []string
 	Error           string
 	LoginAction     string
 	ConsentAction   string
@@ -63,8 +64,14 @@ func RenderAuthPage(w http.ResponseWriter, opts PageOptions, status int) {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, `<p>%s is asking for access to your Homebox inventory. After signing in you will be sent to <strong>%s</strong>. Continue only if you expected this.</p>`,
+	fmt.Fprintf(&b, `<p>%s is requesting delegated access to your Homebox account. After authorization you will be sent to <strong>%s</strong>. Continue only if you expected this.</p>`,
 		who, html.EscapeString(opts.RedirectHost))
+	b.WriteString(`<p>This application will be able to:</p><ul>`)
+	for _, scope := range opts.Scopes {
+		fmt.Fprintf(&b, `<li><strong>%s</strong> — %s</li>`,
+			html.EscapeString(scope), html.EscapeString(ScopeDescription(scope)))
+	}
+	b.WriteString(`</ul><p>This delegated grant cannot delete your Homebox account.</p>`)
 
 	if opts.Error != "" {
 		fmt.Fprintf(&b, `<p class="error" role="alert">%s</p>`, html.EscapeString(opts.Error))
@@ -73,7 +80,7 @@ func RenderAuthPage(w http.ResponseWriter, opts PageOptions, status int) {
 	if opts.SessionEmail != "" && opts.ConsentAction != "" {
 		fmt.Fprintf(&b, `<form method="post" action="%s">
 <input type="hidden" name="request" value="%s">
-<button type="submit">Continue as %s</button>
+<button type="submit">Authorize as %s</button>
 </form>`,
 			html.EscapeString(opts.ConsentAction),
 			html.EscapeString(opts.Request),
@@ -90,7 +97,7 @@ func RenderAuthPage(w http.ResponseWriter, opts PageOptions, status int) {
 <input id="email" name="email" type="email" autocomplete="username" required autofocus>
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required>
-<button type="submit">Sign in</button>
+<button type="submit">Sign in and authorize</button>
 </form>`,
 			html.EscapeString(opts.LoginAction),
 			html.EscapeString(opts.Request))

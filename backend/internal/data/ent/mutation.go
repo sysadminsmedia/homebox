@@ -9027,25 +9027,26 @@ func (m *EntityTypeMutation) ResetEdge(name string) error {
 // ExportMutation represents an operation that mutates the Export nodes in the graph.
 type ExportMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *uuid.UUID
-	created_at    *time.Time
-	updated_at    *time.Time
-	kind          *export.Kind
-	status        *export.Status
-	progress      *int
-	addprogress   *int
-	artifact_path *string
-	size_bytes    *int64
-	addsize_bytes *int64
-	error         *string
-	clearedFields map[string]struct{}
-	group         *uuid.UUID
-	clearedgroup  bool
-	done          bool
-	oldValue      func(context.Context) (*Export, error)
-	predicates    []predicate.Export
+	op              Op
+	typ             string
+	id              *uuid.UUID
+	created_at      *time.Time
+	updated_at      *time.Time
+	collection_slot *uuid.UUID
+	kind            *export.Kind
+	status          *export.Status
+	progress        *int
+	addprogress     *int
+	artifact_path   *string
+	size_bytes      *int64
+	addsize_bytes   *int64
+	error           *string
+	clearedFields   map[string]struct{}
+	group           *uuid.UUID
+	clearedgroup    bool
+	done            bool
+	oldValue        func(context.Context) (*Export, error)
+	predicates      []predicate.Export
 }
 
 var _ ent.Mutation = (*ExportMutation)(nil)
@@ -9258,6 +9259,55 @@ func (m *ExportMutation) OldGroupID(ctx context.Context) (v uuid.UUID, err error
 // ResetGroupID resets all changes to the "group_id" field.
 func (m *ExportMutation) ResetGroupID() {
 	m.group = nil
+}
+
+// SetCollectionSlot sets the "collection_slot" field.
+func (m *ExportMutation) SetCollectionSlot(u uuid.UUID) {
+	m.collection_slot = &u
+}
+
+// CollectionSlot returns the value of the "collection_slot" field in the mutation.
+func (m *ExportMutation) CollectionSlot() (r uuid.UUID, exists bool) {
+	v := m.collection_slot
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCollectionSlot returns the old "collection_slot" field's value of the Export entity.
+// If the Export object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExportMutation) OldCollectionSlot(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCollectionSlot is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCollectionSlot requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCollectionSlot: %w", err)
+	}
+	return oldValue.CollectionSlot, nil
+}
+
+// ClearCollectionSlot clears the value of the "collection_slot" field.
+func (m *ExportMutation) ClearCollectionSlot() {
+	m.collection_slot = nil
+	m.clearedFields[export.FieldCollectionSlot] = struct{}{}
+}
+
+// CollectionSlotCleared returns if the "collection_slot" field was cleared in this mutation.
+func (m *ExportMutation) CollectionSlotCleared() bool {
+	_, ok := m.clearedFields[export.FieldCollectionSlot]
+	return ok
+}
+
+// ResetCollectionSlot resets all changes to the "collection_slot" field.
+func (m *ExportMutation) ResetCollectionSlot() {
+	m.collection_slot = nil
+	delete(m.clearedFields, export.FieldCollectionSlot)
 }
 
 // SetKind sets the "kind" field.
@@ -9603,7 +9653,7 @@ func (m *ExportMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ExportMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.created_at != nil {
 		fields = append(fields, export.FieldCreatedAt)
 	}
@@ -9612,6 +9662,9 @@ func (m *ExportMutation) Fields() []string {
 	}
 	if m.group != nil {
 		fields = append(fields, export.FieldGroupID)
+	}
+	if m.collection_slot != nil {
+		fields = append(fields, export.FieldCollectionSlot)
 	}
 	if m.kind != nil {
 		fields = append(fields, export.FieldKind)
@@ -9645,6 +9698,8 @@ func (m *ExportMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case export.FieldGroupID:
 		return m.GroupID()
+	case export.FieldCollectionSlot:
+		return m.CollectionSlot()
 	case export.FieldKind:
 		return m.Kind()
 	case export.FieldStatus:
@@ -9672,6 +9727,8 @@ func (m *ExportMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldUpdatedAt(ctx)
 	case export.FieldGroupID:
 		return m.OldGroupID(ctx)
+	case export.FieldCollectionSlot:
+		return m.OldCollectionSlot(ctx)
 	case export.FieldKind:
 		return m.OldKind(ctx)
 	case export.FieldStatus:
@@ -9713,6 +9770,13 @@ func (m *ExportMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetGroupID(v)
+		return nil
+	case export.FieldCollectionSlot:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCollectionSlot(v)
 		return nil
 	case export.FieldKind:
 		v, ok := value.(export.Kind)
@@ -9813,6 +9877,9 @@ func (m *ExportMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *ExportMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(export.FieldCollectionSlot) {
+		fields = append(fields, export.FieldCollectionSlot)
+	}
 	if m.FieldCleared(export.FieldArtifactPath) {
 		fields = append(fields, export.FieldArtifactPath)
 	}
@@ -9833,6 +9900,9 @@ func (m *ExportMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *ExportMutation) ClearField(name string) error {
 	switch name {
+	case export.FieldCollectionSlot:
+		m.ClearCollectionSlot()
+		return nil
 	case export.FieldArtifactPath:
 		m.ClearArtifactPath()
 		return nil
@@ -9855,6 +9925,9 @@ func (m *ExportMutation) ResetField(name string) error {
 		return nil
 	case export.FieldGroupID:
 		m.ResetGroupID()
+		return nil
+	case export.FieldCollectionSlot:
+		m.ResetCollectionSlot()
 		return nil
 	case export.FieldKind:
 		m.ResetKind()

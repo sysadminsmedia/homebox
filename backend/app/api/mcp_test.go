@@ -108,6 +108,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 2, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "users_self_get")
+	require.Contains(t, rec.Body.String(), "users_self_delete")
 	require.Contains(t, rec.Body.String(), "items_create")
 
 	// Session token invokes users_self_get directly and returns the real user.
@@ -175,6 +176,9 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	body := authRec.Body.String()
 	require.Contains(t, body, `name="email"`)
 	require.Contains(t, body, `name="password"`)
+	require.Contains(t, body, oauth.ScopeInventoryRead)
+	require.Contains(t, body, "View inventory records")
+	require.Contains(t, body, "cannot delete your Homebox account")
 	binding := authRec.Result().Cookies()
 
 	// Extract hidden request token from HTML.
@@ -204,15 +208,30 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tokResp oauth.TokenResponse
 	require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tokResp))
+	require.Equal(t, oauth.ScopeInventoryRead, tokResp.Scope)
 
 	mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          10,
-		mcpMethodKey:  mcpToolsCall,
-		mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
+		mcpMethodKey:  mcpToolsList,
 	})
 	require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
-	require.Contains(t, mcpRec.Body.String(), usr.Email)
+	require.Contains(t, mcpRec.Body.String(), "items_list")
+	require.NotContains(t, mcpRec.Body.String(), "items_create")
+	require.NotContains(t, mcpRec.Body.String(), "users_self_get")
+	require.NotContains(t, mcpRec.Body.String(), "users_self_delete")
+	require.NotContains(t, mcpRec.Body.String(), "group_delete")
+	require.NotContains(t, mcpRec.Body.String(), "notifiers_create")
+
+	deleteRec := mcpPost(r, tokResp.AccessToken, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          11,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "users_self_delete", mcpArgumentsKey: map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, deleteRec.Code, deleteRec.Body.String())
+	require.Contains(t, deleteRec.Body.String(), "users_self_delete")
+	require.NotContains(t, deleteRec.Body.String(), `"deleted":true`)
 }
 
 func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
