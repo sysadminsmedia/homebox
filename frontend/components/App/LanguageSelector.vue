@@ -4,10 +4,12 @@
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
   import { Label } from "@/components/ui/label";
   import { fmtDate } from "~~/composables/use-formatters";
+  import { DATE_FORMATS } from "~~/lib/datelib/dateFormat";
   import { localeMeasurementSystem, measurementLocale } from "~~/composables/use-measurement";
   import { useViewPreferences } from "~~/composables/use-preferences";
 
   const preferences = useViewPreferences();
+  const dateFormats = DATE_FORMATS;
 
   const locales = Object.values(Locales).map(l => {
     return {
@@ -95,6 +97,17 @@
         <SelectContent>
           <SelectItem v-for="locale in locales" :key="locale.code" :value="locale.code">
             {{ locale.name }} - ({{ locale.localName }})
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Label for="dateFormat"> {{ $t("profile.date_format") }} </Label>
+      <Select v-model="preferences.dateFormat">
+        <SelectTrigger id="dateFormat">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="option in dateFormats" :key="option" :value="option">
+            {{ option === "locale-default" ? $t("profile.date_format_default") : option }}
           </SelectItem>
         </SelectContent>
       </Select>

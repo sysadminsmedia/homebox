@@ -1,5 +1,9 @@
 import { defineStore } from "pinia";
 import type { EntityTypeSummary } from "~~/lib/api/types/data-contracts";
+import { createLatestGuard } from "~~/lib/latest";
+
+// a pull-to-refresh and the reload after an edit can overlap
+const typesRequest = createLatestGuard();
 
 export const useEntityTypeStore = defineStore("entityTypes", {
   state: () => ({
@@ -23,25 +27,22 @@ export const useEntityTypeStore = defineStore("entityTypes", {
       if (this.types !== null) return;
 
       if (this.refreshPromise === null) {
-        this.refreshPromise = this.refresh();
+        this.refreshPromise = this.refresh().finally(() => {
+          this.refreshPromise = null;
+        });
       }
 
       await this.refreshPromise;
     },
 
+    // Always asks again: a request already on its way may predate the edit that
+    // the caller wants to see.
     async refresh() {
-      if (this.refreshPromise !== null) return this.refreshPromise;
-
-      this.refreshPromise = (async () => {
-        const result = await this.client.entityTypes.getAll();
-        if (result.error) throw result.error;
+      const isLatest = typesRequest();
+      const result = await this.client.entityTypes.getAll();
+      if (result.error) throw result.error;
+      if (isLatest()) {
         this.types = result.data ?? [];
-      })();
-
-      try {
-        await this.refreshPromise;
-      } finally {
-        this.refreshPromise = null;
       }
     },
 

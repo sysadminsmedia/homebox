@@ -9,6 +9,8 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: docker-publish-${{ github.ref }}
@@ -81,6 +83,13 @@ jobs:
           sbom: true
           annotations: ${{ steps.meta.outputs.annotations }}
 
+      - name: Attest platform image provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-name: ${{ steps.prep.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
       - name: Export digest
         run: |
           mkdir -p /tmp/digests
@@ -135,6 +144,7 @@ jobs:
             type=sha
 
       - name: Create manifest list and push to GHCR
+        id: merge
         working-directory: /tmp/digests
         env:
           IMAGE: ${{ steps.prep.outputs.image }}
@@ -147,4 +157,13 @@ jobs:
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             "${sources[@]}"
-          docker buildx imagetools inspect "${IMAGE}:latest" || true
+          manifest="$(jq -er '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")"
+          digest="$(docker buildx imagetools inspect "$manifest" --format '{{json .Manifest.Digest}}' | jq -er '.')"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest multi-platform image provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be
+        with:
+          subject-name: ${{ steps.prep.outputs.image }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true

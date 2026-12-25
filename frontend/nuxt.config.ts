@@ -82,6 +82,14 @@ export default defineNuxtConfig({
     // These are resolved by the <base href> tag that the Go backend injects at runtime.
     cdnURL: "./",
     head: {
+      // viewport-fit=cover exposes env(safe-area-inset-*) to main.css and the layouts
+      viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
+      meta: [
+        { name: "mobile-web-app-capable", content: "yes" },
+        { name: "apple-mobile-web-app-capable", content: "yes" },
+        // opaque: white status text over the page would be unreadable in light themes
+        { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      ],
       script: [{ src: "./set-theme.js" }],
     },
   },

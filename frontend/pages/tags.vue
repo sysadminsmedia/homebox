@@ -29,7 +29,11 @@
 
   const api = useUserApi();
 
-  const { data: allTags, refresh } = useAsyncData(async () => {
+  const {
+    data: allTags,
+    pending,
+    refresh,
+  } = useAsyncData(async () => {
     const { data, error } = await api.tags.getAll();
 
     if (error) {
@@ -38,6 +42,8 @@
 
     return data;
   });
+
+  onDataRefresh(allTags, pending, async () => unwrap(await api.tags.getAll()));
 
   // Item counts change with both.
   onServerEvent(ServerEvent.EntityMutation, () => void refresh());

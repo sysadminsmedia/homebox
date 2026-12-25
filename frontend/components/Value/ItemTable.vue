@@ -56,7 +56,7 @@
           <TableCell class="whitespace-nowrap text-right tabular-nums">{{
             item.value != null ? money(item.value) : "—"
           }}</TableCell>
-          <TableCell class="whitespace-nowrap">{{ item.asOf || "—" }}</TableCell>
+          <TableCell class="whitespace-nowrap">{{ (item.asOf && fmtDate(item.asOf, "long")) || "—" }}</TableCell>
         </TableRow>
       </TableBody>
     </Table>

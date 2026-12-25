@@ -40,7 +40,11 @@
   const failed = ref(false);
   const money = shallowRef<(value: number) => string>(value => String(value));
 
-  async function load() {
+  let latest = 0;
+
+  /** Says how this attempt went; "superseded" when a newer one took over. */
+  async function load(): Promise<"ok" | "failed" | "superseded"> {
+    const attempt = ++latest;
     // Not awaited: a failure to format must not stop the report. It is asked for
     // on every load so that a retry picks up the currency too.
     useFormatCurrency().then(
@@ -49,15 +53,23 @@
     );
     try {
       const { data, error } = await api.value.get();
+      // A slow earlier load must not overwrite a newer one.
+      if (attempt !== latest) return "superseded";
       failed.value = !!error;
       if (!error) report.value = data;
+      return error ? "failed" : "ok";
     } catch {
       // The request itself rejects when the server cannot be reached.
+      if (attempt !== latest) return "superseded";
       failed.value = true;
+      return "failed";
     }
   }
 
   onMounted(load);
+  onPageRefresh(async () => {
+    if ((await load()) === "failed") throw new Error("failed to reload the value report");
+  });
 
   // A bulk revaluation sends many events; one reload after them is enough.
   const reload = useDebounceFn(load, 5000);

@@ -1,14 +1,24 @@
 import type { ComputedRef } from "vue";
 import type { DaisyTheme } from "~~/lib/data/themes";
+import { resolveTheme, type ThemePreference } from "~~/lib/theme";
 
 export interface UseTheme {
+  /** The theme on screen, with "system" resolved to the light or dark choice. */
   theme: ComputedRef<DaisyTheme>;
-  setTheme: (theme: DaisyTheme) => void;
+  setTheme: (theme: ThemePreference) => void;
 }
 
 export function useTheme(): UseTheme {
   const preferences = useViewPreferences();
-  const theme = computed(() => preferences.value.theme);
+  const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const theme = computed(() =>
+    resolveTheme(
+      preferences.value.theme,
+      prefersDark.value,
+      preferences.value.systemLightTheme,
+      preferences.value.systemDarkTheme
+    )
+  );
   const htmlEl = ref<HTMLElement | null>(null);
 
   const applyThemeToDom = (newTheme: DaisyTheme) => {
@@ -27,7 +37,7 @@ export function useTheme(): UseTheme {
     htmlEl.value.classList.add("theme-" + newTheme);
   };
 
-  const setTheme = (newTheme: DaisyTheme) => {
+  const setTheme = (newTheme: ThemePreference) => {
     preferences.value.theme = newTheme;
   };
 

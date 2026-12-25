@@ -33,6 +33,8 @@
 
   onMounted(check);
   onPageVisible(check);
+  // shows its own "unreachable" state, so it never reports a failed refresh
+  onPageRefresh(check);
   useEventListener(window, "online", check);
   useEventListener(window, "offline", check);
 </script>

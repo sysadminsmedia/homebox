@@ -5,6 +5,8 @@
   const props = defineProps<{
     resetKey?: string;
     beforeReset?: () => void;
+    /** The fallback renders outside every layout, so it pads the safe areas itself. */
+    outsideLayout?: boolean;
   }>();
 
   const router = useRouter();
@@ -47,6 +49,14 @@
 </script>
 
 <template>
-  <ErrorReport v-if="crash" :details="crash" @retry="reset" @home="returnHome" />
+  <ErrorReport
+    v-if="crash"
+    :details="crash"
+    :class="{
+      'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-[calc(1rem+env(safe-area-inset-top,0px))]': outsideLayout,
+    }"
+    @retry="reset"
+    @home="returnHome"
+  />
   <slot v-else />
 </template>

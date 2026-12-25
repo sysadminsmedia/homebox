@@ -195,6 +195,12 @@
     },
     "components": {
         "app": {
+            "bottom_tab_bar": {
+                "add": "Add",
+                "label": "Quick navigation",
+                "more": "More",
+                "scan": "Scan"
+            },
             "create_modal": {
                 "createAndAddAnother": "Use {shiftKey} + {enterKey} to create and add another.",
                 "enter": "Enter",
@@ -227,6 +233,10 @@
                 "latest_version": "Latest Version",
                 "new_version_available": "New Version Available",
                 "new_version_available_link": "Click here to view the release notes"
+            },
+            "pull_to_refresh": {
+                "failed": "Could not refresh. Showing what was loaded before.",
+                "refreshing": "Refreshing"
             },
             "sidebar": {
                 "toggle_section": "Show or hide {name} links"
@@ -2047,6 +2057,16 @@
         "url": "URL",
         "user_profile": "User Profile",
         "user_profile_sub": "Invite users, and manage your account.",
+        "date_format": "Date Format",
+        "date_format_default": "Language default",
+        "mobile_center_action": "Center button",
+        "mobile_primary_tab": "Fourth tab",
+        "mobile_tab_bar": "Phone Tab Bar",
+        "mobile_tab_bar_sub": "Choose what the bar at the bottom of small screens offers.",
+        "theme_system": "System (automatic)",
+        "theme_system_dark": "Theme in dark mode",
+        "theme_system_light": "Theme in light mode",
+        "theme_system_sub": "Follow your device's light or dark appearance.",
         "lists": {
             "card_subtitle": "Line under item card titles",
             "hide_blank_subtitle": "Hide the line when it is blank",

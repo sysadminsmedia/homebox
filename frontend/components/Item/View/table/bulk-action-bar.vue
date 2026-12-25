@@ -58,9 +58,10 @@
     <div
       role="region"
       :aria-label="t('components.item.view.bulk_bar.label')"
-      class="fixed inset-x-0 bottom-0 z-30 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+      class="fixed inset-x-0 bottom-[max(var(--bottom-nav-height),env(safe-area-inset-bottom,0px))] z-30 px-2"
+      data-no-pull-refresh
     >
-      <div class="mx-auto max-w-xl rounded-lg border bg-background p-2 text-foreground shadow-lg">
+      <div class="mx-auto mb-2 max-w-xl rounded-lg border bg-background p-2 text-foreground shadow-lg">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-1 text-sm font-medium" aria-live="polite">
             {{ t("components.item.view.bulk_bar.selected", { count: selected.length }) }}

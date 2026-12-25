@@ -33,7 +33,7 @@
 
   const api = useUserApi();
 
-  const { tree, refresh } = createLiveTree(
+  const { tree, refresh, failed } = createLiveTree(
     async () => {
       const { data, error } = await api.items.getTree({
         withItems: true,
@@ -43,6 +43,12 @@
     onChange => onServerEvent(ServerEvent.EntityMutation, onChange)
   );
   refresh();
+  onPageRefresh(async () => {
+    await refresh();
+    if (failed.value) {
+      throw new Error("failed to reload the location tree");
+    }
+  });
 
   const locationTreeId = "locationTree";
   const showItemsKey = "showItems";

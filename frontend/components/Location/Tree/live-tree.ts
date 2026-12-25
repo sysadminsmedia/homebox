@@ -14,6 +14,9 @@ import type { TreeItem } from "~~/lib/api/types/data-contracts";
 export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe: (onChange: () => void) => void) {
   const tree = ref<TreeItem[] | null>(null);
 
+  // whether the latest load failed (the last good tree stays on screen)
+  const failed = ref(false);
+
   let pending: Promise<void> | null = null;
   let again = false;
 
@@ -32,6 +35,7 @@ export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe
         } catch {
           data = null;
         }
+        failed.value = data === null;
         if (data) {
           tree.value = data;
         } else if (tree.value === null) {
@@ -49,5 +53,5 @@ export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe
     void refresh();
   });
 
-  return { tree, refresh };
+  return { tree, refresh, failed };
 }

@@ -54,7 +54,11 @@
   const locationId = computed<string>(() => route.params.id as string);
 
   const unavailable = useUnavailableOffline(() => refreshLocation());
-  const { data: location, refresh: refreshLocation } = useAsyncData(locationId.value, async () => {
+  const {
+    data: location,
+    pending,
+    refresh: refreshLocation,
+  } = useAsyncData(locationId.value, async () => {
     const result = await api.items.getLocation(locationId.value);
     if (unavailable(result)) return;
     const { data, error } = result;
@@ -66,6 +70,13 @@
 
     return data;
   });
+
+  onDataRefresh(
+    location,
+    pending,
+    async () => unwrap(await api.items.getLocation(locationId.value)),
+    () => locationId.value
+  );
 
   const confirm = useConfirm();
 
@@ -128,6 +139,8 @@
   });
 
   // Replaced rather than mutated: useAsyncData's data is only shallowly reactive.
+  // A new object, not an edit in place: a reload still on its way sees the change
+  // and does not bring the attachment back.
   function removeAttachment(attachmentId: string) {
     location.value = {
       ...location.value!,
@@ -212,7 +225,11 @@
     return ret;
   });
 
-  const { data: items, refresh: refreshItemList } = useAsyncData(
+  const {
+    data: items,
+    pending: itemsPending,
+    refresh: refreshItemList,
+  } = useAsyncData(
     () => locationId.value + "_item_list",
     async () => {
       if (!locationId.value) {
@@ -233,6 +250,12 @@
     {
       watch: [locationId],
     }
+  );
+  onDataRefresh(
+    items,
+    itemsPending,
+    async () => unwrap(await api.items.getAll({ parentIds: [locationId.value] })).items,
+    () => locationId.value
   );
 </script>
 

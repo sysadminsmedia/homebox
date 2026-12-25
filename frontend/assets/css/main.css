@@ -1047,8 +1047,52 @@
 }
 
 :root {
-  --header-height: 4rem;
-  --header-height-mobile: 7rem;
+  /* The headers grow by the status bar area where the page runs under it. */
+  --header-height: calc(4rem + env(safe-area-inset-top, 0px));
+  --header-height-mobile: calc(7rem + env(safe-area-inset-top, 0px));
+  /* The height left for full-screen pages once the safe areas are padded off. */
+  --safe-screen-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  /* Space taken by the phone tab bar; zero where there is none. */
+  --bottom-nav-height: 0px;
+}
+
+/* viewport-fit=cover draws under notches; keep content out from under them */
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* the desktop sidebar is fixed, so body padding does not move it */
+.sidebar-safe-area {
+  left: env(safe-area-inset-left, 0px);
+}
+
+/* bottom drawers reach the home indicator */
+[data-vaul-drawer] {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media screen and (max-width: 767.98px) {
+  :root:has([data-bottom-tab-bar]) {
+    --bottom-nav-height: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px)); /* tabs and top border */
+  }
+
+  /* so does the offline banner; the bar already clears the home indicator */
+  :root:has([data-bottom-tab-bar]) [data-offline-banner] {
+    bottom: var(--bottom-nav-height);
+    padding-bottom: 0.5rem;
+  }
+
+  /* toasts sit above the tab bar */
+  :root:has([data-bottom-tab-bar]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(var(--bottom-nav-height) + 1rem) !important;
+  }
+
+  /* pull-to-refresh replaces the browser's own reload gesture here */
+  html.pull-refresh-route,
+  html.pull-refresh-route body {
+    overscroll-behavior-y: contain;
+  }
 }
 
 /* Non-scoped styles for regular text */

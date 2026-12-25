@@ -225,7 +225,7 @@ test.describe("search filters and jump rail", () => {
     await expect(page).not.toHaveURL(/fields=/);
 
     // Choosing the criteria again applies them.
-    await page.getByRole("button", { name: "Add", exact: true }).tap();
+    await page.locator("#main-content").getByRole("button", { name: "Add", exact: true }).tap();
     await page.getByRole("combobox", { name: "Field", exact: true }).tap();
     await page.getByRole("option", { name: "Shelf" }).tap();
     await page.getByRole("combobox", { name: "Field Value" }).tap();

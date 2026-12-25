@@ -43,7 +43,7 @@
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col items-center justify-center p-6">
+  <div class="flex min-h-[var(--safe-screen-height)] flex-col items-center justify-center p-6">
     <div class="mb-6 flex items-center gap-2 text-3xl font-bold tracking-tight">
       HomeB
       <AppLogo class="-mb-2 w-10" />

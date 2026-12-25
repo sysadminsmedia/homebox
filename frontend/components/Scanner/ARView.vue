@@ -1,5 +1,5 @@
 <template>
-  <div ref="container" class="relative h-dvh w-dvw overflow-hidden bg-black">
+  <div ref="container" class="relative h-[var(--safe-screen-height)] w-full overflow-hidden bg-black">
     <!-- Camera feed -->
     <video ref="videoEl" class="size-full object-cover" autoplay muted playsinline poster="data:image/gif,AAAA" />
 

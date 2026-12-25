@@ -6,7 +6,11 @@ export function itemsTable(api: UserClient, mode: Ref<RecentMode>) {
   // Keeps what was last read for each mode, to show when a reload fails.
   const last = new Map<RecentMode, EntitySummary[]>();
 
-  const { data: items, refresh } = useAsyncData(
+  const {
+    data: items,
+    pending,
+    refresh,
+  } = useAsyncData(
     "items",
     async () => {
       const requested = mode.value;
@@ -19,6 +23,18 @@ export function itemsTable(api: UserClient, mode: Ref<RecentMode>) {
       deep: true,
       watch: [mode],
     }
+  );
+
+  onDataRefresh(
+    items,
+    pending,
+    async () => {
+      const requested = mode.value;
+      const rows = unwrap(await api.items.getAll(recentQuery(requested))).items;
+      last.set(requested, rows);
+      return rows;
+    },
+    () => mode.value
   );
 
   onServerEvent(ServerEvent.EntityMutation, () => {

@@ -479,13 +479,17 @@
   // The options of the latest search started.
   let requestedKey = "";
 
-  async function search() {
+  /** `keepOnError` leaves the shown results alone, for pull-to-refresh; returns false on failure. */
+  async function search({ keepOnError = false } = {}) {
     if (searchLocked.value) {
-      return;
+      return true;
     }
     if (restoreFailed) {
-      toast.error(t("items.toast.failed_search_items"));
-      return;
+      // a pull reports its own failure
+      if (!keepOnError) {
+        toast.error(t("items.toast.failed_search_items"));
+      }
+      return false;
     }
 
     const sequence = ++searchSequence;
@@ -493,6 +497,8 @@
 
     const options = searchOptions();
     const key = JSON.stringify(options);
+    // a pull can run ahead of the typing delay, with a query not yet in the address
+    const changed = key !== requestedKey;
     requestedKey = key;
 
     const push_query: Record<string, string | string[] | number | boolean | undefined> = {
@@ -533,9 +539,12 @@
       }
     }
 
-    await router.push({ query: push_query as LocationQueryRaw });
+    // a pull-to-refresh that only repeats the current search does not navigate
+    if (!keepOnError || changed) {
+      await router.push({ query: push_query as LocationQueryRaw });
+    }
     if (sequence !== searchSequence) {
-      return;
+      return true;
     }
 
     const image = queryImage.value;
@@ -550,8 +559,15 @@
 
     const { page: _page, pageSize: _pageSize, ...allOptions } = options;
 
+    // a newer search owns the results and the spinner now
     if (sequence !== searchSequence) {
-      return;
+      return true;
+    }
+    if (keepOnError && (error || !data)) {
+      // Let the same search be tried again.
+      requestedKey = "";
+      loading.value = false;
+      return false;
     }
 
     function resetItems() {
@@ -567,12 +583,12 @@
       requestedKey = "";
       resetItems();
       toast.error(t("items.toast.failed_search_items"));
-      return;
+      return false;
     }
 
     if (!data.items || data.items.length === 0) {
       resetItems();
-      return;
+      return true;
     }
 
     total.value = data.total;
@@ -582,13 +598,30 @@
 
     loading.value = false;
     initialSearch.value = false;
-
     if (pendingJump?.key === key) {
       const { index } = pendingJump;
       pendingJump = null;
       await scrollToResult(index);
     }
+    return true;
   }
+
+  // a pull can outlast the visit; its search must not write over the next page's address
+  let left = false;
+  onBeforeRouteLeave(() => {
+    left = true;
+  });
+
+  onPageRefresh(async () => {
+    // an unfiltered search lists the type ids, so types added elsewhere have to be in first
+    await entityTypeStore.refresh();
+    if (left) {
+      return;
+    }
+    if (!(await search({ keepOnError: true }))) {
+      throw new Error("search failed");
+    }
+  });
 
   // A-Z jump rail. The results are paged by the server, so a letter is found by
   // asking how many names sort before it.
@@ -673,7 +706,6 @@
     },
     { debounce: 250, maxWait: 1000 }
   );
-
   async function submit() {
     cancelJump();
 

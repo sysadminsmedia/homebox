@@ -24,7 +24,7 @@
         </TableHeader>
         <TableBody>
           <TableRow v-for="point in history" :key="String(point.date)">
-            <TableCell class="whitespace-nowrap">{{ point.date }}</TableCell>
+            <TableCell class="whitespace-nowrap">{{ fmtDate(point.date, "long") || "—" }}</TableCell>
             <TableCell class="whitespace-nowrap text-right tabular-nums">{{ money(point.total) }}</TableCell>
             <TableCell class="whitespace-nowrap text-right tabular-nums">{{ point.itemCount }}</TableCell>
             <TableCell class="whitespace-nowrap text-right tabular-nums">

@@ -12,6 +12,9 @@ import {
 } from "~~/lib/offline/preference-sync";
 import type { EntitySummary } from "~/lib/api/types/data-contracts";
 import type { DaisyTheme } from "~~/lib/data/themes";
+import { DEFAULT_SYSTEM_DARK_THEME, DEFAULT_SYSTEM_LIGHT_THEME, type ThemePreference } from "~~/lib/theme";
+import type { DateFormatPreference } from "~~/lib/datelib/dateFormat";
+import { DEFAULT_CENTER_ACTION, DEFAULT_PRIMARY_TAB, type CenterAction, type PrimaryTab } from "~~/lib/mobile/tabs";
 import type { CardSubtitleMode } from "~~/lib/card-subtitle";
 import { DEFAULT_RAIL_THRESHOLD } from "~~/lib/list-settings";
 
@@ -29,7 +32,14 @@ export type LocationViewPreferences = {
   showEmpty: boolean;
   editorAdvancedView: boolean;
   itemDisplayView: ViewType;
-  theme: DaisyTheme;
+  theme: ThemePreference;
+  // Themes used when `theme` is "system", following the OS appearance
+  systemLightTheme: DaisyTheme;
+  systemDarkTheme: DaisyTheme;
+  dateFormat: DateFormatPreference;
+  // Configurable slots of the phone's bottom tab bar
+  mobileCenterAction: CenterAction;
+  mobilePrimaryTab: PrimaryTab;
   itemsPerTablePage: number;
   tableHeaders?: {
     value: keyof EntitySummary;
@@ -67,6 +77,11 @@ const DEFAULT_PREFERENCES: LocationViewPreferences = {
   editorAdvancedView: false,
   itemDisplayView: "card",
   theme: "homebox",
+  systemLightTheme: DEFAULT_SYSTEM_LIGHT_THEME,
+  systemDarkTheme: DEFAULT_SYSTEM_DARK_THEME,
+  dateFormat: "locale-default",
+  mobileCenterAction: DEFAULT_CENTER_ACTION,
+  mobilePrimaryTab: DEFAULT_PRIMARY_TAB,
   itemsPerTablePage: 12,
   displayLegacyHeader: false,
   legacyImageFit: false,
