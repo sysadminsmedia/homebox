@@ -9,6 +9,7 @@
   import { toast } from "~/components/ui/sonner";
   import { useI18n } from "vue-i18n";
   import TagSelector from "~/components/Tag/Selector.vue";
+  import { runSequentially } from "~/lib/item-selection";
 
   const { closeDialog, registerOpenDialogCallback } = useDialog();
 
@@ -19,7 +20,10 @@
   const allTags = computed(() => tagStore.tags);
 
   const items = ref<EntitySummary[]>([]);
+  // Shared with the other bulk actions so their writes don't interleave.
+  const { busy } = useItemBulkActions();
   const saving = ref(false);
+  let onDone: (() => void) | undefined;
 
   const enabled = reactive({
     changeLocation: false,
@@ -54,6 +58,7 @@
   onMounted(() => {
     const cleanup = registerOpenDialogCallback(DialogID.ItemChangeDetails, params => {
       items.value = params.items;
+      onDone = params.onDone;
       enabled.changeLocation = params.changeLocation ?? false;
       enabled.addTags = params.addTags ?? false;
       enabled.removeTags = params.removeTags ?? false;
@@ -79,44 +84,59 @@
     const location = newLocation.value;
     const tagsToAdd = addTags.value;
     const tagsToRemove = removeTags.value;
-    if (!items.value.length || (enabled.changeLocation && !location)) {
+    if (busy.value || !items.value.length || (enabled.changeLocation && !location)) {
       return;
     }
 
     saving.value = true;
+    busy.value = true;
 
-    // Process items sequentially to avoid database locking issues with concurrent write transactions
-    for (const item of items.value) {
+    // The dialog can be dismissed and these reset while the loop runs, so read them up front.
+    const moving = enabled.changeLocation;
+    const adding = enabled.addTags;
+    const removing = enabled.removeTags;
+    const done = onDone;
+
+    const result = await runSequentially(items.value, item => {
       const patch: EntityPatch = {
         id: item.id,
       };
 
-      if (enabled.changeLocation) {
+      if (moving) {
         patch.parentId = location!.id;
       }
 
       let currentTags = item.tags.map(l => l.id);
 
-      if (enabled.addTags) {
+      if (adding) {
         currentTags = currentTags.concat(tagsToAdd);
       }
 
-      if (enabled.removeTags) {
+      if (removing) {
         currentTags = currentTags.filter(l => !tagsToRemove.includes(l));
       }
 
-      if (enabled.addTags || enabled.removeTags) {
+      if (adding || removing) {
         patch.tagIds = Array.from(new Set(currentTags));
       }
 
-      const { error, data } = await api.items.patch(item.id, patch);
+      return api.items.patch(item.id, patch);
+    });
 
-      if (error) {
-        console.error("failed to update item", item.id, data);
-        toast.error(t("components.item.view.change_details.failed_to_update_item"));
-        continue;
-      }
+    busy.value = false;
+    if (result.failed > 0) {
+      toast.error(
+        t("components.item.view.table.dropdown.bulk_failed", {
+          failed: result.failed,
+          total: result.succeeded + result.failed,
+        })
+      );
+    } else {
+      toast.success(
+        t(`components.item.view.table.dropdown.${moving ? "change_location_success" : "change_tags_success"}`)
+      );
     }
+    done?.();
 
     closeDialog(DialogID.ItemChangeDetails, true);
     enabled.changeLocation = false;
@@ -151,7 +171,7 @@
         :name="$t('components.item.view.change_details.remove_tags')"
       />
       <DialogFooter>
-        <Button type="submit" :disabled="saving || (enabled.changeLocation && !newLocation)" @click="save">
+        <Button type="submit" :disabled="saving || busy || (enabled.changeLocation && !newLocation)" @click="save">
           <span v-if="!saving">{{ $t("global.save") }}</span>
           <MdiLoading v-else class="animate-spin" />
         </Button>

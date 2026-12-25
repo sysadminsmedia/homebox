@@ -80,6 +80,8 @@ export type DialogParamsMap = {
     changeLocation?: boolean;
     addTags?: boolean;
     removeTags?: boolean;
+    /** Called once the changes are saved, even if the dialog was dismissed meanwhile. */
+    onDone?: () => void;
   };
   [DialogID.CreateCollection]?: { redirectTo?: string };
   [DialogID.JoinCollection]?: { redirectTo?: string; inviteCode?: string };
