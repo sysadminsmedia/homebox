@@ -184,7 +184,7 @@ type EmbeddingConf struct {
 	Experimental            bool    `yaml:"experimental"               conf:"default:false"`
 	ExperimentalStrategy    string  `yaml:"experimental_strategy"      conf:"default:recommended"`
 	WorkersAIAccountID      string  `yaml:"workers_ai_account_id"`
-	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key" conf:"env:SEARCH_EMBEDDING_WORKERS_AI_API_KEY"`
+	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key"         conf:"env:SEARCH_EMBEDDING_WORKERS_AI_API_KEY"`
 	RobustRerankProvider    string  `yaml:"robust_rerank_provider"`
 	RobustRerankDisableAuto bool    `yaml:"robust_rerank_disable_auto" conf:"default:false"`
 	RobustRerankEndpoint    string  `yaml:"robust_rerank_endpoint"`

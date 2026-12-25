@@ -9,18 +9,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testWorkersKey       = "workers-only-key"
+	testOpenRouterKey    = "openrouter-only-key"
+	testLegacyWorkersKey = "legacy-only-key"
+)
+
 func TestWorkersAIIndependentProviderConfiguration(t *testing.T) {
 	var cfg Config
 	_, err := conf.Parse("HBOXTEST", &cfg)
 	require.NoError(t, err)
 	c := cfg.Search.Embedding
-	c.APIKey = "openrouter-only-key"
+	c.APIKey = testOpenRouterKey
 	c.Experimental = true
 	c.ImageSearch = true
 	c.ImageAllowRemote = true
 	c.ImageRegionProvider = WorkersAIProvider
 	c.WorkersAIAccountID = "0123456789abcdef0123456789abcdef"
-	c.WorkersAIAPIKey = "workers-only-key"
+	c.WorkersAIAPIKey = testWorkersKey
 	require.NoError(t, c.Validate())
 	require.True(t, c.GeminiEnabled(), "Cloudflare grounding preserves OpenRouter image inference")
 	eff := c.EffectiveRerank()
@@ -65,7 +71,7 @@ func TestWorkersAIIndependentProviderConfiguration(t *testing.T) {
 func TestWorkersAIEnvironmentConfiguration(t *testing.T) {
 	t.Setenv("HBOX_SEARCH_DRIVER", "embedding")
 	t.Setenv("HBOX_SEARCH_EMBEDDING_PROVIDER", "openrouter")
-	t.Setenv("HBOX_SEARCH_EMBEDDING_API_KEY", "openrouter-only-key")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_API_KEY", testOpenRouterKey)
 	t.Setenv("HBOX_SEARCH_EMBEDDING_EXPERIMENTAL", "true")
 	t.Setenv("HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH", "true")
 	t.Setenv("HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE", "true")
@@ -84,10 +90,10 @@ func TestWorkersAIEnvironmentConfiguration(t *testing.T) {
 		legacyValue    string
 		want           string
 	}{
-		{"documented spelling", true, "workers-only-key", "", "workers-only-key"},
-		{"legacy spelling", false, "", "legacy-only-key", "legacy-only-key"},
-		{"canonical precedence", true, "workers-only-key", "legacy-only-key", "workers-only-key"},
-		{"explicit empty canonical rejects legacy fallback", true, "", "legacy-only-key", ""},
+		{"documented spelling", true, testWorkersKey, "", testWorkersKey},
+		{"legacy spelling", false, "", testLegacyWorkersKey, testLegacyWorkersKey},
+		{"canonical precedence", true, testWorkersKey, testLegacyWorkersKey, testWorkersKey},
+		{"explicit empty canonical rejects legacy fallback", true, "", testLegacyWorkersKey, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(canonical, tc.canonicalValue)
@@ -102,7 +108,7 @@ func TestWorkersAIEnvironmentConfiguration(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Equal(t, tc.want, cfg.Search.Embedding.WorkersAIAPIKey)
-			require.Equal(t, "openrouter-only-key", cfg.Search.Embedding.APIKey)
+			require.Equal(t, testOpenRouterKey, cfg.Search.Embedding.APIKey)
 		})
 	}
 }
