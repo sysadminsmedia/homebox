@@ -24,6 +24,7 @@ export type OAuthRequestMeta = {
   clientName: string;
   redirectHost: string;
   scopes?: OAuthScopeItem[];
+  availableScopes?: OAuthScopeItem[];
   sessionEmail?: string;
   consentNonce?: string;
   expiresAt: string;
@@ -99,10 +100,17 @@ export class PublicApi extends BaseAPI {
     });
   }
 
-  public oauthConsent(handle: string, consentNonce: string) {
-    return this.http.post<{ request: string; consentNonce: string }, OAuthRedirectResponse>({
+  public oauthConsent(handle: string, consentNonce: string, scopes?: string[]) {
+    const body: { request: string; consentNonce: string; scopes?: string[] } = {
+      request: handle,
+      consentNonce,
+    };
+    if (scopes !== undefined) {
+      body.scopes = scopes;
+    }
+    return this.http.post<typeof body, OAuthRedirectResponse>({
       url: baseRoute("/mcp/oauth/consent"),
-      body: { request: handle, consentNonce },
+      body,
     });
   }
 

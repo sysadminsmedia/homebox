@@ -27,6 +27,7 @@ const (
 	keyMethod       = "method"
 	keyJSONRPC      = "jsonrpc"
 	keyClientID     = "client_id"
+	keyRedirectURI  = "redirect_uri"
 	keyEmail        = "email"
 	keyPassword     = "password"
 	keyLocationID   = "locationId"
@@ -91,7 +92,7 @@ func newMCPBrowser(t *testing.T, r *chi.Mux) *mcpBrowser {
 
 	sum := sha256.Sum256([]byte(mcpTestVerifier))
 	q := url.Values{
-		"response_type": {"code"}, keyClientID: {b.client.ClientID}, "redirect_uri": {mcpTestRedirect},
+		"response_type": {"code"}, keyClientID: {b.client.ClientID}, keyRedirectURI: {mcpTestRedirect},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 	}
 	rec := httptest.NewRecorder()
@@ -142,7 +143,7 @@ func (b *mcpBrowser) tokens(rec *httptest.ResponseRecorder) oauth.TokenResponse 
 	res := mcpForm(b.r, "/mcp/oauth/token", url.Values{
 		"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")},
 		"code_verifier": {mcpTestVerifier}, keyClientID: {b.client.ClientID},
-		"redirect_uri": {mcpTestRedirect},
+		keyRedirectURI: {mcpTestRedirect},
 	})
 	require.Equal(b.t, http.StatusOK, res.Code, res.Body.String())
 	var out oauth.TokenResponse

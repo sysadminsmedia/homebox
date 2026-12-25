@@ -63,6 +63,15 @@ func ParseRequestedScopes(raw string) ([]string, error) {
 	return canonicalScopes(requested)
 }
 
+// ParseSelectedScopes validates and canonicalizes an explicit scope selection
+// submitted from the consent page. At least one valid scope is required.
+func ParseSelectedScopes(requested []string) ([]string, error) {
+	if len(requested) == 0 {
+		return nil, fmt.Errorf("at least one scope must be selected")
+	}
+	return canonicalScopes(requested)
+}
+
 // parseTokenScopes rejects tokens without an explicit valid scope claim. This
 // intentionally invalidates grants issued before scope enforcement existed.
 func parseTokenScopes(raw string) ([]string, bool) {

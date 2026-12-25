@@ -165,7 +165,7 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	authQ := url.Values{
 		"response_type":         {"code"},
 		keyClientID:             {client.ClientID},
-		"redirect_uri":          {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:          {"http://127.0.0.1:4444/cb"},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
 		"state":                 {"s1"},
@@ -229,7 +229,7 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 		"code_verifier": {verifier},
 		keyClientID:     {client.ClientID},
 		"client_secret": {client.ClientSecret},
-		"redirect_uri":  {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:  {"http://127.0.0.1:4444/cb"},
 	})
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tokResp oauth.TokenResponse
@@ -258,6 +258,94 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, deleteRec.Code, deleteRec.Body.String())
 	require.Contains(t, deleteRec.Body.String(), "users_self_delete")
 	require.NotContains(t, deleteRec.Body.String(), `"deleted":true`)
+}
+
+func TestMCPOAuthConsentExpandedScopes(t *testing.T) {
+	_, r, sessionTok, _ := newMCPTestRouter(t)
+
+	regRec := httptest.NewRecorder()
+	r.ServeHTTP(regRec, httptest.NewRequest(http.MethodPost, "/mcp/oauth/register", strings.NewReader(`{"redirect_uris":["http://127.0.0.1:4444/cb"],"client_name":"ChatGPT"}`)))
+	require.Equal(t, http.StatusCreated, regRec.Code)
+	var client oauth.ClientInfo
+	require.NoError(t, json.Unmarshal(regRec.Body.Bytes(), &client))
+
+	verifier := "pkce-verifier-value-for-testing-1234567890-abcdef"
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+
+	authQ := url.Values{
+		"response_type":         {"code"},
+		keyClientID:             {client.ClientID},
+		keyRedirectURI:          {"http://127.0.0.1:4444/cb"},
+		"code_challenge":        {challenge},
+		"code_challenge_method": {"S256"},
+		"state":                 {"s-expand"},
+	}
+	authRec := httptest.NewRecorder()
+	r.ServeHTTP(authRec, httptest.NewRequest(http.MethodGet, "/mcp/oauth/authorize?"+authQ.Encode(), nil))
+	require.Equal(t, http.StatusFound, authRec.Code)
+	authLoc, err := url.Parse(authRec.Header().Get("Location"))
+	require.NoError(t, err)
+	handle := authLoc.Query().Get("oauth_request")
+	binding := authRec.Result().Cookies()
+
+	metaReq := httptest.NewRequest(http.MethodGet, "/mcp/oauth/request?request="+url.QueryEscape(handle), nil)
+	for _, c := range append(sessionCookies(sessionTok), binding...) {
+		metaReq.AddCookie(c)
+	}
+	metaRec := httptest.NewRecorder()
+	r.ServeHTTP(metaRec, metaReq)
+	require.Equal(t, http.StatusOK, metaRec.Code, metaRec.Body.String())
+	var meta struct {
+		ConsentNonce    string `json:"consentNonce"`
+		AvailableScopes []struct {
+			Name string `json:"name"`
+		} `json:"availableScopes"`
+	}
+	require.NoError(t, json.Unmarshal(metaRec.Body.Bytes(), &meta))
+	require.Len(t, meta.AvailableScopes, len(oauth.SupportedScopes()))
+
+	consentRec := mcpJSON(r, http.MethodPost, "/mcp/oauth/consent",
+		map[string]any{
+			"request":      handle,
+			"consentNonce": meta.ConsentNonce,
+			"scopes":       []string{oauth.ScopeInventoryDelete, oauth.ScopeAccountRead},
+		},
+		"https://hb.example",
+		append(sessionCookies(sessionTok), binding...)...)
+	require.Equal(t, http.StatusOK, consentRec.Code, consentRec.Body.String())
+	var redir struct {
+		RedirectURL string `json:"redirectUrl"`
+	}
+	require.NoError(t, json.Unmarshal(consentRec.Body.Bytes(), &redir))
+	u, err := url.Parse(redir.RedirectURL)
+	require.NoError(t, err)
+
+	tokRec := mcpForm(r, "/mcp/oauth/token", url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {u.Query().Get("code")},
+		"code_verifier": {verifier},
+		keyClientID:     {client.ClientID},
+		"client_secret": {client.ClientSecret},
+		keyRedirectURI:  {"http://127.0.0.1:4444/cb"},
+	})
+	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
+	var tokResp oauth.TokenResponse
+	require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tokResp))
+	require.Equal(t, oauth.ScopeInventoryDelete+" "+oauth.ScopeAccountRead, tokResp.Scope)
+
+	mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          12,
+		mcpMethodKey:  mcpToolsList,
+	})
+	require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
+	require.Contains(t, mcpRec.Body.String(), "items_list")
+	require.Contains(t, mcpRec.Body.String(), "items_create")
+	require.Contains(t, mcpRec.Body.String(), "users_self_get")
+	require.NotContains(t, mcpRec.Body.String(), "users_self_delete")
+	require.NotContains(t, mcpRec.Body.String(), "group_delete")
+	require.NotContains(t, mcpRec.Body.String(), "notifiers_create")
 }
 
 func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
