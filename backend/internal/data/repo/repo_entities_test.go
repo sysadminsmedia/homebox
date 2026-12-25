@@ -1280,3 +1280,38 @@ func TestEntityRepository_QueryByGroup_TimestampOrderDefaultsDesc(t *testing.T) 
 	assert.Equal(t, []uuid.UUID{first.ID, third.ID, second.ID}, order("updatedAt", ""))
 	assert.Equal(t, []uuid.UUID{second.ID, third.ID, first.ID}, order("updatedAt", "asc"))
 }
+
+func TestEntityRepository_PatchArchived(t *testing.T) {
+	item := useEntities(t, 1)[0]
+	tags := useTags(t, 1)
+	ctx := context.Background()
+
+	require.NoError(t, tRepos.Entities.Patch(ctx, tGroup.ID, item.ID, EntityPatch{TagIDs: []uuid.UUID{tags[0].ID}}))
+
+	get := func() EntityOut {
+		t.Helper()
+		out, err := tRepos.Entities.GetOneByGroup(ctx, tGroup.ID, item.ID)
+		require.NoError(t, err)
+		return out
+	}
+	archive := func(v bool) {
+		t.Helper()
+		require.NoError(t, tRepos.Entities.Patch(ctx, tGroup.ID, item.ID, EntityPatch{Archived: &v}))
+	}
+
+	archive(true)
+	got := get()
+	assert.True(t, got.Archived)
+	assert.Equal(t, item.Name, got.Name)
+	require.NotNil(t, got.Parent)
+	assert.Equal(t, item.Parent.ID, got.Parent.ID)
+	assert.Len(t, got.Tags, 1)
+
+	// A patch that does not mention archived leaves it alone.
+	quantity := 3.0
+	require.NoError(t, tRepos.Entities.Patch(ctx, tGroup.ID, item.ID, EntityPatch{Quantity: &quantity}))
+	assert.True(t, get().Archived)
+
+	archive(false)
+	assert.False(t, get().Archived)
+}

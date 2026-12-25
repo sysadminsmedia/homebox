@@ -163,6 +163,36 @@ describe("user should be able to create an item and add an attachment", () => {
     cleanup();
   });
 
+  test("user should be able to archive and restore an item with a patch", async () => {
+    const api = await sharedUserClient();
+    const [location, cleanup] = await useLocation(api);
+
+    const { data: item } = await api.items.create({
+      name: faker.vehicle.model(),
+      tagIds: [],
+      description: "",
+      quantity: 2,
+      parentId: location.id,
+    });
+    const listed = async () => {
+      const { data } = await api.items.getAll({ parentIds: [location.id] });
+      return data.items.some(i => i.id === item.id);
+    };
+
+    const archived = await api.items.patch(item.id, { id: item.id, archived: true });
+    expect(archived.response.status).toBe(200);
+    expect(archived.data.archived).toBe(true);
+    expect(archived.data.quantity).toBe(2);
+    expect(await listed()).toBe(false);
+
+    const restored = await api.items.patch(item.id, { id: item.id, archived: false });
+    expect(restored.data.archived).toBe(false);
+    expect(await listed()).toBe(true);
+
+    await api.items.delete(item.id);
+    await cleanup();
+  });
+
   test("full path of item should be retrievable", async () => {
     const api = await sharedUserClient();
     const [location, cleanup] = await useLocation(api);

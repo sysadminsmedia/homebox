@@ -3,10 +3,13 @@
   import { toast } from "@/components/ui/sonner";
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
+  import { itemWrites } from "~~/lib/serial-queue";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiMinus from "~icons/mdi/minus";
+  import MdiArchive from "~icons/mdi/archive";
+  import MdiArchiveArrowUp from "~icons/mdi/archive-arrow-up";
   import MdiDelete from "~icons/mdi/delete";
   import MdiPlusBoxMultipleOutline from "~icons/mdi/plus-box-multiple-outline";
   import MdiContentSaveEdit from "~icons/mdi/content-save-edit";
@@ -71,9 +74,8 @@
     copyPrefixOverride: preferences.value.duplicateSettings.copyPrefixOverride,
   });
 
-  const hasNested = computed<boolean>(() => {
-    return route.fullPath.split("/").at(-1) !== itemId.value;
-  });
+  // By route record: the URL may carry a trailing slash, query or fragment.
+  const hasNested = computed<boolean>(() => route.matched.length > 1);
 
   const { data: item, refresh } = useAsyncData(itemId.value, async () => {
     const { data, error } = await api.items.get(itemId.value);
@@ -84,43 +86,87 @@
     }
     return data;
   });
-  onMounted(() => {
-    refresh();
+  // Changes and reloads each replace the whole item, so they must not overlap.
+  const reload = () => itemWrites.run(() => refresh());
+  onMounted(reload);
+
+  // By route record: the URL may carry a trailing slash or a query.
+  const isEditing = computed(() => route.matched.some(record => record.path.endsWith("/edit")));
+  watch(isEditing, (editing, wasEditing) => {
+    if (wasEditing && !editing) {
+      reload();
+    }
   });
 
-  const lastRoute = ref(route.fullPath);
-  watchEffect(() => {
-    if (lastRoute.value.endsWith("edit")) {
-      refresh();
+  // A change can wait its turn until after the page is left, which clears `item`, so it carries its
+  // target and only shows the result if that is still listed here.
+  function adjustQuantity(amount: number) {
+    const id = item.value?.id;
+    if (id) {
+      return itemWrites.run(() => patchQuantity(id, amount));
+    }
+  }
+
+  async function patchQuantity(id: string, amount: number) {
+    let current = item.value?.id === id ? item.value : undefined;
+    if (!current) {
+      const resp = await api.items.get(id).catch(() => null);
+      if (!resp || resp.error) {
+        toast.error(t("items.toast.failed_adjust_quantity"));
+        return;
+      }
+      current = resp.data;
     }
 
-    lastRoute.value = route.fullPath;
-  });
-
-  async function adjustQuantity(amount: number) {
-    if (!item.value) {
-      return;
-    }
-
-    const newQuantity = item.value.quantity + amount;
+    const newQuantity = current.quantity + amount;
     if (newQuantity < 0) {
       toast.error(t("items.toast.quantity_cannot_negative"));
       return;
     }
 
-    const resp = await api.items.patch(item.value.id, {
-      id: item.value.id,
-      quantity: newQuantity,
-    });
+    // A dropped connection rejects rather than returning an error.
+    const resp = await api.items.patch(id, { id, quantity: newQuantity }).catch(() => null);
 
-    if (resp.error) {
+    if (!resp || resp.error) {
       toast.error(t("items.toast.failed_adjust_quantity"));
       return;
     }
 
-    if (resp.data) {
+    if (resp.data && item.value?.id === id) {
       item.value = resp.data;
     }
+  }
+
+  const archiving = ref(false);
+  // The edit form saves its own copy of the item, which would undo a change made behind its back.
+  const canArchive = computed(() => !isEditing.value);
+
+  async function setArchived(archived: boolean) {
+    const id = item.value?.id;
+    if (!id || archiving.value) {
+      return;
+    }
+
+    archiving.value = true;
+    try {
+      await itemWrites.run(() => patchArchived(id, archived));
+    } finally {
+      archiving.value = false;
+    }
+  }
+
+  async function patchArchived(id: string, archived: boolean) {
+    // A dropped connection rejects rather than returning an error.
+    const resp = await api.items.patch(id, { id, archived }).catch(() => null);
+    if (!resp || resp.error) {
+      toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
+      return;
+    }
+
+    if (item.value?.id === id) {
+      item.value = resp.data;
+    }
+    toast.success(t(archived ? "items.toast.item_archived" : "items.toast.item_restored"));
   }
 
   type FilteredAttachments = {
@@ -745,6 +791,18 @@
     </Dialog>
 
     <section>
+      <div
+        v-if="item.archived"
+        role="status"
+        class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-foreground"
+      >
+        <MdiArchive class="size-5 shrink-0 text-destructive" aria-hidden="true" />
+        <span class="grow text-sm font-medium">{{ $t("items.archived_banner") }}</span>
+        <Button v-if="canArchive" variant="outline" class="min-h-11" :disabled="archiving" @click="setArchived(false)">
+          <MdiArchiveArrowUp class="mr-2 size-4" />
+          {{ $t("items.restore_from_archive") }}
+        </Button>
+      </div>
       <Card class="p-3">
         <header :class="{ 'mb-2': item.description }">
           <div class="flex flex-wrap items-end gap-2">
@@ -834,6 +892,10 @@
                     <MdiContentSaveEdit class="mr-2 size-4" />
                     {{ $t("components.template.save_as_template") }}
                   </DropdownMenuItem>
+                  <DropdownMenuItem v-if="canArchive" :disabled="archiving" @click="setArchived(!item.archived)">
+                    <component :is="item.archived ? MdiArchiveArrowUp : MdiArchive" class="mr-2 size-4" />
+                    {{ item.archived ? $t("items.restore_from_archive") : $t("items.archive") }}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem class="text-destructive focus:text-destructive" @click="deleteItem">
                     <MdiDelete class="mr-2 size-4" />
@@ -907,26 +969,27 @@
             <template #quantity="{ detail }">
               <div class="flex items-center">
                 {{ detail.text }}
+                <!-- only dimmed where there is a pointer that can hover to reveal them -->
                 <span
-                  class="my-0 ml-4 inline-flex gap-2 opacity-10 transition-opacity duration-75 group-hover:opacity-100"
+                  class="my-0 ml-4 inline-flex gap-2 transition-opacity duration-75 [@media(hover:hover)]:opacity-10 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
                 >
                   <Button
                     size="icon"
                     variant="outline"
-                    class="size-8 rounded-full"
+                    class="size-11 rounded-full [@media(hover:hover)]:size-8"
                     :aria-label="$t('items.decrease_quantity')"
                     @click="adjustQuantity(-1)"
                   >
-                    <MdiMinus class="size-3" />
+                    <MdiMinus class="size-4 [@media(hover:hover)]:size-3" />
                   </Button>
                   <Button
                     size="icon"
                     variant="outline"
-                    class="size-8 rounded-full"
+                    class="size-11 rounded-full [@media(hover:hover)]:size-8"
                     :aria-label="$t('items.increase_quantity')"
                     @click="adjustQuantity(1)"
                   >
-                    <MdiPlus class="size-3" />
+                    <MdiPlus class="size-4 [@media(hover:hover)]:size-3" />
                   </Button>
                 </span>
               </div>
