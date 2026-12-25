@@ -112,6 +112,17 @@ func useAttachments(t *testing.T, n int) []*ent.Attachment {
 	return attachments
 }
 
+// A row that cannot be saved must not read as success: the caller would report the
+// upload as done and the file would be gone.
+func TestAttachmentRepo_CreateReportsFailedSave(t *testing.T) {
+	entity := useEntities(t, 1)[0]
+
+	got, err := tRepos.Attachments.Create(context.Background(), entity.ID, ItemCreateAttachment{Title: "Test", Content: strings.NewReader("Test String")}, "not-a-type", false)
+
+	require.Error(t, err)
+	assert.Nil(t, got)
+}
+
 func TestAttachmentRepo_Update(t *testing.T) {
 	entity := useAttachments(t, 1)[0]
 
