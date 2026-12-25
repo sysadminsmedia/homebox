@@ -254,7 +254,7 @@
 
     const next = afterLookup(target, { found, isProduct });
     if (next === "box") {
-      leaveFor({ path: "/box", query: { scan: raw } });
+      leaveFor({ path: "/box", query: { scan: raw, format } });
       return;
     }
     if (next === "path") {
