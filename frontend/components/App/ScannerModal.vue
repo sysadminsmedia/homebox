@@ -80,7 +80,13 @@
 
 <script setup lang="ts">
   import { computed, ref, watch } from "vue";
-  import { BarcodeFormat, BrowserMultiFormatReader, NotFoundException } from "@zxing/library";
+  import {
+    BarcodeFormat,
+    BrowserMultiFormatReader,
+    NotFoundException,
+    type Exception,
+    type Result,
+  } from "@zxing/library";
   import { useI18n } from "vue-i18n";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
   import { Dialog, DialogHeader, DialogScrollContent, DialogTitle } from "@/components/ui/dialog";
@@ -94,6 +100,7 @@
   import { useDocumentVisibility } from "@vueuse/core";
   import { isProductFormat, scanDestination } from "@/lib/scan/classify";
   import { setTorch, torchSupported, videoTrack } from "@/lib/camera/torch";
+  import { createScanSession } from "@/lib/camera/scan-session";
   import { useDialog } from "@/components/ui/dialog-provider";
 
   const { t } = useI18n();
@@ -104,7 +111,8 @@
   const selectedSource = ref<string | null>(null);
   const loading = ref(false);
   const video = ref<HTMLVideoElement>();
-  const codeReader = new BrowserMultiFormatReader();
+  const deviceLister = new BrowserMultiFormatReader();
+  const scan = createScanSession<Result, Exception>(() => new BrowserMultiFormatReader());
   const errorMessage = ref<string | null>(null);
   const detectedBarcode = ref<string>("");
   const detectedBarcodeType = ref<string>("");
@@ -173,7 +181,9 @@
         throw err;
       }
 
-      const devices = await codeReader.listVideoInputDevices();
+      const devices = await deviceLister.listVideoInputDevices();
+      // Closed meanwhile: choosing a camera now would keep the next open from starting it.
+      if (!open.value) return;
       sources.value = devices;
 
       if (devices.length > 0) {
@@ -202,7 +212,7 @@
   };
 
   const stopScanner = () => {
-    codeReader.reset();
+    scan.stop();
     resetTorch();
     sources.value = [];
     selectedSource.value = null;
@@ -220,7 +230,7 @@
 
   watch(selectedSource, async newSource => {
     if (!open.value || !newSource) return;
-    codeReader.reset();
+    scan.stop();
     resetTorch();
 
     try {
@@ -230,7 +240,8 @@
     }
 
     try {
-      await codeReader.decodeFromVideoDevice(newSource, video.value!, (result, err) => {
+      const constraints = { video: { deviceId: { exact: newSource } } };
+      const started = await scan.start(constraints, video.value!, (result, err) => {
         if (result && !loading.value) {
           loading.value = true;
           const bcfmt = result.getBarcodeFormat();
@@ -256,9 +267,7 @@
         }
       });
       // The stream is attached and playing now, unless the camera changed meanwhile.
-      if (open.value && selectedSource.value === newSource) {
-        torchAvailable.value = torchSupported(videoTrack(video.value));
-      }
+      if (started) torchAvailable.value = torchSupported(videoTrack(video.value));
     } catch (err) {
       handleError(err);
     }
