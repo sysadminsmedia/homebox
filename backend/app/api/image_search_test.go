@@ -92,7 +92,7 @@ func TestExperimentalImageSearchAPI(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", testEmbeddingKey: vector})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "legacy", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	storageDir, err := os.MkdirTemp(os.TempDir(), "homebox-image-search-")
@@ -175,52 +175,57 @@ func TestExperimentalImageSearchAPI(t *testing.T) {
 	require.Equal(t, n, photoQueries.Load(), "identifier-like query must remain local")
 }
 
-// A no-photo item must still be indexed in the joint model's text space when
-// the ordinary query deadline is shorter than its first document request.
-func TestRecommendedJointTextWarmupAPI(t *testing.T) {
+// The replacement experimental mode searches items without photos through the
+// ordinary rich-text index; no joint document or photo call is needed.
+func TestExperimentalNoPhotoTextSearchAPI(t *testing.T) {
 	o := newMCPOwner(t)
 	require.Equal(t, http.StatusOK, o.rest(http.MethodGet, testImageSearchPath, o.token, nil).Code)
-	var documentCalls atomic.Int32
+	installSearchFixtureMigrations(t, o)
+	var imageDocumentCalls atomic.Int32
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != testImageModelPath {
-			w.WriteHeader(http.StatusServiceUnavailable)
+		if r.URL.Path == testImageModelPath {
+			var input map[string]string
+			if json.NewDecoder(r.Body).Decode(&input) != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if input["text"] != "violet glass object" {
+				imageDocumentCalls.Add(1)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", testEmbeddingKey: []float32{1, 0}})
 			return
 		}
-		var input map[string]string
+		var input struct{ Input []string }
 		if json.NewDecoder(r.Body).Decode(&input) != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if input["text"] != "violet glass object" && documentCalls.Add(1) == 1 {
-			<-r.Context().Done()
-			return
+		data := make([]map[string]any, len(input.Input))
+		for i := range input.Input {
+			data[i] = map[string]any{"index": i, testEmbeddingKey: []float32{1, 0}}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", testEmbeddingKey: []float32{1, 0}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "recommended", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: 100 * time.Millisecond, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL + "/v1", Model: "text-mock", Dimensions: 2, Experimental: true, SemanticWeight: 2, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: time.Second, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: .3}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
-	dir := t.TempDir()
-	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + dir}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
+	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + t.TempDir()}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
 	room := o.location("Isolated location", uuid.Nil)
 	id := o.item("Mystery container", room)
+	require.NoError(t, engine.ReindexGroup(context.Background(), o.gid))
 	router := chi.NewMux()
 	o.a.mountRoutes(router, errchain.New(mid.Errors(log.Logger)), o.a.repos)
-	textResult := func() *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/entities?parentIds="+room.String()+"&q="+url.QueryEscape("violet glass object"), nil)
-		req.Header.Set("Authorization", "Bearer "+o.token)
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		return rec
-	}
-	require.Equal(t, http.StatusOK, textResult().Code)
-	require.Eventually(t, func() bool { return documentCalls.Load() >= 2 }, 5*time.Second, 20*time.Millisecond, "warm-up must retry the canceled text fallback")
-	require.Eventually(t, func() bool {
-		rec := textResult()
-		var result repo.EntityListResult
-		return rec.Code == http.StatusOK && json.Unmarshal(rec.Body.Bytes(), &result) == nil && len(result.Items) == 1 && result.Items[0].ID == id
-	}, 5*time.Second, 50*time.Millisecond)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/entities?parentIds="+room.String()+"&q="+url.QueryEscape("violet glass object"), nil)
+	req.Header.Set("Authorization", "Bearer "+o.token)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	var result repo.EntityListResult
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+	require.Len(t, result.Items, 1)
+	require.Equal(t, id, result.Items[0].ID)
+	require.Zero(t, imageDocumentCalls.Load())
 }
 
 func TestExperimentalUploadedImageWarmupAPI(t *testing.T) {
@@ -253,7 +258,7 @@ func testVisualWarmup(t *testing.T, uploaded bool) {
 		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "upload-mock", testEmbeddingKey: []float32{1, 0}})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "legacy", ImageSearch: true, ImageCrossModal: true, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	dir, err := os.MkdirTemp(os.TempDir(), "homebox-upload-warmup-")

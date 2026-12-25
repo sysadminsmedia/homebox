@@ -155,7 +155,7 @@ func TestRobustRerankerConfigAndPrivacy(t *testing.T) {
 	c.Provider = "openai"
 	c.BaseURL = "http://localhost:11434/v1"
 	c.Experimental = true
-	c.ExperimentalStrategy = "robust"
+	c.ExperimentalStrategy = "recommended"
 	c.RobustRerankModel = "local-cross-encoder"
 	c.RobustRerankEndpoint = "http://localhost:7997/rerank"
 	c.RobustRerankAPIKey = "secret-reranker-token"
@@ -172,9 +172,19 @@ func TestRobustRerankerConfigAndPrivacy(t *testing.T) {
 	c.RobustRerankEndpoint = "http://8.8.8.8/rerank"
 	require.Error(t, c.Validate())
 	c.RobustRerankEndpoint = "https://example.com/rerank"
-	c.ExperimentalStrategy = "recommended"
-	require.Error(t, c.Validate(), "endpoint only active in robust mode")
+	c.ExperimentalStrategy = "legacy"
+	require.Error(t, c.Validate(), "endpoint only active in the current experimental mode")
 	c.RobustRerankEndpoint = ""
 	require.NoError(t, c.Validate())
 	require.False(t, c.RobustSearch())
+}
+
+func TestExperimentalSearchUsesImprovedRankingByDefault(t *testing.T) {
+	require.False(t, (EmbeddingConf{}).RobustSearch())
+	for _, strategy := range []string{"", "recommended"} {
+		c := EmbeddingConf{Experimental: true, ExperimentalStrategy: strategy}
+		require.True(t, c.RobustSearch())
+		require.True(t, c.RecommendedSearch())
+	}
+	require.False(t, (EmbeddingConf{Experimental: true, ExperimentalStrategy: "legacy"}).RobustSearch())
 }

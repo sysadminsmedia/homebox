@@ -182,7 +182,7 @@ text providers fall back to the weighted lexical scorer.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL` | false | Enable experimental text search |
-| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Rich text + joint-model strategy; set legacy for the earlier dual-text vector experiment or robust for the additional opt-in robustness experiment |
+| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Improved rich text + grounded joint-model strategy; legacy retains the earlier dual-text vector experiment |
 | `HBOX_SEARCH_EMBEDDING_LEXICAL_WEIGHT` | 1.2 | Lexical contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_SEMANTIC_WEIGHT` | 2 | Semantic contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_IDENTITY_WEIGHT` | 0.65 | Weight of identity vector relative to detail vector (0–1) |
@@ -409,16 +409,15 @@ private data fixtures. For production model evaluation, use a trusted local
 provider and measure real latency/cost separately.
 
 
-### Opt-in robust natural-language strategy
+### Improved experimental natural-language search
 
-The `robust` strategy is a further experiment on top of the recommended
-rich-text model. Enable it explicitly, leaving existing installations on their
-current strategy:
+The experimental toggle now selects improved natural-language search directly.
+Existing recommended-profile deployments automatically use the new retrieval
+policy; no additional strategy setting is required:
 
 ```yaml
 HBOX_SEARCH_DRIVER: embedding
 HBOX_SEARCH_EMBEDDING_EXPERIMENTAL: "true"
-HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY: robust
 ```
 
 It uses the same recommended text embedding profile and reuses compatible
@@ -436,7 +435,7 @@ rich-text vectors. It changes retrieval and ranking, not inventory records.
 - **Physical locations:** explicit, unambiguous room phrases are resolved
   locally using actual location ancestry and removed from the text-provider
   query; the candidate set is restricted before retrieval. Structured parent
-  filters include physical descendants in robust search (not ordinary
+  filters include physical descendants in experimental search (not ordinary
   browsing). Cross-location children keep their own explicit storage location.
   Ambiguous competing room phrases remain ordinary semantic text queries.
 - **Object-grounded visuals:** instead of maximizing a user's query against
@@ -495,14 +494,23 @@ require explicit opt-in and HTTPS. Use a trusted provider and calibrate its
 scores before enabling rejection.
 
 For MCP clients, `items_list` and `inventory_query` share the ranked engine
-under the robust strategy. `inventory_query(searchMode:"lexical")` retains
+in the current experimental mode. `inventory_query(searchMode:"lexical")` retains
 literal substring behavior; `searchMode:"relevance"` explicitly requests the
 experimental engine and defaults to relevance ordering unless another sort
 field is requested. Structured filters apply before scoring. `#<assetId>`
 uses local exact lookup, and canonical bare asset IDs also resolve locally
-under robust mode.
+in the current experimental mode.
 
-**Evaluation:** compare the default recommended and robust profiles against
+To monitor the index, open **Collection → Tools → Vector embedding progress**.
+The page refreshes every five seconds using the authenticated, collection-scoped
+`GET /api/v1/groups/statistics/search-index` endpoint. Counts reflect current
+model/document hashes, not simply the number of historical vector rows. Text
+progress includes locations and archived records; grounded photo coverage covers
+up to three eligible photos per active item and distinguishes completed photos
+without a visual signal. Checking progress never triggers inference or sends
+data to an embedding provider.
+
+**Evaluation:** compare the prior release and current experimental search against
 held-out, inventory-specific query judgments, including exact identifiers,
 synonyms, visual-only appearance, deliberately distracting background objects,
 multiple physical locations, numeric ranges, apparatus vs accessories, and
@@ -510,15 +518,14 @@ nonexistent items. Record Hit@1/5/10, NDCG@10, no-match false positives, cold
 vs warmed index coverage and p50/p95 latency. Include mixed-modality queries
 and mutations/restarts. Synthetic regressions in the backend test these
 mechanics without transmitting a real inventory; they do not establish
-production-model recall or latency. Keep the recommended profile available
-as a one-setting rollback.
+production-model recall or latency.
 
 For model-enabled local deployment, `backend/tools/search_grounding_adapter.py`
 is a reference adapter using an already-downloaded
 [Grounding DINO](https://arxiv.org/abs/2303.05499) checkpoint and/or
 [Sentence Transformers CrossEncoder](https://sbert.net/docs/cross_encoder/usage/usage.html)
 binary relevance checkpoint. It downloads no models, binds only to loopback,
-limits requests, and does not log images or text. In the robust strategy an
+limits requests, and does not log images or text. In the current experimental mode an
 existing region detector receives the optional `text` field containing only
 the sanitized item name; older detectors may ignore it or fail, in which case
 the existing geometric region fallback is used. The service can be run

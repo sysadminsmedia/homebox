@@ -629,32 +629,13 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 			return err
 		}
 	}
-	type pendingItem struct {
-		id       uuid.UUID
-		text     string
-		identity string
-		hash     string
-	}
-	toEmbed := make([]pendingItem, 0)
+	toEmbed := make([]indexDocument, 0)
 	for _, row := range entities {
-		text := buildEmbeddingText(row, buildLocationPath(row, byID, false, nil))
-		identity := ""
-		if e.experimental {
-			doc := contextDocs[row.ID]
-			identity, text = doc.identity, doc.detail
-			if e.recommended {
-				text = doc.rich()
-				identity = ""
-			}
-		}
-		hash := hashEmbeddingText(identity + "\x00" + text)
-		if !e.experimental {
-			hash = hashEmbeddingText(text)
-		}
-		if prev, ok := existingHashes[row.ID]; ok && prev == hash {
+		doc := e.indexDocument(row, byID, contextDocs)
+		if prev, ok := existingHashes[row.ID]; ok && prev == doc.hash {
 			continue
 		}
-		toEmbed = append(toEmbed, pendingItem{id: row.ID, text: text, identity: identity, hash: hash})
+		toEmbed = append(toEmbed, doc)
 	}
 
 	batchSize := e.provider.MaxBatchSize()

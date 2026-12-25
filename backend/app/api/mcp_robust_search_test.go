@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestMCPRobustSearchUsesSameRankerAndScope(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL + "/v1", Model: "local-test", Dimensions: 2, Experimental: true, ExperimentalStrategy: "robust", SemanticWeight: 2, LexicalWeight: 1.2, MinScore: .3, MaxHits: 100, QueryTimeout: 2 * time.Second}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL + "/v1", Model: "local-test", Dimensions: 2, Experimental: true, SemanticWeight: 2, LexicalWeight: 1.2, MinScore: .3, MaxHits: 100, QueryTimeout: 2 * time.Second}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + t.TempDir()}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
@@ -183,12 +184,15 @@ func TestMCPRobustGroundedIndexColdToWarm(t *testing.T) {
 	}))
 	defer mock.Close()
 	cfg := config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL + "/v1", Model: "local-text", Dimensions: 2,
-		Experimental: true, ExperimentalStrategy: "robust", SemanticWeight: 2, LexicalWeight: 1.2, MinScore: .3, MaxHits: 100, QueryTimeout: 2 * time.Second,
+		Experimental: true, SemanticWeight: 2, LexicalWeight: 1.2, MinScore: .3, MaxHits: 100, QueryTimeout: 2 * time.Second,
 		ImageSearch: true, ImageEndpoint: mock.URL + "/image", ImageModel: "shared", ImageDimensions: 2, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageRegions: true, ImageMaxRegions: 3}
 	engine, err := search.NewEmbeddingEngine(cfg, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
-	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + t.TempDir()}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
+	dir, err := os.MkdirTemp(os.TempDir(), "homebox-grounded-warmup-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	o.a.repos = repo.New(o.a.db, o.a.bus, config.Storage{ConnString: "file://" + dir}, "mem://{{ .Topic }}", config.Thumbnail{}, engine)
 	o.r = chi.NewMux()
 	o.a.mountMCPRoutes(o.r, false)
 	room := o.location("Room", uuid.Nil)

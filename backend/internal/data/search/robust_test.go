@@ -80,7 +80,7 @@ func TestRobustNaturalLanguageRegressions(t *testing.T) {
 		}
 		return []float32{1, 0}
 	}}
-	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", SemanticWeight: 2, LexicalWeight: 1.2, MinScore: -1, MaxHits: 100}, db, nil, false)
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, SemanticWeight: 2, LexicalWeight: 1.2, MinScore: -1, MaxHits: 100}, db, nil, false)
 	t.Cleanup(func() { _ = e.Close() })
 	require.NoError(t, e.ReindexGroup(ctx, g.ID))
 	ask := func(q string) []uuid.UUID {
@@ -149,7 +149,7 @@ func TestGroundedVectorPersistenceAndCascade(t *testing.T) {
 	photo, err := db.Attachment.Create().SetEntity(item).SetType(attachment.TypePhoto).SetTitle("photo").SetPath("fixture").SetMimeType("image/png").Save(ctx)
 	require.NoError(t, err)
 	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .3}
-	cfg := config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", ImageSearch: true}
+	cfg := config.EmbeddingConf{Experimental: true, ImageSearch: true}
 	e := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
 	key := e.groundedKey(item.ID, photo.ID, "fixture", "Name: Target")
 	require.NoError(t, e.persistGrounded(ctx, g.ID, item.ID, photo.ID, key, []float32{1, 0}))
@@ -191,7 +191,7 @@ func TestOptionalRerankerRejectsInvalidAndSupportsAbstention(t *testing.T) {
 		_, _ = w.Write([]byte(out))
 	}))
 	defer server.Close()
-	c := newRerankClient(config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", RobustRerankEndpoint: server.URL, RobustRerankModel: "test", RobustRerankMinScore: .5, QueryTimeout: time.Second})
+	c := newRerankClient(config.EmbeddingConf{Experimental: true, RobustRerankEndpoint: server.URL, RobustRerankModel: "test", RobustRerankMinScore: .5, QueryTimeout: time.Second})
 	require.NotNil(t, c)
 	docs := map[uuid.UUID]experimentalDoc{a: {identity: "Unrelated"}, b: {identity: "Target"}}
 	ids, err := c.rank(context.Background(), "test query", []uuid.UUID{a, b}, docs)
@@ -226,7 +226,7 @@ func TestGroundedColdReadNeverCallsProvider(t *testing.T) {
 	photo, err := db.Attachment.Create().SetEntity(item).SetType(attachment.TypePhoto).SetTitle("image").SetPath("fixture-image").SetMimeType("image/png").Save(ctx)
 	require.NoError(t, err)
 	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .3}
-	cfg := config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25}
+	cfg := config.EmbeddingConf{Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25}
 	e := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
 	mock := &groundedMockProvider{}
 	e.imageProvider = mock

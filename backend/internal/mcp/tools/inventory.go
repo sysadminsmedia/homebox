@@ -348,7 +348,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
 				"q":                          propStr("Optional text search; use #assetId for exact lookup"),
-				"searchMode":                 propEnum("Text matching policy; relevance uses experimental embedding ranking, lexical preserves literal substring matching (robust strategy defaults to relevance)", "lexical", "relevance"),
+				"searchMode":                 propEnum("Text matching policy; relevance uses experimental embedding ranking, lexical preserves literal substring matching (current experimental mode defaults to relevance)", "lexical", "relevance"),
 				keyIsLocation:                propBool("Filter by locations (true) or items (false); omit for both"),
 				"parentIds":                  propStrArray("Filter by location/parent UUIDs", 0),
 				"includeDescendantLocations": propBool("Include entities under descendant locations of parentIds (default true)"),

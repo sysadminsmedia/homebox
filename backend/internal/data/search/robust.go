@@ -13,8 +13,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/pkgs/textutils"
 )
 
-// Robust is a separate opt-in strategy. It shares the recommended rich-text
-// index but keeps an independent retrieval/reranking policy.
+// Robust selects the improved retrieval policy for the current experimental
+// search mode, reusing the recommended rich-text index.
 func (e *EmbeddingEngine) Robust() bool { return e.robust }
 
 type robustIntent struct {

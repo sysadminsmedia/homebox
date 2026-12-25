@@ -213,10 +213,10 @@ type EmbeddingConf struct {
 // RecommendedSearch selects the benchmark-backed profile without changing the
 // existing driver or opting users into remote image processing.
 func (c EmbeddingConf) RecommendedSearch() bool {
-	return c.Experimental && (c.ExperimentalStrategy == "recommended" || c.ExperimentalStrategy == "robust")
+	return c.Experimental && c.ExperimentalStrategy != "legacy"
 }
 func (c EmbeddingConf) RobustSearch() bool {
-	return c.Experimental && c.ExperimentalStrategy == "robust"
+	return c.RecommendedSearch()
 }
 
 func (c EmbeddingConf) GeminiEnabled() bool {
@@ -283,8 +283,8 @@ func (c EmbeddingConf) Validate() error {
 		return fmt.Errorf("search.embedding.min_score must be -1 (auto) or in [0, 1], got %v", c.MinScore)
 	}
 
-	if c.ExperimentalStrategy != "" && c.ExperimentalStrategy != "recommended" && c.ExperimentalStrategy != "legacy" && c.ExperimentalStrategy != "robust" {
-		return errors.New("experimental_strategy must be recommended, legacy or robust")
+	if c.ExperimentalStrategy != "" && c.ExperimentalStrategy != "recommended" && c.ExperimentalStrategy != "legacy" {
+		return errors.New("experimental_strategy must be recommended or legacy")
 	}
 	if math.IsNaN(c.RobustRerankMinScore) || c.RobustRerankMinScore < 0 || c.RobustRerankMinScore > 1 {
 		return errors.New("robust_rerank_min_score must be in [0,1]")
@@ -292,7 +292,7 @@ func (c EmbeddingConf) Validate() error {
 	if c.RobustRerankEndpoint != "" {
 		u, err := url.Parse(c.RobustRerankEndpoint)
 		if !c.RobustSearch() || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != httpsScheme) || strings.TrimSpace(c.RobustRerankModel) == "" {
-			return errors.New("robust reranker requires robust strategy, model, and HTTP(S) endpoint without credentials/query/fragment")
+			return errors.New("robust reranker requires experimental search, model, and HTTP(S) endpoint without credentials/query/fragment")
 		}
 		if c.RobustRerankAllowRemote && u.Scheme != httpsScheme {
 			return errors.New("remote reranking requires https")
