@@ -90,6 +90,56 @@
             }
         }
     },
+    "box_finder": {
+        "back": "Back",
+        "close": "Close",
+        "enable_sound": "Tap to enable sound",
+        "retry": "Retry",
+        "switch_camera": "Switch Camera",
+        "title": "Box Finder",
+        "action": "Find box",
+        "match": {
+            "empty": "Nothing is recorded in this container.",
+            "show": "Show contents",
+            "title": "Contents: {target}"
+        },
+        "picker": {
+            "find": "Find",
+            "hint": "Pick a location, or type a Box Code or an asset ID such as 000-012 or #12.",
+            "label": "Box code, asset ID, or location name",
+            "placeholder": "e.g. BOX-12",
+            "title": "What are you looking for?"
+        },
+        "settings": {
+            "flash": "Screen flash",
+            "silent_hint": "On an iPhone the silent switch can mute these sounds.",
+            "sound": "Sound",
+            "test": "Test",
+            "title": "Feedback settings",
+            "torch": "Flashlight pulse",
+            "torch_unsupported": "This browser or camera does not let a web app control the flashlight.",
+            "vibrate": "Vibration",
+            "vibrate_unsupported": "This browser does not support vibration.",
+            "volume": "Volume"
+        },
+        "status": {
+            "found": "Found {target}!",
+            "looking_up": "Looking up the target…",
+            "lookup_failed": "Could not load the target. Scanning still matches its label.",
+            "lookup_failed_no_target": "Could not load the target.",
+            "no_target": "Choose what to look for.",
+            "not_in_inventory": "Nothing in your inventory matches. Scanning for the label text.",
+            "scanning": "{count, plural, =0 {Pan the camera across your boxes} one {Checked # other label} other {Checked # other labels}}",
+            "starting": "Starting the scanner…"
+        },
+        "target": {
+            "asset": "Asset {id}",
+            "box_code": "Box Code {code}",
+            "change": "Change",
+            "choose": "Choose target",
+            "seeking": "Looking for {target}"
+        }
+    },
     "collection": {
         "contact": {
             "description": "Shown on the login screen so that whoever finds a labelled item can return it. Anyone who can reach the login page can read this.",
@@ -404,6 +454,18 @@
                     "remove_tags": "Remove Tags",
                     "title": "Change Item Details"
                 },
+                "bulk_bar": {
+                    "archive": "Archive",
+                    "clear": "Clear selection",
+                    "label": "Selected items",
+                    "move": "Move",
+                    "restore": "Restore",
+                    "results_changed": "The results changed. Select them again.",
+                    "select_all_matching": "Select all {count} matching",
+                    "select_page": "Select page",
+                    "selected": "{count} selected",
+                    "tag": "Tag"
+                },
                 "selectable": {
                     "card": "Card",
                     "items": "Items",
@@ -416,6 +478,12 @@
                 "table": {
                     "dropdown": {
                         "actions": "Actions",
+                        "archive_confirmation": "{count, plural, one {Archive # entry?} other {Archive # entries?}}",
+                        "archive_item": "Archive Item",
+                        "archive_locations_note": "{count, plural, one {# of them is a location; archived locations are hidden from search and the home page.} other {# of them are locations; archived locations are hidden from search and the home page.}}",
+                        "archive_selected": "Archive Selected Items",
+                        "archive_success": "{count, plural, one {Archived # entry} other {Archived # entries}}",
+                        "bulk_failed": "{failed} of {total} failed",
                         "change_location": "Change Location",
                         "change_location_success": "Location Changed",
                         "change_tags": "Change Tags",
@@ -424,16 +492,23 @@
                         "create_maintenance_selected": "Create Maintenance Entry for Selected Items",
                         "create_maintenance_success": "Maintenance Entrys Created",
                         "delete_confirmation": "Are you sure you want to delete the selected items? This action cannot be undone.",
+                        "delete_count_confirmation": "{count, plural, one {Delete # entry? This action cannot be undone.} other {Delete # entries? This action cannot be undone.}}",
                         "delete_item": "Delete Item",
+                        "delete_locations_note": "{count, plural, one {# of them is a location.} other {# of them are locations.}}",
                         "delete_selected": "Delete Selected Items",
                         "download_csv": "Download Table as CSV",
                         "download_json": "Download Table as JSON",
+                        "duplicate_confirmation": "{count, plural, one {Duplicate # entry?} other {Duplicate # entries?}}",
                         "duplicate_item": "Duplicate Item",
                         "duplicate_selected": "Duplicate Selected Items",
                         "error_deleting": "Error Deleting Item",
                         "error_duplicating": "Error Duplicating Item",
                         "open_menu": "Open menu",
                         "open_multi_tab_warning": "For security reasons browsers do not allow multiple tabs to be opened at once by default, to change this please follow the documentation:",
+                        "restore_confirmation": "{count, plural, one {Restore # entry from the archive?} other {Restore # entries from the archive?}}",
+                        "restore_item": "Restore from Archive",
+                        "restore_selected": "Restore Selected Items",
+                        "restore_success": "{count, plural, one {Restored # entry} other {Restored # entries}}",
                         "toggle_expand": "Toggle Expand",
                         "view_item": "View item",
                         "view_items": "View items",
@@ -1216,6 +1291,9 @@
         "add": "Add",
         "advanced": "Advanced",
         "archived": "Archived",
+        "archive": "Archive",
+        "archived_banner": "This item is archived.",
+        "restore_from_archive": "Restore from Archive",
         "asc": "Ascending",
         "asset_id": "Asset ID",
         "associated_with_multiple": "This Asset Id is associated with multiple items",
@@ -1333,6 +1411,10 @@
         "tips": "Tips",
         "tips_sub": "Search Tips",
         "toast": {
+            "failed_archive_item": "Failed to archive item",
+            "failed_restore_item": "Failed to restore item",
+            "item_archived": "Item archived",
+            "item_restored": "Item restored from the archive",
             "asset_not_found": "Asset not found",
             "attachment_deleted": "Attachment deleted",
             "attachment_too_large": "Attachment is too large: it exceeds the server's upload size limit",
@@ -1494,7 +1576,8 @@
         "label_templates": "Label Templates",
         "value": "Value",
         "insurance": "Insurance",
-        "warranties": "Warranties"
+        "warranties": "Warranties",
+        "box_finder": "Box Finder"
     },
     "pages": {
         "quick_add": {

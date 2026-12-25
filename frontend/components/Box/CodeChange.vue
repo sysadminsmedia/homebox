@@ -7,10 +7,10 @@
   <form v-else class="flex flex-col gap-4" @submit.prevent="apply({ draft })">
     <BoxCodeInput v-model="draft" :placeholder="mixed ? $t('box_code.bulk.mixed') : undefined" />
     <div class="flex flex-wrap justify-end gap-2">
-      <Button v-if="anyCode" type="button" variant="destructive" :disabled="saving" @click="remove">
+      <Button v-if="anyCode" type="button" variant="destructive" :disabled="saving || busy" @click="remove">
         {{ confirmingRemove ? $t("box_code.bulk.confirm_remove") : $t("box_code.bulk.remove") }}
       </Button>
-      <Button type="submit" :disabled="saving || !draft.code.trim()">
+      <Button type="submit" :disabled="saving || busy || !draft.code.trim()">
         <MdiLoading v-if="saving" class="animate-spin" />
         <span v-else>{{ $t("box_code.bulk.apply") }}</span>
       </Button>
@@ -27,11 +27,15 @@
   import type { EntitySummary } from "~~/lib/api/types/data-contracts";
   import { applyBoxCode, type BulkChange } from "~~/lib/box-code/bulk";
   import { draftFrom, normalizeBoxCode, pairError, readBoxCode, resolveDraft } from "~~/lib/box-code/fields";
+  import { itemWrites } from "~~/lib/serial-queue";
 
-  const props = defineProps<{ items: EntitySummary[] }>();
+  // `onSaved` is a prop because it has to run even if the dialog was dismissed meanwhile.
+  const props = defineProps<{ items: EntitySummary[]; onSaved?: () => void }>();
   const emit = defineEmits<{ (e: "done", updated: number): void }>();
 
   const api = useUserApi();
+  // Shared with the other bulk actions so their writes don't interleave.
+  const { busy } = useItemBulkActions();
   const { t } = useI18n();
 
   const draft = ref(draftFrom({ code: "", raw: "" }));
@@ -70,7 +74,7 @@
   }
 
   async function apply(change: BulkChange) {
-    if (saving.value) return;
+    if (saving.value || busy.value) return;
     if (!change.remove) {
       const error = pairError(resolveDraft(change.draft));
       if (error) {
@@ -80,12 +84,15 @@
     }
 
     saving.value = true;
-    const { updated, failed, skipped } = await applyBoxCode(api.items, targets, change);
+    busy.value = true;
+    const { updated, failed, skipped } = await itemWrites.run(() => applyBoxCode(api.items, targets, change));
+    busy.value = false;
     saving.value = false;
 
     if (updated) toast.success(t("box_code.bulk.result", { updated }));
     if (failed.length) toast.error(t("box_code.bulk.failed", { names: failed.join(", ") }));
     if (skipped.length) toast.warning(t("box_code.bulk.skipped", { names: skipped.join(", ") }));
+    if (updated) props.onSaved?.();
     emit("done", updated);
   }
 </script>

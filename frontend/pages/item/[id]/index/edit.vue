@@ -36,6 +36,7 @@
   import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import { useEntityTypeStore } from "~/stores/entityTypes";
+  import { itemWrites } from "~~/lib/serial-queue";
   import BoxCodeInput from "~/components/Box/CodeInput.vue";
 
   const { t } = useI18n();
@@ -62,6 +63,7 @@
     refresh,
     pending: requestPending,
   } = useAsyncData(async () => {
+    await itemWrites.idle();
     const { data, error } = await api.items.get(itemId.value);
     if (error) {
       toast.error(t("items.toast.failed_load_item"));

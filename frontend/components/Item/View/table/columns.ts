@@ -9,6 +9,7 @@ import type { EntitySummary } from "~/lib/api/types/data-contracts";
 import Currency from "~/components/global/Currency.vue";
 import DateTime from "~/components/global/DateTime.vue";
 import { cn } from "~/lib/utils";
+import { getSelectedItems } from "~/lib/item-selection";
 
 /**
  * Create columns with i18n support.
@@ -245,7 +246,7 @@ export function makeColumns({
       id: "actions",
       enableHiding: false,
       header: ({ table }) => {
-        const selectedCount = table.getSelectedRowModel().rows.length;
+        const selectedCount = getSelectedItems(table).length;
         return h(
           "div",
           {
@@ -256,10 +257,7 @@ export function makeColumns({
           },
           [
             h(DropdownAction, {
-              multi: {
-                items: table.getSelectedRowModel().rows,
-                columns: table.getAllColumns(),
-              },
+              multi: { columns: table.getAllColumns() },
               onExpand: () => {
                 table.getSelectedRowModel().rows.forEach(row => row.toggleExpanded());
               },

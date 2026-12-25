@@ -412,6 +412,7 @@ func (ctrl *V1Controller) HandleEntityPatch() errchain.HandlerFunc {
 			attribute.Bool("patch.parent_id.set", body.ParentID != uuid.Nil),
 			attribute.Bool("patch.entity_type_id.set", body.EntityTypeID != uuid.Nil),
 			attribute.Bool("patch.tag_ids.set", body.TagIDs != nil),
+			attribute.Bool("patch.archived.set", body.Archived != nil),
 		)
 		defer span.End()
 

@@ -8,6 +8,7 @@
   import MdiPlus from "~icons/mdi/plus";
   import MdiPencil from "~icons/mdi/pencil";
   import MdiDelete from "~icons/mdi/delete";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { Card } from "@/components/ui/card";
   import {
@@ -296,6 +297,15 @@
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="location.id" type="location" :name="location.name" variant="outline" />
               <PageQRCode :name="location.name" />
+              <Button as-child variant="outline" class="w-9 md:w-auto">
+                <NuxtLink
+                  :to="{ path: '/box-finder', query: { location: location.id } }"
+                  :aria-label="$t('box_finder.action')"
+                >
+                  <MdiCrosshairsGps />
+                  <span class="hidden md:inline">{{ $t("box_finder.action") }}</span>
+                </NuxtLink>
+              </Button>
               <Button class="w-9 md:w-auto" :aria-label="$t('components.location.create_item')" @click="openCreateItem">
                 <MdiPlus name="mdi-plus" />
                 <span class="hidden md:inline">

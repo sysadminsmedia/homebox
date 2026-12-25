@@ -280,6 +280,7 @@
   import QuickAddMenuItem from "~/components/QuickAdd/MenuItem.vue";
   import MdiFileTree from "~icons/mdi/file-tree";
   import MdiCashMultiple from "~icons/mdi/cash-multiple";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
   import MdiTagMultiple from "~icons/mdi/tag-multiple";
   import MdiMagnify from "~icons/mdi/magnify";
   import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
@@ -441,6 +442,13 @@
       active: computed(() => route.path === "/quick-add"),
       name: computed(() => t("menu.quick_add")),
       to: "/quick-add",
+    },
+    {
+      icon: MdiCrosshairsGps,
+      id: 10,
+      active: computed(() => route.path === "/box-finder"),
+      name: computed(() => t("menu.box_finder")),
+      to: "/box-finder",
     },
     {
       icon: MdiCashMultiple,

@@ -15,6 +15,7 @@
   } from "@/components/ui/pagination";
   import { DialogID, useDialog } from "~/components/ui/dialog-provider/utils";
   import type { Pagination as PaginationType } from "../pagination";
+  import { allMatchingItems, getSelectedItems } from "~/lib/item-selection";
 
   const { openDialog } = useDialog();
 
@@ -54,8 +55,8 @@
       <div class="text-sm text-muted-foreground">
         {{
           $t("components.item.view.table.selected_rows", {
-            selected: table.getFilteredSelectedRowModel().rows.length,
-            total: table.getFilteredRowModel().rows.length,
+            selected: getSelectedItems(table).length,
+            total: allMatchingItems(table)?.length ?? table.getFilteredRowModel().rows.length,
           })
         }}
       </div>

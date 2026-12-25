@@ -24,6 +24,10 @@
   import TableView from "./table-view.vue";
   import CardView from "./card-view.vue";
   import DataTableControls from "./data-table-controls.vue";
+  import BulkActionBar from "./bulk-action-bar.vue";
+  import { matchesListing, pruneSelection, type ItemTableMeta } from "~/lib/item-selection";
+  import { toast } from "~/components/ui/sonner";
+  import { useI18n } from "vue-i18n";
   import type { Pagination } from "../pagination";
   import Switch from "~/components/ui/switch/Switch.vue";
 
@@ -37,9 +41,11 @@
     loading?: boolean;
   }>();
 
-  defineEmits<{
+  const emit = defineEmits<{
     (e: "refresh"): void;
   }>();
+
+  const { t } = useI18n();
 
   const preferences = useViewPreferences();
   const defaultPageSize = preferences.value.itemsPerTablePage;
@@ -73,7 +79,10 @@
   const columnVisibility = ref<VisibilityState>(
     tableHeaders.value?.reduce((acc, h) => ({ ...acc, [h.value]: h.enabled }), {})
   );
-  const rowSelection = ref({});
+  const rowSelection = ref<Record<string, boolean>>({});
+  // Set while every match is selected, including the ones on unlisted pages.
+  const allMatching = shallowRef<EntitySummary[] | null>(null);
+  const selectingAll = ref(false);
   const expanded = ref<ExpandedState>({});
   const pagination = ref({
     pageIndex: 0,
@@ -89,6 +98,12 @@
 
   const table = useVueTable<EntitySummary>({
     manualPagination: !!props.externalPagination,
+    // Selection follows the item, not its position, when the list changes underneath it.
+    getRowId: row => row.id,
+    meta: {
+      allMatching: () => allMatching.value,
+      selectionPending: () => selectingAll.value || !!props.loading,
+    } satisfies ItemTableMeta,
 
     get data() {
       return props.data;
@@ -104,7 +119,10 @@
 
     onSortingChange: updaterOrValue => valueUpdater(updaterOrValue, sorting),
     onColumnVisibilityChange: updaterOrValue => valueUpdater(updaterOrValue, columnVisibility),
-    onRowSelectionChange: updaterOrValue => valueUpdater(updaterOrValue, rowSelection),
+    onRowSelectionChange: updaterOrValue => {
+      allMatching.value = null;
+      valueUpdater(updaterOrValue, rowSelection);
+    },
     onExpandedChange: updaterOrValue => valueUpdater(updaterOrValue, expanded),
     onColumnOrderChange: updaterOrValue => valueUpdater(updaterOrValue, columnOrder),
     onPaginationChange: updaterOrValue => valueUpdater(updaterOrValue, pagination),
@@ -130,6 +148,53 @@
       },
     },
   });
+
+  watch(
+    () => props.data,
+    data => {
+      allMatching.value = null;
+      rowSelection.value = pruneSelection(
+        rowSelection.value,
+        data.map(item => item.id)
+      );
+    }
+  );
+
+  const selectAll = async () => {
+    const external = props.externalPagination;
+    const fetchAllMatching = external?.fetchAllMatching;
+    if (!fetchAllMatching) {
+      table.toggleAllRowsSelected(true);
+      return;
+    }
+
+    const data = props.data;
+    const selection = rowSelection.value;
+    const total = external.totalSize;
+    selectingAll.value = true;
+    let items: EntitySummary[] | null;
+    try {
+      items = await fetchAllMatching();
+    } finally {
+      selectingAll.value = false;
+    }
+
+    // The results or the selection changed while loading, so these may not be what the user sees.
+    if (!items || data !== props.data || selection !== rowSelection.value) {
+      return;
+    }
+
+    // Someone else changed the matches since they were listed: show the new ones before acting on them.
+    if (!matchesListing(items, data, total)) {
+      toast.error(t("components.item.view.bulk_bar.results_changed"));
+      table.resetRowSelection();
+      emit("refresh");
+      return;
+    }
+
+    table.toggleAllPageRowsSelected(true);
+    allMatching.value = items;
+  };
 
   const persistHeaders = () => {
     const headers = table
@@ -296,5 +361,15 @@
         />
       </div>
     </div>
+    <BulkActionBar
+      v-if="!props.disableControls"
+      :table="table"
+      :hidden="props.loading"
+      :total="externalPagination ? externalPagination.totalSize : data.length"
+      :can-select-all="!externalPagination || !!externalPagination.fetchAllMatching"
+      :selecting-all="selectingAll"
+      @select-all="selectAll"
+      @refresh="$emit('refresh')"
+    />
   </div>
 </template>
