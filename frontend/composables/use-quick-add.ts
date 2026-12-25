@@ -39,7 +39,7 @@ interface State {
   /** The photos of failed uploads, which may be the only copies of a camera shot. */
   failedPhotos: Record<string, DraftPhoto[]>;
   /** The draft photos each unconfirmed create was made with. */
-  attempted: Record<string, { photos: DraftPhoto[] }>;
+  attempted: Record<string, { name: string; photos: DraftPhoto[] }>;
 }
 
 // Kept outside the page, so that drafts and a running save survive navigating away and back.
@@ -54,13 +54,50 @@ function read(key: string): Session {
   }
 }
 
+/** Each change starts from what is stored now: another tab may have written since. */
+function write(key: string, state: State, change: (session: Session) => void) {
+  const session = state.unstored ? (JSON.parse(JSON.stringify(state.session)) as Session) : read(key);
+  change(session);
+  state.session = session;
+  try {
+    localStorage.setItem(key, JSON.stringify(session));
+    state.unstored = false;
+  } catch (error) {
+    console.warn("failed to store the Quick Add session", error);
+    state.unstored = true;
+  }
+}
+
+/**
+ * Applies the answer about an unconfirmed item to the photos it was saved with, whichever
+ * tab gave it. If the item exists, they leave the draft, so that they cannot end up on
+ * the next one, and are kept for download: they were never uploaded.
+ */
+function reconcile(key: string, state: State) {
+  for (const [saveId, { name, photos }] of Object.entries(state.attempted)) {
+    const created = state.session.settled[saveId];
+    if (created === undefined || saveId === state.running) continue;
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+    delete state.attempted[saveId];
+    if (!created) continue;
+
+    state.failedPhotos[saveId] = photos;
+    state.photos = state.photos.filter(p => !photos.some(kept => kept.id === p.id));
+    write(key, state, session => {
+      session.reports.push({ saveId, itemId: "", name, failedNames: photos.map(p => p.photoName) });
+    });
+  }
+}
+
 function listen() {
   if (listening) return;
   listening = true;
   globalThis.addEventListener?.("storage", event => {
     const key = (event as StorageEvent).key;
     const state = key ? states.get(key) : undefined;
-    if (state && !state.unstored) state.session = read(key!);
+    if (!state || state.unstored) return;
+    state.session = read(key!);
+    reconcile(key!, state);
   });
   globalThis.addEventListener?.("beforeunload", event => {
     const unsaved = [...states.values()].some(
@@ -122,19 +159,8 @@ export function useQuickAdd() {
   }
   const s = state;
 
-  /** Each change starts from what is stored now: another tab may have written since. */
-  function update(change: (session: Session) => void) {
-    const session = s.unstored ? (JSON.parse(JSON.stringify(s.session)) as Session) : read(key);
-    change(session);
-    s.session = session;
-    try {
-      localStorage.setItem(key, JSON.stringify(session));
-      s.unstored = false;
-    } catch (error) {
-      console.warn("failed to store the Quick Add session", error);
-      s.unstored = true;
-    }
-  }
+  const update = (change: (session: Session) => void) => write(key, s, change);
+  reconcile(key, s);
 
   const pendingSaves = computed(() =>
     Object.entries(s.session.pending)
@@ -293,6 +319,8 @@ export function useQuickAdd() {
       return { kind: "saved", name, itemId, failed: failed.length };
     } finally {
       s.running = null;
+      // Another tab may have answered while this save was still winding down.
+      reconcile(key, s);
     }
   }
 
@@ -320,7 +348,7 @@ export function useQuickAdd() {
       if (problem) return { kind: "invalid", problem };
       if (number === undefined) return { kind: "busy" };
 
-      s.attempted[saveId] = { photos };
+      s.attempted[saveId] = { name, photos };
       const outcome = await createItem(signal => api.items.create({ ...payload, name }, signal));
       if (outcome.kind === "uncertain") return outcome;
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
@@ -358,26 +386,15 @@ export function useQuickAdd() {
   }
 
   function settle(saveId: string, created: boolean) {
-    const sent = s.attempted[saveId]?.photos ?? [];
     update(session => {
       const pending = session.pending[saveId];
       if (!pending) return;
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete session.pending[saveId];
-      if (!created) return;
-      advance(session, pending.number);
-      // The item exists but its uploads never started, and these may be the only copies.
-      if (sent.length > 0) {
-        const failedNames = sent.map(p => p.photoName);
-        session.reports.push({ saveId, itemId: "", name: pending.name, failedNames });
-      }
+      if (created) advance(session, pending.number);
+      session.settled = Object.fromEntries([...Object.entries(session.settled), [saveId, created]].slice(-20));
     });
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-    delete s.attempted[saveId];
-    if (created && sent.length > 0) {
-      s.failedPhotos[saveId] = sent;
-      s.photos = s.photos.filter(p => !sent.some(kept => kept.id === p.id));
-    }
+    reconcile(key, s);
   }
 
   function dismiss(saveId: string) {

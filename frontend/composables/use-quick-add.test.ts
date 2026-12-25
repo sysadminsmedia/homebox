@@ -338,6 +338,28 @@ describe("useQuickAdd", () => {
       expect([sentName(0), sentName(1)]).toEqual(["Holiday Box 1", "Holiday Box 2"]);
     });
 
+    it.each([true, false])("applies the other tab's answer (exists: %s) to the photos", async exists => {
+      api.items.create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const [first, other] = await tabs();
+      expect((await first.save()).kind).toBe("uncertain");
+
+      expect(await other.resolve(other.unresolved.value[0]!.saveId, exists)).toBe(true);
+      expect(first.unresolved.value).toEqual([]);
+
+      if (exists) {
+        expect(first.state.photos).toEqual([]);
+        expect(first.reports.value).toMatchObject([{ itemId: "", name: "Holiday Box 1", failedNames: ["a"] }]);
+        expect(Object.values(first.state.failedPhotos).flat()).toHaveLength(1);
+        await first.addFiles([file("c")]);
+      } else {
+        expect(first.state.photos).toHaveLength(1);
+        expect(first.reports.value).toEqual([]);
+      }
+      await first.save();
+      expect(sentName(1)).toBe(exists ? "Holiday Box 2" : "Holiday Box 1");
+      expect(api.items.attachments.add.mock.calls.map(c => c[2])).toEqual([exists ? "c" : "a"]);
+    });
+
     it("takes the number as it is when the item is created", async () => {
       const [first, other] = await tabs();
       let release!: () => void;

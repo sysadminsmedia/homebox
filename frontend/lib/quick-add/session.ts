@@ -45,6 +45,11 @@ export interface Session {
   config: SessionConfig;
   pending: Record<string, PendingSave>;
   reports: UploadReport[];
+  /**
+   * The user's recent answers about unconfirmed items (true: it exists). The tab that
+   * holds the photos of a save may not be the one that was asked.
+   */
+  settled: Record<string, boolean>;
 }
 
 export type SessionProblem = "name_required" | "name_too_long" | "number" | "location" | "box_code_too_long";
@@ -54,6 +59,7 @@ export const emptySession = (): Session => ({
   config: { baseName: "", nextNumber: 1, locationId: "", tagIds: [], boxCode: "", followUpTag: false },
   pending: {},
   reports: [],
+  settled: {},
 });
 
 const bytes = (value: string) => new TextEncoder().encode(value).length;
@@ -216,6 +222,12 @@ export function parseSession(raw: string | null): Session {
       if (value.stage === "uploading" && text(value.itemId)) {
         session.pending[saveId] = { stage: "uploading", ...common, itemId: text(value.itemId) };
       }
+    }
+  }
+
+  if (isRecord(stored.settled)) {
+    for (const [saveId, created] of Object.entries(stored.settled)) {
+      if (typeof created === "boolean") session.settled[saveId] = created;
     }
   }
 
