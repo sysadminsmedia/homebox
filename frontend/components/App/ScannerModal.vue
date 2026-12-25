@@ -104,7 +104,7 @@
   import MdiQrcodeEdit from "~icons/mdi/qrcode-edit";
   import { toast } from "@/components/ui/sonner";
   import { findBoxEntities } from "~~/lib/box-code/match";
-  import { createScanGuard, resolveScan } from "~~/lib/box-code/scan";
+  import { afterLookup, createScanGuard, resolveScan } from "~~/lib/box-code/scan";
   import { useDocumentVisibility } from "@vueuse/core";
   import { isProductFormat } from "@/lib/scan/classify";
   import { setTorch, torchSupported, videoTrack } from "@/lib/camera/torch";
@@ -203,15 +203,15 @@
     // The scanner was closed or the camera changed while the server was asked.
     if (!current()) return;
 
-    const box = { path: "/box", query: { scan: raw } };
     const isProduct = isProductFormat(format);
-    if (found || (!isProduct && target.ruleMatched && !failed)) {
-      leaveFor(box);
+    const next = afterLookup(target, { found, isProduct });
+    if (next === "box") {
+      leaveFor({ path: "/box", query: { scan: raw } });
       return;
     }
-    if (!isProduct && target.path !== undefined) {
+    if (next === "path") {
       if (failed) toast.error(t("box_code.scan.lookup_failed"));
-      leaveFor(target.path);
+      leaveFor(target.path!);
       return;
     }
 

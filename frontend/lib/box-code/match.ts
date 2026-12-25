@@ -6,8 +6,8 @@ import { BOX_CODE_FIELD, BOX_RAW_FIELD, normalizeBoxCode, readBoxCode } from "./
 export const MATCHING_MODES = ["compatible", "strict", "code"] as const;
 export type MatchingMode = (typeof MATCHING_MODES)[number];
 
-/** How many raw matches are read to learn which box codes they carry. */
-const MAX_HITS_READ = 10;
+/** How many raw matches are read at once to learn which box codes they carry. */
+const READ_BATCH = 10;
 
 type Result<T> = Promise<{ data: T; error: unknown }>;
 
@@ -54,11 +54,14 @@ export interface BoxMatch {
 
 /** The box codes these entries carry, or `fallback` when they have none. */
 async function storedCodes(api: BoxApi, entries: EntitySummary[], fallback: string[]): Promise<string[]> {
-  const read = await Promise.all(entries.slice(0, MAX_HITS_READ).map(e => unwrap(api.get(e.id))));
   const codes = new Map<string, string>();
-  for (const { fields } of read) {
-    const { code } = readBoxCode(fields);
-    if (code) codes.set(normalizeBoxCode(code), code);
+  // Every one of them: a code skipped here would leave its entries out of the box.
+  for (let start = 0; start < entries.length; start += READ_BATCH) {
+    const read = await Promise.all(entries.slice(start, start + READ_BATCH).map(e => unwrap(api.get(e.id))));
+    for (const { fields } of read) {
+      const { code } = readBoxCode(fields);
+      if (code) codes.set(normalizeBoxCode(code), code);
+    }
   }
   return codes.size ? [...codes.values()] : fallback;
 }

@@ -30,6 +30,21 @@ export function resolveScan(
   return { kind: "box", ruleMatched: matchRules(rules, raw).length > 0, codes: boxCandidates(raw, rules), path };
 }
 
+/**
+ * Where the scanner goes once the lookup has answered. A label a rule reads is a
+ * box even when the lookup failed: its address is not a page of this app, and the
+ * box view reports the failure.
+ */
+export function afterLookup(
+  target: Extract<ScanTarget, { kind: "box" }>,
+  { found, isProduct }: { found: number; isProduct: boolean }
+): "box" | "path" | "stay" {
+  if (found) return "box";
+  if (isProduct) return "stay";
+  if (target.ruleMatched) return "box";
+  return target.path !== undefined ? "path" : "stay";
+}
+
 /** The draft a label scanned into a Box Code input gives. */
 export function scannedDraft(raw: string, rules: LabelRule[]): { draft: BoxDraft; unknownUrl: boolean } {
   const [code] = matchRules(rules, raw);

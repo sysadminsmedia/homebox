@@ -3,7 +3,7 @@ import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-c
 import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
 import { draftFrom } from "./fields";
 import { findBoxEntities, type BoxApi, type BoxMatch } from "./match";
-import { createScanGuard, resolveScan, scannedDraft } from "./scan";
+import { afterLookup, createScanGuard, resolveScan, scannedDraft } from "./scan";
 
 type Entry = { id: string; code?: string; raw?: string; location?: boolean };
 
@@ -67,6 +67,17 @@ describe("matching modes", () => {
     }
   });
 
+  test("learns the codes of every raw match, however many", async () => {
+    const many = fakeApi([
+      ...Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, code: "A", raw: "L" })),
+      { id: "late", code: "B", raw: "L" },
+      { id: "typed-b", code: "B" },
+    ]);
+    const match = await findBoxEntities(many, { raw: "L", codes: ["L"] }, "compatible");
+    expect(match.codes).toEqual(["A", "B"]);
+    expect(match.entries.map(e => e.id)).toContain("typed-b");
+  });
+
   test("strict is the raw value only", async () => {
     expect(await ids(findBoxEntities(api, scan, "strict"))).toEqual(["scanned"]);
     expect(await ids(findBoxEntities(api, { raw: "A1", codes: ["A1"] }, "strict"))).toEqual([]);
@@ -120,6 +131,17 @@ describe("scan resolution", () => {
   test("bare digits may be a box code before they are an asset ID", () => {
     expect(resolve("000-042")).toMatchObject({ kind: "box", codes: ["000-042"], path: "/assets/000-042" });
     expect(resolve("96385074", "EAN_8")).toMatchObject({ kind: "box", path: undefined });
+  });
+
+  test("a recognised label never leads to its address, even when the lookup failed", () => {
+    const known = resolve("https://labels.example.com/box?id=1");
+    const unknown = resolve("https://old.example.org/item/abc");
+    if (known.kind !== "box" || unknown.kind !== "box") throw new Error("expected boxes");
+    // A failed lookup finds nothing.
+    expect(afterLookup(known, { found: 0, isProduct: false })).toBe("box");
+    expect(afterLookup(unknown, { found: 0, isProduct: false })).toBe("path");
+    expect(afterLookup(unknown, { found: 2, isProduct: false })).toBe("box");
+    expect(afterLookup(known, { found: 0, isProduct: true })).toBe("stay");
   });
 
   test("a scan fills in the code and keeps the exact payload", () => {
