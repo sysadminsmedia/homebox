@@ -164,6 +164,10 @@ func NewControllerV1(svc *services.AllServices, repos *repo.AllRepos, bus *event
 	return ctrl
 }
 
+func (ctrl *V1Controller) OIDCInitialized() bool {
+	return ctrl.oidcProvider != nil
+}
+
 func (ctrl *V1Controller) initOIDCProvider() {
 	if ctrl.config.OIDC.Enabled {
 		oidcProvider, err := providers.NewOIDCProvider(ctrl.svc.User, &ctrl.config.OIDC, &ctrl.config.Options, &ctrl.config.Web, ctrl.cookieSecure)

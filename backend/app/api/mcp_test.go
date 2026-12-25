@@ -57,7 +57,7 @@ func newMCPTestRouter(t *testing.T, tune ...func(*config.Config)) (*app, *chi.Mu
 	require.NoError(t, err)
 
 	r := chi.NewMux()
-	a.mountMCPRoutes(r)
+	a.mountMCPRoutes(r, false)
 	return a, r, tokens.Raw, apiKey.Token
 }
 
@@ -351,7 +351,7 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	// Disabling AppsEnabled hides _meta.ui, app-only tools, and ui:// resources.
 	a.conf.MCP.AppsEnabled = false
 	rNoApps := chi.NewMux()
-	a.mountMCPRoutes(rNoApps)
+	a.mountMCPRoutes(rNoApps, false)
 
 	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 8, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

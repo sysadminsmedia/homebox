@@ -141,7 +141,7 @@ func (a *app) mcpIsSecure(r *http.Request) bool {
 	return httputil.IsSecureRequest(r, false, a.conf.Options.Hostname, a.conf.Options.TrustProxy)
 }
 
-func (a *app) mountMCPRoutes(r *chi.Mux) {
+func (a *app) mountMCPRoutes(r *chi.Mux, oidcInitialized bool) {
 	if !a.conf.MCP.Enabled {
 		return
 	}
@@ -161,7 +161,7 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		AppBase:          base,
 		ResourceName:     "Homebox",
 		AllowLocalLogin:  a.conf.Options.AllowLocalLogin,
-		OIDCEnabled:      a.conf.OIDC.Enabled,
+		OIDCEnabled:      a.conf.OIDC.Enabled && oidcInitialized,
 		OIDCAutoRedirect: a.conf.OIDC.AutoRedirect,
 		OIDCButtonText:   a.conf.OIDC.ButtonText,
 		BaseURL:          a.mcpBaseURL,

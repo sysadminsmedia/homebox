@@ -4,6 +4,8 @@ import {
   bufferToBase64Url,
   isPasskeyCancelled,
   isSafeOAuthRedirect,
+  parseCreationOptions,
+  parseRequestOptions,
   serializeAuthenticationCredential,
   serializeRegistrationCredential,
 } from "./webauthn";
@@ -70,5 +72,36 @@ describe("webauthn helpers", () => {
     expect(isSafeOAuthRedirect("http://evil.example/cb")).toBe(false);
     expect(isSafeOAuthRedirect("javascript:alert(1)")).toBe(false);
     expect(isSafeOAuthRedirect("not-a-url")).toBe(false);
+  });
+
+  it("parses unwrapped creation and request options via fallback decoder", () => {
+    const prev = (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential;
+    (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = function PublicKeyCredential() {};
+    try {
+      const challenge = bufferToBase64Url(new Uint8Array([10, 20, 30]).buffer);
+      const userId = bufferToBase64Url(new Uint8Array([40, 50]).buffer);
+      const excludeId = bufferToBase64Url(new Uint8Array([60, 70]).buffer);
+
+      const creation = parseCreationOptions({
+        challenge,
+        rp: { id: "localhost", name: "Homebox" },
+        user: { id: userId, name: "a@example.com", displayName: "Alice" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [{ id: excludeId, type: "public-key", transports: ["internal"] }],
+      });
+      expect(Array.from(new Uint8Array(creation.challenge as ArrayBuffer))).toEqual([10, 20, 30]);
+      expect(Array.from(new Uint8Array(creation.user.id as ArrayBuffer))).toEqual([40, 50]);
+      expect(creation.excludeCredentials?.[0]?.transports).toEqual(["internal"]);
+
+      const request = parseRequestOptions({
+        challenge,
+        rpId: "localhost",
+        allowCredentials: [{ id: excludeId, type: "public-key" }],
+      });
+      expect(Array.from(new Uint8Array(request.challenge as ArrayBuffer))).toEqual([10, 20, 30]);
+      expect(Array.from(new Uint8Array(request.allowCredentials?.[0]?.id as ArrayBuffer))).toEqual([60, 70]);
+    } finally {
+      (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = prev;
+    }
   });
 });

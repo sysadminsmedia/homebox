@@ -129,8 +129,3 @@ func MatchStateIntent(r *http.Request, validatedState string) (string, bool) {
 	}
 	return handle, true
 }
-
-// ClearStaleIntentCookie must run when an OIDC link or ordinary login starts.
-func ClearStaleIntentCookie(w http.ResponseWriter, r *http.Request, appBase string, secure bool) {
-	_, _ = PrepareStateIntent(w, r, appBase, secure)
-}

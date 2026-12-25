@@ -15,6 +15,7 @@ import (
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
 	"github.com/samber/lo"
+	"github.com/sysadminsmedia/homebox/backend/app/api/providers"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
@@ -673,7 +674,9 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 				return nil
 			}
 			code := "oidc_auth_failed"
-			if errors.Is(err, services.ErrOIDCAccountExists) {
+			if errors.Is(err, providers.ErrOIDCStateMismatch) {
+				code = "oidc_security_error"
+			} else if errors.Is(err, services.ErrOIDCAccountExists) {
 				code = "oidc_account_exists"
 			}
 			http.Redirect(w, r, ctrl.config.Web.AppBase+"?oidc_error="+code, http.StatusFound)
@@ -801,6 +804,7 @@ func (ctrl *V1Controller) HandleOIDCLinkStart() errchain.HandlerFunc {
 			return validate.NewRequestError(err, oidcLinkErrorStatus(err))
 		}
 
+		oauth.ClearIntentCookie(w, ctrl.config.Web.AppBase, ctrl.secureCookies(r))
 		authURL, err := ctrl.oidcProvider.InitiateLinkFlow(w, r.WithContext(spanCtx), ctx.UID)
 		if err != nil {
 			recordCtrlSpanError(span, err)

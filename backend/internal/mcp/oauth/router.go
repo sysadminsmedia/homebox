@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -246,6 +247,11 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			req.Body = http.MaxBytesReader(w, req.Body, 64*1024)
 			var meta ClientMetadata
 			if err := json.NewDecoder(req.Body).Decode(&meta); err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					writeJSON(w, http.StatusRequestEntityTooLarge, OAuthError{Code: errCodeInvalidClientMetadata, Description: "Request body too large"})
+					return
+				}
 				writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidClientMetadata, Description: "Invalid JSON body"})
 				return
 			}
@@ -372,6 +378,11 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			req.Body = http.MaxBytesReader(w, req.Body, maxOAuthJSONBody)
 			var body oauthConsentBody
 			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					writeJSON(w, http.StatusRequestEntityTooLarge, OAuthError{Code: errCodeInvalidRequest, Description: "Request body too large"})
+					return
+				}
 				writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "Invalid JSON body"})
 				return
 			}
@@ -427,6 +438,11 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			req.Body = http.MaxBytesReader(w, req.Body, maxOAuthJSONBody)
 			var body oauthDenyBody
 			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					writeJSON(w, http.StatusRequestEntityTooLarge, OAuthError{Code: errCodeInvalidRequest, Description: "Request body too large"})
+					return
+				}
 				writeJSON(w, http.StatusBadRequest, OAuthError{Code: errCodeInvalidRequest, Description: "Invalid JSON body"})
 				return
 			}

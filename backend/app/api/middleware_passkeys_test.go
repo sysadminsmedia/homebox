@@ -173,11 +173,20 @@ func TestPasskeyRoutes_AllowLocalLoginFalseAllowsBodylessDelete(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Login and registration return 403 when AllowLocalLogin is false.
+	// Login and registration return 403 when AllowLocalLogin is false, without setting bind cookie.
 	beginLogin := httptest.NewRequest(http.MethodPost, "/api/v1/users/login/passkey/begin", nil)
 	beginRec := httptest.NewRecorder()
 	router.ServeHTTP(beginRec, beginLogin)
 	assert.Equal(t, http.StatusForbidden, beginRec.Code)
+	assert.Empty(t, beginRec.Result().Cookies(), "disabled login/begin must not set bind cookie")
+
+	// Finish without bind cookie still returns 403 (policy checked first).
+	finishLogin := httptest.NewRequest(http.MethodPost, "/api/v1/users/login/passkey/finish", strings.NewReader(`{}`))
+	finishLogin.Header.Set("Content-Type", "application/json")
+	finishLogin.Header.Set("Origin", "http://localhost:7745")
+	finishRec := httptest.NewRecorder()
+	router.ServeHTTP(finishRec, finishLogin)
+	assert.Equal(t, http.StatusForbidden, finishRec.Code)
 
 	beginReg := httptest.NewRequest(http.MethodPost, "/api/v1/users/self/passkeys/register/begin", nil)
 	beginReg.Header.Set("Authorization", "Bearer "+tokens.Raw)
@@ -252,4 +261,57 @@ func TestMCPOAuthDeletedLoginReturnsJSON404UnderSubpath(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
+}
+
+func TestPasskeyRoutes_CSRFOnBeginAndDemoAndUninitAnd413(t *testing.T) {
+	// Cross-origin begin requests are rejected with 403.
+	app, router, tokens, _ := newFullPasskeyTestRouter(t, nil)
+	require.NotNil(t, app)
+
+	badBegin := httptest.NewRequest(http.MethodPost, "/api/v1/users/login/passkey/begin", nil)
+	badBegin.Header.Set("Origin", "https://evil.example")
+	badBeginRec := httptest.NewRecorder()
+	router.ServeHTTP(badBeginRec, badBegin)
+	assert.Equal(t, http.StatusForbidden, badBeginRec.Code)
+
+	badRegBegin := httptest.NewRequest(http.MethodPost, "/api/v1/users/self/passkeys/register/begin", nil)
+	badRegBegin.Header.Set("Authorization", "Bearer "+tokens.Raw)
+	badRegBegin.Header.Set("Origin", "https://evil.example")
+	badRegBeginRec := httptest.NewRecorder()
+	router.ServeHTTP(badRegBeginRec, badRegBegin)
+	assert.Equal(t, http.StatusForbidden, badRegBeginRec.Code)
+
+	// Oversized finish body returns 413 Request Entity Too Large.
+	bigBody := strings.Repeat("a", 70*1024)
+	bigReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/self/passkeys/register/finish", strings.NewReader(`{"name":"`+bigBody+`"}`))
+	bigReq.Header.Set("Authorization", "Bearer "+tokens.Raw)
+	bigReq.Header.Set("Content-Type", "application/json")
+	bigReq.Header.Set("Origin", "http://localhost:7745")
+	bigRec := httptest.NewRecorder()
+	router.ServeHTTP(bigRec, bigReq)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, bigRec.Code)
+
+	// Demo mode rejects registration & deletion with 403.
+	demoApp, demoRouter, demoTokens, _ := newFullPasskeyTestRouter(t, func(c *config.Config) {
+		c.Demo = true
+	})
+	require.NotNil(t, demoApp)
+	demoReg := httptest.NewRequest(http.MethodPost, "/api/v1/users/self/passkeys/register/begin", nil)
+	demoReg.Header.Set("Authorization", "Bearer "+demoTokens.Raw)
+	demoRegRec := httptest.NewRecorder()
+	demoRouter.ServeHTTP(demoRegRec, demoReg)
+	assert.Equal(t, http.StatusForbidden, demoRegRec.Code)
+
+	// Uninitialized passkeys return 503 without setting bind cookie.
+	uninitApp, uninitRouter, _, _ := newFullPasskeyTestRouter(t, func(c *config.Config) {
+		c.Options.Hostname = ""
+		c.Auth.Passkeys.RPID = ""
+		c.Auth.Passkeys.RPOrigins = nil
+	})
+	require.NotNil(t, uninitApp)
+	uninitReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/login/passkey/begin", nil)
+	uninitRec := httptest.NewRecorder()
+	uninitRouter.ServeHTTP(uninitRec, uninitReq)
+	assert.Equal(t, http.StatusServiceUnavailable, uninitRec.Code)
+	assert.Empty(t, uninitRec.Result().Cookies())
 }

@@ -44,13 +44,13 @@ type (
 	PasskeyRegisterFinishRequest struct {
 		ChallengeID string          `json:"challengeId"`
 		Name        string          `json:"name"`
-		Credential  json.RawMessage `json:"credential"`
+		Credential  json.RawMessage `json:"credential" swaggertype:"object"`
 	}
 
 	PasskeyLoginFinishRequest struct {
 		ChallengeID  string          `json:"challengeId"`
 		StayLoggedIn bool            `json:"stayLoggedIn"`
-		Credential   json.RawMessage `json:"credential"`
+		Credential   json.RawMessage `json:"credential" swaggertype:"object"`
 	}
 )
 
@@ -119,6 +119,8 @@ func mapPasskeyError(w http.ResponseWriter, err error) error {
 		return validate.NewRequestError(err, http.StatusBadRequest)
 	case errors.Is(err, repo.ErrPasskeyLastSignInMethod):
 		return validate.NewRequestError(err, http.StatusConflict)
+	case ent.IsConstraintError(err):
+		return validate.NewRequestError(errors.New("passkey already registered"), http.StatusConflict)
 	case ent.IsNotFound(err):
 		return validate.NewRequestError(errors.New("passkey not found"), http.StatusNotFound)
 	default:
@@ -139,11 +141,18 @@ func (ctrl *V1Controller) HandlePasskeyLoginBegin() errchain.HandlerFunc {
 		defer span.End()
 
 		w.Header().Set("Cache-Control", "no-store")
+		if !ctrl.svc.Passkeys.Enabled() {
+			return mapPasskeyError(w, services.ErrPasskeysDisabled)
+		}
+		if !ctrl.svc.Passkeys.Initialized() {
+			return mapPasskeyError(w, services.ErrPasskeysUninit)
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxPasskeyBeginBody)
 
 		bindHash := ctrl.ensurePasskeyBindCookie(w, r)
 		chID, opts, err := ctrl.svc.Passkeys.BeginLogin(spanCtx, bindHash)
 		if err != nil {
+			ctrl.clearPasskeyBindCookie(w, r)
 			recordCtrlSpanError(span, err)
 			return mapPasskeyError(w, err)
 		}
@@ -170,6 +179,12 @@ func (ctrl *V1Controller) HandlePasskeyLoginFinish() errchain.HandlerFunc {
 		defer span.End()
 
 		w.Header().Set("Cache-Control", "no-store")
+		if !ctrl.svc.Passkeys.Enabled() {
+			return mapPasskeyError(w, services.ErrPasskeysDisabled)
+		}
+		if !ctrl.svc.Passkeys.Initialized() {
+			return mapPasskeyError(w, services.ErrPasskeysUninit)
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxPasskeyFinishBody)
 
 		bindHash, ok := ctrl.readPasskeyBindHash(r)
@@ -180,6 +195,10 @@ func (ctrl *V1Controller) HandlePasskeyLoginFinish() errchain.HandlerFunc {
 
 		var body PasskeyLoginFinishRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				return validate.NewRequestError(errors.New("payload too large"), http.StatusRequestEntityTooLarge)
+			}
 			return validate.NewRequestError(errors.New("invalid JSON payload"), http.StatusBadRequest)
 		}
 		parsed, err := protocol.ParseCredentialRequestResponseBytes(body.Credential)
@@ -274,6 +293,10 @@ func (ctrl *V1Controller) HandlePasskeyRegisterFinish() errchain.HandlerFunc {
 
 		var body PasskeyRegisterFinishRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				return validate.NewRequestError(errors.New("payload too large"), http.StatusRequestEntityTooLarge)
+			}
 			return validate.NewRequestError(errors.New("invalid JSON payload"), http.StatusBadRequest)
 		}
 		parsed, err := protocol.ParseCredentialCreationResponseBytes(body.Credential)

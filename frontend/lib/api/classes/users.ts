@@ -1,5 +1,4 @@
 import { BaseAPI, route } from "../base";
-import type { PasskeyChallengeResponse } from "../public";
 import type { SerializedRegistrationCredential } from "../../webauthn";
 import type {
   APIKeyCreate,
@@ -8,22 +7,14 @@ import type {
   ChangePassword,
   FederatedCredentialCreate,
   FederatedCredentialOut,
+  PasskeyChallengeResponse,
+  PasskeyOut,
   UserOut,
   WorkloadIdentityConfigOut,
 } from "../types/data-contracts";
 import type { Result } from "../types/non-generated";
 
-export type PasskeyOut = {
-  id: string;
-  userId: string;
-  name: string;
-  backupEligible: boolean;
-  backupState: boolean;
-  cloneWarning: boolean;
-  attachment: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-};
+export type { PasskeyOut };
 
 /** Response from starting an SSO link: the provider URL to navigate to. */
 export type OIDCLinkStartOut = { authUrl: string };

@@ -70,8 +70,14 @@
   const router = useRouter();
 
   // Explicit state machine for OAuth + login screen transitions.
+  // Initialize synchronously from route.query so status resolving before
+  // onMounted cannot fire OIDC auto-redirect on oauth_request/oauth_error/oidc_error.
   type PageMode = "loading" | "login" | "consent" | "switching" | "error";
-  const pageMode = ref<PageMode>("login");
+  const initialOAuthHandle = typeof route.query.oauth_request === "string" ? route.query.oauth_request : "";
+  const initialOAuthError = typeof route.query.oauth_error === "string" && route.query.oauth_error !== "";
+  const initialOidcError = typeof route.query.oidc_error === "string" && route.query.oidc_error.startsWith("oidc_");
+  const initialPageMode: PageMode = initialOAuthError ? "error" : initialOAuthHandle ? "loading" : "login";
+  const pageMode = ref<PageMode>(initialPageMode);
   const oauthErrorMessage = ref("");
   const oauthMeta = ref<OAuthRequestMeta | null>(null);
   const oauthBusy = ref(false);
@@ -79,7 +85,7 @@
 
   // Persistent flag preventing OIDC auto-redirect after errors or deliberate
   // account switching even after mode returns to "login".
-  const suppressOidcAutoRedirect = ref(false);
+  const suppressOidcAutoRedirect = ref(initialOAuthError || initialOidcError);
 
   // Serializes all session-producing submissions (password, explicit passkey,
   // and Conditional UI finish) so competing Set-Cookie responses cannot race.
@@ -91,8 +97,8 @@
   const oauthHandle = computed(() => (typeof route.query.oauth_request === "string" ? route.query.oauth_request : ""));
   const hasOAuthContext = computed(() => Boolean(oauthHandle.value || route.query.oauth_error));
 
-  const oidcError = ref<string | null>(null);
-  const shownErrorMessage = ref(false);
+  const oidcError = ref<string | null>(initialOidcError ? (route.query.oidc_error as string) : null);
+  const shownErrorMessage = ref(initialOAuthError || initialOidcError);
 
   const { data: status } = useAsyncData(async () => {
     const { data } = await api.status();
@@ -181,9 +187,13 @@
       // Claim commit lock before sending finish so no competing login runs.
       authCommitInFlight.value = true;
       passkeyLoading.value = true;
-      const finishRes = await ctx.loginWithPasskey(api, beginRes.data.challengeId, credential, remember.value);
-      authCommitInFlight.value = false;
-      passkeyLoading.value = false;
+      let finishRes: Awaited<ReturnType<typeof ctx.loginWithPasskey>>;
+      try {
+        finishRes = await ctx.loginWithPasskey(api, beginRes.data.challengeId, credential, remember.value);
+      } finally {
+        authCommitInFlight.value = false;
+        passkeyLoading.value = false;
+      }
 
       if (finishRes.error) {
         toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
@@ -194,17 +204,24 @@
       conditionalRetries = 0;
       await handleLoginSuccess();
     } catch (err) {
-      if (myGen !== conditionalGen || controller.signal.aborted || isPasskeyCancelled(err)) {
+      // Explicit abort / superseded generation: never restart.
+      if (myGen !== conditionalGen || controller.signal.aborted) {
         return;
       }
-      if (authCommitInFlight.value) {
-        authCommitInFlight.value = false;
-        passkeyLoading.value = false;
+      // User cancellation (AbortError) or un-aborted NotAllowedError (e.g. 5-min
+      // challenge timeout): only restart with bounded retry when un-aborted
+      // NotAllowedError fires while still on the login screen.
+      const errName = err && typeof err === "object" ? (err as { name?: string }).name : undefined;
+      if (errName === "AbortError") {
+        return;
+      }
+      if (isPasskeyCancelled(err) && pageMode.value !== "login") {
+        return;
       }
       if (conditionalRetries < maxConditionalRetries) {
         conditionalRetries++;
         setTimeout(() => {
-          if (myGen === conditionalGen) {
+          if (myGen === conditionalGen && pageMode.value === "login" && !registerForm.value) {
             void startConditionalUI();
           }
         }, 1000 * conditionalRetries);
@@ -319,8 +336,13 @@
   function backToHome() {
     oauthErrorMessage.value = "";
     oauthMeta.value = null;
+    if (ctx.isAuthorized()) {
+      navigateTo("/home");
+      return;
+    }
     router.replace({ query: {} });
     pageMode.value = "login";
+    void startConditionalUI();
   }
 
   // Only auto-redirect to OIDC from a settled unauthenticated login state.
@@ -489,17 +511,21 @@
     stopConditionalUI();
     authCommitInFlight.value = true;
     loading.value = true;
+    let succeeded = false;
     try {
       const { error } = await ctx.login(api, email.value, loginPassword.value, remember.value);
       if (error) {
         toast.error(t("index.toast.invalid_email_password"), { classes: { title: "login-error" } });
-        void startConditionalUI();
         return;
       }
+      succeeded = true;
       await handleLoginSuccess();
     } finally {
       loading.value = false;
       authCommitInFlight.value = false;
+      if (!succeeded && pageMode.value === "login" && !registerForm.value) {
+        void startConditionalUI();
+      }
     }
   }
 

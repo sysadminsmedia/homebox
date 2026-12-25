@@ -103,7 +103,7 @@ func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
 	require.NoError(t, err)
 
 	// Concurrent admission against hard total retained-row cap of 5.
-	var admitted atomic.Int32
+	var admitted, capExceeded, otherErr atomic.Int32
 	var wg sync.WaitGroup
 	tokens := make([][]byte, 20)
 	binds := make([][]byte, 20)
@@ -115,17 +115,45 @@ func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			if err := pr.CreateChallenge(ctx, tokens[idx], passkeychallenge.PurposeLogin, nil, binds[idx], []byte(`{}`), time.Now().Add(time.Minute), 10, 5); err == nil {
+			err := pr.CreateChallenge(ctx, tokens[idx], passkeychallenge.PurposeLogin, nil, binds[idx], []byte(`{}`), time.Now().Add(time.Minute), 10, 5)
+			switch {
+			case err == nil:
 				admitted.Add(1)
+			case errors.Is(err, ErrPasskeyChallengeCapacityExceeded):
+				capExceeded.Add(1)
+			default:
+				otherErr.Add(1)
 			}
 		}(i)
 	}
 	wg.Wait()
 	assert.EqualValues(t, 5, admitted.Load())
+	assert.EqualValues(t, 15, capExceeded.Load())
+	assert.EqualValues(t, 0, otherErr.Load())
+
+	// Concurrent admissions below maxTotal must all succeed without SQLITE_BUSY.
+	var belowOK atomic.Int32
+	belowTokens := make([][]byte, 10)
+	belowBinds := make([][]byte, 10)
+	for i := range belowTokens {
+		belowTokens[i] = randomBytes(t, 32)
+		belowBinds[i] = randomBytes(t, 32)
+	}
+	for i := range 10 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if err := pr.CreateChallenge(ctx, belowTokens[idx], passkeychallenge.PurposeLogin, nil, belowBinds[idx], []byte(`{}`), time.Now().Add(time.Minute), 10, 100); err == nil {
+				belowOK.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	assert.EqualValues(t, 10, belowOK.Load())
 
 	count, err := client.PasskeyChallenge.Query().Count(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 5, count)
+	assert.Equal(t, 15, count)
 
 	// Per-user cap blocks excess registration challenges.
 	for range 2 {
@@ -137,7 +165,7 @@ func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
 	// Sustained begin+claim stays bounded because claim deletes the row.
 	for range 25 {
 		tok := randomBytes(t, 32)
-		require.NoError(t, pr.CreateChallenge(ctx, tok, passkeychallenge.PurposeLogin, nil, randomBytes(t, 32), []byte(`{}`), time.Now().Add(time.Minute), 2, 10))
+		require.NoError(t, pr.CreateChallenge(ctx, tok, passkeychallenge.PurposeLogin, nil, randomBytes(t, 32), []byte(`{}`), time.Now().Add(time.Minute), 2, 20))
 		_, _, err = pr.ClaimChallenge(ctx, tok, passkeychallenge.PurposeLogin, nil, time.Now())
 		require.NoError(t, err)
 	}

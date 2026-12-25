@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"entgo.io/ent/dialect"
@@ -40,8 +41,9 @@ var (
 )
 
 type PasskeyRepository struct {
-	db     *ent.Client
-	mapper MapFunc[*ent.PasskeyCredential, PasskeyOut]
+	db       *ent.Client
+	sqliteMu sync.Mutex
+	mapper   MapFunc[*ent.PasskeyCredential, PasskeyOut]
 }
 
 func NewPasskeyRepository(db *ent.Client) *PasskeyRepository {
@@ -257,6 +259,7 @@ func (r *PasskeyRepository) UpdateAfterLogin(
 			WHERE id = ?`
 	}
 
+	at = at.UTC()
 	var res sql.Result
 	var err error
 	if r.isPostgres() {
@@ -456,32 +459,74 @@ func (r *PasskeyRepository) CreateChallenge(
 		maxPerUser = DefaultMaxRegisterChallengesPerUser
 	}
 
-	now := time.Now()
-	tx, err := r.db.Sql().BeginTx(ctx, nil)
-	if err != nil {
-		recordSpanError(span, err)
-		return err
+	now := time.Now().UTC()
+	expiresAt = expiresAt.UTC()
+
+	// Use a dedicated execer abstraction so SQLite can run BEGIN IMMEDIATE on a
+	// pinned *sql.Conn while Postgres uses BeginTx + pg_advisory_xact_lock.
+	type sqlExecQuerier interface {
+		ExecContext(context.Context, string, ...any) (sql.Result, error)
+		QueryRowContext(context.Context, string, ...any) *sql.Row
 	}
-	defer func() { _ = tx.Rollback() }()
+	var dbq sqlExecQuerier
+	var commit func() error
+	var rollback func()
 
 	if r.isPostgres() {
-		// Serialize challenge admission across replicas.
-		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('homebox_passkey_challenge'))`); err != nil {
+		tx, err := r.db.Sql().BeginTx(ctx, nil)
+		if err != nil {
 			recordSpanError(span, err)
 			return err
 		}
+		if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('homebox_passkey_challenge'))`); err != nil {
+			_ = tx.Rollback()
+			recordSpanError(span, err)
+			return err
+		}
+		dbq = tx
+		commit = tx.Commit
+		rollback = func() { _ = tx.Rollback() }
+	} else {
+		r.sqliteMu.Lock()
+		defer r.sqliteMu.Unlock()
+		conn, err := r.db.Sql().Conn(ctx)
+		if err != nil {
+			recordSpanError(span, err)
+			return err
+		}
+		if _, err = conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+			_ = conn.Close()
+			recordSpanError(span, err)
+			return err
+		}
+		dbq = conn
+		committed := false
+		commit = func() error {
+			_, cErr := conn.ExecContext(ctx, `COMMIT`)
+			if cErr == nil {
+				committed = true
+			}
+			_ = conn.Close()
+			return cErr
+		}
+		rollback = func() {
+			if !committed {
+				_, _ = conn.ExecContext(context.WithoutCancel(ctx), `ROLLBACK`)
+				_ = conn.Close()
+			}
+		}
 	}
+	defer rollback()
 
-	// On SQLite, opportunistically prune expired rows inside the write tx if we
-	// are approaching the cap; the first DELETE acquires the write lock.
 	var total int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkey_challenges`).Scan(&total); err != nil {
+	var err error
+	if err = dbq.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkey_challenges`).Scan(&total); err != nil {
 		recordSpanError(span, err)
 		return err
 	}
 	if total >= maxTotal {
 		if r.isPostgres() {
-			if _, err = tx.ExecContext(ctx,
+			if _, err = dbq.ExecContext(ctx,
 				`DELETE FROM passkey_challenges WHERE id IN (SELECT id FROM passkey_challenges WHERE expires_at <= $1 LIMIT 500)`,
 				now,
 			); err != nil {
@@ -489,7 +534,7 @@ func (r *PasskeyRepository) CreateChallenge(
 				return err
 			}
 		} else {
-			if _, err = tx.ExecContext(ctx,
+			if _, err = dbq.ExecContext(ctx,
 				`DELETE FROM passkey_challenges WHERE id IN (SELECT id FROM passkey_challenges WHERE expires_at <= ? LIMIT 500)`,
 				now,
 			); err != nil {
@@ -497,7 +542,7 @@ func (r *PasskeyRepository) CreateChallenge(
 				return err
 			}
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkey_challenges`).Scan(&total); err != nil {
+		if err = dbq.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkey_challenges`).Scan(&total); err != nil {
 			recordSpanError(span, err)
 			return err
 		}
@@ -509,12 +554,12 @@ func (r *PasskeyRepository) CreateChallenge(
 	if purpose == passkeychallenge.PurposeRegister && userID != nil {
 		var userCount int
 		if r.isPostgres() {
-			err = tx.QueryRowContext(ctx,
+			err = dbq.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM passkey_challenges WHERE user_id = $1 AND purpose = $2 AND expires_at > $3`,
 				*userID, string(purpose), now,
 			).Scan(&userCount)
 		} else {
-			err = tx.QueryRowContext(ctx,
+			err = dbq.QueryRowContext(ctx,
 				`SELECT COUNT(*) FROM passkey_challenges WHERE user_id = ? AND purpose = ? AND expires_at > ?`,
 				userID.String(), string(purpose), now,
 			).Scan(&userCount)
@@ -539,13 +584,13 @@ func (r *PasskeyRepository) CreateChallenge(
 	}
 
 	if r.isPostgres() {
-		_, err = tx.ExecContext(ctx,
+		_, err = dbq.ExecContext(ctx,
 			`INSERT INTO passkey_challenges (id, created_at, updated_at, token, purpose, user_id, binding_hash, session_data, expires_at)
 			 VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8)`,
 			id, now, tokenHash, string(purpose), userArg, bindingHash, sessionData, expiresAt,
 		)
 	} else {
-		_, err = tx.ExecContext(ctx,
+		_, err = dbq.ExecContext(ctx,
 			`INSERT INTO passkey_challenges (id, created_at, updated_at, token, purpose, user_id, binding_hash, session_data, expires_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id.String(), now, now, tokenHash, string(purpose), userArg, bindingHash, sessionData, expiresAt,
@@ -556,7 +601,7 @@ func (r *PasskeyRepository) CreateChallenge(
 		return err
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := commit(); err != nil {
 		recordSpanError(span, err)
 		return err
 	}
@@ -577,6 +622,7 @@ func (r *PasskeyRepository) ClaimChallenge(
 		trace.WithAttributes(attribute.String("passkey.purpose", string(purpose))))
 	defer span.End()
 
+	now = now.UTC()
 	var row *sql.Row
 	if r.isPostgres() {
 		if purpose == passkeychallenge.PurposeRegister {
@@ -641,7 +687,7 @@ func (r *PasskeyRepository) PurgeExpiredChallenges(ctx context.Context, batchLim
 		maxBatches = 20
 	}
 
-	now := time.Now()
+	now := time.Now().UTC()
 	total := 0
 	var q string
 	if r.isPostgres() {

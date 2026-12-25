@@ -24,12 +24,6 @@ func (p *LocalProvider) Name() string {
 	return "local"
 }
 
-// LocalAuthResult carries the issued token and the caller's StayLoggedIn choice.
-type LocalAuthResult struct {
-	Token        services.UserAuthTokenDetail
-	StayLoggedIn bool
-}
-
 func (p *LocalProvider) Authenticate(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, bool, error) {
 	ctx, span := otel.Tracer("provider").Start(r.Context(), "provider.LocalProvider.Authenticate",
 		trace.WithAttributes(

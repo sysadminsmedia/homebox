@@ -5,25 +5,15 @@ import type {
   APISummary,
   ForgotPasswordRequest,
   LoginForm,
+  PasskeyChallengeResponse,
+  PasskeyStatus,
   PublicContact,
   ResetPasswordRequest,
   TokenResponse,
   UserRegistration,
 } from "./types/data-contracts";
 
-export type PasskeyStatus = {
-  enabled: boolean;
-  initialized: boolean;
-};
-
-export type APISummaryWithPasskeys = APISummary & {
-  passkeys?: PasskeyStatus;
-};
-
-export type PasskeyChallengeResponse = {
-  challengeId: string;
-  options: Record<string, unknown>;
-};
+export type { PasskeyChallengeResponse, PasskeyStatus };
 
 export type OAuthRequestMeta = {
   clientName: string;
@@ -46,7 +36,7 @@ export type StatusResult = {
 
 export class PublicApi extends BaseAPI {
   public status() {
-    return this.http.get<APISummaryWithPasskeys>({ url: route("/status") });
+    return this.http.get<APISummary>({ url: route("/status") });
   }
 
   public contact(target: ContactTarget) {

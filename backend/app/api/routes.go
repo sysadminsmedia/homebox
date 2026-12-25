@@ -116,7 +116,7 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 
 		r.Post("/users/register", chain.ToHandlerFunc(v1Ctrl.HandleUserRegistration(), a.mwRegisterRateLimit))
 		r.Post("/users/login", chain.ToHandlerFunc(v1Ctrl.HandleAuthLogin(providers...), a.mwCSRFOriginCheck(false), a.mwAuthRateLimit))
-		r.Post("/users/login/passkey/begin", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyLoginBegin(), a.mwPasskeyLoginBeginLimit))
+		r.Post("/users/login/passkey/begin", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyLoginBegin(), a.mwCSRFOriginCheck(false), a.mwPasskeyLoginBeginLimit))
 		r.Post("/users/login/passkey/finish", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyLoginFinish(), a.mwCSRFOriginCheck(true), a.mwAuthRateLimit))
 		r.Post("/users/forgot-password", chain.ToHandlerFunc(v1Ctrl.HandleForgotPassword(), a.mwAuthRateLimit))
 		r.Post("/users/reset-password", chain.ToHandlerFunc(v1Ctrl.HandleResetPassword(), a.mwAuthRateLimit))
@@ -180,7 +180,7 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 
 		// User passkeys (interactive session only — API keys and workload tokens rejected)
 		r.Get("/users/self/passkeys", chain.ToHandlerFunc(v1Ctrl.HandlePasskeysList(), sessionOnlyMW...))
-		r.Post("/users/self/passkeys/register/begin", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyRegisterBegin(), append(slices.Clone(sessionOnlyMW), a.mwPasskeyRegBeginLimit)...))
+		r.Post("/users/self/passkeys/register/begin", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyRegisterBegin(), append(slices.Clone(sessionOnlyMW), a.mwCSRFOriginCheck(false), a.mwPasskeyRegBeginLimit)...))
 		r.Post("/users/self/passkeys/register/finish", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyRegisterFinish(), append(slices.Clone(sessionOnlyMW), a.mwCSRFOriginCheck(true), a.mwAuthRateLimit)...))
 		r.Delete("/users/self/passkeys/{id}", chain.ToHandlerFunc(v1Ctrl.HandlePasskeyDelete(), append(slices.Clone(sessionOnlyMW), a.mwCSRFOriginCheck(false))...))
 
@@ -348,7 +348,7 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		r.NotFound(http.NotFound)
 	})
 
-	a.mountMCPRoutes(r)
+	a.mountMCPRoutes(r, v1Ctrl.OIDCInitialized())
 
 	r.NotFound(chain.ToHandlerFunc(notFoundHandler(public, base)))
 }

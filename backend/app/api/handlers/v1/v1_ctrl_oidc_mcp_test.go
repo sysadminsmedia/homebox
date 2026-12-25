@@ -120,7 +120,7 @@ func TestOIDCLogin_StaleCallbackPreservesNewerTransactionAndRoutesMCPError(t *te
 	stale := httptest.NewRecorder()
 	staleCB := httptest.NewRequest(http.MethodGet, "http://homebox.test/api/v1/users/login/oidc/callback?state=stale-state&error=access_denied", nil)
 	require.NoError(t, h.ctrl.HandleOIDCCallback()(stale, jar(staleCB)))
-	assert.Equal(t, "/?oidc_error=oidc_auth_failed", stale.Header().Get("Location"))
+	assert.Equal(t, "/?oidc_error=oidc_security_error", stale.Header().Get("Location"))
 	for _, c := range stale.Result().Cookies() {
 		assert.NotEqual(t, -1, c.MaxAge, "stale callback must not clear cookie %s", c.Name)
 	}
