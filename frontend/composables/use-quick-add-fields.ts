@@ -1,3 +1,4 @@
+import type { SessionConfig } from "../lib/quick-add/session";
 import { computed, ref, shallowRef, watch } from "vue";
 import type { EntitySummary } from "../lib/api/types/data-contracts";
 import type { QuickAdd } from "./use-quick-add";
@@ -6,7 +7,9 @@ import type { QuickAdd } from "./use-quick-add";
  * The two settings fields that keep a value of their own. Another tab can change the
  * session under them, and a save uses the session, so they must follow it.
  */
-export function useQuickAddFields(quickAdd: Pick<QuickAdd, "config" | "configure" | "loadLocation">) {
+export function useQuickAddFields(
+  quickAdd: Pick<QuickAdd, "config" | "loadLocation"> & { configure: (patch: Partial<SessionConfig>) => unknown }
+) {
   const { config } = quickAdd;
 
   const known = shallowRef<EntitySummary | null>(null);

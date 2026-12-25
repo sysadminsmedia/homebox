@@ -67,7 +67,7 @@ const stored = (collection = "home") => JSON.parse(data.get(`homebox/quick-add/v
 
 async function session(patch = {}) {
   const quickAdd = useQuickAdd();
-  quickAdd.configure({ baseName: "Holiday Box", locationId: "loc", ...patch });
+  await quickAdd.configure({ baseName: "Holiday Box", locationId: "loc", ...patch });
   await quickAdd.addFiles([file("a")]);
   return quickAdd;
 }
@@ -299,7 +299,7 @@ describe("useQuickAdd", () => {
       });
       vi.resetModules();
       const first = (await import("./use-quick-add")).useQuickAdd();
-      first.configure({ baseName: "Holiday Box", locationId: "loc" });
+      await first.configure({ baseName: "Holiday Box", locationId: "loc" });
       await first.addFiles([file("a")]);
       vi.resetModules();
       const other = (await import("./use-quick-add")).useQuickAdd();
@@ -340,7 +340,7 @@ describe("useQuickAdd", () => {
 
     it("creates the follow-up tag once when both look for it before it exists", async () => {
       const [first, other] = await tabs();
-      first.configure({ followUpTag: true });
+      await first.configure({ followUpTag: true });
       // A server without the tag until somebody creates it, and nothing to stop a second one
       const stored: { id: string; name: string }[] = [];
       api.tags.getAll.mockImplementation(async () => {
@@ -398,8 +398,9 @@ describe("useQuickAdd", () => {
         await first.save();
         if (unconfirmed) await other.resolve(other.unresolved.value[0]!.saveId, true);
 
+        await vi.waitFor(() => expect(other.reports.value).toHaveLength(1));
         const { saveId } = other.reports.value[0]!;
-        other.dismiss(saveId);
+        await other.dismiss(saveId);
         expect(other.reports.value).toEqual([]);
         expect(first.reports.value).toMatchObject([{ saveId, failedNames: ["a"] }]);
         expect(first.state.failedPhotos[saveId]).toHaveLength(1);
@@ -424,6 +425,44 @@ describe("useQuickAdd", () => {
       release();
       await slow;
       expect([sentName(0), sentName(1)]).toEqual(["Holiday Box 1", "Holiday Box 2"]);
+    });
+
+    it("keeps another tab's creating marker when an upload finishes meanwhile", async () => {
+      let finishUpload!: () => void;
+      const uploaded = new Promise<void>(resolve => (finishUpload = resolve));
+      api.items.attachments.add.mockImplementationOnce(async () => {
+        await uploaded;
+        return ok({}, 201) as never;
+      });
+      const [first] = await tabs();
+      const saving = first.save();
+      await vi.waitFor(() => expect(api.items.attachments.add).toHaveBeenCalled());
+      // The same copy of the module as the tabs, so that it shares their locks
+      const { exclusively } = await import("../lib/quick-add/lock");
+      const key = `homebox/quick-add/v1/u${run}/home`;
+      const marker = { stage: "creating", name: "Holiday Box 2", number: 2 };
+
+      // A third tab is between reading the session and writing its claim back.
+      await exclusively(`${key}/write`, async granted => {
+        expect(granted).toBe(true);
+        const read = stored();
+        finishUpload();
+        await new Promise(resolve => setTimeout(resolve, 250));
+        read.pending.third = marker;
+        localStorage.setItem(key, JSON.stringify(read));
+      });
+      await saving;
+
+      expect(stored().pending).toEqual({ third: marker });
+      expect(first.unresolved.value).toMatchObject([{ saveId: "third" }]);
+    });
+
+    it("keeps both changes when two tabs write at once", async () => {
+      const [first, other] = await tabs();
+      await Promise.all([first.configure({ boxCode: "A1" }), other.configure({ baseName: "Attic" })]);
+      expect(stored().config).toMatchObject({ boxCode: "A1", baseName: "Attic" });
+      expect(first.config.value).toMatchObject({ boxCode: "A1", baseName: "Attic" });
+      expect(other.config.value).toMatchObject({ boxCode: "A1", baseName: "Attic" });
     });
   });
 

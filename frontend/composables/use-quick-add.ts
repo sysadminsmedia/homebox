@@ -18,7 +18,7 @@ import {
   type SessionProblem,
   type UploadReport,
 } from "../lib/quick-add/session";
-import { exclusively, inTurn } from "../lib/quick-add/lock";
+import { exclusively, inTurn, serialized } from "../lib/quick-add/lock";
 import { AttachmentTypes } from "../lib/api/types/non-generated";
 import type { EntityCreate } from "../lib/api/types/data-contracts";
 
@@ -27,8 +27,17 @@ const DECODE_TIMEOUT_MS = 20_000;
 // crypto.randomUUID needs a secure context, which a plain-HTTP server is not.
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+type Change = (session: Session) => void;
+
 interface State {
+  /** What is shown: `stored`, with the changes still waiting to be written applied. */
   session: Session;
+  /** The session as this tab last read or wrote it. */
+  stored: Session;
+  /** Changes waiting for their turn to be written. */
+  queue: { change: Change; shown: boolean }[];
+  /** The writing of the queue, while there is one. */
+  flushing: Promise<void> | null;
   /** Storage refused a write, so what is in memory is the newer of the two. */
   unstored: boolean;
   photos: DraftPhoto[];
@@ -60,26 +69,63 @@ function read(key: string): Session {
   }
 }
 
-/** Each change starts from what is stored now: another tab may have written since. */
-function write(key: string, state: State, change: (session: Session) => void) {
-  const session = state.unstored ? (JSON.parse(JSON.stringify(state.session)) as Session) : read(key);
-  change(session);
+const copy = (session: Session) => parseSession(JSON.stringify(session));
+
+/** Shows the stored session with the changes that have yet to reach it. */
+function show(state: State) {
+  const session = copy(state.stored);
+  for (const { change, shown } of state.queue) if (shown) change(session);
   state.session = session;
+}
+
+function refresh(key: string, state: State) {
+  if (!state.unstored) state.stored = read(key);
+  show(state);
+}
+
+/**
+ * Writes what is queued, one tab at a time and starting from what is stored by then:
+ * another tab may have written since, and must not be overwritten.
+ */
+async function flush(key: string, state: State) {
   try {
-    localStorage.setItem(key, JSON.stringify(session));
-    state.unstored = false;
-  } catch (error) {
-    console.warn("failed to store the Quick Add session", error);
-    state.unstored = true;
+    while (state.queue.length > 0) {
+      await serialized(`${key}/write`, () => {
+        const session = state.unstored ? copy(state.stored) : read(key);
+        for (const { change } of state.queue.splice(0)) change(session);
+        state.stored = session;
+        try {
+          localStorage.setItem(key, JSON.stringify(session));
+          state.unstored = false;
+        } catch (error) {
+          console.warn("failed to store the Quick Add session", error);
+          state.unstored = true;
+        }
+        show(state);
+      });
+    }
+  } finally {
+    state.flushing = null;
   }
 }
 
-/** Keeps photos that did not upload, with a report of them both here and in storage. */
-function hold(state: State, session: Session, report: Omit<UploadReport, "failedNames">, photos: DraftPhoto[]) {
+/**
+ * Queues a change to the session, resolving once it is written. A change may run more
+ * than once, so it must touch nothing but the session it is given. One that decides
+ * something from what is stored is not `shown` before it is written.
+ */
+function commit(key: string, state: State, change: Change, shown = false) {
+  state.queue.push({ change, shown });
+  if (shown) change(state.session);
+  return (state.flushing ??= flush(key, state));
+}
+
+/** Keeps photos that did not upload, and gives back the change that reports them. */
+function hold(state: State, report: Omit<UploadReport, "failedNames">, photos: DraftPhoto[]): Change {
   const held = { ...report, failedNames: photos.map(p => p.photoName) };
-  session.reports.push(held);
   state.failedPhotos[report.saveId] = photos;
   state.heldReports[report.saveId] = held;
+  return session => session.reports.push({ ...held });
 }
 
 /**
@@ -96,7 +142,7 @@ function reconcile(key: string, state: State) {
     if (!created) continue;
 
     state.photos = state.photos.filter(p => !photos.some(kept => kept.id === p.id));
-    write(key, state, session => hold(state, session, { saveId, itemId: "", name }, photos));
+    commit(key, state, hold(state, { saveId, itemId: "", name }, photos), true);
   }
 }
 
@@ -107,7 +153,7 @@ function listen() {
     const key = (event as StorageEvent).key;
     const state = key ? states.get(key) : undefined;
     if (!state || state.unstored) return;
-    state.session = read(key!);
+    refresh(key!, state);
     reconcile(key!, state);
   });
   globalThis.addEventListener?.("beforeunload", event => {
@@ -154,8 +200,12 @@ export function useQuickAdd() {
   listen();
   let state = states.get(key);
   if (!state) {
+    const stored = read(key);
     state = reactive<State>({
-      session: read(key),
+      session: copy(stored),
+      stored,
+      queue: [],
+      flushing: null,
       unstored: false,
       photos: [],
       pendingSources: 0,
@@ -166,12 +216,12 @@ export function useQuickAdd() {
       attempted: {},
     }) as State;
     states.set(key, state);
-  } else if (!state.unstored) {
-    state.session = read(key);
+  } else {
+    refresh(key, state);
   }
   const s = state;
 
-  const update = (change: (session: Session) => void) => write(key, s, change);
+  const update = (change: Change) => commit(key, s, change, true);
   reconcile(key, s);
 
   const pendingSaves = computed(() =>
@@ -191,11 +241,11 @@ export function useQuickAdd() {
 
   function configure(patch: Partial<SessionConfig>) {
     if (locked.value) return;
-    update(session => Object.assign(session.config, patch));
+    return update(session => Object.assign(session.config, patch));
   }
 
   function setActive(active: boolean) {
-    update(session => (session.active = active));
+    return update(session => (session.active = active));
   }
 
   /**
@@ -327,13 +377,15 @@ export function useQuickAdd() {
         photos
       );
 
-      update(session => {
+      const report = failed.length > 0 ? hold(s, { saveId, itemId, name }, failed) : null;
+      const written = update(session => {
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
         delete session.pending[saveId];
-        if (failed.length > 0) hold(s, session, { saveId, itemId, name }, failed);
+        report?.(session);
       });
       s.photos = s.photos.filter(p => !photos.some(sent => sent.id === p.id));
       s.lastSaved = { itemId, name };
+      await written;
 
       return { kind: "saved", name, itemId, failed: failed.length };
     } finally {
@@ -355,7 +407,7 @@ export function useQuickAdd() {
       let problem: SessionProblem | null = null;
       let name = "";
       // Written before the request, so that a reload in the middle of it asks the user to check.
-      update(session => {
+      await commit(key, s, session => {
         if (Object.values(session.pending).some(p => p.stage === "creating")) return;
         const claimed = { ...config, nextNumber: session.config.nextNumber };
         problem = sessionProblem(claimed);
@@ -374,13 +426,13 @@ export function useQuickAdd() {
       delete s.attempted[saveId];
       if (outcome.kind === "rejected") {
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        update(session => delete session.pending[saveId]);
+        await update(session => delete session.pending[saveId]);
         return outcome;
       }
 
       const itemId = outcome.id;
       const claimed = number;
-      update(session => {
+      await update(session => {
         session.pending[saveId] = { stage: "uploading", name, number: claimed, itemId };
         advance(session, claimed);
       });
@@ -399,13 +451,13 @@ export function useQuickAdd() {
    */
   function resolve(saveId: string, created: boolean) {
     return exclusively(key, async granted => {
-      if (granted) settle(saveId, created);
+      if (granted) await settle(saveId, created);
       return granted;
     });
   }
 
-  function settle(saveId: string, created: boolean) {
-    update(session => {
+  async function settle(saveId: string, created: boolean) {
+    await update(session => {
       const pending = session.pending[saveId];
       if (!pending) return;
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
@@ -417,7 +469,7 @@ export function useQuickAdd() {
   }
 
   function dismiss(saveId: string) {
-    update(session => {
+    const written = update(session => {
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete session.pending[saveId];
       session.reports = session.reports.filter(r => r.saveId !== saveId);
@@ -426,6 +478,7 @@ export function useQuickAdd() {
     delete s.failedPhotos[saveId];
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete s.heldReports[saveId];
+    return written;
   }
 
   /**
