@@ -18,6 +18,7 @@
   import SearchFilter from "~/components/Search/Filter.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import type { LocationQueryRaw } from "vue-router";
+  import type { ItemsQuery } from "~~/lib/api/classes/items";
 
   const { t } = useI18n();
 
@@ -372,6 +373,19 @@
     return data;
   }
 
+  let fetchListedQuery: (() => ReturnType<typeof api.items.getAll>) | null = null;
+
+  async function fetchAllMatching() {
+    if (!fetchListedQuery) return null;
+
+    const { data, error } = await fetchListedQuery();
+    if (error) {
+      toast.error(t("items.toast.failed_search_items"));
+      return null;
+    }
+    return data.items;
+  }
+
   async function search() {
     if (searchLocked.value) {
       return;
@@ -442,15 +456,16 @@
       orderDirection: orderDirection.value,
       fields,
     };
-    const { data, error } = queryImage.value
-      ? await api.items.searchImage(
-          queryImage.value,
-          { ...searchOptions, q: undefined },
-          queryROI.value
-            ? [queryROI.value.x, queryROI.value.y, queryROI.value.width, queryROI.value.height].join(",")
-            : undefined
-        )
-      : await api.items.getAll(searchOptions);
+    const image = queryImage.value;
+    const roi = queryROI.value
+      ? [queryROI.value.x, queryROI.value.y, queryROI.value.width, queryROI.value.height].join(",")
+      : undefined;
+    // Without page and pageSize the server returns every match.
+    const fetchResults = (options: ItemsQuery) =>
+      image ? api.items.searchImage(image, { ...options, q: undefined }, roi) : api.items.getAll(options);
+    const { data, error } = await fetchResults(searchOptions);
+
+    const { page: _page, pageSize: _pageSize, ...allOptions } = searchOptions;
 
     function resetItems() {
       page.value = Math.max(1, page.value - 1);
@@ -472,6 +487,8 @@
 
     total.value = data.total;
     items.value = data.items;
+    // Bound to the query that produced the listed results, not to what is in the form now.
+    fetchListedQuery = () => fetchResults(allOptions);
 
     loading.value = false;
     initialSearch.value = false;
@@ -517,6 +534,7 @@
     setPage: (newPage: number) => {
       page.value = newPage;
     },
+    fetchAllMatching,
   });
 
   // saved search
