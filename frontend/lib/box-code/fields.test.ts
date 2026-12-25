@@ -5,6 +5,7 @@ import {
   editorFields,
   mergeManaged,
   normalizeBoxCode,
+  overrideTemplate,
   pairError,
   readBoxCode,
   resolveDraft,
@@ -60,6 +61,27 @@ describe("box code fields", () => {
     const merged = mergeManaged(others, pair);
     expect(merged.map(f => f.textValue)).toEqual(["A1", "Z9"]);
     expect(merged.some(f => "id" in f)).toBe(false);
+  });
+
+  test("a repeat renamed after a save is still recreated, not updated", () => {
+    const others = [field("Box Code", "Z9")];
+    const duplicates = new Set([others[0]!.id]);
+    others[0]!.name = "Previous Box";
+    const { fields } = editorFields(others, draftFrom({ code: "A1", raw: "" }), duplicates);
+    expect(fields!.map(f => [f.name, "id" in f])).toEqual([
+      ["Box Code", false],
+      ["Previous Box", false],
+    ]);
+  });
+
+  test("an entered code does not inherit a template's label value", () => {
+    const template = [{ name: "Box Code Raw Value", type: "text" }];
+    expect(overrideTemplate([], { code: "B2", raw: "" }, template)).toMatchObject([
+      { name: "Box Code Raw Value", textValue: "" },
+    ]);
+    expect(overrideTemplate([], { code: "B2", raw: "x" }, template)).toEqual([]);
+    expect(overrideTemplate([], { code: "", raw: "" }, template)).toEqual([]);
+    expect(overrideTemplate([], { code: "B2", raw: "" }, [])).toEqual([]);
   });
 
   test("converts a managed field of another type instead of blanking it", () => {

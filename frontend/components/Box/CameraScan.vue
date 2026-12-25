@@ -13,23 +13,15 @@
 
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import { BrowserMultiFormatReader } from "@zxing/library";
+  import { BrowserMultiFormatReader, type Exception, type Result } from "@zxing/library";
+  import { createScanSession } from "~~/lib/camera/scan-session";
 
   const emit = defineEmits<{ (e: "scanned", text: string): void }>();
 
   const { t } = useI18n();
   const video = ref<HTMLVideoElement>();
   const errorMessage = ref("");
-  const reader = new BrowserMultiFormatReader();
-  let stream: MediaStream | null = null;
-  let stopped = false;
-
-  function stop() {
-    stopped = true;
-    reader.reset();
-    stream?.getTracks().forEach(track => track.stop());
-    stream = null;
-  }
+  const session = createScanSession<Result, Exception>(() => new BrowserMultiFormatReader());
 
   onMounted(async () => {
     if (!navigator?.mediaDevices?.getUserMedia) {
@@ -37,27 +29,17 @@
       return;
     }
     try {
-      const acquired = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
-      // Closed while the camera was starting.
-      if (stopped || !video.value) {
-        acquired.getTracks().forEach(track => track.stop());
-        return;
-      }
-      stream = acquired;
-      await reader.decodeFromStream(acquired, video.value, result => {
-        if (!result || stopped) return;
-        stop();
+      await session.start({ video: { facingMode: { ideal: "environment" } } }, video.value!, result => {
+        if (!result) return;
+        session.stop();
         emit("scanned", result.getText());
       });
-      if (stopped) reader.reset();
     } catch (error) {
-      if (stopped) return;
       console.error("Scanner error:", error);
       const denied = error instanceof Error && error.name === "NotAllowedError";
       errorMessage.value = t(denied ? "scanner.permission_denied" : "scanner.error");
-      stop();
     }
   });
 
-  onBeforeUnmount(stop);
+  onBeforeUnmount(session.stop);
 </script>

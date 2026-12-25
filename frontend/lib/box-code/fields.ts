@@ -83,13 +83,20 @@ function withoutId(field: EntityFieldData): EntityFieldData {
 const textField = (name: string, textValue: string) =>
   ({ name, type: "text", textValue, numberValue: 0, booleanValue: false }) as EntityFieldData;
 
-/** The full field list for a save: the pair first, then everything else. */
-export function mergeManaged(others: EntityFieldData[], pair: BoxCodePair): EntityFieldData[] {
+/**
+ * The full field list for a save: the pair first, then everything else. `recreate`
+ * names further rows to send without an id, because an earlier save replaced them.
+ */
+export function mergeManaged(
+  others: EntityFieldData[],
+  pair: BoxCodePair,
+  recreate: ReadonlySet<string> = new Set()
+): EntityFieldData[] {
   const managed = [
     ...(pair.code ? [textField(BOX_CODE_FIELD, pair.code)] : []),
     ...(pair.raw ? [textField(BOX_RAW_FIELD, pair.raw)] : []),
   ];
-  return [...managed, ...others.map(f => (isManagedName(f.name) ? withoutId(f) : f))];
+  return [...managed, ...others.map(f => (isManagedName(f.name) || recreate.has(f.id) ? withoutId(f) : f))];
 }
 
 export const writeBoxCode = (fields: EntityFieldData[] | null | undefined, pair: BoxCodePair) =>
@@ -98,6 +105,20 @@ export const writeBoxCode = (fields: EntityFieldData[] | null | undefined, pair:
 export function pairError(pair: BoxCodePair): "too_long" | null {
   const bytes = (value: string) => new TextEncoder().encode(value).length;
   return bytes(pair.code) > MAX_FIELD_BYTES || bytes(pair.raw) > MAX_FIELD_BYTES ? "too_long" : null;
+}
+
+/**
+ * A template's fields apply unless the request names the same field. A code the
+ * user entered must not inherit the label value the template was made with.
+ */
+export function overrideTemplate(
+  fields: EntityFieldData[],
+  pair: BoxCodePair,
+  templateFields: { name: string; type: string }[] | null | undefined
+): EntityFieldData[] {
+  const inherited = templateFields?.find(f => f.name === BOX_RAW_FIELD);
+  if (!pair.code || pair.raw || !inherited) return fields;
+  return [...fields, { ...textField(BOX_RAW_FIELD, ""), type: inherited.type }];
 }
 
 /**
@@ -114,5 +135,6 @@ export function editorFields(
   const error = pairError(pair);
   if (error) return { error };
   if (others.some(f => isManagedName(f.name) && !duplicateIds.has(f.id))) return { error: "reserved_name" };
-  return { fields: mergeManaged(others, pair) };
+  // A repeat stays recreated after it is renamed: its loaded id may be gone by now.
+  return { fields: mergeManaged(others, pair, duplicateIds) };
 }

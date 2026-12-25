@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-contracts";
 import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
 import { draftFrom } from "./fields";
-import { findBoxEntities, type BoxApi } from "./match";
+import { findBoxEntities, type BoxApi, type BoxMatch } from "./match";
 import { createScanGuard, resolveScan, scannedDraft } from "./scan";
 
 type Entry = { id: string; code?: string; raw?: string; location?: boolean };
@@ -33,7 +33,10 @@ function fakeApi(entries: Entry[]): BoxApi {
   };
 }
 
-const ids = async (result: Promise<EntitySummary[]>) => (await result).map(e => e.id).sort();
+const ids = async (result: Promise<EntitySummary[] | BoxMatch>) => {
+  const found = await result;
+  return (Array.isArray(found) ? found : found.entries).map(e => e.id).sort();
+};
 
 describe("matching modes", () => {
   const api = fakeApi([
@@ -56,6 +59,12 @@ describe("matching modes", () => {
 
   test("compatible falls back to the normalised code", async () => {
     expect(await ids(findBoxEntities(api, { raw: "new", codes: [" c3 "] }, "compatible"))).toEqual(["other"]);
+  });
+
+  test("names the box by what is stored, not by what the label reads as", async () => {
+    for (const mode of ["compatible", "strict"] as const) {
+      expect((await findBoxEntities(api, { raw: "L|B2", codes: ["L|B2"] }, mode)).codes).toEqual(["Z"]);
+    }
   });
 
   test("strict is the raw value only", async () => {
@@ -84,13 +93,16 @@ describe("scan resolution", () => {
     },
   ];
   const origin = "https://home.example.org";
+  const resolve = (raw: string, format = "QR_CODE", base?: string) => resolveScan(raw, format, rules, { origin, base });
 
   test("this server's links open directly", () => {
-    expect(resolveScan(`${origin}/item/abc`, rules, origin)).toEqual({ kind: "navigate", path: "/item/abc" });
+    expect(resolve(`${origin}/item/abc`)).toEqual({ kind: "navigate", path: "/item/abc" });
+    expect(resolve("/location/abc")).toEqual({ kind: "navigate", path: "/location/abc" });
+    expect(resolve(`${origin}/hb/item/abc`, "QR_CODE", "/hb/")).toEqual({ kind: "navigate", path: "/item/abc" });
   });
 
   test("a configured label is a box, even though it is a web address", () => {
-    expect(resolveScan("https://labels.example.com/box?id=2ZQJ9", rules, origin)).toMatchObject({
+    expect(resolve("https://labels.example.com/box?id=2ZQJ9")).toMatchObject({
       kind: "box",
       ruleMatched: true,
       codes: ["2ZQJ9"],
@@ -98,11 +110,16 @@ describe("scan resolution", () => {
   });
 
   test("another host's address is looked up first and can still be followed", () => {
-    expect(resolveScan("https://old.example.org/item/abc", rules, origin)).toMatchObject({
+    expect(resolve("https://old.example.org/item/abc")).toMatchObject({
       kind: "box",
       ruleMatched: false,
       path: "/item/abc",
     });
+  });
+
+  test("bare digits may be a box code before they are an asset ID", () => {
+    expect(resolve("000-042")).toMatchObject({ kind: "box", codes: ["000-042"], path: "/assets/000-042" });
+    expect(resolve("96385074", "EAN_8")).toMatchObject({ kind: "box", path: undefined });
   });
 
   test("a scan fills in the code and keeps the exact payload", () => {

@@ -46,6 +46,23 @@ export async function findByCodes(api: BoxApi, codes: string[]): Promise<EntityS
     : [];
 }
 
+export interface BoxMatch {
+  entries: EntitySummary[];
+  /** The box codes of what was found, to name the box by. */
+  codes: string[];
+}
+
+/** The box codes these entries carry, or `fallback` when they have none. */
+async function storedCodes(api: BoxApi, entries: EntitySummary[], fallback: string[]): Promise<string[]> {
+  const read = await Promise.all(entries.slice(0, MAX_HITS_READ).map(e => unwrap(api.get(e.id))));
+  const codes = new Map<string, string>();
+  for (const { fields } of read) {
+    const { code } = readBoxCode(fields);
+    if (code) codes.set(normalizeBoxCode(code), code);
+  }
+  return codes.size ? [...codes.values()] : fallback;
+}
+
 /**
  * The entries a scanned label stands for. A raw value decides what the label
  * means before a box code does; in compatible mode the rest of that box, whose
@@ -55,14 +72,13 @@ export async function findBoxEntities(
   api: BoxApi,
   { raw, codes }: { raw: string; codes: string[] },
   mode: MatchingMode
-): Promise<EntitySummary[]> {
-  if (mode === "code") return findByCodes(api, codes);
+): Promise<BoxMatch> {
+  const byCode = async () => ({ entries: await findByCodes(api, codes), codes });
+  if (mode === "code") return byCode();
   const hits = await byFields(api, [`${BOX_RAW_FIELD}=${raw}`]);
-  if (mode === "strict") return hits;
-  if (!hits.length) return findByCodes(api, codes);
+  if (!hits.length) return mode === "strict" ? { entries: hits, codes } : byCode();
 
-  const read = await Promise.all(hits.slice(0, MAX_HITS_READ).map(h => unwrap(api.get(h.id))));
-  const stored = read.map(e => readBoxCode(e.fields).code).filter(Boolean);
-  const box = await findByCodes(api, stored.length ? stored : codes);
-  return unique([...hits, ...box]);
+  const stored = await storedCodes(api, hits, codes);
+  if (mode === "strict") return { entries: hits, codes: stored };
+  return { entries: unique([...hits, ...(await findByCodes(api, stored))]), codes: stored };
 }

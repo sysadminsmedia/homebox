@@ -352,9 +352,14 @@
                 "yesterday": "yesterday"
             },
             "page_qr_code": {
+                "asset_id": "Asset ID",
+                "download_png": "Download PNG",
+                "failed": "Could not create the QR label",
                 "page_url": "Page URL",
                 "qr_alt": "QR code linking to this page",
-                "qr_tooltip": "Show QR Code"
+                "qr_tooltip": "Show QR Code",
+                "share": "Share QR label",
+                "this_page": "This page"
             },
             "password_score": {
                 "does_not_meet_requirement": "Doesn't meet password strength requirement",
@@ -869,6 +874,9 @@
                 }
             },
             "print_dialog": {
+                "share": "Share",
+                "share_now": "Share now",
+                "share_ready": "Label ready. Tap Share now to send it.",
                 "title": "Print Label",
                 "select_template": "Select Template",
                 "select_placeholder": "Choose a template",
@@ -1658,6 +1666,8 @@
         "permission_denied": "Camera permission denied, please allow access to the camera in your browser settings",
         "select_video_source": "Pick a video source",
         "title": "Scanner",
+        "torch_off": "Turn flashlight off",
+        "torch_on": "Turn flashlight on",
         "unsupported": "Media Stream API is not supported without HTTPS"
     },
     "scanner_ar": {
@@ -1673,6 +1683,7 @@
         "retry": "Retry",
         "scanning": "Scanning",
         "switch_camera": "Switch Camera",
+        "tagged_items": "{count, plural, one {# tagged item} other {# tagged items}}",
         "title": "AR Scanner",
         "unsupported": "AR scanning is not supported in this browser"
     },

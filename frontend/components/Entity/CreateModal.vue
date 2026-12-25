@@ -281,7 +281,7 @@
   import { useEntityTypeStore } from "~~/stores/entityTypes";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import BoxCodeInput from "~/components/Box/CodeInput.vue";
-  import { draftFrom, pairError, resolveDraft, writeBoxCode } from "~~/lib/box-code/fields";
+  import { draftFrom, overrideTemplate, pairError, resolveDraft, writeBoxCode } from "~~/lib/box-code/fields";
 
   const { t } = useI18n();
   const { activeDialog, openDialog, closeDialog, registerOpenDialogCallback } = useDialog();
@@ -809,7 +809,7 @@
         description: form.description,
         manufacturer: form.manufacturer,
         modelNumber: form.modelNumber,
-        fields,
+        fields: overrideTemplate(fields, boxPair, templateData.value.fields),
         parentId: parentId as string,
         locationId: locationOverride,
         tagIds: form.tags,

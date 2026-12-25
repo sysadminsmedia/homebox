@@ -1,9 +1,8 @@
 /** What a scanned payload means, before anything is asked of the server. */
 import { parseScanResult } from "../../composables/utils";
+import { scanDestination } from "../scan/classify";
 import type { BoxDraft } from "./fields";
 import { matchRules, parseLabelUrl, type LabelRule } from "./rules";
-
-export const scannedPath = (url: URL) => url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
 
 /** The codes a payload may stand for: what the rules read, else the payload itself. */
 export function boxCandidates(raw: string, rules: LabelRule[]): string[] {
@@ -14,13 +13,20 @@ export function boxCandidates(raw: string, rules: LabelRule[]): string[] {
 export type ScanTarget =
   /** A link into this server. */
   | { kind: "navigate"; path: string }
-  /** Something to look up; `path` is where a web address led before box codes existed. */
+  /** Something to look up; `path` is where the code leads if no box claims it. */
   | { kind: "box"; ruleMatched: boolean; codes: string[]; path?: string };
 
-export function resolveScan(raw: string, rules: LabelRule[], origin: string | undefined): ScanTarget {
-  const url = parseScanResult(raw);
-  const path = url?.pathname.startsWith("/") ? scannedPath(url) : undefined;
-  if (url && path !== undefined && url.origin === origin) return { kind: "navigate", path };
+export function resolveScan(
+  raw: string,
+  format: string,
+  rules: LabelRule[],
+  { origin, base }: { origin?: string; base?: string }
+): ScanTarget {
+  const path = scanDestination(raw, format, base) ?? undefined;
+  // Only this server's own links are beyond doubt. A foreign address or bare digits
+  // may be a box label before they are a page or an asset ID.
+  const own = raw.startsWith("/") || parseScanResult(raw)?.origin === origin;
+  if (path !== undefined && own) return { kind: "navigate", path };
   return { kind: "box", ruleMatched: matchRules(rules, raw).length > 0, codes: boxCandidates(raw, rules), path };
 }
 
