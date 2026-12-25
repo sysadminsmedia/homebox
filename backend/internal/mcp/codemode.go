@@ -460,7 +460,14 @@ func codemodeTools(env *tools.Env, activeTools []tools.ToolDef) []tools.ToolDef 
 		},
 	}
 
-	if !env.Config.Readonly {
+	hasWriteTool := false
+	for _, tool := range activeTools {
+		if tool.Write {
+			hasWriteTool = true
+			break
+		}
+	}
+	if !env.Config.Readonly && hasWriteTool {
 		writeReg := buildCodemodeRegistry(activeTools, true)
 		out = append(out, tools.ToolDef{
 			Name:        codemodeWriteToolName,
