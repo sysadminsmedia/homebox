@@ -226,6 +226,35 @@ test.describe("box codes", () => {
     expect(await fieldsOf(page, headers, ids[1]!)).toEqual({ "Box Code": `${code}-NEW` });
   });
 
+  test("a lookup still pending does not pull the user back to its match", async ({ page }) => {
+    const headers = await login(page);
+    const code = unique();
+    await createItem(page, headers, `slow ${code}`, [{ name: "Box Code", type: "text", textValue: code }]);
+
+    let release = () => {};
+    const released = new Promise<void>(resolve => (release = resolve));
+    await page.route(
+      url => url.pathname === "/api/v1/entities" && url.searchParams.has("fields"),
+      async route => {
+        await released;
+        await route.continue();
+      }
+    );
+
+    await page.goto(`/box?scan=${code}`);
+    await page.getByRole("button", { name: "Box labels" }).click();
+    await expect(page).toHaveURL("/box/labels");
+
+    // The last search of a scan is the one by box code; its match would open the entry.
+    const answered = page.waitForResponse(r =>
+      new URL(r.url()).searchParams.getAll("fields").some(f => f.startsWith("Box Code="))
+    );
+    release();
+    await answered;
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL("/box/labels");
+  });
+
   test("an unknown web address still opens its path", async ({ page }) => {
     await showQr(page, "https://elsewhere.example.com/locations");
     await login(page);

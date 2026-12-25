@@ -36,6 +36,11 @@
   const loading = ref(true);
   const failed = ref(false);
   let request = 0;
+  // A lookup can outlast the visit; its match must not pull the user back.
+  let left = false;
+  onBeforeRouteLeave(() => {
+    left = true;
+  });
 
   async function load(openSingle: boolean) {
     const mine = ++request;
@@ -55,7 +60,7 @@
       console.error(error);
       if (mine === request) failed.value = true;
     }
-    if (mine !== request) return;
+    if (mine !== request || left) return;
     items.value = found;
     matched.value = codes;
     loading.value = false;
