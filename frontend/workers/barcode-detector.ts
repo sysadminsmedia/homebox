@@ -25,6 +25,8 @@ interface DetectResult {
     boundingBox: { x: number; y: number; width: number; height: number };
     cornerPoints: Array<{ x: number; y: number }>;
   }>;
+  /** Set when detection threw, which is not the same as finding nothing. */
+  error?: string;
 }
 
 interface ReadyMessage {
@@ -102,8 +104,8 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
       }));
 
       self.postMessage({ type: "result", id: msg.id, barcodes } satisfies DetectResult);
-    } catch {
-      self.postMessage({ type: "result", id: msg.id, barcodes: [] } satisfies DetectResult);
+    } catch (e) {
+      self.postMessage({ type: "result", id: msg.id, barcodes: [], error: String(e) } satisfies DetectResult);
     } finally {
       msg.frame.close();
     }

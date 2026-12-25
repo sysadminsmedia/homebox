@@ -167,6 +167,16 @@ describe("resolveTarget", () => {
     expect(result.target.otherRawValues).toEqual(["sticker-2"]);
   });
 
+  test("a box found by a typed asset number keeps its recorded labels", async () => {
+    const api = fakeApi([
+      { id: "shelf", location: true, code: "B1", assetId: "000-007" },
+      { id: "saw", code: "B1", raw: "sticker-1" },
+    ]);
+    const result = await resolveTarget(api, { type: "code", code: "000007" });
+    expect(result.target.rawValues).toEqual(["sticker-1"]);
+    expect(matchesTarget("sticker-1", result.target)).toBe(true);
+  });
+
   test("an unknown asset is not found", async () => {
     const result = await resolveTarget(fakeApi(inventory), { type: "asset", assetId: "999-999" });
     expect(result.notFound).toBe(true);

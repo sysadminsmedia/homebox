@@ -120,10 +120,10 @@ async function readEntries(api: BoxFinderApi, found: EntitySummary[]): Promise<E
 }
 
 /** Sorts the recorded label payloads into this box's and everyone else's. */
-async function addRecordedLabels(api: BoxFinderApi, ref: TargetRef, target: BoxTarget) {
+async function addRecordedLabels(api: BoxFinderApi, target: BoxTarget, entriesRead: boolean) {
   if (target.codes.length === 0) return;
-  // A code target has read every entry of the box; the others only the container.
-  if (ref.type !== "code") {
+  // Unless the box was looked up by its code, only the container has been read.
+  if (!entriesRead) {
     const entries = await readEntries(api, await findByCodes(api.items, target.codes));
     entries.forEach(entry => addLabels(target, entry));
   }
@@ -171,7 +171,8 @@ async function resolveAsset(api: BoxFinderApi, assetId: string, result: Resolved
   result.notFound = items.length === 0;
 }
 
-async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarget) {
+/** Returns whether every entry carrying the code was read along the way. */
+async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarget): Promise<boolean> {
   const found = await findByCodes(api.items, [code]);
 
   if (found.length === 0) {
@@ -180,12 +181,12 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
     const assetId = assetIdFromInput(code);
     if (!assetId) {
       result.notFound = true;
-      return;
+      return false;
     }
     await resolveAsset(api, assetId, result);
     // Known to be an asset ID, so the bare text must no longer match as a code.
     if (!result.notFound) result.target.codes = result.target.codes.filter(c => c !== code);
-    return;
+    return false;
   }
 
   // Every entry records the label the box was scanned with.
@@ -214,10 +215,13 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
   );
   result.containers.push(...items.filter(i => children.some(c => c.parent?.id === i.id)).map(containerRef));
   result.contents.push(...items, ...children.filter(child => !child.location));
+  return true;
 }
 
 export async function resolveTarget(api: BoxFinderApi, ref: TargetRef): Promise<ResolvedTarget> {
   const result: ResolvedTarget = { target: targetFromRef(ref), containers: [], contents: [], notFound: false };
+
+  let entriesRead = false;
 
   if (ref.type === "entity") {
     const { entity, contents } = await expandEntity(api, ref.id, result.target);
@@ -228,9 +232,9 @@ export async function resolveTarget(api: BoxFinderApi, ref: TargetRef): Promise<
     if (assetId) await resolveAsset(api, assetId, result);
     else result.notFound = true;
   } else {
-    await resolveCode(api, ref.code.trim(), result);
+    entriesRead = await resolveCode(api, ref.code.trim(), result);
   }
-  await addRecordedLabels(api, ref, result.target);
+  await addRecordedLabels(api, result.target, entriesRead);
 
   result.contents = unique(result.contents);
   return result;

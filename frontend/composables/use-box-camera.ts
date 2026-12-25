@@ -4,7 +4,7 @@ import type { BarcodeFormat } from "barcode-detector";
 import { setTorch as applyTorch, torchSupported } from "~~/lib/camera/torch";
 import { withFallback, type Decoder } from "~~/lib/box-finder/decoder";
 import { createFallbackDecoder } from "~~/lib/box-finder/fallback-decoder";
-import type { WorkerResponse } from "~~/workers/barcode-detector";
+import { startWorkerDecoder } from "~~/lib/box-finder/worker-decoder";
 
 const FORMATS: BarcodeFormat[] = [
   "qr_code",
@@ -20,77 +20,10 @@ const FORMATS: BarcodeFormat[] = [
   "upc_e",
 ];
 
-/** Minimum time between frames sent to the worker. */
-const WORKER_INTERVAL = 100;
 /** The fallback decodes on the main thread, so it leaves more room between passes. */
 const FALLBACK_INTERVAL = 100;
-/** The worker's WASM comes from a CDN; offline it may never answer. */
-const WORKER_TIMEOUT = 4000;
-/** A frame the worker has not answered by now never will be. */
-const FRAME_TIMEOUT = 4000;
-
-function startWorkerDecoder(): Promise<Decoder> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("~~/workers/barcode-detector.ts", import.meta.url), { type: "module" });
-    let pending: { done: (values: string[]) => void; fail: (reason: unknown) => void } | null = null;
-    let broken: unknown = null;
-    let id = 0;
-
-    // Before the worker is ready this rejects the start, afterwards the frames.
-    const fail = (reason: unknown) => {
-      clearTimeout(timer);
-      worker.terminate();
-      broken = reason;
-      pending?.fail(reason);
-      pending = null;
-      reject(reason);
-    };
-    const timer = setTimeout(() => fail(new Error("barcode worker timed out")), WORKER_TIMEOUT);
-
-    const decoder: Decoder = {
-      interval: WORKER_INTERVAL,
-      async decode(video) {
-        if (broken) throw broken;
-        const frame = await createImageBitmap(video);
-        return new Promise<string[]>((done, failFrame) => {
-          const frameTimer = setTimeout(() => fail(new Error("barcode worker stopped answering")), FRAME_TIMEOUT);
-          pending = {
-            done: values => {
-              clearTimeout(frameTimer);
-              done(values);
-            },
-            fail: reason => {
-              clearTimeout(frameTimer);
-              failFrame(reason);
-            },
-          };
-          worker.postMessage({ type: "detect", frame, id: ++id }, [frame]);
-        });
-      },
-      dispose() {
-        worker.terminate();
-        pending?.done([]);
-        pending = null;
-      },
-    };
-
-    worker.onerror = fail;
-    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-      const msg = event.data;
-      if (msg.type === "ready") {
-        worker.postMessage({ type: "configure", formats: FORMATS });
-      } else if (msg.type === "configured") {
-        clearTimeout(timer);
-        resolve(decoder);
-      } else if (msg.type === "error") {
-        fail(new Error(msg.message));
-      } else {
-        pending?.done(msg.barcodes.map(b => b.rawValue));
-        pending = null;
-      }
-    };
-  });
-}
+/** How often to look again while there is no decoder interval to go by. */
+const IDLE_INTERVAL = 100;
 
 function fallbackDecoder(): Decoder {
   const decode = createFallbackDecoder();
@@ -99,7 +32,8 @@ function fallbackDecoder(): Decoder {
 
 async function startDecoder(): Promise<Decoder> {
   try {
-    return withFallback(await startWorkerDecoder(), fallbackDecoder);
+    const worker = new Worker(new URL("~~/workers/barcode-detector.ts", import.meta.url), { type: "module" });
+    return withFallback(await startWorkerDecoder(worker, FORMATS), fallbackDecoder);
   } catch (e) {
     console.warn("[box-finder] using the fallback decoder", e);
     return fallbackDecoder();
@@ -161,7 +95,7 @@ export function useBoxCamera(
         console.debug("[box-finder] frame skipped", e);
       }
       if (mine === session) loop(mine);
-    }, decoder?.interval ?? WORKER_INTERVAL);
+    }, decoder?.interval ?? IDLE_INTERVAL);
   }
 
   async function start() {
