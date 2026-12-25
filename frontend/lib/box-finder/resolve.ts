@@ -35,7 +35,7 @@ export interface BoxFinderApi {
     };
   };
   assets: {
-    get(id: string): Response<{ items: EntitySummary[] }>;
+    get(id: string, page?: number, pageSize?: number): Response<{ items: EntitySummary[] }>;
   };
 }
 
@@ -85,6 +85,11 @@ async function inLocations(api: BoxFinderApi, ids: string[]): Promise<EntitySumm
 async function childItems(api: BoxFinderApi, ids: string[]): Promise<EntitySummary[]> {
   if (ids.length === 0) return [];
   return (await unwrap(api.items.getAll({ parentItemIds: ids }))).items;
+}
+
+/** Lists ignore archived entries; children and asset lookups do not. */
+function active(entities: EntitySummary[] | undefined): EntitySummary[] {
+  return (entities ?? []).filter(entity => !entity.archived);
 }
 
 function unique(entities: EntitySummary[]): EntitySummary[] {
@@ -147,7 +152,7 @@ async function expandEntity(api: BoxFinderApi, id: string, target: BoxTarget) {
   let contents: EntitySummary[];
   let hasChildren = false;
   if (isLocation) {
-    contents = [...(entity.children ?? []), ...(await inLocations(api, [entity.id]))];
+    contents = [...active(entity.children), ...(await inLocations(api, [entity.id]))];
   } else {
     const children = await childItems(api, [entity.id]);
     hasChildren = children.length > 0;
@@ -162,7 +167,8 @@ async function expandEntity(api: BoxFinderApi, id: string, target: BoxTarget) {
 }
 
 async function resolveAsset(api: BoxFinderApi, assetId: string, result: ResolvedTarget) {
-  const { items } = await unwrap(api.assets.get(assetId));
+  // -1 asks for every entity with the number; the default stops at 50.
+  const items = active((await unwrap(api.assets.get(assetId, -1, -1))).items);
   for (const found of items) {
     const { entity, contents, isContainer } = await expandEntity(api, found.id, result.target);
     result.containers.push(containerRef(entity));
@@ -199,7 +205,7 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
   for (const location of locations) {
     addIdentity(result.target, location);
     result.containers.push(containerRef(location));
-    result.contents.push(...(location.children ?? []));
+    result.contents.push(...active(location.children));
   }
   result.contents.push(
     ...(await inLocations(

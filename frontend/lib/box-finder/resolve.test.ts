@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { ItemsQuery } from "../api/classes/items";
 import type { EntityOut } from "../api/types/data-contracts";
 import { originOptions, resolveTarget, type BoxFinderApi } from "./resolve";
@@ -14,6 +14,7 @@ interface Fake {
   assetId?: string;
   code?: string;
   raw?: string;
+  archived?: boolean;
 }
 
 /** Behaves like the backend: an empty filter is no filter. */
@@ -32,6 +33,7 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
     entityType: { isLocation: !!e.location },
     parent: e.parent ? { id: e.parent } : null,
     location: e.ownLocation ? { id: e.ownLocation } : null,
+    archived: !!e.archived,
   });
   const full = (e: Fake) =>
     ({
@@ -49,7 +51,7 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
       get: id => (byId.has(id) ? ok(full(byId.get(id)!)) : Promise.resolve({ data: {} as EntityOut, error: true })),
       getAll: (q: ItemsQuery) => {
         const items = entities.filter(e => {
-          if (!!e.location !== !!q.isLocation) return false;
+          if (!!e.location !== !!q.isLocation || e.archived) return false;
           if (q.parentIds?.length && !q.parentIds.includes(effectiveLocation(e) ?? "")) return false;
           if (q.parentItemIds?.length && !q.parentItemIds.includes(e.parent ?? "")) return false;
           if (q.fields?.length && !q.fields.includes(`Box Code=${e.code}`)) return false;
@@ -175,6 +177,26 @@ describe("resolveTarget", () => {
     const result = await resolveTarget(api, { type: "code", code: "000007" });
     expect(result.target.rawValues).toEqual(["sticker-1"]);
     expect(matchesTarget("sticker-1", result.target)).toBe(true);
+  });
+
+  test("archived entries are left out of asset lookups and child locations", async () => {
+    const api = fakeApi([
+      { id: "old", location: true, assetId: "000-007", archived: true },
+      { id: "shelf", location: true },
+      { id: "drawer", location: true, parent: "shelf", archived: true },
+    ]);
+    const asset = await resolveTarget(api, { type: "asset", assetId: "000-007" });
+    expect(asset).toMatchObject({ notFound: true, contents: [] });
+    expect(asset.target.entityIds).toEqual([]);
+    const shelf = await resolveTarget(api, { type: "entity", id: "shelf" });
+    expect(shelf.contents).toEqual([]);
+  });
+
+  test("every entity sharing an asset number is asked for", async () => {
+    const api = fakeApi(inventory);
+    const get = vi.spyOn(api.assets, "get");
+    await resolveTarget(api, { type: "asset", assetId: "000-012" });
+    expect(get).toHaveBeenCalledWith("12", -1, -1);
   });
 
   test("an unknown asset is not found", async () => {
