@@ -360,6 +360,28 @@ describe("useQuickAdd", () => {
       expect(api.items.attachments.add.mock.calls.map(c => c[2])).toEqual([exists ? "c" : "a"]);
     });
 
+    it.each(["a failed upload", "an item confirmed after all"])(
+      "keeps the photos of %s although the other tab dismissed the report",
+      async which => {
+        const unconfirmed = which !== "a failed upload";
+        if (unconfirmed) api.items.create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        else api.items.attachments.add.mockResolvedValueOnce(fail() as never);
+        const [first, other] = await tabs();
+        await first.save();
+        if (unconfirmed) await other.resolve(other.unresolved.value[0]!.saveId, true);
+
+        const { saveId } = other.reports.value[0]!;
+        other.dismiss(saveId);
+        expect(other.reports.value).toEqual([]);
+        expect(first.reports.value).toMatchObject([{ saveId, failedNames: ["a"] }]);
+        expect(first.state.failedPhotos[saveId]).toHaveLength(1);
+
+        first.dismiss(saveId);
+        expect(first.reports.value).toEqual([]);
+        expect(first.state.failedPhotos).toEqual({});
+      }
+    );
+
     it("takes the number as it is when the item is created", async () => {
       const [first, other] = await tabs();
       let release!: () => void;

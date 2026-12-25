@@ -16,6 +16,7 @@ import {
   type Session,
   type SessionConfig,
   type SessionProblem,
+  type UploadReport,
 } from "../lib/quick-add/session";
 import { exclusively } from "../lib/quick-add/lock";
 import { AttachmentTypes } from "../lib/api/types/non-generated";
@@ -38,6 +39,11 @@ interface State {
   lastSaved: { itemId: string; name: string } | null;
   /** The photos of failed uploads, which may be the only copies of a camera shot. */
   failedPhotos: Record<string, DraftPhoto[]>;
+  /**
+   * The reports of the photos above. Another tab can dismiss the stored report without
+   * having the photos, so this tab shows its own until they are dismissed here.
+   */
+  heldReports: Record<string, UploadReport>;
   /** The draft photos each unconfirmed create was made with. */
   attempted: Record<string, { name: string; photos: DraftPhoto[] }>;
 }
@@ -68,6 +74,14 @@ function write(key: string, state: State, change: (session: Session) => void) {
   }
 }
 
+/** Keeps photos that did not upload, with a report of them both here and in storage. */
+function hold(state: State, session: Session, report: Omit<UploadReport, "failedNames">, photos: DraftPhoto[]) {
+  const held = { ...report, failedNames: photos.map(p => p.photoName) };
+  session.reports.push(held);
+  state.failedPhotos[report.saveId] = photos;
+  state.heldReports[report.saveId] = held;
+}
+
 /**
  * Applies the answer about an unconfirmed item to the photos it was saved with, whichever
  * tab gave it. If the item exists, they leave the draft, so that they cannot end up on
@@ -81,11 +95,8 @@ function reconcile(key: string, state: State) {
     delete state.attempted[saveId];
     if (!created) continue;
 
-    state.failedPhotos[saveId] = photos;
     state.photos = state.photos.filter(p => !photos.some(kept => kept.id === p.id));
-    write(key, state, session => {
-      session.reports.push({ saveId, itemId: "", name, failedNames: photos.map(p => p.photoName) });
-    });
+    write(key, state, session => hold(state, session, { saveId, itemId: "", name }, photos));
   }
 }
 
@@ -151,6 +162,7 @@ export function useQuickAdd() {
       running: null,
       lastSaved: null,
       failedPhotos: {},
+      heldReports: {},
       attempted: {},
     }) as State;
     states.set(key, state);
@@ -308,11 +320,8 @@ export function useQuickAdd() {
       update(session => {
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
         delete session.pending[saveId];
-        if (failed.length > 0) {
-          session.reports.push({ saveId, itemId, name, failedNames: failed.map(p => p.photoName) });
-        }
+        if (failed.length > 0) hold(s, session, { saveId, itemId, name }, failed);
       });
-      if (failed.length > 0) s.failedPhotos[saveId] = failed;
       s.photos = s.photos.filter(p => !photos.some(sent => sent.id === p.id));
       s.lastSaved = { itemId, name };
 
@@ -405,6 +414,8 @@ export function useQuickAdd() {
     });
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete s.failedPhotos[saveId];
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+    delete s.heldReports[saveId];
   }
 
   /**
@@ -431,7 +442,11 @@ export function useQuickAdd() {
     active: computed(() => s.session.active),
     nextName: computed(() => itemName(s.session.config.baseName, s.session.config.nextNumber)),
     problem: computed(() => sessionProblem(s.session.config)),
-    reports: computed(() => s.session.reports),
+    reports: computed(() => {
+      const stored = s.session.reports;
+      const dropped = Object.values(s.heldReports).filter(held => !stored.some(r => r.saveId === held.saveId));
+      return [...stored, ...dropped];
+    }),
     unresolved,
     interrupted,
     saving,
