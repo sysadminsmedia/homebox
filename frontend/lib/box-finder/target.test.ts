@@ -65,6 +65,8 @@ describe("matchesTarget", () => {
     expect(matchesTarget("https://elsewhere.example/a/12", t)).toBe(false);
     expect(matchesTarget("https://elsewhere.example/a/000-012", t)).toBe(true);
     expect(matchesTarget("/a/12", t)).toBe(true);
+    expect(matchesTarget("//elsewhere.example/a/12", t)).toBe(false);
+    expect(matchesTarget("//elsewhere.example/a/000-012", t)).toBe(true);
   });
 
   test("matches codes ignoring case and space", () => {

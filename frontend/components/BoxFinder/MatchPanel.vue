@@ -1,6 +1,6 @@
 <template>
   <div class="flex min-h-0 flex-col gap-3">
-    <ul v-if="containers.length > 0" class="flex flex-wrap gap-2">
+    <ul v-if="containers.length > 0" class="flex max-h-24 shrink-0 flex-wrap gap-2 overflow-y-auto">
       <li v-for="container in containers" :key="container.id">
         <NuxtLink :to="entityPath(container.id, container.isLocation)" class="text-sm font-medium underline">
           {{ container.name }}

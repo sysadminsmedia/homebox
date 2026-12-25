@@ -221,7 +221,7 @@
         return;
       }
       targetRef.value = ref;
-      const result = await resolveTarget(api, ref);
+      const result = await resolveTarget(api, ref, { rules: rules.value, mode: mode.value });
       if (mine === generation) resolved.value = result;
     } catch (e) {
       if (mine !== generation) return;

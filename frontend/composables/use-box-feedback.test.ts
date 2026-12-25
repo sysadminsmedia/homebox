@@ -31,12 +31,28 @@ describe("useBoxFeedback", () => {
     expect(vibrate).toHaveBeenCalledWith(20);
   });
 
-  test("audio that cannot start is not an error", () => {
+  test("nothing is queued while audio is suspended", async () => {
+    const createOscillator = vi.fn();
+    const { feedback } = setup({});
+    class AudioContext {
+      state = "suspended";
+      createOscillator = createOscillator;
+      resume = () => new Promise<void>(() => {});
+    }
+    vi.stubGlobal("window", { AudioContext });
+    void feedback.unlockAudio();
+    feedback.other();
+    feedback.match();
+    expect(createOscillator).not.toHaveBeenCalled();
+    feedback.cancel();
+  });
+
+  test("audio that cannot start is not an error", async () => {
     const { feedback } = setup({});
     function AudioContext() {
       throw new Error("no audio hardware");
     }
     vi.stubGlobal("window", { AudioContext });
-    expect(() => feedback.unlockAudio()).not.toThrow();
+    await expect(feedback.unlockAudio()).resolves.toBeUndefined();
   });
 });

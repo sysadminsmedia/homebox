@@ -54,7 +54,11 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
           if (!!e.location !== !!q.isLocation || e.archived) return false;
           if (q.parentIds?.length && !q.parentIds.includes(effectiveLocation(e) ?? "")) return false;
           if (q.parentItemIds?.length && !q.parentItemIds.includes(e.parent ?? "")) return false;
-          if (q.fields?.length && !q.fields.includes(`Box Code=${e.code}`)) return false;
+          if (
+            q.fields?.length &&
+            !q.fields.some(f => f === `Box Code=${e.code}` || f === `Box Code Raw Value=${e.raw}`)
+          )
+            return false;
           return true;
         });
         return ok({ items: items.map(summary) } as never);
@@ -92,7 +96,7 @@ describe("resolveTarget", () => {
       assetIds: ["7"],
       codes: ["BOX-3"],
       rawValues: [],
-      otherRawValues: ["VENDOR|tools|1"],
+      otherRawValues: [],
     });
     expect(ids(result.contents)).toEqual(["battery", "charger", "drill"]);
   });
@@ -166,7 +170,23 @@ describe("resolveTarget", () => {
     ]);
     const result = await resolveTarget(api, { type: "entity", id: "shelf" });
     expect(result.target.rawValues).toEqual(["sticker-1"]);
-    expect(result.target.otherRawValues).toEqual(["sticker-2"]);
+    expect(result.target.otherRawValues).toEqual([]);
+  });
+
+  test("only an active entry's recorded label can veto a code", async () => {
+    for (const archived of [false, true]) {
+      const api = fakeApi([
+        { id: "shelf", location: true, code: "B1" },
+        { id: "old", code: "B2", raw: "CRATE:B1", archived },
+      ]);
+      const pattern = { type: "affix" as const, prefix: "CRATE:", suffix: "" };
+      const context = {
+        rules: [{ id: "r", name: "Crates", enabled: true, pattern, samples: [] }],
+        mode: "compatible" as const,
+      };
+      const result = await resolveTarget(api, { type: "entity", id: "shelf" }, context);
+      expect(matchesTarget("CRATE:B1", result.target, context)).toBe(archived);
+    }
   });
 
   test("a box found by a typed asset number keeps its recorded labels", async () => {

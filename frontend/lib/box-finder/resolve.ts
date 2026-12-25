@@ -1,8 +1,15 @@
 import type { ItemsQuery } from "../api/classes/items";
 import type { EntityListResult, EntityOut, EntitySummary } from "../api/types/data-contracts";
 import { BOX_RAW_FIELD, readBoxCode } from "../box-code/fields";
-import { findByCodes } from "../box-code/match";
-import { assetIdFromInput, emptyTarget, normalizeAssetId, type BoxTarget } from "./target";
+import { findBoxEntities, findByCodes } from "../box-code/match";
+import {
+  assetIdFromInput,
+  emptyTarget,
+  matchesTarget,
+  normalizeAssetId,
+  type BoxTarget,
+  type LabelContext,
+} from "./target";
 
 /** What the user asked to find. */
 export type TargetRef =
@@ -125,7 +132,7 @@ async function readEntries(api: BoxFinderApi, found: EntitySummary[]): Promise<E
 }
 
 /** Sorts the recorded label payloads into this box's and everyone else's. */
-async function addRecordedLabels(api: BoxFinderApi, target: BoxTarget, entriesRead: boolean) {
+async function addRecordedLabels(api: BoxFinderApi, target: BoxTarget, entriesRead: boolean, context?: LabelContext) {
   if (target.codes.length === 0) return;
   // Unless the box was looked up by its code, only the container has been read.
   if (!entriesRead) {
@@ -133,7 +140,15 @@ async function addRecordedLabels(api: BoxFinderApi, target: BoxTarget, entriesRe
     entries.forEach(entry => addLabels(target, entry));
   }
   const recorded = await unwrap(api.items.fields.getAllValues(BOX_RAW_FIELD));
-  target.otherRawValues = (recorded ?? []).filter(value => !target.rawValues.includes(value));
+  // Only a value that would otherwise pass for this box needs ruling out.
+  const doubtful = (recorded ?? []).filter(
+    value => !target.rawValues.includes(value) && matchesTarget(value, target, context)
+  );
+  for (const raw of doubtful) {
+    // The values include archived entries', which must not veto anything.
+    const { entries } = await findBoxEntities(api.items, { raw, codes: [] }, "strict");
+    if (entries.length > 0) target.otherRawValues.push(raw);
+  }
 }
 
 /** Records the codes a box's own labels may carry. */
@@ -224,7 +239,11 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
   return true;
 }
 
-export async function resolveTarget(api: BoxFinderApi, ref: TargetRef): Promise<ResolvedTarget> {
+export async function resolveTarget(
+  api: BoxFinderApi,
+  ref: TargetRef,
+  context?: LabelContext
+): Promise<ResolvedTarget> {
   const result: ResolvedTarget = { target: targetFromRef(ref), containers: [], contents: [], notFound: false };
 
   let entriesRead = false;
@@ -240,7 +259,7 @@ export async function resolveTarget(api: BoxFinderApi, ref: TargetRef): Promise<
   } else {
     entriesRead = await resolveCode(api, ref.code.trim(), result);
   }
-  await addRecordedLabels(api, result.target, entriesRead);
+  await addRecordedLabels(api, result.target, entriesRead, context);
 
   result.contents = unique(result.contents);
   return result;

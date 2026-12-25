@@ -78,10 +78,11 @@ export function parseEntityUrl(raw: string): ScannedUrl | null {
   const text = raw.trim();
   let pathname: string;
   let sameOrigin = true;
-  if (text.startsWith("/")) {
+  if (text.startsWith("/") && !text.startsWith("//")) {
     pathname = text.split(/[?#]/)[0]!;
   } else {
-    const url = parseScanResult(text);
+    // "//host/path" names another host, not a path on this one.
+    const url = parseScanResult(text.replace(/^\/\//, ""));
     if (!url) return null;
     pathname = url.pathname;
     sameOrigin = url.origin === globalThis.location?.origin;

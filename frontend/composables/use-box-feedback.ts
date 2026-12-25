@@ -45,7 +45,7 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
   let celebration: ReturnType<typeof setTimeout> | undefined;
 
   /** Call from a user gesture: browsers keep audio suspended until then. */
-  function unlockAudio() {
+  async function unlockAudio() {
     const Context =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Context) return;
@@ -56,15 +56,17 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
         audio.onstatechange = () => (audioReady.value = audio?.state === "running");
       }
       // iOS also reports "interrupted" after a call or a trip to the background.
-      if (audio.state !== "running") void audio.resume().catch(() => {});
+      const resumed = audio.state === "running" ? undefined : audio.resume().catch(() => {});
       audioReady.value = audio.state === "running";
+      await resumed;
     } catch (e) {
       console.debug("[box-finder] no audio", e);
     }
   }
 
   function tone(frequency: number, delay: number, duration: number, level: number) {
-    if (!audio || !prefs.value.sound || prefs.value.volume === 0) return;
+    // A suspended context would hold the tone and play them all at once later.
+    if (audio?.state !== "running" || !prefs.value.sound || prefs.value.volume === 0) return;
     const start = audio.currentTime + delay;
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
@@ -134,8 +136,8 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
   }
 
   function test(kind: TestKind) {
-    unlockAudio();
-    if (kind === "sound") chime();
+    const unlocked = unlockAudio();
+    if (kind === "sound") void unlocked.then(chime);
     else if (kind === "vibrate") vibrate(MATCH_VIBRATION);
     else if (kind === "flash") showFlash("match", FLASH_MS);
     else {
