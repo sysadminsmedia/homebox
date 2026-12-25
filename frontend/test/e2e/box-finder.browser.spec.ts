@@ -9,26 +9,29 @@ test.use({ serviceWorkers: "block" });
 /** A canvas stands in for the camera and shows whatever `window.__showBarcode` was given. */
 function installCamera() {
   let sprite: HTMLCanvasElement | null = null;
-  (window as unknown as { __showBarcode: (b: RasterBarcode | null) => void }).__showBarcode = b => {
-    if (!b) {
-      sprite = null;
-      return;
-    }
-    const off = document.createElement("canvas");
-    off.width = b.width;
-    off.height = b.height;
-    const ctx = off.getContext("2d")!;
-    const img = ctx.createImageData(b.width, b.height);
-    for (let i = 0; i < b.pixels.length; i++) {
-      const v = b.pixels[i]!;
-      img.data[i * 4] = v;
-      img.data[i * 4 + 1] = v;
-      img.data[i * 4 + 2] = v;
-      img.data[i * 4 + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    sprite = off;
-  };
+  let angle = 0;
+  (window as unknown as { __showBarcode: (b: (RasterBarcode & { angle?: number }) | null) => void }).__showBarcode =
+    b => {
+      if (!b) {
+        sprite = null;
+        return;
+      }
+      const off = document.createElement("canvas");
+      off.width = b.width;
+      off.height = b.height;
+      const ctx = off.getContext("2d")!;
+      const img = ctx.createImageData(b.width, b.height);
+      for (let i = 0; i < b.pixels.length; i++) {
+        const v = b.pixels[i]!;
+        img.data[i * 4] = v;
+        img.data[i * 4 + 1] = v;
+        img.data[i * 4 + 2] = v;
+        img.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      sprite = off;
+      angle = b.angle ?? 0;
+    };
 
   const getUserMedia = async () => {
     const canvas = document.createElement("canvas");
@@ -50,7 +53,11 @@ function installCamera() {
       const ox = Math.floor((canvas.width - drawW) / 2);
       const oy = Math.floor((canvas.height - drawH) / 2);
       context.imageSmoothingEnabled = false;
-      context.drawImage(sprite, ox, oy, drawW, drawH);
+      context.save();
+      context.translate(canvas.width / 2, canvas.height / 2);
+      context.rotate((angle * Math.PI) / 180);
+      context.drawImage(sprite, ox - canvas.width / 2, oy - canvas.height / 2, drawW, drawH);
+      context.restore();
       // A changing corner pixel keeps the captured stream producing frames.
       context.fillStyle = Math.floor(performance.now() / 80) % 2 ? "#000000" : "#ffffff";
       context.fillRect(0, 0, 1, 1);
@@ -169,6 +176,39 @@ test("finds a box labeled with Code 128 and DataMatrix barcodes", async ({ page 
   await show(page, code, "DataMatrix");
   await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
   expect(errors).toEqual([]);
+});
+
+test("finds a short Code 128 tape label held at an angle", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  const headers = await login(page);
+  const { locationId } = await inventory(page, headers);
+  const response = await page.request.get(`/api/v1/entities/${locationId}`, {
+    headers,
+  });
+  expect(response.ok()).toBe(true);
+  const { assetId: code } = await response.json();
+  await page.goto(`/box-finder?location=${locationId}`);
+  await expect(page.getByTestId("box-finder-status")).toContainText("Pan the camera");
+  const symbol = await renderBarcode(code, "Code128");
+  const width = 448;
+  const height = 34;
+  const pixels = Array.from(
+    { length: width * height },
+    (_, i) =>
+      symbol.pixels[Math.floor(symbol.height / 2) * symbol.width + Math.floor(((i % width) * symbol.width) / width)]!
+  );
+  await page.evaluate(
+    b =>
+      (
+        window as unknown as {
+          __showBarcode: (m: RasterBarcode & { angle: number }) => void;
+        }
+      ).__showBarcode(b),
+    { width, height, pixels, angle: 11 }
+  );
+  await expect(page.getByTestId("box-finder-status")).toContainText("Found", {
+    timeout: 20_000,
+  });
 });
 
 // Self-hosted WASM must make zero CDN requests and work without vibration or torch.
