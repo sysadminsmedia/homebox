@@ -3,6 +3,7 @@
   import { toast } from "@/components/ui/sonner";
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
+  import { createSerialQueue } from "~~/lib/serial-queue";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
@@ -89,16 +90,25 @@
     refresh();
   });
 
-  const lastRoute = ref(route.fullPath);
-  watchEffect(() => {
-    if (lastRoute.value.endsWith("edit")) {
+  // By route record: the URL may carry a trailing slash or a query.
+  const isEditing = computed(() => route.matched.some(record => record.path.endsWith("/edit")));
+  watch(isEditing, (editing, wasEditing) => {
+    if (wasEditing && !editing) {
       refresh();
     }
-
-    lastRoute.value = route.fullPath;
   });
 
-  async function adjustQuantity(amount: number) {
+  // Each change replaces the whole item with its response, so they must not overlap. Navigation waits
+  // for them too, or the edit form could load, and later save, the item as it was before.
+  const mutations = createSerialQueue();
+  onBeforeRouteUpdate(() => mutations.idle());
+  onBeforeRouteLeave(() => mutations.idle());
+
+  function adjustQuantity(amount: number) {
+    return mutations.run(() => patchQuantity(amount));
+  }
+
+  async function patchQuantity(amount: number) {
     if (!item.value) {
       return;
     }
@@ -126,27 +136,35 @@
 
   const archiving = ref(false);
   // The edit form saves its own copy of the item, which would undo a change made behind its back.
-  const canArchive = computed(() => !route.matched.some(record => record.path.endsWith("/edit")));
+  const canArchive = computed(() => !isEditing.value);
 
   async function setArchived(archived: boolean) {
-    if (!item.value || archiving.value) {
+    if (archiving.value) {
       return;
     }
 
     archiving.value = true;
     try {
-      // A dropped connection rejects rather than returning an error.
-      const resp = await api.items.patch(item.value.id, { id: item.value.id, archived }).catch(() => null);
-      if (!resp || resp.error) {
-        toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
-        return;
-      }
-
-      item.value = resp.data;
-      toast.success(t(archived ? "items.toast.item_archived" : "items.toast.item_restored"));
+      await mutations.run(() => patchArchived(archived));
     } finally {
       archiving.value = false;
     }
+  }
+
+  async function patchArchived(archived: boolean) {
+    if (!item.value) {
+      return;
+    }
+
+    // A dropped connection rejects rather than returning an error.
+    const resp = await api.items.patch(item.value.id, { id: item.value.id, archived }).catch(() => null);
+    if (!resp || resp.error) {
+      toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
+      return;
+    }
+
+    item.value = resp.data;
+    toast.success(t(archived ? "items.toast.item_archived" : "items.toast.item_restored"));
   }
 
   type FilteredAttachments = {

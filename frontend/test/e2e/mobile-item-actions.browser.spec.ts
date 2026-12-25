@@ -69,6 +69,28 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
   await expect(banner).toBeHidden();
 
+  // Changes queue up, and Edit opens only once they are saved, so its form is never stale.
+  let release = () => {};
+  let held = new Promise<void>(resolve => (release = resolve));
+  const itemApi = (url: URL) => url.pathname === `/api/v1/entities/${firstId}`;
+  await page.route(itemApi, async route => {
+    if (route.request().method() === "PATCH") await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await increase.click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(`/item/${firstId}`);
+  release();
+  await expect(page).toHaveURL(`/item/${firstId}/edit`);
+  const saved = await (await page.request.get(`/api/v1/entities/${firstId}`)).json();
+  expect(saved).toMatchObject({ archived: true, quantity: 2 });
+  await page.unroute(itemApi);
+  await page.getByRole("link", { name: "Details", exact: true }).click();
+  await banner.getByRole("button", { name: "Restore from Archive" }).click();
+  await expect(banner).toBeHidden();
+
   // The edit form would save over an archive made behind its back, however its URL is spelled.
   await page.goto(`/item/${firstId}/edit/`);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -93,8 +115,7 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await page.goto("/search?q=Widget");
 
   // Nothing can act on the partial selection while the rest is still loading.
-  let release = () => {};
-  const held = new Promise<void>(resolve => (release = resolve));
+  held = new Promise<void>(resolve => (release = resolve));
   const unpaged = (url: URL) => url.searchParams.get("q") === "Widget" && !url.searchParams.has("pageSize");
   await page.route(unpaged, async route => {
     await held;
