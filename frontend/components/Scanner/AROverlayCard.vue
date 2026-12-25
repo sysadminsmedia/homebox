@@ -84,6 +84,24 @@
       </div>
     </div>
 
+    <!-- Tag with its items -->
+    <div v-else-if="entity.tag" class="flex flex-col gap-1">
+      <span class="truncate text-sm font-semibold text-foreground">{{ entity.tag.name }}</span>
+      <span class="text-xs font-medium text-muted-foreground">
+        {{ t("scanner_ar.tagged_items", { count: entity.totalItems ?? 0 }) }}
+      </span>
+      <div
+        v-for="child in entity.childItems?.slice(0, 3)"
+        :key="child.id"
+        class="truncate text-xs text-muted-foreground"
+      >
+        &bull; {{ child.name }}
+      </div>
+      <span v-if="(entity.totalItems ?? 0) > 3" class="text-xs text-muted-foreground">
+        +{{ (entity.totalItems ?? 0) - 3 }} {{ t("scanner_ar.more") }}
+      </span>
+    </div>
+
     <!-- Asset with multiple items (no single parent item) -->
     <div v-else-if="entity.childItems && entity.childItems.length > 0" class="flex flex-col gap-1">
       <span class="text-sm font-semibold text-foreground">
@@ -117,7 +135,7 @@
     pose: Pose3D;
     cornerPoints: Point2D[];
     entity: EntityData | null;
-    entityType: "item" | "location" | "asset";
+    entityType: "item" | "location" | "asset" | "tag";
     loading: boolean;
     error: boolean;
   }>();
@@ -261,6 +279,8 @@
       navigateTo(`/item/${props.entity.item.id}`);
     } else if (props.entity?.location?.id) {
       navigateTo(`/location/${props.entity.location.id}`);
+    } else if (props.entity?.tag) {
+      navigateTo(`/tag/${props.entity.tag.id}`);
     } else if (props.entity?.childItems && props.entity.childItems.length > 0) {
       navigateTo(`/assets/${props.entity.childItems[0]!.assetId}`);
     }

@@ -4,10 +4,12 @@
   import MdiLoading from "~icons/mdi/loading";
   import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
   import { Button } from "@/components/ui/button";
+  import type { OAuthScopeItem } from "~/lib/api/public";
 
   defineProps<{
     clientName?: string;
     redirectHost?: string;
+    scopes?: OAuthScopeItem[];
     sessionEmail?: string;
     errorMessage?: string;
     busy?: boolean;
@@ -61,7 +63,17 @@
         </p>
 
         <div class="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
-          <p>{{ $t("index.oauth.permissions_notice") }}</p>
+          <div v-if="scopes && scopes.length > 0" class="mb-2" data-testid="oauth-scopes-list">
+            <p class="font-medium text-foreground">{{ $t("index.oauth.scopes_heading") }}</p>
+            <ul class="mt-1 list-disc space-y-1 pl-4">
+              <li v-for="scope in scopes" :key="scope.name">
+                <bdi dir="ltr" class="font-mono font-semibold text-foreground">{{ scope.name }}</bdi>
+                <span v-if="scope.description"> — {{ scope.description }}</span>
+              </li>
+            </ul>
+          </div>
+          <p v-else>{{ $t("index.oauth.permissions_notice") }}</p>
+          <p class="mt-2">{{ $t("index.oauth.no_account_delete_notice") }}</p>
           <p class="mt-2">
             {{ $t("index.oauth.redirect_notice") }}
             <bdi dir="ltr" class="break-all font-mono font-semibold text-foreground" data-testid="oauth-redirect-host">

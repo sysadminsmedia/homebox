@@ -112,6 +112,7 @@ func TestProviderCodeExchangeAndRefresh(t *testing.T) {
 		RedirectURISupplied: true,
 		CodeChallenge:       pkceChallenge(verifier),
 		Resource:            "http://localhost:7745/mcp",
+		Scopes:              []string{ScopeInventoryWrite, ScopeAccountRead},
 		State:               "xyz",
 	}
 
@@ -133,6 +134,7 @@ func TestProviderCodeExchangeAndRefresh(t *testing.T) {
 	tok, err := p.ExchangeAuthorizationCode(client, code, verifier, pending.RedirectURI, pending.Resource)
 	require.NoError(t, err)
 	require.Equal(t, "Bearer", tok.TokenType)
+	require.Equal(t, ScopeInventoryWrite+" "+ScopeAccountRead, tok.Scope)
 	require.NotContains(t, tok.AccessToken, "real-hb-session-token")
 
 	// Single-use code cannot be reused.
@@ -142,6 +144,7 @@ func TestProviderCodeExchangeAndRefresh(t *testing.T) {
 	info, err := p.VerifyAccessToken(tok.AccessToken, pending.Resource)
 	require.NoError(t, err)
 	require.Equal(t, "real-hb-session-token", info.HomeboxToken)
+	require.Equal(t, []string{ScopeInventoryWrite, ScopeAccountRead}, info.Scopes)
 
 	_, err = p.VerifyAccessToken(tok.AccessToken, "https://other.example/mcp")
 	require.Error(t, err)
@@ -151,6 +154,24 @@ func TestProviderCodeExchangeAndRefresh(t *testing.T) {
 	info2, err := p.VerifyAccessToken(refreshed.AccessToken, pending.Resource)
 	require.NoError(t, err)
 	require.Equal(t, "real-hb-session-token", info2.HomeboxToken)
+	require.Equal(t, info.Scopes, info2.Scopes)
+}
+
+func TestOAuthScopesRejectUnknownOrMissingClaims(t *testing.T) {
+	defaults, err := ParseRequestedScopes("")
+	require.NoError(t, err)
+	require.Equal(t, []string{ScopeInventoryRead}, defaults)
+
+	_, err = ParseRequestedScopes("inventory:read account:delete")
+	require.Error(t, err)
+
+	p := NewProvider("test-pepper-at-least-32-bytes-long-123456")
+	ttl := int64(60)
+	legacy := Seal(TokenAccess, map[string]any{
+		"client": "client", "resource": "https://hb.example/mcp", "hb": "session",
+	}, p.Key, &ttl)
+	_, err = p.VerifyAccessToken(legacy, "https://hb.example/mcp")
+	require.Error(t, err)
 }
 
 func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
@@ -187,6 +208,9 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `"authorization_endpoint":"https://hb.example/mcp/oauth/authorize"`)
 	require.Contains(t, rec.Body.String(), `"token_endpoint":"https://hb.example/mcp/oauth/token"`)
 	require.Contains(t, rec.Body.String(), `"registration_endpoint":"https://hb.example/mcp/oauth/register"`)
+	require.Contains(t, rec.Body.String(), `"scopes_supported"`)
+	require.Contains(t, rec.Body.String(), ScopeAccountWrite)
+	require.NotContains(t, rec.Body.String(), "account:delete")
 
 	// Register client
 	rec = httptest.NewRecorder()
@@ -212,7 +236,7 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	require.Equal(t, http.StatusFound, rec.Code)
 	require.Equal(t, "/?oauth_request="+url.QueryEscape(handle), rec.Header().Get("Location"))
 
-	// SPA fetches metadata + account-bound consentNonce.
+	// SPA fetches metadata + scopes + account-bound consentNonce.
 	rec = serve(r, http.MethodGet, "/mcp/oauth/request?request="+url.QueryEscape(handle), nil, binding, session)
 	require.Equal(t, http.StatusOK, rec.Code)
 	var meta oauthRequestMeta
@@ -221,6 +245,7 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	require.Equal(t, "127.0.0.1:9999", meta.RedirectHost)
 	require.Equal(t, "alice@example.com", meta.SessionEmail)
 	require.NotEmpty(t, meta.ConsentNonce)
+	require.Equal(t, []oauthScopeItem{{Name: ScopeInventoryRead, Description: ScopeDescription(ScopeInventoryRead)}}, meta.Scopes)
 
 	// Only explicit JSON consent with matching nonce issues the code.
 	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{string(TokenRequest): handle, testConsentKey: meta.ConsentNonce}, "https://hb.example", binding, session)

@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="TValue">
+  import MdiLoading from "~icons/mdi/loading";
   import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
   import DataTableExpandedRow from "./data-table-expanded-row.vue";
   import { FlexRender, type Column, type ColumnDef, type Table as TableType } from "@tanstack/vue-table";
@@ -7,6 +8,7 @@
   const props = defineProps<{
     table: TableType<EntitySummary>;
     columns: ColumnDef<EntitySummary, TValue>[];
+    loading?: boolean;
   }>();
 
   const UNLINKED_COLUMNS = ["select", "actions", "location"];
@@ -49,7 +51,17 @@
       </TableRow>
     </TableHeader>
     <TableBody>
-      <template v-if="table.getRowModel().rows?.length">
+      <template v-if="loading">
+        <TableRow>
+          <TableCell :colspan="columns.length" class="h-24 text-center">
+            <div role="status" aria-live="polite" class="flex items-center justify-center gap-2 text-muted-foreground">
+              <MdiLoading class="size-5 animate-spin" aria-hidden="true" />
+              <span>{{ $t("components.item.selector.searching") }}</span>
+            </div>
+          </TableCell>
+        </TableRow>
+      </template>
+      <template v-else-if="table.getRowModel().rows?.length">
         <template v-for="row in table.getRowModel().rows" :key="row.id">
           <TableRow :data-state="row.getIsSelected() ? 'selected' : undefined">
             <TableCell

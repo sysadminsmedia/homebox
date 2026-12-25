@@ -1,30 +1,35 @@
-import type { WritableComputedRef } from "vue";
+import { computed, ref, type WritableComputedRef } from "vue";
 
 export function useMinLoader(ms = 500): WritableComputedRef<boolean> {
   const loading = ref(false);
-
-  const locked = ref(false);
+  let startedAt = 0;
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
   const minLoading = computed({
     get: () => loading.value,
     set: value => {
       if (value) {
-        loading.value = true;
-
-        if (!locked.value) {
-          locked.value = true;
-          setTimeout(() => {
-            locked.value = false;
-          }, ms);
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
         }
+        if (!loading.value) {
+          startedAt = Date.now();
+        }
+        loading.value = true;
+        return;
       }
 
-      if (!value && !locked.value) {
+      if (!loading.value) return;
+
+      const remaining = ms - (Date.now() - startedAt);
+      if (remaining <= 0) {
         loading.value = false;
-      } else if (!value && locked.value) {
-        setTimeout(() => {
+      } else if (!hideTimer) {
+        hideTimer = setTimeout(() => {
+          hideTimer = null;
           loading.value = false;
-        }, ms);
+        }, remaining);
       }
     },
   });

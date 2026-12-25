@@ -108,6 +108,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 	rec = mcpPost(r, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 2, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "users_self_get")
+	require.Contains(t, rec.Body.String(), "users_self_delete")
 	require.Contains(t, rec.Body.String(), "items_create")
 
 	// Session token invokes users_self_get directly and returns the real user.
@@ -146,7 +147,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 
 func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	a, r, sessionTok, _ := newMCPTestRouter(t)
-	usr, err := a.services.User.GetSelf(context.Background(), sessionTok)
+	_, err := a.services.User.GetSelf(context.Background(), sessionTok)
 	require.NoError(t, err)
 
 	// Register an OAuth client.
@@ -194,10 +195,17 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	var meta struct {
 		ClientName   string `json:"clientName"`
 		ConsentNonce string `json:"consentNonce"`
+		Scopes       []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"scopes"`
 	}
 	require.NoError(t, json.Unmarshal(metaRec.Body.Bytes(), &meta))
 	require.Equal(t, "CLI", meta.ClientName)
 	require.NotEmpty(t, meta.ConsentNonce)
+	require.Len(t, meta.Scopes, 1)
+	require.Equal(t, oauth.ScopeInventoryRead, meta.Scopes[0].Name)
+	require.Equal(t, oauth.ScopeDescription(oauth.ScopeInventoryRead), meta.Scopes[0].Description)
 
 	// Explicit JSON consent returns redirectUrl containing code and state.
 	consentRec := mcpJSON(r, http.MethodPost, "/mcp/oauth/consent",
@@ -226,15 +234,30 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tokResp oauth.TokenResponse
 	require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tokResp))
+	require.Equal(t, oauth.ScopeInventoryRead, tokResp.Scope)
 
 	mcpRec := mcpPost(r, tokResp.AccessToken, map[string]any{
 		mcpJSONRPCKey: "2.0",
 		"id":          10,
-		mcpMethodKey:  mcpToolsCall,
-		mcpParamsKey:  map[string]any{"name": "users_self_get", mcpArgumentsKey: map[string]any{}},
+		mcpMethodKey:  mcpToolsList,
 	})
 	require.Equal(t, http.StatusOK, mcpRec.Code, mcpRec.Body.String())
-	require.Contains(t, mcpRec.Body.String(), usr.Email)
+	require.Contains(t, mcpRec.Body.String(), "items_list")
+	require.NotContains(t, mcpRec.Body.String(), "items_create")
+	require.NotContains(t, mcpRec.Body.String(), "users_self_get")
+	require.NotContains(t, mcpRec.Body.String(), "users_self_delete")
+	require.NotContains(t, mcpRec.Body.String(), "group_delete")
+	require.NotContains(t, mcpRec.Body.String(), "notifiers_create")
+
+	deleteRec := mcpPost(r, tokResp.AccessToken, map[string]any{
+		mcpJSONRPCKey: "2.0",
+		"id":          11,
+		mcpMethodKey:  mcpToolsCall,
+		mcpParamsKey:  map[string]any{"name": "users_self_delete", mcpArgumentsKey: map[string]any{}},
+	})
+	require.Equal(t, http.StatusOK, deleteRec.Code, deleteRec.Body.String())
+	require.Contains(t, deleteRec.Body.String(), "users_self_delete")
+	require.NotContains(t, deleteRec.Body.String(), `"deleted":true`)
 }
 
 func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {

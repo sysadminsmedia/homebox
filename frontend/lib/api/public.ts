@@ -15,9 +15,15 @@ import type {
 
 export type { PasskeyChallengeResponse, PasskeyStatus };
 
+export type OAuthScopeItem = {
+  name: string;
+  description: string;
+};
+
 export type OAuthRequestMeta = {
   clientName: string;
   redirectHost: string;
+  scopes?: OAuthScopeItem[];
   sessionEmail?: string;
   consentNonce?: string;
   expiresAt: string;

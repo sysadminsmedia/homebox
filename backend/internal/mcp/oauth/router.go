@@ -54,12 +54,18 @@ type RouterOptions struct {
 }
 
 type (
+	oauthScopeItem struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+
 	oauthRequestMeta struct {
-		ClientName   string    `json:"clientName"`
-		RedirectHost string    `json:"redirectHost"`
-		SessionEmail string    `json:"sessionEmail,omitempty"`
-		ConsentNonce string    `json:"consentNonce,omitempty"`
-		ExpiresAt    time.Time `json:"expiresAt"`
+		ClientName   string           `json:"clientName"`
+		RedirectHost string           `json:"redirectHost"`
+		Scopes       []oauthScopeItem `json:"scopes,omitempty"`
+		SessionEmail string           `json:"sessionEmail,omitempty"`
+		ConsentNonce string           `json:"consentNonce,omitempty"`
+		ExpiresAt    time.Time        `json:"expiresAt"`
 	}
 
 	oauthConsentBody struct {
@@ -205,6 +211,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			"resource":              origin + resourcePath,
 			"authorization_servers": []string{origin},
 			"resource_name":         opts.ResourceName,
+			"scopes_supported":      SupportedScopes(),
 		})
 	}
 	r.Get("/.well-known/oauth-protected-resource", prmHandler)
@@ -222,6 +229,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 			"code_challenge_methods_supported":      []string{"S256"},
 			"token_endpoint_auth_methods_supported": []string{"client_secret_post", "none"},
+			"scopes_supported":                      SupportedScopes(),
 		})
 	})
 
@@ -312,6 +320,11 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 				writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_target", Description: "Unknown resource"})
 				return
 			}
+			scopes, err := ParseRequestedScopes(q.Get("scope"))
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_scope", Description: err.Error()})
+				return
+			}
 
 			pending := PendingRequest{
 				ClientID:            client.ClientID,
@@ -319,6 +332,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 				RedirectURISupplied: redirectSupplied,
 				CodeChallenge:       codeChallenge,
 				Resource:            expectedResource,
+				Scopes:              scopes,
 				State:               q.Get("state"),
 				Binding:             ensureBinding(w, req, opts.AppBase, secureCookies(req)),
 			}
@@ -353,9 +367,18 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 				clientName = c.ClientName
 			}
 
+			scopes := make([]oauthScopeItem, 0, len(pending.Scopes))
+			for _, s := range pending.Scopes {
+				scopes = append(scopes, oauthScopeItem{
+					Name:        s,
+					Description: ScopeDescription(s),
+				})
+			}
+
 			meta := oauthRequestMeta{
 				ClientName:   clientName,
 				RedirectHost: redirectHost(pending.RedirectURI),
+				Scopes:       scopes,
 				ExpiresAt:    expiresAt,
 			}
 
