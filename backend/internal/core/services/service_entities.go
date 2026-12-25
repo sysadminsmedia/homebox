@@ -559,6 +559,11 @@ func (svc *EntityService) csvImportRowLocation(ctx context.Context, gid uuid.UUI
 	return locationID, nil
 }
 
+type inheritedLocResult struct {
+	locID    uuid.UUID
+	hasCycle bool
+}
+
 func (svc *EntityService) patchCSVParentRefs(
 	ctx context.Context,
 	gid uuid.UUID,
@@ -572,6 +577,8 @@ func (svc *EntityService) patchCSVParentRefs(
 		}
 	}
 	entityByRef := make(map[string]repo.EntityOut, len(rows))
+	entityByID := make(map[uuid.UUID]repo.EntityOut, len(rows))
+	memo := make(map[uuid.UUID]inheritedLocResult, len(rows))
 	getByRef := func(ref string) (repo.EntityOut, error) {
 		if ent, ok := entityByRef[ref]; ok {
 			return ent, nil
@@ -581,10 +588,28 @@ func (svc *EntityService) patchCSVParentRefs(
 			return repo.EntityOut{}, err
 		}
 		entityByRef[ref] = ent
+		entityByID[ent.ID] = ent
+		return ent, nil
+	}
+	getByID := func(id uuid.UUID) (repo.EntityOut, error) {
+		if ent, ok := entityByID[id]; ok {
+			return ent, nil
+		}
+		ent, err := svc.repo.Entities.GetOneByGroup(ctx, gid, id)
+		if err != nil {
+			return repo.EntityOut{}, err
+		}
+		entityByID[id] = ent
+		if ent.ImportRef != "" {
+			entityByRef[ent.ImportRef] = ent
+		}
 		return ent, nil
 	}
 
 	for i := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		row := rows[i]
 		if row.ImportRef == "" || row.ParentImportRef == "" {
 			continue
@@ -607,8 +632,11 @@ func (svc *EntityService) patchCSVParentRefs(
 		patch := repo.EntityPatch{ParentID: parent.ID}
 		parentIsLocation := parent.EntityType != nil && parent.EntityType.IsLocation
 		if childLocID := rowLocationIDs[row.ImportRef]; childLocID != uuid.Nil && !parentIsLocation {
-			inheritedLocID, hasCycle := svc.resolveCSVInheritedLocation(ctx, gid, row, rowByRef, rowLocationIDs, getByRef)
-			if !hasCycle && childLocID != inheritedLocID {
+			res, err := svc.resolveCSVInheritedLocation(ctx, row, child.ID, rowByRef, rowLocationIDs, getByRef, getByID, memo)
+			if err != nil {
+				return err
+			}
+			if !res.hasCycle && childLocID != res.locID {
 				patch.LocationID = childLocID
 			}
 		}
@@ -624,64 +652,86 @@ func (svc *EntityService) patchCSVParentRefs(
 // resolveCSVInheritedLocation finds the nearest location ancestor that row
 // would inherit from its CSV parent chain, ignoring intermediate item location
 // overrides. It consults rowByRef whenever the walk reaches an ancestor present
-// in the CSV, even after crossing omitted persisted entities. Returns
-// hasCycle=true if the parent references loop so the caller can let Patch
-// report the placement-loop error.
+// in the CSV (even after crossing omitted persisted entities) and memoizes
+// results per entity ID so long acyclic chains run in O(N) total work.
 func (svc *EntityService) resolveCSVInheritedLocation(
 	ctx context.Context,
-	gid uuid.UUID,
 	row reporting.ExportCSVRow,
+	childID uuid.UUID,
 	rowByRef map[string]reporting.ExportCSVRow,
 	rowLocationIDs map[string]uuid.UUID,
 	getByRef func(ref string) (repo.EntityOut, error),
-) (uuid.UUID, bool) {
+	getByID func(id uuid.UUID) (repo.EntityOut, error),
+	memo map[uuid.UUID]inheritedLocResult,
+) (inheritedLocResult, error) {
 	seenRefs := map[string]bool{row.ImportRef: true}
-	seenIDs := map[uuid.UUID]bool{}
+	seenIDs := map[uuid.UUID]bool{childID: true}
+	var path []uuid.UUID
+	cachePath := func(res inheritedLocResult) inheritedLocResult {
+		for _, id := range path {
+			memo[id] = res
+		}
+		return res
+	}
+
 	curRef := row.ParentImportRef
 	var curEnt *repo.EntityOut
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return inheritedLocResult{}, err
+		}
 		var ent repo.EntityOut
 		var ref string
 		switch {
 		case curRef != "":
 			if seenRefs[curRef] {
-				return uuid.Nil, true
+				return cachePath(inheritedLocResult{hasCycle: true}), nil
 			}
 			seenRefs[curRef] = true
 			var err error
 			ent, err = getByRef(curRef)
 			if err != nil {
-				return uuid.Nil, false
+				if ctx.Err() != nil {
+					return inheritedLocResult{}, ctx.Err()
+				}
+				return inheritedLocResult{}, nil
 			}
 			ref = curRef
 		case curEnt != nil:
 			if curEnt.Parent == nil {
-				return uuid.Nil, false
+				return cachePath(inheritedLocResult{}), nil
 			}
-			next, err := svc.repo.Entities.GetOneByGroup(ctx, gid, curEnt.Parent.ID)
+			next, err := getByID(curEnt.Parent.ID)
 			if err != nil {
-				return uuid.Nil, false
+				if ctx.Err() != nil {
+					return inheritedLocResult{}, ctx.Err()
+				}
+				return inheritedLocResult{}, nil
 			}
 			ent = next
 			ref = ent.ImportRef
 			if ref != "" {
 				if seenRefs[ref] {
-					return uuid.Nil, true
+					return cachePath(inheritedLocResult{hasCycle: true}), nil
 				}
 				seenRefs[ref] = true
 			}
 		default:
-			return uuid.Nil, false
+			return cachePath(inheritedLocResult{}), nil
 		}
 
+		if cached, ok := memo[ent.ID]; ok {
+			return cachePath(cached), nil
+		}
 		if seenIDs[ent.ID] {
-			return uuid.Nil, true
+			return cachePath(inheritedLocResult{hasCycle: true}), nil
 		}
 		seenIDs[ent.ID] = true
+		path = append(path, ent.ID)
 
 		if ent.EntityType != nil && ent.EntityType.IsLocation {
-			return ent.ID, false
+			return cachePath(inheritedLocResult{locID: ent.ID}), nil
 		}
 		if ref != "" {
 			if pr, ok := rowByRef[ref]; ok {
@@ -690,7 +740,7 @@ func (svc *EntityService) resolveCSVInheritedLocation(
 					curEnt = nil
 					continue
 				}
-				return rowLocationIDs[ref], false
+				return cachePath(inheritedLocResult{locID: rowLocationIDs[ref]}), nil
 			}
 		}
 

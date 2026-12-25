@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -557,6 +558,34 @@ func TestCSVPartialImportConsultsCSVParentRefsAcrossOmittedIntermediate(t *testi
 	require.NotNil(t, gotC.Location)
 	assert.Equal(t, locB.ID, gotC.Location.ID)
 	assert.Nil(t, gotC.LocationID, "C should inherit B through E -> P -> Q without an explicit override")
+}
+
+func TestCSVImportLongParentChainMemoized(t *testing.T) {
+	ctx := context.Background()
+
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-long-chain-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	// Build a leaf-first chain of 64 items sharing the same location.
+	const n = 64
+	lines := make([]string, 0, n+2)
+	lines = append(lines, "HB.import_ref,HB.parent_import_ref,HB.location,HB.name")
+	for i := n - 1; i >= 1; i-- {
+		lines = append(lines, "item-"+strconv.Itoa(i)+",item-"+strconv.Itoa(i-1)+",Bin B,Item "+strconv.Itoa(i))
+	}
+	lines = append(lines, "item-0,,Bin B,Item 0", "")
+
+	imported, err := tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(strings.Join(lines, "\n")))
+	require.NoError(t, err)
+	require.Equal(t, n, imported)
+
+	leaf, err := tRepos.Entities.GetByRef(ctx, grp.ID, "item-"+strconv.Itoa(n-1))
+	require.NoError(t, err)
+	require.NotNil(t, leaf.Parent)
+	assert.Equal(t, "Item "+strconv.Itoa(n-2), leaf.Parent.Name)
+	require.NotNil(t, leaf.Location)
+	assert.Equal(t, "Bin B", leaf.Location.Name)
+	assert.Nil(t, leaf.LocationID)
 }
 
 func TestCSVExportImportPreservesRepeatedCustomFields(t *testing.T) {
