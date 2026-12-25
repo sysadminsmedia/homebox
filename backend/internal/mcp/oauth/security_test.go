@@ -66,8 +66,8 @@ func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 func authorize(t *testing.T, r http.Handler, clientID string, binding *http.Cookie) (string, *http.Cookie) {
 	t.Helper()
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {clientID},
-		"redirect_uri":   {"http://127.0.0.1:9999/cb"},
+		"response_type": {"code"}, testClientIDKey: {clientID},
+		"redirect_uri":   {testCallbackURI},
 		"code_challenge": {pkceChallenge(testPKCEVerifier)}, "code_challenge_method": {"S256"}, "state": {"st1"},
 	}
 	var cookies []*http.Cookie
@@ -110,7 +110,7 @@ func testRouter(t *testing.T, tune func(*RouterOptions)) (*chi.Mux, *Provider, *
 	r := chi.NewMux()
 	MountRoutes(r, opts)
 	client, err := p.RegisterClient(ClientMetadata{
-		RedirectURIs: []string{"http://127.0.0.1:9999/cb"}, TokenEndpointAuthMethod: "none",
+		RedirectURIs: []string{testCallbackURI}, TokenEndpointAuthMethod: "none",
 	})
 	require.NoError(t, err)
 	return r, p, client
@@ -119,8 +119,8 @@ func testRouter(t *testing.T, tune func(*RouterOptions)) (*chi.Mux, *Provider, *
 func TestAuthorizeRejectsUnknownScope(t *testing.T) {
 	r, _, client := testRouter(t, nil)
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {client.ClientID},
-		"redirect_uri":   {"http://127.0.0.1:9999/cb"},
+		"response_type": {"code"}, testClientIDKey: {client.ClientID},
+		"redirect_uri":   {testCallbackURI},
 		"code_challenge": {pkceChallenge("v123")}, "code_challenge_method": {"S256"},
 		"scope": {ScopeInventoryRead + " account:delete"},
 	}
@@ -269,7 +269,7 @@ func TestPKCEAndRedirectURIHardening(t *testing.T) {
 		"token_endpoint_auth_method": "none",
 	}, p.Key, nil)
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {legacyClientID},
+		"response_type": {"code"}, testClientIDKey: {legacyClientID},
 		"redirect_uri":   {"https://example.com/cb#frag"},
 		"code_challenge": {valid}, "code_challenge_method": {"S256"},
 	}
@@ -293,7 +293,7 @@ func TestRefreshChecksTheGrantSession(t *testing.T) {
 	refresh := func(session string) *httptest.ResponseRecorder {
 		tok := p.issueTokens(p.clientHash(client.ClientID), "https://hb.example/mcp", session, []string{ScopeInventoryRead})
 		return serve(r, http.MethodPost, "/mcp/oauth/token", url.Values{
-			"grant_type": {"refresh_token"}, "client_id": {client.ClientID}, "refresh_token": {tok.RefreshToken},
+			"grant_type": {"refresh_token"}, testClientIDKey: {client.ClientID}, "refresh_token": {tok.RefreshToken},
 		})
 	}
 	assert.Equal(t, http.StatusOK, refresh("alive").Code)

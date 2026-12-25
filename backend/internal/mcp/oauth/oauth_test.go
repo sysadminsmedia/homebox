@@ -67,6 +67,8 @@ const (
 	testPKCEVerifier  = "super-secret-pkce-verifier-string-at-least-43-bytes"
 	testSessionCookie = "hb_session"
 	testConsentKey    = "consentNonce"
+	testClientIDKey   = "client_id"
+	testCallbackURI   = "http://127.0.0.1:9999/cb"
 )
 
 func pkceChallenge(verifier string) string {
@@ -232,7 +234,7 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	r.ServeHTTP(rec, regReq)
 	require.Equal(t, http.StatusCreated, rec.Code)
 
-	client, err := p.RegisterClient(ClientMetadata{RedirectURIs: []string{"http://127.0.0.1:9999/cb"}, ClientName: "Demo"})
+	client, err := p.RegisterClient(ClientMetadata{RedirectURIs: []string{testCallbackURI}, ClientName: "Demo"})
 	require.NoError(t, err)
 	handle, binding := authorize(t, r, client.ClientID, nil)
 
@@ -295,7 +297,7 @@ func TestRouterConsentScopeSelection(t *testing.T) {
 	})
 
 	client, err := p.RegisterClient(ClientMetadata{
-		RedirectURIs:            []string{"http://127.0.0.1:9999/cb"},
+		RedirectURIs:            []string{testCallbackURI},
 		ClientName:              "ChatGPT",
 		TokenEndpointAuthMethod: "none",
 	})
@@ -355,8 +357,8 @@ func TestRouterConsentScopeSelection(t *testing.T) {
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"code_verifier": {testPKCEVerifier},
-		"client_id":     {client.ClientID},
-		"redirect_uri":  {"http://127.0.0.1:9999/cb"},
+		testClientIDKey: {client.ClientID},
+		"redirect_uri":  {testCallbackURI},
 	})
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tok TokenResponse
@@ -367,7 +369,7 @@ func TestRouterConsentScopeSelection(t *testing.T) {
 	refRec := serve(r, http.MethodPost, "/mcp/oauth/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {tok.RefreshToken},
-		"client_id":     {client.ClientID},
+		testClientIDKey: {client.ClientID},
 	})
 	require.Equal(t, http.StatusOK, refRec.Code, refRec.Body.String())
 	var refTok TokenResponse

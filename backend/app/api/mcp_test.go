@@ -165,7 +165,7 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	authQ := url.Values{
 		"response_type":         {"code"},
 		keyClientID:             {client.ClientID},
-		"redirect_uri":          {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:          {"http://127.0.0.1:4444/cb"},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
 		"state":                 {"s1"},
@@ -229,7 +229,7 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 		"code_verifier": {verifier},
 		keyClientID:     {client.ClientID},
 		"client_secret": {client.ClientSecret},
-		"redirect_uri":  {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:  {"http://127.0.0.1:4444/cb"},
 	})
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tokResp oauth.TokenResponse
@@ -276,7 +276,7 @@ func TestMCPOAuthConsentExpandedScopes(t *testing.T) {
 	authQ := url.Values{
 		"response_type":         {"code"},
 		keyClientID:             {client.ClientID},
-		"redirect_uri":          {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:          {"http://127.0.0.1:4444/cb"},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
 		"state":                 {"s-expand"},
@@ -327,7 +327,7 @@ func TestMCPOAuthConsentExpandedScopes(t *testing.T) {
 		"code_verifier": {verifier},
 		keyClientID:     {client.ClientID},
 		"client_secret": {client.ClientSecret},
-		"redirect_uri":  {"http://127.0.0.1:4444/cb"},
+		keyRedirectURI:  {"http://127.0.0.1:4444/cb"},
 	})
 	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
 	var tokResp oauth.TokenResponse
