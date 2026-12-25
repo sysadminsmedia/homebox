@@ -507,6 +507,58 @@ func TestCSVExportImportPreservesExplicitPhysicalLocation(t *testing.T) {
 	assert.Equal(t, "device-ref", byName["Power Adapter"][parentRefCol])
 }
 
+func TestCSVPartialImportConsultsCSVParentRefsAcrossOmittedIntermediate(t *testing.T) {
+	ctx := context.Background()
+
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-partial-override-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	locType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, true)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, grp.ID, false)
+	require.NoError(t, err)
+
+	locA, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "A", EntityTypeID: locType.ID})
+	require.NoError(t, err)
+	locB, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{Name: "B", EntityTypeID: locType.ID})
+	require.NoError(t, err)
+
+	qItem, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "q-ref", Name: "Q", ParentID: locB.ID, EntityTypeID: itemType.ID})
+	require.NoError(t, err)
+	pItem, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "p-ref", Name: "P", ParentID: qItem.ID, LocationID: locA.ID, EntityTypeID: itemType.ID})
+	require.NoError(t, err)
+	eItem, err := tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "e-ref", Name: "E", ParentID: pItem.ID, EntityTypeID: itemType.ID})
+	require.NoError(t, err)
+	_, err = tRepos.Entities.Create(ctx, grp.ID, repo.EntityCreate{ImportRef: "c-ref", Name: "C", ParentID: eItem.ID, EntityTypeID: itemType.ID})
+	require.NoError(t, err)
+
+	// Partial CSV import contains C (parent E omitted) and P (parent Q omitted),
+	// with C before P so P is temporarily parented to A during the first pass.
+	csvData := strings.Join([]string{
+		"HB.import_ref,HB.parent_import_ref,HB.location,HB.name",
+		"c-ref,e-ref,B,C",
+		"p-ref,q-ref,A,P",
+		"",
+	}, "\n")
+	imported, err := tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(csvData))
+	require.NoError(t, err)
+	require.Equal(t, 2, imported)
+
+	gotP, err := tRepos.Entities.GetByRef(ctx, grp.ID, "p-ref")
+	require.NoError(t, err)
+	require.NotNil(t, gotP.Parent)
+	assert.Equal(t, qItem.ID, gotP.Parent.ID)
+	require.NotNil(t, gotP.LocationID)
+	assert.Equal(t, locA.ID, *gotP.LocationID)
+
+	gotC, err := tRepos.Entities.GetByRef(ctx, grp.ID, "c-ref")
+	require.NoError(t, err)
+	require.NotNil(t, gotC.Parent)
+	assert.Equal(t, eItem.ID, gotC.Parent.ID)
+	require.NotNil(t, gotC.Location)
+	assert.Equal(t, locB.ID, gotC.Location.ID)
+	assert.Nil(t, gotC.LocationID, "C should inherit B through E -> P -> Q without an explicit override")
+}
+
 func TestCSVExportImportPreservesRepeatedCustomFields(t *testing.T) {
 	const (
 		importRef = "pressing-ref"
