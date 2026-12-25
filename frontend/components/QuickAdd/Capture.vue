@@ -52,7 +52,10 @@
           @change="onPicked"
         />
       </div>
-      <PasteImageButton @paste="add" />
+      <Button v-if="canPaste" type="button" variant="outline" data-testid="paste-image-button" @click="paste">
+        <MdiContentPaste class="mr-1 size-5" aria-hidden="true" />
+        {{ $t("global.paste_image") }}
+      </Button>
     </fieldset>
 
     <ul v-if="state.photos.length > 0" class="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -108,7 +111,6 @@
 
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import { toast } from "@/components/ui/sonner";
   import { Button } from "~/components/ui/button";
   import { useDialog } from "~/components/ui/dialog-provider";
@@ -117,6 +119,7 @@
   import type { QuickAdd } from "~/composables/use-quick-add";
   import { MAX_PHOTOS } from "~/lib/quick-add/session";
   import MdiCamera from "~icons/mdi/camera";
+  import MdiContentPaste from "~icons/mdi/content-paste";
   import MdiDelete from "~icons/mdi/delete";
   import MdiLoading from "~icons/mdi/loading";
   import MdiStar from "~icons/mdi/star";
@@ -152,6 +155,24 @@
     if (unreadable > 0) toast.error(t("pages.quick_add.toast.unreadable"));
   }
 
+  // Not Form/PasteImageButton: that hands the images over only once the clipboard has
+  // answered, and a save could start in between. The read itself has to count as pending.
+  const canPaste = canReadClipboardImages();
+  function paste() {
+    void add(
+      readClipboardImages().then(
+        images => {
+          if (images.length === 0) toast.error(t("items.toast.no_image_in_clipboard"));
+          return images;
+        },
+        () => {
+          toast.error(t("items.toast.clipboard_read_failed"));
+          return [];
+        }
+      )
+    );
+  }
+
   function shoot() {
     const shot = camera.capture();
     if (!shot) {
@@ -175,6 +196,9 @@
       case "saved":
         if (outcome.failed > 0) toast.warning(t("pages.quick_add.toast.saved_partly", { name: outcome.name }));
         else toast.success(t("pages.quick_add.toast.saved", { name: outcome.name }));
+        break;
+      case "busy":
+        toast.error(t("pages.quick_add.toast.busy"));
         break;
       case "rejected":
         toast.error(t("pages.quick_add.toast.rejected"));

@@ -10,7 +10,7 @@
         {{ $t("pages.quick_add.unresolved.title", { name: pending.name }) }}
       </h2>
       <p class="text-sm">{{ $t("pages.quick_add.unresolved.guidance") }}</p>
-      <NuxtLink class="underline" :to="{ path: '/search', query: { q: pending.name.replace(/^#+/, '') } }">
+      <NuxtLink class="underline" :to="searchFor(pending.name)">
         {{ $t("pages.quick_add.unresolved.search") }}
       </NuxtLink>
       <div class="flex flex-wrap gap-2">
@@ -44,7 +44,9 @@
       class="flex flex-col gap-2 rounded-lg border border-destructive bg-card p-4"
       data-testid="quick-add-report"
     >
-      <p class="[overflow-wrap:anywhere]">{{ $t("pages.quick_add.report.title", { name: report.name }) }}</p>
+      <p class="[overflow-wrap:anywhere]">
+        {{ $t(`pages.quick_add.report.${report.itemId ? "title" : "unsent"}`, { name: report.name }) }}
+      </p>
       <ul class="flex flex-col gap-2">
         <template v-if="state.failedPhotos[report.saveId]">
           <li v-for="photo in state.failedPhotos[report.saveId]" :key="photo.id" class="flex items-center gap-2">
@@ -61,7 +63,12 @@
         </template>
       </ul>
       <div class="flex flex-wrap items-center gap-3">
-        <NuxtLink class="underline" :to="`/item/${report.itemId}`">{{ $t("pages.quick_add.open_item") }}</NuxtLink>
+        <NuxtLink v-if="report.itemId" class="underline" :to="`/item/${report.itemId}`">
+          {{ $t("pages.quick_add.open_item") }}
+        </NuxtLink>
+        <NuxtLink v-else class="underline" :to="searchFor(report.name)">
+          {{ $t("pages.quick_add.unresolved.search") }}
+        </NuxtLink>
         <Button type="button" variant="outline" size="sm" @click="quickAdd.dismiss(report.saveId)">
           {{ $t("pages.quick_add.dismiss") }}
         </Button>
@@ -83,4 +90,7 @@
 
   const props = defineProps<{ quickAdd: QuickAdd }>();
   const { state, unresolved, interrupted, reports } = props.quickAdd;
+
+  // A leading "#" would search for an asset ID instead.
+  const searchFor = (name: string) => ({ path: "/search", query: { q: name.replace(/^#+/, "") } });
 </script>

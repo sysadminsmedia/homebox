@@ -18,6 +18,7 @@ import {
   type SessionProblem,
 } from "../lib/quick-add/session";
 import { AttachmentTypes } from "../lib/api/types/non-generated";
+import type { EntityCreate } from "../lib/api/types/data-contracts";
 
 const DECODE_TIMEOUT_MS = 20_000;
 
@@ -37,7 +38,7 @@ interface State {
   /** The photos of failed uploads, which may be the only copies of a camera shot. */
   failedPhotos: Record<string, DraftPhoto[]>;
   /** The draft photos each unconfirmed create was made with. */
-  attempted: Record<string, string[]>;
+  attempted: Record<string, { photos: DraftPhoto[] }>;
 }
 
 // Kept outside the page, so that drafts and a running save survive navigating away and back.
@@ -73,8 +74,24 @@ export type SaveOutcome =
   | { kind: "uncertain" }
   | { kind: "rejected" }
   | { kind: "unavailable" }
+  /** Another tab is in the middle of creating an item, or left one unconfirmed. */
+  | { kind: "busy" }
   | { kind: "invalid"; problem: SessionProblem }
   | { kind: "ignored" };
+
+/**
+ * Runs `task` while no other tab runs one of the same name. Web Locks need a secure
+ * context; without them the stored pending marker is all that keeps tabs apart.
+ */
+async function exclusively<T>(name: string, task: (granted: boolean) => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return task(true);
+  return (await locks.request(name, { ifAvailable: true }, lock => task(lock !== null))) as T;
+}
+
+type CreateResult =
+  | { kind: "saved"; itemId: string; name: string }
+  | Extract<SaveOutcome, { kind: "uncertain" | "rejected" | "busy" | "invalid" }>;
 
 export interface AddResult {
   /** Why nothing was taken at all. */
@@ -261,27 +278,9 @@ export function useQuickAdd() {
       const payload = await prepare(config);
       if (!payload) return { kind: "unavailable" };
 
-      const { name } = payload;
-      const number = config.nextNumber;
-      // Written before the request, so that a reload in the middle of it asks the user to check.
-      update(session => (session.pending[saveId] = { stage: "creating", name, number }));
-      s.attempted[saveId] = photos.map(p => p.id);
-
-      const outcome = await createItem(signal => api.items.create(payload, signal));
-      if (outcome.kind === "uncertain") return outcome;
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-      delete s.attempted[saveId];
-      if (outcome.kind === "rejected") {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        update(session => delete session.pending[saveId]);
-        return outcome;
-      }
-
-      const itemId = outcome.id;
-      update(session => {
-        session.pending[saveId] = { stage: "uploading", name, number, itemId };
-        advance(session, number);
-      });
+      const created = await create(saveId, config, payload, photos);
+      if (created.kind !== "saved") return created;
+      const { itemId, name } = created;
 
       const failed = await uploadPhotos(
         (photo, primary, signal) =>
@@ -306,6 +305,51 @@ export function useQuickAdd() {
     }
   }
 
+  /**
+   * Claims a number and creates the item. One tab at a time, taking the number as it is
+   * stored by then: another tab may have used the one this save started with.
+   */
+  function create(saveId: string, config: SessionConfig, payload: EntityCreate, photos: DraftPhoto[]) {
+    return exclusively(key, async (granted): Promise<CreateResult> => {
+      if (!granted) return { kind: "busy" };
+
+      let number: number | undefined;
+      let problem: SessionProblem | null = null;
+      let name = "";
+      // Written before the request, so that a reload in the middle of it asks the user to check.
+      update(session => {
+        if (Object.values(session.pending).some(p => p.stage === "creating")) return;
+        const claimed = { ...config, nextNumber: session.config.nextNumber };
+        problem = sessionProblem(claimed);
+        if (problem) return;
+        number = claimed.nextNumber;
+        name = itemName(claimed.baseName, number);
+        session.pending[saveId] = { stage: "creating", name, number };
+      });
+      if (problem) return { kind: "invalid", problem };
+      if (number === undefined) return { kind: "busy" };
+
+      s.attempted[saveId] = { photos };
+      const outcome = await createItem(signal => api.items.create({ ...payload, name }, signal));
+      if (outcome.kind === "uncertain") return outcome;
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete s.attempted[saveId];
+      if (outcome.kind === "rejected") {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        update(session => delete session.pending[saveId]);
+        return outcome;
+      }
+
+      const itemId = outcome.id;
+      const claimed = number;
+      update(session => {
+        session.pending[saveId] = { stage: "uploading", name, number: claimed, itemId };
+        advance(session, claimed);
+      });
+      return { kind: "saved", itemId, name };
+    });
+  }
+
   /** Never moves backwards, so the same number cannot be counted twice. */
   function advance(session: Session, saved: number) {
     session.config.nextNumber = Math.max(session.config.nextNumber, saved + 1);
@@ -313,17 +357,26 @@ export function useQuickAdd() {
 
   /** The user's answer after checking whether an unconfirmed item exists. */
   function resolve(saveId: string, created: boolean) {
-    const sent = s.attempted[saveId] ?? [];
+    const sent = s.attempted[saveId]?.photos ?? [];
     update(session => {
       const pending = session.pending[saveId];
       if (!pending) return;
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete session.pending[saveId];
-      if (created) advance(session, pending.number);
+      if (!created) return;
+      advance(session, pending.number);
+      // The item exists but its uploads never started, and these may be the only copies.
+      if (sent.length > 0) {
+        const failedNames = sent.map(p => p.photoName);
+        session.reports.push({ saveId, itemId: "", name: pending.name, failedNames });
+      }
     });
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete s.attempted[saveId];
-    if (created) s.photos = s.photos.filter(p => !sent.includes(p.id));
+    if (created && sent.length > 0) {
+      s.failedPhotos[saveId] = sent;
+      s.photos = s.photos.filter(p => !sent.some(kept => kept.id === p.id));
+    }
   }
 
   function dismiss(saveId: string) {
@@ -345,7 +398,8 @@ export function useQuickAdd() {
     if (!id) return null;
     try {
       const reply = await within(LOOKUP_TIMEOUT_MS, api.items.getLocation(id));
-      if (reply.status === 404) configure({ locationId: "" });
+      // Another location may have been picked while this one was looked up.
+      if (reply.status === 404 && s.session.config.locationId === id) configure({ locationId: "" });
       return reply.error ? null : reply.data;
     } catch (error) {
       console.error(error);

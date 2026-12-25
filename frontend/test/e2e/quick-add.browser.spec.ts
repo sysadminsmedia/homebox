@@ -219,8 +219,55 @@ test("never retries an unconfirmed create, and asks the user to check", async ({
   await expect(notice).toContainText(`${base} 1`);
   await notice.getByRole("button", { name: /It exists/ }).click();
   await expect(notice).toBeHidden();
+  // The photos went with the reload, so there is nothing left to offer.
+  await expect(page.getByTestId("quick-add-report")).toBeHidden();
   await expect(nextName(page)).toHaveText(`Next: ${base} 2`);
   expect(sent.count).toBe(2);
+});
+
+test("keeps the photos of an unconfirmed item for download", async ({ page }) => {
+  await startSession(page);
+  await dropCreates(page, 1);
+
+  await shoot(page, 1);
+  await saveButton(page).click();
+  await page
+    .getByTestId("quick-add-unresolved")
+    .getByRole("button", { name: /It exists/ })
+    .click();
+
+  const report = page.getByTestId("quick-add-report");
+  await expect(report.getByRole("link", { name: "Download" })).toHaveCount(1);
+  await expect(shutter(page)).toHaveText("Take photo (0/5)");
+});
+
+test("counts a clipboard read that is still waiting as a photo on its way", async ({ page }) => {
+  await page.addInitScript(png => {
+    let release!: () => void;
+    const released = new Promise<void>(resolve => (release = resolve));
+    Object.assign(window, { releaseClipboard: () => release() });
+    const blob = new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: "image/png" });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      get: () => ({
+        read: async () => {
+          await released;
+          return [{ types: ["image/png"], getType: async () => blob }];
+        },
+      }),
+    });
+  }, PNG.toString("base64"));
+  const { base } = await startSession(page);
+
+  await shoot(page, 1);
+  await page.getByTestId("paste-image-button").click();
+  await expect(saveButton(page)).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { releaseClipboard: () => void }).releaseClipboard());
+  await expect(shutter(page)).toHaveText("Take photo (2/5)");
+  await saveButton(page).click();
+
+  await expect(nextName(page)).toHaveText(`Next: ${base} 2`);
+  await expectPhotos(page, 2);
 });
 
 test("keeps the item and reports the photos that failed", async ({ page }) => {

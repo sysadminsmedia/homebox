@@ -141,11 +141,14 @@ describe("useQuickAdd", () => {
       expect(quickAdd.state.photos).toHaveLength(1);
     });
 
-    it("moves on when the item exists", async () => {
+    it("moves on when the item exists, keeping the photos that were never sent", async () => {
       const quickAdd = await uncertain();
-      quickAdd.resolve(quickAdd.unresolved.value[0]!.saveId, true);
+      const { saveId } = quickAdd.unresolved.value[0]!;
+      quickAdd.resolve(saveId, true);
       expect(quickAdd.state.photos).toEqual([]);
       expect(quickAdd.nextName.value).toBe("Holiday Box 2");
+      expect(quickAdd.reports.value).toMatchObject([{ itemId: "", name: "Holiday Box 1", failedNames: ["a"] }]);
+      expect(quickAdd.state.failedPhotos[saveId]!.map(p => p.photoName)).toEqual(["a"]);
     });
 
     it("keeps the photos and number when it does not", async () => {
@@ -263,6 +266,91 @@ describe("useQuickAdd", () => {
     finish();
     await saving;
     expect(quickAdd.nextName.value).toBe("Holiday Box 2");
+  });
+
+  describe.each([
+    ["with Web Locks", true],
+    ["without them", false],
+  ])("in two tabs %s", (_, locks) => {
+    /** A second copy of the module is a second tab: its own state, the same storage. */
+    async function tabs() {
+      if (!locks) vi.stubGlobal("navigator", {});
+      // A browser tells a tab about what the others stored.
+      const listeners: ((event: { key: string }) => void)[] = [];
+      vi.stubGlobal("addEventListener", (type: string, listener: (event: { key: string }) => void) => {
+        if (type === "storage") listeners.push(listener);
+      });
+      vi.stubGlobal("localStorage", {
+        getItem: (key: string) => data.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          data.set(key, value);
+          listeners.forEach(listener => listener({ key }));
+        },
+      });
+      vi.resetModules();
+      const first = (await import("./use-quick-add")).useQuickAdd();
+      first.configure({ baseName: "Holiday Box", locationId: "loc" });
+      await first.addFiles([file("a")]);
+      vi.resetModules();
+      const other = (await import("./use-quick-add")).useQuickAdd();
+      await other.addFiles([file("b")]);
+      return [first, other] as const;
+    }
+
+    it("never creates the same number twice, also when both are still looking things up", async () => {
+      let release!: () => void;
+      const lookup = new Promise<void>(resolve => (release = resolve));
+      api.entityTypes.getAll.mockImplementation(async () => {
+        await lookup;
+        return ok([{ id: "location", isLocation: true }, { id: "item" }]);
+      });
+      let finish!: () => void;
+      const created = new Promise<void>(resolve => (finish = resolve));
+      api.items.create.mockImplementationOnce(async () => {
+        await created;
+        return ok({ id: "item-1" }, 201);
+      });
+
+      const [first, other] = await tabs();
+      const saves = [first.save(), other.save()];
+      release();
+      await vi.waitFor(() => expect(api.items.create).toHaveBeenCalled());
+      // The second is turned away while the first is still creating.
+      expect((await saves[1])!.kind).toBe("busy");
+      finish();
+      expect((await saves[0])!.kind).toBe("saved");
+      expect(other.state.photos).toHaveLength(1);
+
+      expect((await other.save()).kind).toBe("saved");
+      expect([sentName(0), sentName(1)]).toEqual(["Holiday Box 1", "Holiday Box 2"]);
+    });
+
+    it("takes the number as it is when the item is created", async () => {
+      const [first, other] = await tabs();
+      let release!: () => void;
+      const lookup = new Promise<void>(resolve => (release = resolve));
+      api.entityTypes.getAll.mockImplementationOnce(async () => {
+        await lookup;
+        return ok([{ id: "location", isLocation: true }, { id: "item" }]);
+      });
+
+      const slow = other.save();
+      await first.save();
+      release();
+      await slow;
+      expect([sentName(0), sentName(1)]).toEqual(["Holiday Box 1", "Holiday Box 2"]);
+    });
+  });
+
+  it("does not let a slow 404 clear a location picked meanwhile", async () => {
+    const quickAdd = await session();
+    quickAdd.state.photos = [];
+    api.items.getLocation.mockImplementationOnce(async () => {
+      quickAdd.configure({ locationId: "replacement" });
+      return fail(404) as never;
+    });
+    await quickAdd.loadLocation();
+    expect(quickAdd.config.value.locationId).toBe("replacement");
   });
 
   it("forgets a location only when the server says it is gone", async () => {

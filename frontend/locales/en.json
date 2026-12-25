@@ -1298,16 +1298,18 @@
                 "title": "{name} may or may not have been created",
                 "guidance": "The server did not confirm the save, and nothing is retried automatically. While you are online, check whether the item exists. If Quick Add is saving in another tab, wait for it to finish.",
                 "search": "Search for it",
-                "created": "It exists — discard these photos and continue",
+                "created": "It exists — continue",
                 "not_created": "It does not exist — let me save again"
             },
             "report": {
                 "title": "{name} was created, but these photos could not be confirmed. Check the item before adding them again.",
+                "unsent": "These photos of {name} were never uploaded. Download them, then add them on the item’s page.",
                 "download": "Download"
             },
             "toast": {
                 "saved": "Saved {name}",
                 "saved_partly": "Saved {name}, but not all photos",
+                "busy": "Another tab is saving, or left a save unconfirmed. Try again in a moment.",
                 "rejected": "The server refused the item. Check the session settings and try again.",
                 "unavailable": "Nothing was saved: the server could not be reached. Try again.",
                 "uncertain": "The save was not confirmed",
