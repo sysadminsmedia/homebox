@@ -6,7 +6,7 @@ const json = "application/json; charset=utf-8";
 describe("categorize", () => {
   test.each([
     [{ status: 200, contentType: json }, "ok"],
-    [{ status: 204 }, "ok"],
+    [{ status: 204 }, "unexpected_content"],
     [{ status: 200, contentType: "text/html" }, "unexpected_content"],
     [{ status: 401, contentType: json }, "unauthorized"],
     [{ status: 403, contentType: json }, "forbidden"],

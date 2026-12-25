@@ -109,8 +109,6 @@ export async function runProbe(probe: Probe, options: ProbeOptions = {}): Promis
       return { ...result, detail: [body, ...headers].filter(Boolean).join("\n") };
     }
 
-    if (status === 204) return { ...result, detail: "" };
-
     const body: unknown = await response.json();
     if (!EXPECTED[probe.key](body)) {
       return { ...result, category: "unexpected_content", passed: false, detail: summarize(probe.key, body) };

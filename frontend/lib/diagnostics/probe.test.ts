@@ -39,6 +39,14 @@ describe("runProbe", () => {
     expect(result).toMatchObject({ status: 200, category: "unexpected_content", passed: false });
   });
 
+  test("does not pass on an empty answer", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 204 })) as unknown as typeof globalThis.fetch;
+    await expect(runProbe(selfProbe, { fetch })).resolves.toMatchObject({
+      category: "unexpected_content",
+      passed: false,
+    });
+  });
+
   test("passes the list shapes the server sends", async () => {
     const page = { page: 1, pageSize: 1, total: 0, items: [] };
     for (const probe of PROBES.slice(2)) {

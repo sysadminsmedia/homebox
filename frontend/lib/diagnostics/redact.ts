@@ -21,9 +21,11 @@ const SAFE_HEADERS = ["content-type", "content-length", "date", "server", "x-req
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Also matches a JSON key, escaped or not, and longer names such as `password_confirmation`.
+// A label and its value. The label may be a JSON key, escaped or not, or a longer name such
+// as `password_confirmation`. Only a JSON string (`"key": "value"`) has an end that can be
+// trusted; any other value may hold spaces or punctuation, so the rest of the line goes.
 const CREDENTIAL =
-  /((?:token|password|passwd|secret|authorization|cookie|session|api_?key)[\w-]*\\?["']?\s*[:=](?!\s*\[redacted\])\s*)("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\r\n]+)/gi;
+  /((?:token|password|passwd|secret|authorization|cookie|session|api_?key)[\w-]*\\?["']?\s*[:=]\s*)(?:(?<=[\w-]"\s*:\s*)"(?:\\.|[^"\\\r\n])*"(?=\s*(?:[,}\]]|$))|[^\r\n]+)/gim;
 
 /**
  * Session and attachment tokens are 26 characters of base32. A run that long which is all
@@ -62,13 +64,13 @@ export function sanitizePath(url: string): string {
 
 export function redactText(text: string, max = 500): string {
   const out = text
-    .replace(/([?&])([^=&\s"'?]+)=([^&\s"'#)]*)/g, (match, sep: string, key: string) =>
-      SAFE_PARAMS.has(key) ? match : `${sep}${key}=${REDACTED}`
+    // Labelled credentials first: the rules below rewrite parts of a value, and what they
+    // leave of it would no longer be found.
+    .replace(CREDENTIAL, `$1${REDACTED}`)
+    .replace(/([?&])([^=&\s"'?]+)=([^&\s#]*)/g, (match, sep: string, key: string, value: string) =>
+      SAFE_PARAMS.has(key) && /^[\w-]*$/.test(value) ? match : `${sep}${key}=${REDACTED}`
     )
     .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, `$1 ${REDACTED}`)
-    // A labelled credential. A quoted value ends at its closing quote; an unquoted one may
-    // contain spaces or separators, so the rest of the line goes with it.
-    .replace(CREDENTIAL, `$1${REDACTED}`)
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, REDACTED)
     .replace(/\bhb(?:wi)?_[\w-]+/g, REDACTED)
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]")

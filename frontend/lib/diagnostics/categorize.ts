@@ -28,8 +28,8 @@ export function categorize({ status, errorName, contentType, online }: Outcome):
   }
 
   if (status >= 200 && status < 300) {
-    // A captive portal or a proxy's login page answers 200 with HTML.
-    return status === 204 || contentType?.startsWith("application/json") ? "ok" : "unexpected_content";
+    // Every probed endpoint answers JSON. A captive portal or a proxy does something else.
+    return contentType?.startsWith("application/json") ? "ok" : "unexpected_content";
   }
 
   if (status === 401) return "unauthorized";

@@ -61,13 +61,35 @@ describe("redactText", () => {
     `password: pa;ss,secretvalue`,
     `"password":"unterminated secretvalue`,
     `{"password_confirmation":"secretvalue"}`,
+    `GET /login?password=abc)secretvalue&page=2`,
+    `GET /login?password=abc'secretvalue`,
+    `?password=correct secretvalue`,
+    `{"password":"abc?x=123\\"secretvalue"}`,
+    `{"url":"/a?q=1","token":"x?y=\\"secretvalue"}`,
+    `password="abc"secretvalue`,
+    `?q=abc)secretvalue`,
   ])("removes the whole credential from %s", input => {
     expect(redactText(input)).not.toContain("secretvalue");
   });
 
-  test("keeps the rest of a query and of a JSON body around a credential", () => {
-    expect(redactText("GET /a?token=abc&page=2")).toBe("GET /a?token=[redacted]&page=2");
+  test("keeps harmless query parameters and the fields after a quoted credential", () => {
+    expect(redactText("GET /a?q=abc&page=2")).toBe("GET /a?q=[redacted]&page=2");
     expect(redactText(`{"password":"x y","name":"box"}`)).toBe(`{"password":[redacted],"name":"box"}`);
+  });
+
+  test("leaves no tail of a credential, whatever punctuation it holds", () => {
+    const chars = [..."ab12 )(]}{'\"\\?&=;,#:%/"];
+    let seed = 1;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const leaks: string[] = [];
+    for (let i = 0; i < 2000; i++) {
+      const value = Array.from({ length: next(10) }, () => chars[next(chars.length)]).join("") + "Zsecretvalue";
+      const json = JSON.stringify({ password: value });
+      for (const input of [`password=${value}`, `?password=${value}&page=2`, json, JSON.stringify(json)]) {
+        if (redactText(input).includes("Zsecret")) leaks.push(input);
+      }
+    }
+    expect(leaks).toEqual([]);
   });
 
   test("removes email addresses", () => {
