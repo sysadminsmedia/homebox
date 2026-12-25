@@ -277,6 +277,7 @@
   import MdiHome from "~icons/mdi/home";
   import MdiFileTree from "~icons/mdi/file-tree";
   import MdiCashMultiple from "~icons/mdi/cash-multiple";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
   import MdiTagMultiple from "~icons/mdi/tag-multiple";
   import MdiMagnify from "~icons/mdi/magnify";
   import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
@@ -429,6 +430,13 @@
       id: 0,
       name: computed(() => t("menu.home")),
       to: "/home",
+    },
+    {
+      icon: MdiCrosshairsGps,
+      id: 9,
+      active: computed(() => route.path === "/box-finder"),
+      name: computed(() => t("menu.box_finder")),
+      to: "/box-finder",
     },
     {
       icon: MdiCashMultiple,

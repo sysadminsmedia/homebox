@@ -1,0 +1,144 @@
+import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { parsePrefs, PREFS_KEY, type FeedbackPrefs } from "~~/lib/box-finder/preferences";
+
+export type TestKind = "sound" | "vibrate" | "flash" | "torch";
+
+const MATCH_VIBRATION = [200, 80, 200, 80, 400];
+const FLASH_MS = 1800;
+const OTHER_FLASH_MS = 250;
+/** Three pulses, 200 ms on and off: 2.5 flashes per second. */
+const TORCH_PULSES = 3;
+const TORCH_STEP = 200;
+
+function loadPrefs(): FeedbackPrefs {
+  try {
+    return parsePrefs(localStorage.getItem(PREFS_KEY));
+  } catch {
+    return parsePrefs(null);
+  }
+}
+
+/** Sound, vibration, screen flash and torch signals for a finding scan. */
+export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorch: Ref<boolean>) {
+  const prefs = ref<FeedbackPrefs>(loadPrefs());
+  const flash = ref<"match" | "other" | null>(null);
+  const audioReady = ref(false);
+  // Not in iOS Safari.
+  const canVibrate = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+
+  watch(
+    prefs,
+    value => {
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(value));
+      } catch (e) {
+        console.debug("[box-finder] settings not saved", e);
+      }
+    },
+    { deep: true }
+  );
+
+  let audio: AudioContext | null = null;
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+  let torchTimers: ReturnType<typeof setTimeout>[] = [];
+
+  /** Call from a user gesture: browsers keep audio suspended until then. */
+  function unlockAudio() {
+    const Context =
+      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Context) return;
+    if (!audio) {
+      audio = new Context();
+      audio.onstatechange = () => (audioReady.value = audio?.state === "running");
+    }
+    // iOS also reports "interrupted" after a call or a trip to the background.
+    if (audio.state !== "running") void audio.resume().catch(() => {});
+    audioReady.value = audio.state === "running";
+  }
+
+  function tone(frequency: number, delay: number, duration: number, level: number) {
+    if (!audio || !prefs.value.sound || prefs.value.volume === 0) return;
+    const start = audio.currentTime + delay;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level * (prefs.value.volume / 100), start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+  }
+
+  const chime = () => {
+    tone(880, 0, 0.18, 1);
+    tone(1108.7, 0.15, 0.18, 1);
+    tone(1318.5, 0.3, 0.5, 1);
+  };
+
+  function vibrate(pattern: number | number[]) {
+    if (canVibrate && prefs.value.vibrate) navigator.vibrate(pattern);
+  }
+
+  function showFlash(kind: "match" | "other", duration: number) {
+    clearTimeout(flashTimer);
+    flash.value = kind;
+    flashTimer = setTimeout(() => (flash.value = null), duration);
+  }
+
+  function pulseTorch() {
+    if (!hasTorch.value) return;
+    for (let i = 0; i < TORCH_PULSES * 2; i++) {
+      torchTimers.push(setTimeout(() => void setTorch(i % 2 === 0), i * TORCH_STEP));
+    }
+  }
+
+  function stopTorch() {
+    if (torchTimers.length === 0) return;
+    torchTimers.forEach(clearTimeout);
+    torchTimers = [];
+    void setTorch(false);
+  }
+
+  function cancel() {
+    clearTimeout(flashTimer);
+    flash.value = null;
+    stopTorch();
+    if (canVibrate) navigator.vibrate(0);
+  }
+
+  function match() {
+    cancel();
+    chime();
+    vibrate(MATCH_VIBRATION);
+    if (prefs.value.flash) showFlash("match", FLASH_MS);
+    if (prefs.value.torch) pulseTorch();
+  }
+
+  /** A label that is not the target: just enough to show it was read. */
+  function other() {
+    if (flash.value === "match") return;
+    tone(440, 0, 0.04, 0.35);
+    vibrate(20);
+    if (prefs.value.flash) showFlash("other", OTHER_FLASH_MS);
+  }
+
+  function test(kind: TestKind) {
+    unlockAudio();
+    if (kind === "sound") chime();
+    else if (kind === "vibrate") vibrate(MATCH_VIBRATION);
+    else if (kind === "flash") showFlash("match", FLASH_MS);
+    else {
+      stopTorch();
+      pulseTorch();
+    }
+  }
+
+  onBeforeUnmount(() => {
+    cancel();
+    void audio?.close();
+    audio = null;
+  });
+
+  return { prefs, canVibrate, flash, audioReady, unlockAudio, match, other, test, cancel };
+}

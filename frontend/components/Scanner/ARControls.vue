@@ -25,6 +25,10 @@
         <MdiCameraFlip class="mr-1.5 size-4" />
         {{ t("scanner_ar.switch_camera") }}
       </Button>
+      <Button variant="outline" size="sm" @click="navigateTo('/box-finder')">
+        <MdiCrosshairsGps class="mr-1.5 size-4" />
+        {{ t("box_finder.title") }}
+      </Button>
     </div>
   </div>
 </template>
@@ -34,6 +38,7 @@
   import { Button } from "@/components/ui/button";
   import MdiArrowLeft from "~icons/mdi/arrow-left";
   import MdiCameraFlip from "~icons/mdi/camera-flip";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
 
   defineProps<{
     isScanning: boolean;

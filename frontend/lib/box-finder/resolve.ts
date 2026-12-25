@@ -4,9 +4,7 @@ import { assetIdFromInput, emptyTarget, isBoxCodeField, normalizeAssetId, type B
 
 /** What the user asked to find. */
 export type TargetRef =
-  | { type: "entity"; id: string; name?: string }
-  | { type: "asset"; assetId: string }
-  | { type: "code"; code: string };
+  { type: "entity"; id: string; name?: string } | { type: "asset"; assetId: string } | { type: "code"; code: string };
 
 export interface ContainerRef {
   id: string;

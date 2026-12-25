@@ -51,6 +51,10 @@
             <MdiCameraOutline class="mr-2" />
             {{ t("scanner_ar.ar_mode") }}
           </Button>
+          <Button variant="outline" class="w-full" @click="openBoxFinder">
+            <MdiCrosshairsGps class="mr-2" />
+            {{ t("box_finder.title") }}
+          </Button>
         </div>
       </div>
     </DialogScrollContent>
@@ -68,6 +72,7 @@
   import MdiBarcode from "~icons/mdi/barcode";
   import MdiAlertCircleOutline from "~icons/mdi/alert-circle-outline";
   import MdiCameraOutline from "~icons/mdi/camera-outline";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
   import { useDialog } from "@/components/ui/dialog-provider";
 
   const { t } = useI18n();
@@ -97,6 +102,11 @@
   const openArMode = () => {
     closeDialog(DialogID.Scanner);
     navigateTo("/scanner-ar");
+  };
+
+  const openBoxFinder = () => {
+    closeDialog(DialogID.Scanner);
+    navigateTo("/box-finder");
   };
 
   const startScanner = async () => {
