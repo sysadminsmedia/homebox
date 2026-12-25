@@ -6,7 +6,15 @@
 const REDACTED = "[redacted]";
 
 /** Query parameters whose values describe the request and not the user or the session. */
-const SAFE_PARAMS = new Set(["page", "pageSize", "isLocation", "withItems"]);
+const SAFE_PARAMS = new Set([
+  "page",
+  "pageSize",
+  "isLocation",
+  "withItems",
+  "filterChildren",
+  "orderBy",
+  "orderDirection",
+]);
 
 /** Response headers worth reporting. Anything else, cookies included, is dropped. */
 const SAFE_HEADERS = ["content-type", "content-length", "date", "server", "x-request-id"];
