@@ -57,7 +57,7 @@
       failed.value = false;
       loading.value = false;
       void refresh();
-    },
+    }
   );
 
   onMounted(() => {
@@ -77,7 +77,7 @@
           { key: "text", counts: progress.value.text },
           { key: "photo", counts: progress.value.photos },
         ]
-      : [],
+      : []
   );
 </script>
 
@@ -94,13 +94,25 @@
     <div class="flex flex-wrap items-center gap-3">
       <Button variant="outline" :disabled="loading" @click="refresh">{{ $t("search_index.refresh") }}</Button>
       <span v-if="checked" class="text-sm text-muted-foreground">
-        {{ $t("search_index.last_checked", { time: checked.toLocaleTimeString() }) }}
+        {{
+          $t("search_index.last_checked", {
+            time: checked.toLocaleTimeString(),
+          })
+        }}
       </span>
     </div>
-    <p class="text-sm text-muted-foreground">{{ $t("search_index.auto_refresh") }}</p>
-    <p v-if="failed" role="alert" class="text-sm text-destructive">{{ $t("search_index.failed") }}</p>
-    <p v-if="!progress && !failed" role="status">{{ $t("search_index.loading") }}</p>
-    <p v-else-if="progress && !progress.enabled">{{ $t("search_index.disabled") }}</p>
+    <p class="text-sm text-muted-foreground">
+      {{ $t("search_index.auto_refresh") }}
+    </p>
+    <p v-if="failed" role="alert" class="text-sm text-destructive">
+      {{ $t("search_index.failed") }}
+    </p>
+    <p v-if="!progress && !failed" role="status">
+      {{ $t("search_index.loading") }}
+    </p>
+    <p v-else-if="progress && !progress.enabled">
+      {{ $t("search_index.disabled") }}
+    </p>
     <template v-else-if="progress?.enabled">
       <BaseCard v-for="section in sections" :key="section.key" plain-title>
         <template #title>
@@ -116,7 +128,12 @@
           <template v-else>
             <div class="flex items-center justify-between gap-2">
               <span class="text-2xl font-semibold">
-                {{ $t("search_index.indexed", { indexed: processed(section.counts), total: section.counts.total }) }}
+                {{
+                  $t("search_index.indexed", {
+                    indexed: processed(section.counts),
+                    total: section.counts.total,
+                  })
+                }}
               </span>
               <Badge :variant="section.counts.ready ? 'default' : 'secondary'">
                 {{ $t(section.counts.ready ? "search_index.ready" : "search_index.pending") }}
@@ -129,9 +146,19 @@
               :aria-label="$t('search_index.' + section.key)"
             />
             <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <li>{{ $t("search_index.vectors", { count: section.counts.indexed }) }}</li>
-              <li v-if="section.key === 'text'">{{ $t("search_index.stale", { count: section.counts.stale }) }}</li>
-              <li v-else>{{ $t("search_index.no_signal", { count: section.counts.noSignal }) }}</li>
+              <li>
+                {{ $t("search_index.vectors", { count: section.counts.indexed }) }}
+              </li>
+              <li v-if="section.key === 'text'">
+                {{ $t("search_index.stale", { count: section.counts.stale }) }}
+              </li>
+              <li v-else>
+                {{
+                  $t("search_index.no_signal", {
+                    count: section.counts.noSignal,
+                  })
+                }}
+              </li>
               <li>
                 {{
                   $t("search_index.remaining", {
