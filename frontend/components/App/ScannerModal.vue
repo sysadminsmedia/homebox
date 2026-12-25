@@ -1,7 +1,9 @@
 <template>
   <Dialog :dialog-id="DialogID.Scanner">
     <!-- On phones the dialog fills the screen so the viewfinder can be large. -->
-    <DialogScrollContent class="max-sm:my-0 max-sm:min-h-dvh max-sm:max-w-full max-sm:content-start max-sm:p-4">
+    <DialogScrollContent
+      class="max-sm:my-0 max-sm:min-h-dvh max-sm:max-w-full max-sm:content-start max-sm:p-4 max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] max-sm:pt-[calc(1rem+env(safe-area-inset-top,0px))] max-sm:[&>button.absolute]:top-[calc(0.75rem+env(safe-area-inset-top,0px))]"
+    >
       <DialogHeader>
         <DialogTitle>{{ t("scanner.title") }}</DialogTitle>
       </DialogHeader>

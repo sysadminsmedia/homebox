@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative h-dvh w-full overflow-hidden bg-black"
+    class="relative h-[var(--safe-screen-height)] w-full overflow-hidden bg-black"
     @pointerup="feedback.unlockAudio()"
     @touchend="feedback.unlockAudio()"
     @click="feedback.unlockAudio()"

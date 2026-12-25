@@ -1,5 +1,9 @@
 import { defineStore } from "pinia";
 import type { TagOut, TagSummary } from "~~/lib/api/types/data-contracts";
+import { createLatestGuard } from "~~/lib/latest";
+
+// a pull-to-refresh and the reload after an edit can overlap
+const tagsRequest = createLatestGuard();
 
 export const useTagStore = defineStore("tags", {
   state: () => ({
@@ -29,12 +33,15 @@ export const useTagStore = defineStore("tags", {
       await this.refreshAllTagsPromise;
     },
     async refresh() {
+      const isLatest = tagsRequest();
       const result = await this.client.tags.getAll();
       if (result.error) {
         return result;
       }
 
-      this.allTags = result.data;
+      if (isLatest()) {
+        this.allTags = result.data;
+      }
       return result;
     },
     getAncestors(tags: string[]) {

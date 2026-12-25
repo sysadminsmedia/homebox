@@ -12,7 +12,8 @@ export function useCoverage() {
 
   let latest = 0;
 
-  async function load() {
+  /** Says how this attempt went; "superseded" when a newer one took over. */
+  async function load(): Promise<"ok" | "failed" | "superseded"> {
     const attempt = ++latest;
     // Not awaited: a failure to format must not stop the list. It is asked for
     // on every load so that a retry picks up the currency too.
@@ -24,16 +25,22 @@ export function useCoverage() {
     try {
       const { data, error } = await api.coverage.get();
       // A slow earlier load must not overwrite a newer one.
-      if (attempt !== latest) return;
+      if (attempt !== latest) return "superseded";
       failed.value = !!error;
       if (!error) items.value = data.items;
+      return error ? "failed" : "ok";
     } catch {
       // The request itself rejects when the server cannot be reached.
-      if (attempt === latest) failed.value = true;
+      if (attempt !== latest) return "superseded";
+      failed.value = true;
+      return "failed";
     }
   }
 
   onMounted(load);
+  onPageRefresh(async () => {
+    if ((await load()) === "failed") throw new Error("failed to reload the coverage report");
+  });
   onPageVisible(load);
   // A bulk edit sends many events; one reload after them is enough.
   onServerEvent(ServerEvent.EntityMutation, useDebounceFn(load, 2000));

@@ -124,6 +124,17 @@
       reload();
     }
   });
+  // queued like the other reloads, so it cannot undo a change that is being saved
+  onPageRefresh(() => {
+    const id = itemId.value;
+    return itemWrites.run(async () => {
+      const shown = item.value;
+      const data = unwrap(await api.items.get(id));
+      if (itemId.value === id && item.value === shown) {
+        item.value = data;
+      }
+    });
+  });
 
   watch(uploader.stored, upload => {
     if (upload && item.value?.id === upload.itemId) {
@@ -581,7 +592,8 @@
     return v;
   });
 
-  // Replaced rather than mutated: useAsyncData's data is only shallowly reactive.
+  // A new object, not an edit in place: a reload still on its way sees the change
+  // and does not bring the attachment back.
   function removeAttachment(attachmentId: string) {
     item.value = { ...item.value!, attachments: item.value!.attachments.filter(a => a.id !== attachmentId) };
   }
@@ -666,7 +678,11 @@
     return resp.data;
   });
 
-  const { data: items, refresh: refreshItemList } = useAsyncData(
+  const {
+    data: items,
+    pending: itemsPending,
+    refresh: refreshItemList,
+  } = useAsyncData(
     () => itemId.value + "_item_list",
     async () => {
       if (!itemId.value) {
@@ -688,6 +704,12 @@
     {
       watch: [itemId],
     }
+  );
+  onDataRefresh(
+    items,
+    itemsPending,
+    async () => unwrap(await api.items.getAll({ parentItemIds: [itemId.value] })).items,
+    () => itemId.value
   );
 
   async function duplicateItem(settings?: DuplicateSettings) {

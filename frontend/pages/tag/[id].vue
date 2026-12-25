@@ -45,7 +45,11 @@
   const tagId = computed<string>(() => route.params.id as string);
 
   const unavailable = useUnavailableOffline(() => refreshTag());
-  const { data: tag, refresh: refreshTag } = useAsyncData(tagId.value, async () => {
+  const {
+    data: tag,
+    pending,
+    refresh: refreshTag,
+  } = useAsyncData(tagId.value, async () => {
     const result = await api.tags.get(tagId.value);
     if (unavailable(result)) return;
     const { data, error } = result;
@@ -56,6 +60,13 @@
     }
     return data;
   });
+
+  onDataRefresh(
+    tag,
+    pending,
+    async () => unwrap(await api.tags.get(tagId.value)),
+    () => tagId.value
+  );
 
   const confirm = useConfirm();
 
@@ -196,7 +207,11 @@
     updating.value = false;
   }
 
-  const { data: items, refresh: refreshItemList } = useAsyncData(
+  const {
+    data: items,
+    pending: itemsPending,
+    refresh: refreshItemList,
+  } = useAsyncData(
     () => tagId.value + "_item_list",
     async () => {
       if (!tagId.value) {
@@ -223,6 +238,12 @@
     {
       watch: [tagId],
     }
+  );
+  onDataRefresh(
+    items,
+    itemsPending,
+    async () => unwrap(await api.items.getAll({ tags: [tagId.value] })),
+    () => tagId.value
   );
 </script>
 

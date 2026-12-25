@@ -1,27 +1,72 @@
 <script setup lang="ts">
   import { darkThemes, themes, type ThemeOption } from "~~/lib/data/themes";
   import { useTheme } from "~/composables/use-theme";
+  import { Button } from "@/components/ui/button";
+  import { Label } from "@/components/ui/label";
+  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
   const { setTheme } = useTheme();
+  const preferences = useViewPreferences();
+  const followsSystem = computed(() => preferences.value.theme === "system");
 
   // Homebox is pinned to the top of the light section; everything else is alphabetical.
   const byLabel = (a: ThemeOption, b: ThemeOption) =>
     Number(b.value === "homebox") - Number(a.value === "homebox") || a.label.localeCompare(b.label);
 
+  const lightOptions = themes.filter(t => !darkThemes.includes(t.value)).sort(byLabel);
+  const darkOptions = themes.filter(t => darkThemes.includes(t.value)).sort(byLabel);
+
   const sections = [
-    {
-      title: "profile.theme_light",
-      themes: themes.filter(t => !darkThemes.includes(t.value)).sort(byLabel),
-    },
-    {
-      title: "profile.theme_dark",
-      themes: themes.filter(t => darkThemes.includes(t.value)).sort(byLabel),
-    },
+    { title: "profile.theme_light", themes: lightOptions },
+    { title: "profile.theme_dark", themes: darkOptions },
   ];
 </script>
 
 <template>
   <div class="flex flex-col gap-6">
+    <div class="flex flex-col gap-2">
+      <div>
+        <Button
+          :variant="followsSystem ? 'default' : 'secondary'"
+          size="sm"
+          :aria-pressed="followsSystem"
+          data-testid="theme-system"
+          @click="setTheme('system')"
+        >
+          {{ $t("profile.theme_system") }}
+        </Button>
+      </div>
+      <p class="text-sm text-muted-foreground">{{ $t("profile.theme_system_sub") }}</p>
+      <div v-if="followsSystem" class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <Label for="systemLightTheme">{{ $t("profile.theme_system_light") }}</Label>
+          <Select v-model="preferences.systemLightTheme">
+            <SelectTrigger id="systemLightTheme">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="option in lightOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label for="systemDarkTheme">{{ $t("profile.theme_system_dark") }}</Label>
+          <Select v-model="preferences.systemDarkTheme">
+            <SelectTrigger id="systemDarkTheme">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="option in darkOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+
     <section v-for="section in sections" :key="section.title" class="flex flex-col gap-2">
       <h3 class="text-sm font-semibold">{{ $t(section.title) }}</h3>
       <div class="homebox grid grid-cols-1 gap-4 font-sans sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">

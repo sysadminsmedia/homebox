@@ -381,7 +381,7 @@
   }
 
   function formatCreated(iso: string | Date): string {
-    return new Date(iso).toLocaleString();
+    return fmtDate(iso, "human", "datetime");
   }
 
   async function startBackup() {

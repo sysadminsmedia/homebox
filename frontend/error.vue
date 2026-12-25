@@ -23,7 +23,9 @@
 </script>
 
 <template>
-  <main class="grid min-h-screen w-full place-items-center">
+  <main
+    class="grid min-h-screen w-full place-items-center pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)]"
+  >
     <ErrorReport :details="details" :heading="`${error.statusCode}`" @retry="retry" @home="goHome" />
   </main>
 </template>

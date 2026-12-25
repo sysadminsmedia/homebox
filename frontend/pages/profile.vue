@@ -4,12 +4,15 @@
   import type { Detail } from "~~/components/global/DetailsSection/types";
   import MdiLoading from "~icons/mdi/loading";
   import MdiAccount from "~icons/mdi/account";
+  import MdiCellphone from "~icons/mdi/cellphone";
   import MdiDelete from "~icons/mdi/delete";
   import MdiFill from "~icons/mdi/fill";
   import MdiKeyVariant from "~icons/mdi/key-variant";
   import MdiContentCopy from "~icons/mdi/content-copy";
   import MdiShieldAccount from "~icons/mdi/shield-account";
   import { Button } from "@/components/ui/button";
+  import { Label } from "@/components/ui/label";
+  import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { useDialog } from "@/components/ui/dialog-provider";
   import LanguageSelector from "~/components/App/LanguageSelector.vue";
@@ -667,6 +670,43 @@
             </Button>
           </div>
           <ThemePicker />
+        </div>
+      </BaseCard>
+
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
+            <MdiCellphone class="mr-2" aria-hidden="true" />
+            <span> {{ $t("profile.mobile_tab_bar") }} </span>
+            <template #description> {{ $t("profile.mobile_tab_bar_sub") }} </template>
+          </BaseSectionHeader>
+        </template>
+
+        <div class="grid gap-3 px-4 pb-4 sm:grid-cols-2">
+          <div>
+            <Label for="mobileCenterAction">{{ $t("profile.mobile_center_action") }}</Label>
+            <Select v-model="preferences.mobileCenterAction">
+              <SelectTrigger id="mobileCenterAction">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="add">{{ $t("components.app.bottom_tab_bar.add") }}</SelectItem>
+                <SelectItem value="scan">{{ $t("components.app.bottom_tab_bar.scan") }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label for="mobilePrimaryTab">{{ $t("profile.mobile_primary_tab") }}</Label>
+            <Select v-model="preferences.mobilePrimaryTab">
+              <SelectTrigger id="mobilePrimaryTab">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="locations">{{ $t("menu.locations") }}</SelectItem>
+                <SelectItem value="tags">{{ $t("global.tags") }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </BaseCard>
 

@@ -3,6 +3,7 @@ import { reactive } from "vue";
 /* eslint import/namespace: ['error', { allowComputed: true }] */
 import * as Locales from "date-fns/locale";
 import { isDateOnlyString, parseDateOnly } from "~/lib/datelib/dateOnly";
+import { formatDateValue } from "~/lib/datelib/formatDate";
 import { fmtCurrency, fmtCurrencyAsync } from "./utils";
 
 const cache = reactive({
@@ -93,24 +94,12 @@ export function fmtDate(
     return format(dt, "p", localeOptions);
   }
 
-  let formatStr: string;
-
-  switch (fmt) {
-    case "human":
-      formatStr = "PPP";
-      break;
-    case "long":
-      formatStr = "PP";
-      break;
-    case "short":
-      formatStr = "P";
-      break;
-    default:
-      return "";
-  }
-  if (type === "datetime") {
-    formatStr += "p";
+  if (fmt !== "human" && fmt !== "long" && fmt !== "short") {
+    return "";
   }
 
-  return format(dt, formatStr, localeOptions);
+  // read here so that computed callers update when the preference changes
+  const { dateFormat } = useViewPreferences().value;
+
+  return formatDateValue(dt, fmt, type === "datetime", dateFormat, localeOptions.locale);
 }

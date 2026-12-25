@@ -42,6 +42,14 @@
     left = true;
   });
 
+  async function lookup(): Promise<{ found: EntitySummary[]; codes: string[] }> {
+    if (scan.value) {
+      const match = await findBoxEntities(api.items, { raw: scan.value, codes: requested.value }, mode.value);
+      return { found: match.entries, codes: match.codes };
+    }
+    return { found: await findByCodes(api.items, requested.value), codes: [] };
+  }
+
   async function load(openSingle: boolean) {
     const mine = ++request;
     loading.value = true;
@@ -50,12 +58,7 @@
     let found: EntitySummary[] = [];
     let codes: string[] = [];
     try {
-      if (scan.value) {
-        const match = await findBoxEntities(api.items, { raw: scan.value, codes: requested.value }, mode.value);
-        ({ entries: found, codes } = match);
-      } else {
-        found = await findByCodes(api.items, requested.value);
-      }
+      ({ found, codes } = await lookup());
     } catch (error) {
       console.error(error);
       if (mine === request) failed.value = true;
@@ -70,6 +73,26 @@
       await navigateTo(`/${only.entityType?.isLocation ? "location" : "item"}/${only.id}`, { replace: true });
     }
   }
+
+  // Pull-to-refresh: what is listed stays until the new answer arrives, and it never navigates.
+  onPageRefresh(async () => {
+    const mine = ++request;
+    const nothingLoaded = loading.value || failed.value;
+    let result: Awaited<ReturnType<typeof lookup>>;
+    try {
+      result = await lookup();
+    } catch (error) {
+      if (mine !== request || left) return;
+      loading.value = false;
+      failed.value = nothingLoaded;
+      throw error;
+    }
+    if (mine !== request || left) return;
+    items.value = result.found;
+    matched.value = result.codes;
+    loading.value = false;
+    failed.value = false;
+  });
 
   watch(
     () => [route.query.scan, route.query.code],
