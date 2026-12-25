@@ -111,26 +111,27 @@
         patch.parentId = location!.id;
       }
 
-      let currentTags = item.tags.map(l => l.id);
-
-      if (adding) {
-        currentTags = currentTags.concat(tagsToAdd);
-      }
-
-      if (removing) {
-        currentTags = currentTags.filter(l => !tagsToRemove.includes(l));
-      }
-
       if (adding || removing) {
-        patch.tagIds = Array.from(new Set(currentTags));
+        // The patch replaces the whole set and the listed tags can be out of date, so start from the server's.
+        const current = await api.items.get(item.id);
+        if (current.error) {
+          return current;
+        }
+
+        let tagIds = current.data.tags.map(l => l.id);
+
+        if (adding) {
+          tagIds = tagIds.concat(tagsToAdd);
+        }
+
+        if (removing) {
+          tagIds = tagIds.filter(l => !tagsToRemove.includes(l));
+        }
+
+        patch.tagIds = Array.from(new Set(tagIds));
       }
 
-      const resp = await api.items.patch(item.id, patch);
-      // Another change to the same selection builds on these tags, maybe before the list has reloaded.
-      if (!resp.error) {
-        item.tags = resp.data.tags;
-      }
-      return resp;
+      return api.items.patch(item.id, patch);
     };
     const result = await itemWrites.run(() => runSequentially(targets, patchItem));
 

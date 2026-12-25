@@ -183,4 +183,37 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await confirmDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText(`Restored ${total} entries`)).toBeVisible();
   expect(await archivedCount()).toBe(0);
+
+  // Tags added after the results were listed, as an earlier bulk run does before the list reloads.
+  const newTag = async (name: string) => {
+    const response = await page.request.post("/api/v1/tags", {
+      data: { name, description: "", color: "", icon: "" },
+    });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).id as string;
+  };
+  const tagNames = async () => {
+    const response = await page.request.get("/api/v1/entities?q=Widget");
+    const { items } = await response.json();
+    return (items as { tags: { name: string }[] }[]).map(i => i.tags.map(t => t.name).sort());
+  };
+  const unlisted = await newTag("Added meanwhile");
+  await newTag("Added now");
+
+  await page.goto("/search?q=Widget");
+  await selectAll();
+  const listed = await (await page.request.get("/api/v1/entities?q=Widget")).json();
+  for (const { id } of listed.items as { id: string }[]) {
+    expect(
+      (await page.request.patch(`/api/v1/entities/${id}`, { data: { id, tagIds: [unlisted] } })).ok()
+    ).toBeTruthy();
+  }
+
+  await bar.getByRole("button", { name: "Tag" }).click();
+  await dialog.getByRole("combobox", { name: "Add Tags" }).click();
+  await page.getByRole("option", { name: "Added now" }).click();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Tags Changed")).toBeVisible();
+  expect(await tagNames()).toEqual(Array(total).fill(["Added meanwhile", "Added now"]));
 });
