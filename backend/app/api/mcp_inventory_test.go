@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"image"
@@ -560,4 +561,91 @@ func TestMCP_FullInventoryAssistantWorkflow(t *testing.T) {
 	var valOut map[string]any
 	require.NoError(t, json.Unmarshal([]byte(o.ok("reporting_valuation_summary", nil)), &valOut))
 	assert.InDelta(t, float64(125), valOut["totals"].(map[string]any)["marketValueTotal"], 0)
+}
+
+func TestMCPCrossLocationParentExportAndPaths(t *testing.T) {
+	o := newMCPOwner(t)
+
+	var binA, binB map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("locations_create", map[string]any{"name": "Bin A"})), &binA))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("locations_create", map[string]any{"name": "Bin B"})), &binB))
+	binAID := binA["id"].(string)
+	binBID := binB["id"].(string)
+
+	var device, adapter map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_create", map[string]any{"name": "Device", keyParentID: binBID})), &device))
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_create", map[string]any{"name": "Power Adapter", keyParentID: binAID})), &adapter))
+	deviceID := device["id"].(string)
+	adapterID := adapter["id"].(string)
+
+	// Reproduce issue #43: reparent adapter to device while keeping explicit locationId = Bin A.
+	o.ok("items_batch_update", map[string]any{
+		"updates": []map[string]any{
+			{"id": adapterID, keyParentID: deviceID, "locationId": binAID},
+		},
+	})
+
+	// items_get reports parent = Device and location = Bin A.
+	var got map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_get", map[string]any{"id": adapterID})), &got))
+	assert.Equal(t, deviceID, got["parent"].(map[string]any)["id"])
+	assert.Equal(t, binAID, got["location"].(map[string]any)["id"])
+	assert.Equal(t, binAID, got["locationId"])
+
+	// inventory_export_csv({asText: true}) reports HB.location = "Bin A".
+	rawCSV := o.ok("inventory_export_csv", map[string]any{"asText": true})
+	var csvText string
+	if err := json.Unmarshal([]byte(rawCSV), &csvText); err != nil {
+		csvText = rawCSV
+	}
+	records, err := csv.NewReader(bytes.NewBufferString(csvText)).ReadAll()
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(records), 2)
+	idCol, locCol := -1, -1
+	for i, h := range records[0] {
+		switch h {
+		case "HB.id":
+			idCol = i
+		case "HB.location":
+			locCol = i
+		}
+	}
+	require.GreaterOrEqual(t, idCol, 0)
+	require.GreaterOrEqual(t, locCol, 0)
+	foundAdapter := false
+	for _, r := range records[1:] {
+		if r[idCol] == adapterID {
+			foundAdapter = true
+			assert.Equal(t, "Bin A", r[locCol])
+		}
+	}
+	require.True(t, foundAdapter, "adapter row not found in CSV export")
+
+	// inventory_query agrees on locationId, locationName, and locationPath.
+	var qRes map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("inventory_query", map[string]any{"q": "Power Adapter", "view": "summary"})), &qRes))
+	qItems := qRes["items"].([]any)
+	require.Len(t, qItems, 1)
+	qRow := qItems[0].(map[string]any)
+	assert.Equal(t, binAID, qRow["locationId"])
+	assert.Equal(t, "Bin A", qRow["locationName"])
+	assert.Equal(t, "Bin A", qRow["locationPath"])
+
+	// items_get_path preserves the logical parent containment path by default.
+	var parentPath []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_get_path", map[string]any{"id": adapterID})), &parentPath))
+	parentNames := make([]string, len(parentPath))
+	for i, p := range parentPath {
+		parentNames[i] = p["name"].(string)
+	}
+	assert.Equal(t, []string{"Bin B", "Device", "Power Adapter"}, parentNames)
+
+	// items_get_path with pathType="location" returns the physical location path.
+	var locPath []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(o.ok("items_get_path", map[string]any{"id": adapterID, "pathType": "location"})), &locPath))
+	locNames := make([]string, len(locPath))
+	for i, p := range locPath {
+		locNames[i] = p["name"].(string)
+	}
+	assert.Equal(t, []string{"Bin A"}, locNames)
 }

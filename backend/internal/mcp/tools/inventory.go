@@ -206,12 +206,24 @@ func buildEntityPathString(byID map[uuid.UUID]repo.EntityOut, e repo.EntityOut) 
 	return strings.Join(parts, " / ")
 }
 
+func buildLocationPathString(byID map[uuid.UUID]repo.EntityOut, e repo.EntityOut) string {
+	loc := effectiveLocation(byID, e)
+	if loc == nil {
+		return ""
+	}
+	prefix := buildEntityPathString(byID, *loc)
+	if prefix != "" {
+		return prefix + " / " + loc.Name
+	}
+	return loc.Name
+}
+
 func formatEntityView(e repo.EntityOut, byID map[uuid.UUID]repo.EntityOut, view string, selectFields []string) map[string]any {
 	var base map[string]any
 	if view == "full" {
 		raw, _ := json.Marshal(e)
 		_ = json.Unmarshal(raw, &base)
-		base["locationPath"] = buildEntityPathString(byID, e)
+		base["locationPath"] = buildLocationPathString(byID, e)
 		fields := make([]customFieldView, 0, len(e.Fields))
 		for _, f := range e.Fields {
 			fields = append(fields, toCustomFieldView(f))
@@ -241,7 +253,7 @@ func formatEntityView(e repo.EntityOut, byID map[uuid.UUID]repo.EntityOut, view 
 			keyEstimatedMarketValue:     e.EstimatedMarketValue,
 			keyEstimatedMarketValueDate: emvDate,
 			"locationName":              locName,
-			"locationPath":              buildEntityPathString(byID, e),
+			"locationPath":              buildLocationPathString(byID, e),
 			"tagIds":                    tagIDs,
 			"tagNames":                  tagNames,
 			"hasPhoto":                  hasPhoto(e),

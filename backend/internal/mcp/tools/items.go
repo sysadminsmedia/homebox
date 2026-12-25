@@ -125,10 +125,11 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 		},
 		{
 			Name:        "items_get_path",
-			Description: "Get the full location/parent path for an item or location.",
+			Description: "Get the logical parent containment path for an item or location (follows parent edges). Set pathType='location' to get the physical location path instead (follows the item's explicit location override or nearest location ancestor).",
 			Write:       false,
 			InputSchema: schemaObj(map[string]any{
-				"id": propSafeID("Entity UUID"),
+				"id":       propSafeID("Entity UUID"),
+				"pathType": propEnum("Which hierarchy to walk: 'parent' (default, logical containment path) or 'location' (physical location path through explicit location override or nearest location ancestor)", "parent", "location"),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
 				sc, err := authContext(ctx)
@@ -139,7 +140,34 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				if err != nil {
 					return nil, err
 				}
-				return env.Repos.Entities.PathForEntity(ctx, sc.GID, id)
+				pathType, _ := getString(args, "pathType")
+				if pathType == "" || pathType == "parent" {
+					return env.Repos.Entities.PathForEntity(ctx, sc.GID, id)
+				}
+				if pathType != "location" {
+					return nil, NewStructuredError(errCodeValidation, fmt.Sprintf("invalid pathType %q: must be 'parent' or 'location'", pathType))
+				}
+				e, err := env.Repos.Entities.GetOneByGroup(ctx, sc.GID, id)
+				if err != nil {
+					return nil, err
+				}
+				targetID := uuid.Nil
+				if e.EntityType != nil && e.EntityType.IsLocation {
+					targetID = e.ID
+				} else if e.Location != nil {
+					targetID = e.Location.ID
+				}
+				if targetID == uuid.Nil {
+					return []repo.EntityPath{}, nil
+				}
+				path, err := env.Repos.Entities.PathForEntity(ctx, sc.GID, targetID)
+				if err != nil {
+					return nil, err
+				}
+				if path == nil {
+					return []repo.EntityPath{}, nil
+				}
+				return path, nil
 			},
 		},
 		{

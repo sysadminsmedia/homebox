@@ -224,6 +224,41 @@ func (s *IOSheet) Read(data io.Reader) error {
 	return nil
 }
 
+// resolvePhysicalLocationID returns the entity ID whose parent chain forms the
+// CSV HB.location path for item: its explicit location override when valid,
+// otherwise its nearest location ancestor along the parent chain (ignoring
+// intermediate items' overrides). Falls back to the first missing parent ID if
+// entitiesByID is a partial slice.
+func resolvePhysicalLocationID(entitiesByID map[uuid.UUID]repo.EntityOut, item repo.EntityOut) uuid.UUID {
+	var overrideID uuid.UUID
+	switch {
+	case item.EntitySummary.Location != nil:
+		overrideID = item.EntitySummary.Location.ID
+	case item.LocationID != nil:
+		overrideID = *item.LocationID
+	}
+	if overrideID != uuid.Nil {
+		if loc, ok := entitiesByID[overrideID]; ok && loc.EntityType != nil && loc.EntityType.IsLocation {
+			return loc.ID
+		}
+	}
+
+	seen := map[uuid.UUID]bool{item.ID: true}
+	cur := item
+	for cur.Parent != nil && !seen[cur.Parent.ID] {
+		parent, ok := entitiesByID[cur.Parent.ID]
+		if !ok {
+			return cur.Parent.ID
+		}
+		if parent.EntityType != nil && parent.EntityType.IsLocation {
+			return parent.ID
+		}
+		seen[parent.ID] = true
+		cur = parent
+	}
+	return uuid.Nil
+}
+
 // ReadItems writes the sheet to a writer.
 func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid uuid.UUID, repos *repo.AllRepos, hbURL string) error {
 	s.Rows = make([]ExportCSVRow, len(entities))
@@ -233,6 +268,7 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 	entitiesByID := lo.SliceToMap(entities, func(item repo.EntityOut) (uuid.UUID, repo.EntityOut) {
 		return item.ID, item
 	})
+	pathCache := map[uuid.UUID]LocationString{}
 
 	for i := range entities {
 		item := entities[i]
@@ -240,24 +276,21 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 		var locString LocationString
 		var parentImportRef string
 		if item.Parent != nil {
-			locationParentID := item.Parent.ID
-
 			if parent, ok := entitiesByID[item.Parent.ID]; ok && parent.EntityType != nil && !parent.EntityType.IsLocation {
 				parentImportRef = parent.ImportRef
-				locationParentID = uuid.Nil
-				if parent.Parent != nil {
-					locationParentID = parent.Parent.ID
-				}
 			}
-
-			if locationParentID != uuid.Nil {
-				locPaths, err := repos.Entities.PathForEntity(ctx, gid, locationParentID)
+		}
+		if locationID := resolvePhysicalLocationID(entitiesByID, item); locationID != uuid.Nil {
+			if cached, ok := pathCache[locationID]; ok {
+				locString = cached
+			} else {
+				locPaths, err := repos.Entities.PathForEntity(ctx, gid, locationID)
 				if err != nil {
 					log.Error().Err(err).Msg("could not get entity path")
 					return err
 				}
-
 				locString = fromPathSlice(locPaths)
+				pathCache[locationID] = locString
 			}
 		}
 

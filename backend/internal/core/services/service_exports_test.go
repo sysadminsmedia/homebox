@@ -308,6 +308,205 @@ func TestCSVExportImportPreservesItemParent(t *testing.T) {
 	assert.Equal(t, "Toolbox", importedChild.Parent.Name)
 }
 
+func TestCSVExportImportPreservesExplicitPhysicalLocation(t *testing.T) {
+	ctx := context.Background()
+
+	src, err := tRepos.Groups.GroupCreate(ctx, "csv-override-src-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	locationType, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, true)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, false)
+	require.NoError(t, err)
+
+	room, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Storage Room",
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+	shelf, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Shelf 1",
+		ParentID:     room.ID,
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+	binA, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Bin A",
+		ParentID:     shelf.ID,
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+	binB, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Bin B",
+		ParentID:     room.ID,
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+
+	device, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "device-ref",
+		Name:         "Device",
+		ParentID:     binB.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	adapter, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "adapter-ref",
+		Name:         "Power Adapter",
+		ParentID:     binA.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	// Reparent adapter to device while keeping its explicit physical location in Bin A.
+	adapter, err = tRepos.Entities.UpdateByGroup(ctx, src.ID, repo.EntityUpdate{
+		ID:         adapter.ID,
+		Name:       adapter.Name,
+		Quantity:   1,
+		ParentID:   device.ID,
+		LocationID: binA.ID,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, adapter.Parent)
+	assert.Equal(t, device.ID, adapter.Parent.ID)
+	require.NotNil(t, adapter.Location)
+	assert.Equal(t, binA.ID, adapter.Location.ID)
+
+	// Inheriting child under the overridden adapter inherits Bin B (parent chain),
+	// matching resolveEntityLocation.
+	_, err = tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "cable-ref",
+		Name:         "DC Cable",
+		ParentID:     adapter.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	// Deeply nested inheriting items in Bin B must not leak item names into HB.location.
+	tray, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "tray-ref",
+		Name:         "Organizer Tray",
+		ParentID:     device.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+	_, err = tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "screw-ref",
+		Name:         "Mounting Screw",
+		ParentID:     tray.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	exportRows := func() ([]string, map[string][]string) {
+		t.Helper()
+		rows, err := tSvc.Entities.ExportCSV(ctx, src.ID, "https://homebox.example")
+		require.NoError(t, err)
+		header := rows[0]
+		nameCol := slices.Index(header, "HB.name")
+		require.GreaterOrEqual(t, nameCol, 0)
+		byName := make(map[string][]string, len(rows)-1)
+		for _, r := range rows[1:] {
+			byName[r[nameCol]] = r
+		}
+		return header, byName
+	}
+
+	header, byName := exportRows()
+	locCol := slices.Index(header, "HB.location")
+	parentRefCol := slices.Index(header, "HB.parent_import_ref")
+	require.GreaterOrEqual(t, locCol, 0)
+	require.GreaterOrEqual(t, parentRefCol, 0)
+
+	assert.Equal(t, "Storage Room / Bin B", byName["Device"][locCol])
+	assert.Equal(t, "Storage Room / Shelf 1 / Bin A", byName["Power Adapter"][locCol])
+	assert.Equal(t, "device-ref", byName["Power Adapter"][parentRefCol])
+	assert.Equal(t, "Storage Room / Bin B", byName["DC Cable"][locCol])
+	assert.Equal(t, "adapter-ref", byName["DC Cable"][parentRefCol])
+	assert.Equal(t, "Storage Room / Bin B", byName["Organizer Tray"][locCol])
+	assert.Equal(t, "device-ref", byName["Organizer Tray"][parentRefCol])
+	assert.Equal(t, "Storage Room / Bin B", byName["Mounting Screw"][locCol])
+	assert.Equal(t, "tray-ref", byName["Mounting Screw"][parentRefCol])
+
+	// Round-trip CSV import into a clean group must preserve parent and differing
+	// physical location without creating overrides on inheriting children.
+	importRows := [][]string{
+		header,
+		byName["Mounting Screw"], // intentionally child-before-parent order
+		byName["DC Cable"],
+		byName["Power Adapter"],
+		byName["Organizer Tray"],
+		byName["Device"],
+	}
+	var csvBuf bytes.Buffer
+	require.NoError(t, csv.NewWriter(&csvBuf).WriteAll(importRows))
+
+	dst, err := tRepos.Groups.GroupCreate(ctx, "csv-override-dst-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	imported, err := tSvc.Entities.CsvImport(ctx, dst.ID, bytes.NewReader(csvBuf.Bytes()))
+	require.NoError(t, err)
+	require.Equal(t, len(importRows)-1, imported)
+
+	dstAdapter, err := tRepos.Entities.GetByRef(ctx, dst.ID, "adapter-ref")
+	require.NoError(t, err)
+	require.NotNil(t, dstAdapter.Parent)
+	assert.Equal(t, "Device", dstAdapter.Parent.Name)
+	require.NotNil(t, dstAdapter.Location)
+	assert.Equal(t, "Bin A", dstAdapter.Location.Name)
+	require.NotNil(t, dstAdapter.LocationID)
+	assert.Equal(t, dstAdapter.Location.ID, *dstAdapter.LocationID)
+
+	dstCable, err := tRepos.Entities.GetByRef(ctx, dst.ID, "cable-ref")
+	require.NoError(t, err)
+	require.NotNil(t, dstCable.Parent)
+	assert.Equal(t, "Power Adapter", dstCable.Parent.Name)
+	require.NotNil(t, dstCable.Location)
+	assert.Equal(t, "Bin B", dstCable.Location.Name)
+	assert.Nil(t, dstCable.LocationID, "inheriting child must not gain an explicit location override")
+
+	dstScrew, err := tRepos.Entities.GetByRef(ctx, dst.ID, "screw-ref")
+	require.NoError(t, err)
+	require.NotNil(t, dstScrew.Parent)
+	assert.Equal(t, "Organizer Tray", dstScrew.Parent.Name)
+	require.NotNil(t, dstScrew.Location)
+	assert.Equal(t, "Bin B", dstScrew.Location.Name)
+	assert.Nil(t, dstScrew.LocationID)
+
+	// Re-importing with adapter's HB.location changed to Bin B clears the override.
+	updatedAdapterRow := slices.Clone(byName["Power Adapter"])
+	updatedAdapterRow[locCol] = "Storage Room / Bin B"
+	var reimportBuf bytes.Buffer
+	require.NoError(t, csv.NewWriter(&reimportBuf).WriteAll([][]string{header, updatedAdapterRow}))
+	_, err = tSvc.Entities.CsvImport(ctx, dst.ID, bytes.NewReader(reimportBuf.Bytes()))
+	require.NoError(t, err)
+
+	dstAdapterAfter, err := tRepos.Entities.GetByRef(ctx, dst.ID, "adapter-ref")
+	require.NoError(t, err)
+	require.NotNil(t, dstAdapterAfter.Parent)
+	assert.Equal(t, "Device", dstAdapterAfter.Parent.Name)
+	require.NotNil(t, dstAdapterAfter.Location)
+	assert.Equal(t, "Bin B", dstAdapterAfter.Location.Name)
+	assert.Nil(t, dstAdapterAfter.LocationID, "moving adapter to parent's location clears override")
+
+	// Intentional child-location synchronization on the source group clears the
+	// explicit override while keeping parentage intact, so CSV now exports Bin B.
+	_, err = tRepos.Entities.UpdateByGroup(ctx, src.ID, repo.EntityUpdate{
+		ID:                       device.ID,
+		Name:                     device.Name,
+		Quantity:                 1,
+		ParentID:                 binB.ID,
+		SyncChildEntityLocations: true,
+	})
+	require.NoError(t, err)
+
+	header, byName = exportRows()
+	locCol = slices.Index(header, "HB.location")
+	parentRefCol = slices.Index(header, "HB.parent_import_ref")
+	assert.Equal(t, "Storage Room / Bin B", byName["Power Adapter"][locCol])
+	assert.Equal(t, "device-ref", byName["Power Adapter"][parentRefCol])
+}
+
 func TestCSVExportImportPreservesRepeatedCustomFields(t *testing.T) {
 	const (
 		importRef = "pressing-ref"

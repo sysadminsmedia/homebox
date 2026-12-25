@@ -290,6 +290,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	defer importSpan.End()
 
 	finished := 0
+	rowLocationIDs := make(map[string]uuid.UUID, len(sheet.Rows))
 
 	for i := range sheet.Rows {
 		row := sheet.Rows[i]
@@ -366,6 +367,10 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			recordServiceSpanError(importSpan, err)
 			recordServiceSpanError(span, err)
 			return 0, err
+		}
+
+		if row.ImportRef != "" && locationID != uuid.Nil {
+			rowLocationIDs[row.ImportRef] = locationID
 		}
 
 		// Auto-incrementing an asset ID is only appropriate when a brand new
@@ -488,7 +493,7 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 		rowSpan.End()
 	}
 
-	if err := svc.patchCSVParentRefs(ctx, gid, sheet.Rows); err != nil {
+	if err := svc.patchCSVParentRefs(ctx, gid, sheet.Rows, rowLocationIDs); err != nil {
 		recordServiceSpanError(importSpan, err)
 		recordServiceSpanError(span, err)
 		return 0, err
@@ -554,19 +559,43 @@ func (svc *EntityService) csvImportRowLocation(ctx context.Context, gid uuid.UUI
 	return locationID, nil
 }
 
-func (svc *EntityService) patchCSVParentRefs(ctx context.Context, gid uuid.UUID, rows []reporting.ExportCSVRow) error {
+func (svc *EntityService) patchCSVParentRefs(
+	ctx context.Context,
+	gid uuid.UUID,
+	rows []reporting.ExportCSVRow,
+	rowLocationIDs map[string]uuid.UUID,
+) error {
+	rowByRef := make(map[string]reporting.ExportCSVRow, len(rows))
+	for _, row := range rows {
+		if row.ImportRef != "" {
+			rowByRef[row.ImportRef] = row
+		}
+	}
+	entityByRef := make(map[string]repo.EntityOut, len(rows))
+	getByRef := func(ref string) (repo.EntityOut, error) {
+		if ent, ok := entityByRef[ref]; ok {
+			return ent, nil
+		}
+		ent, err := svc.repo.Entities.GetByRef(ctx, gid, ref)
+		if err != nil {
+			return repo.EntityOut{}, err
+		}
+		entityByRef[ref] = ent
+		return ent, nil
+	}
+
 	for i := range rows {
 		row := rows[i]
 		if row.ImportRef == "" || row.ParentImportRef == "" {
 			continue
 		}
 
-		child, err := svc.repo.Entities.GetByRef(ctx, gid, row.ImportRef)
+		child, err := getByRef(row.ImportRef)
 		if err != nil {
 			return fmt.Errorf("error resolving child entity with ref %q: %w", row.ImportRef, err)
 		}
 
-		parent, err := svc.repo.Entities.GetByRef(ctx, gid, row.ParentImportRef)
+		parent, err := getByRef(row.ParentImportRef)
 		if err != nil {
 			return fmt.Errorf("error resolving parent entity with ref %q: %w", row.ParentImportRef, err)
 		}
@@ -575,12 +604,78 @@ func (svc *EntityService) patchCSVParentRefs(ctx context.Context, gid uuid.UUID,
 			return fmt.Errorf("invalid parent relationship: entity %q cannot be its own parent", row.ImportRef)
 		}
 
-		if err := svc.repo.Entities.Patch(ctx, gid, child.ID, repo.EntityPatch{ParentID: parent.ID}); err != nil {
+		patch := repo.EntityPatch{ParentID: parent.ID}
+		parentIsLocation := parent.EntityType != nil && parent.EntityType.IsLocation
+		if childLocID := rowLocationIDs[row.ImportRef]; childLocID != uuid.Nil && !parentIsLocation {
+			inheritedLocID, hasCycle := svc.resolveCSVInheritedLocation(ctx, gid, row, rowByRef, rowLocationIDs, getByRef)
+			if !hasCycle && childLocID != inheritedLocID {
+				patch.LocationID = childLocID
+			}
+		}
+
+		if err := svc.repo.Entities.Patch(ctx, gid, child.ID, patch); err != nil {
 			return fmt.Errorf("error setting the parent of entity with ref %q: %w", row.ImportRef, err)
 		}
 	}
 
 	return nil
+}
+
+// resolveCSVInheritedLocation finds the nearest location ancestor that row
+// would inherit from its CSV parent chain, ignoring intermediate item location
+// overrides. Returns hasCycle=true if the parent references loop so the caller
+// can let Patch report the placement-loop error.
+func (svc *EntityService) resolveCSVInheritedLocation(
+	ctx context.Context,
+	gid uuid.UUID,
+	row reporting.ExportCSVRow,
+	rowByRef map[string]reporting.ExportCSVRow,
+	rowLocationIDs map[string]uuid.UUID,
+	getByRef func(ref string) (repo.EntityOut, error),
+) (uuid.UUID, bool) {
+	seen := map[string]bool{row.ImportRef: true}
+	curRef := row.ParentImportRef
+	for curRef != "" {
+		if seen[curRef] {
+			return uuid.Nil, true
+		}
+		seen[curRef] = true
+
+		ent, err := getByRef(curRef)
+		if err != nil {
+			return uuid.Nil, false
+		}
+		if ent.EntityType != nil && ent.EntityType.IsLocation {
+			return ent.ID, false
+		}
+		if pr, ok := rowByRef[curRef]; ok {
+			if pr.ParentImportRef != "" {
+				curRef = pr.ParentImportRef
+				continue
+			}
+			return rowLocationIDs[curRef], false
+		}
+
+		// Parent is not part of this CSV; walk its persisted parent chain.
+		cur := ent
+		visited := map[uuid.UUID]bool{}
+		for !visited[cur.ID] {
+			visited[cur.ID] = true
+			if cur.EntityType != nil && cur.EntityType.IsLocation {
+				return cur.ID, false
+			}
+			if cur.Parent == nil {
+				break
+			}
+			next, err := svc.repo.Entities.GetOneByGroup(ctx, gid, cur.Parent.ID)
+			if err != nil {
+				break
+			}
+			cur = next
+		}
+		return uuid.Nil, false
+	}
+	return uuid.Nil, false
 }
 
 func (svc *EntityService) ExportCSV(ctx context.Context, gid uuid.UUID, hbURL string) ([][]string, error) {
