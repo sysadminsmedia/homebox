@@ -571,37 +571,46 @@ func (svc *EntityService) patchCSVParentRefs(
 	rowLocationIDs map[string]uuid.UUID,
 ) error {
 	rowByRef := make(map[string]reporting.ExportCSVRow, len(rows))
+	needsPatch := false
 	for _, row := range rows {
 		if row.ImportRef != "" {
 			rowByRef[row.ImportRef] = row
+			if row.ParentImportRef != "" {
+				needsPatch = true
+			}
 		}
 	}
-	entityByRef := make(map[string]repo.EntityOut, len(rows))
-	entityByID := make(map[uuid.UUID]repo.EntityOut, len(rows))
+	if !needsPatch {
+		return nil
+	}
+
+	// Load the group's raw parent/type graph in a single query. GetAll eager-
+	// loads Parent and EntityType without calling resolveEntityLocation per row,
+	// avoiding O(N * depth) ancestor queries when walking omitted intermediates.
+	allEntities, err := svc.repo.Entities.GetAll(ctx, gid)
+	if err != nil {
+		return err
+	}
+	entityByRef := make(map[string]repo.EntityOut, len(allEntities))
+	entityByID := make(map[uuid.UUID]repo.EntityOut, len(allEntities))
+	for _, ent := range allEntities {
+		entityByID[ent.ID] = ent
+		if ent.ImportRef != "" {
+			entityByRef[ent.ImportRef] = ent
+		}
+	}
 	memo := make(map[uuid.UUID]inheritedLocResult, len(rows))
 	getByRef := func(ref string) (repo.EntityOut, error) {
-		if ent, ok := entityByRef[ref]; ok {
-			return ent, nil
+		ent, ok := entityByRef[ref]
+		if !ok {
+			return repo.EntityOut{}, ErrNotFound
 		}
-		ent, err := svc.repo.Entities.GetByRef(ctx, gid, ref)
-		if err != nil {
-			return repo.EntityOut{}, err
-		}
-		entityByRef[ref] = ent
-		entityByID[ent.ID] = ent
 		return ent, nil
 	}
 	getByID := func(id uuid.UUID) (repo.EntityOut, error) {
-		if ent, ok := entityByID[id]; ok {
-			return ent, nil
-		}
-		ent, err := svc.repo.Entities.GetOneByGroup(ctx, gid, id)
-		if err != nil {
-			return repo.EntityOut{}, err
-		}
-		entityByID[id] = ent
-		if ent.ImportRef != "" {
-			entityByRef[ent.ImportRef] = ent
+		ent, ok := entityByID[id]
+		if !ok {
+			return repo.EntityOut{}, ErrNotFound
 		}
 		return ent, nil
 	}
