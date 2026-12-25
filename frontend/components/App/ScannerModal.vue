@@ -59,7 +59,7 @@
         </div>
         <div class="mt-4 flex items-stretch gap-2">
           <Select v-model="selectedSource">
-            <SelectTrigger class="h-auto min-w-0 flex-1" :aria-label="t('scanner.select_video_source')">
+            <SelectTrigger class="min-w-0 flex-1" :aria-label="t('scanner.select_video_source')">
               <SelectValue :placeholder="t('scanner.select_video_source')" />
             </SelectTrigger>
             <SelectContent>
@@ -68,7 +68,7 @@
               </SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" class="shrink-0" @click="openArMode">
+          <Button variant="outline" class="h-auto shrink-0" @click="openArMode">
             <MdiCameraOutline class="mr-2" />
             {{ t("scanner_ar.ar_mode") }}
           </Button>
