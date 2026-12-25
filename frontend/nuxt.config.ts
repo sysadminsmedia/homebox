@@ -82,7 +82,9 @@ export default defineNuxtConfig({
       runtimeCaching: [
         {
           // Diagnostics probes carry `_probe` and must see the network, never the cache.
-          urlPattern: /\/api\/v\d+(?![^#]*[?&]_probe=)/,
+          // Nor is the coverage report cached: the cache is keyed by URL alone, so it
+          // would show one collection's totals under another.
+          urlPattern: /\/api\/v\d+(?!\d|\/coverage|[^#]*[?&]_probe=)/,
           handler: "NetworkFirst",
           method: "GET",
           options: {

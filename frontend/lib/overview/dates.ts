@@ -18,3 +18,8 @@ export function daysBetween(from: string, to: string): number | null {
   const utc = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   return Math.round((utc(b) - utc(a)) / 86_400_000);
 }
+
+/** Milliseconds from now to the next local midnight. */
+export function msUntilTomorrow(now: Date): number {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
+}

@@ -10,7 +10,10 @@ export function useCoverage() {
   const money = shallowRef<(value: number) => string>(value => String(value));
   const { today, refresh: refreshToday } = useToday();
 
+  let latest = 0;
+
   async function load() {
+    const attempt = ++latest;
     // Not awaited: a failure to format must not stop the list. It is asked for
     // on every load so that a retry picks up the currency too.
     useFormatCurrency().then(
@@ -20,11 +23,13 @@ export function useCoverage() {
     refreshToday();
     try {
       const { data, error } = await api.coverage.get();
+      // A slow earlier load must not overwrite a newer one.
+      if (attempt !== latest) return;
       failed.value = !!error;
       if (!error) items.value = data.items;
     } catch {
       // The request itself rejects when the server cannot be reached.
-      failed.value = true;
+      if (attempt === latest) failed.value = true;
     }
   }
 
