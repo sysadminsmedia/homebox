@@ -19,6 +19,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeychallenge"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeycredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
@@ -37,6 +39,8 @@ type UserQuery struct {
 	withPasswordResetTokens  *PasswordResetTokensQuery
 	withAPIKeys              *APIKeyQuery
 	withFederatedCredentials *FederatedCredentialQuery
+	withPasskeyCredentials   *PasskeyCredentialQuery
+	withPasskeyChallenges    *PasskeyChallengeQuery
 	withNotifiers            *NotifierQuery
 	withLabelTemplates       *LabelTemplateQuery
 	withUserGroups           *UserGroupQuery
@@ -179,6 +183,50 @@ func (_q *UserQuery) QueryFederatedCredentials() *FederatedCredentialQuery {
 			sqlgraph.From(user.Table, user.FieldID, selector),
 			sqlgraph.To(federatedcredential.Table, federatedcredential.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, user.FederatedCredentialsTable, user.FederatedCredentialsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryPasskeyCredentials chains the current query on the "passkey_credentials" edge.
+func (_q *UserQuery) QueryPasskeyCredentials() *PasskeyCredentialQuery {
+	query := (&PasskeyCredentialClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(passkeycredential.Table, passkeycredential.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.PasskeyCredentialsTable, user.PasskeyCredentialsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryPasskeyChallenges chains the current query on the "passkey_challenges" edge.
+func (_q *UserQuery) QueryPasskeyChallenges() *PasskeyChallengeQuery {
+	query := (&PasskeyChallengeClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(passkeychallenge.Table, passkeychallenge.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.PasskeyChallengesTable, user.PasskeyChallengesColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -449,6 +497,8 @@ func (_q *UserQuery) Clone() *UserQuery {
 		withPasswordResetTokens:  _q.withPasswordResetTokens.Clone(),
 		withAPIKeys:              _q.withAPIKeys.Clone(),
 		withFederatedCredentials: _q.withFederatedCredentials.Clone(),
+		withPasskeyCredentials:   _q.withPasskeyCredentials.Clone(),
+		withPasskeyChallenges:    _q.withPasskeyChallenges.Clone(),
 		withNotifiers:            _q.withNotifiers.Clone(),
 		withLabelTemplates:       _q.withLabelTemplates.Clone(),
 		withUserGroups:           _q.withUserGroups.Clone(),
@@ -510,6 +560,28 @@ func (_q *UserQuery) WithFederatedCredentials(opts ...func(*FederatedCredentialQ
 		opt(query)
 	}
 	_q.withFederatedCredentials = query
+	return _q
+}
+
+// WithPasskeyCredentials tells the query-builder to eager-load the nodes that are connected to
+// the "passkey_credentials" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithPasskeyCredentials(opts ...func(*PasskeyCredentialQuery)) *UserQuery {
+	query := (&PasskeyCredentialClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPasskeyCredentials = query
+	return _q
+}
+
+// WithPasskeyChallenges tells the query-builder to eager-load the nodes that are connected to
+// the "passkey_challenges" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithPasskeyChallenges(opts ...func(*PasskeyChallengeQuery)) *UserQuery {
+	query := (&PasskeyChallengeClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPasskeyChallenges = query
 	return _q
 }
 
@@ -624,12 +696,14 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [8]bool{
+		loadedTypes = [10]bool{
 			_q.withGroups != nil,
 			_q.withAuthTokens != nil,
 			_q.withPasswordResetTokens != nil,
 			_q.withAPIKeys != nil,
 			_q.withFederatedCredentials != nil,
+			_q.withPasskeyCredentials != nil,
+			_q.withPasskeyChallenges != nil,
 			_q.withNotifiers != nil,
 			_q.withLabelTemplates != nil,
 			_q.withUserGroups != nil,
@@ -689,6 +763,22 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			func(n *User, e *FederatedCredential) {
 				n.Edges.FederatedCredentials = append(n.Edges.FederatedCredentials, e)
 			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPasskeyCredentials; query != nil {
+		if err := _q.loadPasskeyCredentials(ctx, query, nodes,
+			func(n *User) { n.Edges.PasskeyCredentials = []*PasskeyCredential{} },
+			func(n *User, e *PasskeyCredential) {
+				n.Edges.PasskeyCredentials = append(n.Edges.PasskeyCredentials, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPasskeyChallenges; query != nil {
+		if err := _q.loadPasskeyChallenges(ctx, query, nodes,
+			func(n *User) { n.Edges.PasskeyChallenges = []*PasskeyChallenge{} },
+			func(n *User, e *PasskeyChallenge) { n.Edges.PasskeyChallenges = append(n.Edges.PasskeyChallenges, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -893,6 +983,69 @@ func (_q *UserQuery) loadFederatedCredentials(ctx context.Context, query *Federa
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadPasskeyCredentials(ctx context.Context, query *PasskeyCredentialQuery, nodes []*User, init func(*User), assign func(*User, *PasskeyCredential)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(passkeycredential.FieldUserID)
+	}
+	query.Where(predicate.PasskeyCredential(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.PasskeyCredentialsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadPasskeyChallenges(ctx context.Context, query *PasskeyChallengeQuery, nodes []*User, init func(*User), assign func(*User, *PasskeyChallenge)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(passkeychallenge.FieldUserID)
+	}
+	query.Where(predicate.PasskeyChallenge(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.PasskeyChallengesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "user_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

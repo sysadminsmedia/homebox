@@ -175,6 +175,7 @@ describe("templates lifecycle (create, update, delete)", () => {
       textValue: "28577464",
       numberValue: 0,
       booleanValue: false,
+      timeValue: "",
     };
     const importedCollision = {
       ...importedField,

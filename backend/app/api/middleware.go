@@ -18,7 +18,9 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
+	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/hasher"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/set"
 
 	"github.com/google/uuid"
@@ -371,6 +373,49 @@ func (a *app) mwDenyWorkloadIdentity(next errchain.Handler) errchain.Handler {
 	})
 }
 
+// mwRequireInteractiveSession refuses API keys (and workload identity tokens,
+// which also set IsAPIKeyAuth). Passkey management requires a genuine
+// unexpired RoleUser session cookie/token so a leaked static API key cannot
+// register a permanent authenticator.
+//
+// WARNING: This middleware _MUST_ be called after mwAuthToken.
+func (a *app) mwRequireInteractiveSession(next errchain.Handler) errchain.Handler {
+	return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+		if services.IsAPIKeyAuth(r.Context()) || services.IsWorkloadIdentityAuth(r.Context()) {
+			return validate.NewRequestError(errors.New("an interactive session is required for passkey management"), http.StatusForbidden)
+		}
+		return next.ServeHTTP(w, r)
+	})
+}
+
+func (a *app) mwCSRFOriginCheck(requireJSON bool) errchain.Middleware {
+	originFn := func(r *http.Request) string {
+		return httputil.CanonicalRequestOrigin(r, a.conf.Options.Hostname, a.conf.Options.TrustProxy)
+	}
+	return func(next errchain.Handler) errchain.Handler {
+		return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+			if !mid.CheckSameOrigin(w, r, originFn, requireJSON) {
+				return nil
+			}
+			return next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func (a *app) mwPasskeyLoginBeginLimit(next errchain.Handler) errchain.Handler {
+	if a.passkeyLoginBeginLimiter == nil || !a.conf.Auth.RateLimit.Enabled {
+		return next
+	}
+	return a.passkeyLoginBeginLimiter.middleware(next)
+}
+
+func (a *app) mwPasskeyRegBeginLimit(next errchain.Handler) errchain.Handler {
+	if a.passkeyRegBeginLimiter == nil || !a.conf.Auth.RateLimit.Enabled {
+		return next
+	}
+	return a.passkeyRegBeginLimiter.middleware(next)
+}
+
 // mwTenant is a middleware that will parse the X-Tenant header and validate the user has access
 // to the requested tenant. If no header is provided, the user's default group is used.
 //
@@ -654,20 +699,6 @@ func (l *authRateLimiter) shouldAllow(key string, now time.Time) (time.Duration,
 		return time.Until(attempt.lockedUntil), false
 	}
 
-	return 0, true
-}
-
-// reserve is shouldAllow and a recorded failure in one atomic step, for callers
-// that must not let concurrent attempts all pass the check before any of them is
-// recorded. A successful attempt is cleared with record(key, now, true).
-func (l *authRateLimiter) reserve(key string, now time.Time) (time.Duration, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if attempt, ok := l.state[key]; ok && now.Sub(attempt.lastAttempt) <= l.cfg.Window && now.Before(attempt.lockedUntil) {
-		return attempt.lockedUntil.Sub(now), false
-	}
-	l.recordFailureLocked(key, now)
 	return 0, true
 }
 

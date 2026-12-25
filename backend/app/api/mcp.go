@@ -19,26 +19,11 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/tools"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/hasher"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 )
 
 type homeboxOAuthAuthenticator struct {
 	app *app
-}
-
-func (h homeboxOAuthAuthenticator) Login(ctx context.Context, email, password string) (string, error) {
-	detail, err := h.app.services.User.Login(ctx, email, password, true)
-	if err != nil {
-		return "", err
-	}
-	// The session just created is the grant's own. Drop the unused attachment
-	// token and let the session outlive the refresh token.
-	if err := h.app.repos.AuthTokens.DeleteToken(ctx, hasher.HashToken(detail.AttachmentToken)); err != nil {
-		log.Warn().Err(err).Msg("failed to delete unused MCP attachment token")
-	}
-	if _, err := h.RenewSession(ctx, detail.Raw); err != nil {
-		return "", err
-	}
-	return detail.Raw, nil
 }
 
 func (h homeboxOAuthAuthenticator) NewGrantSession(ctx context.Context, cookieToken string) (string, error) {
@@ -75,8 +60,9 @@ func (h homeboxOAuthAuthenticator) SessionFromRequest(ctx context.Context, cooki
 		return nil, false
 	}
 	return &oauth.SessionUser{
-		Email: usr.Email,
-		Token: cookieToken,
+		UserID: usr.ID,
+		Email:  usr.Email,
+		Token:  cookieToken,
 	}, true
 }
 
@@ -152,16 +138,10 @@ func (a *app) mcpBaseURL(r *http.Request) string {
 }
 
 func (a *app) mcpIsSecure(r *http.Request) bool {
-	if r.TLS != nil {
-		return true
-	}
-	if a.conf.Options.TrustProxy {
-		return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-	}
-	return false
+	return httputil.IsSecureRequest(r, false, a.conf.Options.Hostname, a.conf.Options.TrustProxy)
 }
 
-func (a *app) mountMCPRoutes(r *chi.Mux) {
+func (a *app) mountMCPRoutes(r *chi.Mux, oidcInitialized bool) {
 	if !a.conf.MCP.Enabled {
 		return
 	}
@@ -181,7 +161,7 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 		AppBase:          base,
 		ResourceName:     "Homebox",
 		AllowLocalLogin:  a.conf.Options.AllowLocalLogin,
-		OIDCEnabled:      a.conf.OIDC.Enabled,
+		OIDCEnabled:      a.conf.OIDC.Enabled && oidcInitialized,
 		OIDCAutoRedirect: a.conf.OIDC.AutoRedirect,
 		OIDCButtonText:   a.conf.OIDC.ButtonText,
 		BaseURL:          a.mcpBaseURL,
@@ -193,10 +173,9 @@ func (a *app) mountMCPRoutes(r *chi.Mux) {
 			}
 			return cookies.Token
 		},
-		ClientIP:     a.mcpClientIP,
-		ReserveLogin: a.mcpReserveLogin,
-		Auth:         homeboxOAuthAuthenticator{app: a},
-		Provider:     provider,
+		ClientIP: a.mcpClientIP,
+		Auth:     homeboxOAuthAuthenticator{app: a},
+		Provider: provider,
 	})
 
 	var toolLimiter *mcpToolRateLimiter
@@ -273,26 +252,6 @@ type mcpClientIPKey struct{}
 
 func (a *app) mcpClientIP(r *http.Request) string {
 	return extractClientIP(r, a.conf.Options.TrustProxy)
-}
-
-// mcpReserveLogin counts an MCP sign-in against the same budget as the REST
-// login route. The attempt is recorded as a failure up front, so concurrent
-// guesses cannot all pass, and cleared again on success.
-func (a *app) mcpReserveLogin(r *http.Request) (func(bool), time.Duration, bool) {
-	limiter := a.authLimiter
-	if limiter == nil || !limiter.cfg.Enabled {
-		return func(bool) {}, 0, true
-	}
-	key := a.mcpClientIP(r) + "|" + strings.TrimRight(a.conf.Web.AppBase, "/") + prefix + "/v1/users/login"
-	now := limiter.nowFn()
-	if retryAfter, allowed := limiter.reserve(key, now); !allowed {
-		return nil, retryAfter, false
-	}
-	return func(success bool) {
-		if success {
-			limiter.record(key, now, true)
-		}
-	}, 0, true
 }
 
 func (a *app) mcpRegisterAttempt(ctx context.Context) error {

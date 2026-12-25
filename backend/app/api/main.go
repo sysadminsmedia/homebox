@@ -206,6 +206,7 @@ func run(cfg *config.Config) error {
 		services.WithExportPlumbing(app.bus, app.db, cfg.Storage, cfg.Database.PubSubConnString, sqlDialect),
 		services.WithMailer(&app.mailer),
 		services.WithWorkloadIdentity(cfg.Auth.WorkloadIdentity),
+		services.WithPasskeysConfig(cfg.Auth.Passkeys, cfg.Options, cfg.OIDC),
 	)
 
 	if cfg.Auth.WorkloadIdentity.Enabled() {
