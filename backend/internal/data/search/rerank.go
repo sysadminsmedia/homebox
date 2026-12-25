@@ -17,15 +17,17 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 )
 
-// Optional standard Cohere-compatible cross-encoder reranking. No new remote
-// destination is contacted by default; local adapters can host a reranker.
+// Cohere-compatible cross-encoder reranking. The experimental OpenRouter
+// profile uses the same configured inference service with privacy routing.
 type rerankClient struct {
 	url, model, key string
 	minScore        float64
+	openRouter      bool
 	client          *http.Client
 }
 
 func newRerankClient(c config.EmbeddingConf) *rerankClient {
+	c = c.EffectiveRerank()
 	if !c.RobustSearch() || c.RobustRerankEndpoint == "" {
 		return nil
 	}
@@ -40,10 +42,23 @@ func newRerankClient(c config.EmbeddingConf) *rerankClient {
 		transport.DialContext = dialer.DialContext
 		transport.Proxy = func(*http.Request) (*url.URL, error) { return nil, nil }
 	}
-	return &rerankClient{url: c.RobustRerankEndpoint, model: c.RobustRerankModel, key: c.RobustRerankAPIKey, minScore: c.RobustRerankMinScore, client: client}
+	return &rerankClient{url: c.RobustRerankEndpoint, model: c.RobustRerankModel, key: c.RobustRerankAPIKey, minScore: c.RobustRerankMinScore, openRouter: c.RobustRerankEndpoint == config.OpenRouterRerankEndpoint, client: client}
 }
 
 const rerankWindow = 40
+
+type rerankProviderPrivacy struct {
+	DataCollection string `json:"data_collection"`
+	ZDR            bool   `json:"zdr"`
+}
+
+type rerankRequest struct {
+	Model     string                 `json:"model"`
+	Query     string                 `json:"query"`
+	Documents []string               `json:"documents"`
+	TopN      int                    `json:"top_n"`
+	Provider  *rerankProviderPrivacy `json:"provider,omitempty"`
+}
 
 func (c *rerankClient) rank(ctx context.Context, query string, ids []uuid.UUID, docs map[uuid.UUID]experimentalDoc) ([]uuid.UUID, error) {
 	query = boundedText(query, 2048)
@@ -55,12 +70,10 @@ func (c *rerankClient) rank(ctx context.Context, query string, ids []uuid.UUID, 
 	for j, id := range ids[:n] {
 		documents[j] = boundedText(docs[id].rich(), 4096)
 	}
-	request := struct {
-		Model     string   `json:"model"`
-		Query     string   `json:"query"`
-		Documents []string `json:"documents"`
-		TopN      int      `json:"top_n"`
-	}{c.model, query, documents, n}
+	request := rerankRequest{Model: c.model, Query: query, Documents: documents, TopN: n}
+	if c.openRouter {
+		request.Provider = &rerankProviderPrivacy{DataCollection: "deny", ZDR: true}
+	}
 	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err

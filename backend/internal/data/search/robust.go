@@ -479,12 +479,23 @@ func kindEvidence(kind string, row *ent.Entity) float64 {
 		return 0
 	}
 	if oneOf(n, rule.negative...) {
+		// A device named "Camera with Lens" is a device bundle, not an
+		// accessory. Only recognize a positive head that is itself a device.
+		if deviceBundle(kind, row.Name, rule) {
+			return 1
+		}
 		return rule.negativeScore
 	}
 	if oneOf(n, rule.positive...) {
 		return 1
 	}
 	return 0
+}
+
+func deviceBundle(kind, name string, rule objectClass) bool {
+	head := accessoryHead(name)
+	return hasAccessoryModifier(kind, name) && oneOf(head, rule.positive...) &&
+		explicitAccessoryKind(kind, head) == kind && !oneOf(head, rule.negative...)
 }
 
 // Do not confuse a product with its empty packaging or documentation.
@@ -504,8 +515,11 @@ func accessoryEvidence(accessory, name string) float64 {
 		if existingPackaging(n) {
 			return -1
 		}
-		if termSet(name)[accessory] {
+		if termSet(accessoryHead(name))[accessory] {
 			return 1
+		}
+		if termSet(name)[accessory] {
+			return -1 // included in a device bundle, not a standalone accessory
 		}
 	}
 	return 0

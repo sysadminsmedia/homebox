@@ -313,6 +313,7 @@ func TestRobustAccessoryModifiersAndPackaging(t *testing.T) {
 		return row
 	}
 	camera := add("Compact Camera")
+	bundle := add("Canon Camera with Lens")
 	lens := add("Canon Camera Lens")
 	box := add("Camera Lens Empty Box")
 	manual := add("Camera Lens Operating Manual")
@@ -325,7 +326,8 @@ func TestRobustAccessoryModifiersAndPackaging(t *testing.T) {
 		_, ids, err := e.RankEligible(ctx, g.ID, query, nil)
 		require.NoError(t, err)
 		require.NotEmpty(t, ids, query)
-		require.Equal(t, camera.ID, ids[0], query)
+		require.Contains(t, ids, camera.ID, query)
+		require.Contains(t, ids, bundle.ID, query)
 		require.NotContains(t, ids, lens.ID, query)
 	}
 	for _, query := range []string{"camera lens", "lens for camera"} {
@@ -333,6 +335,7 @@ func TestRobustAccessoryModifiersAndPackaging(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, ids, query)
 		require.Equal(t, lens.ID, ids[0], query)
+		require.NotContains(t, ids, bundle.ID, query)
 		require.NotContains(t, ids, box.ID, query)
 		require.NotContains(t, ids, manual.ID, query)
 	}
@@ -342,4 +345,32 @@ func TestRobustAccessoryModifiersAndPackaging(t *testing.T) {
 		require.NotEmpty(t, ids, query)
 		require.Equal(t, id, ids[0], query)
 	}
+}
+
+type rerankRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f rerankRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestRobustOpenRouterRerankRequestPrivacy(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	client := newRerankClient(config.EmbeddingConf{Provider: "openrouter", Experimental: true, APIKey: "test-key"})
+	require.NotNil(t, client)
+	client.client.Transport = rerankRoundTripper(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, config.OpenRouterRerankEndpoint, r.URL.String())
+		require.Equal(t, "Bearer test-key", r.Header.Get("Authorization"))
+		var body rerankRequest
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Equal(t, config.OpenRouterRerankModel, body.Model)
+		require.Equal(t, 2, body.TopN)
+		require.Equal(t, "camera lens", body.Query)
+		require.Equal(t, &rerankProviderPrivacy{DataCollection: "deny", ZDR: true}, body.Provider)
+		rec := httptest.NewRecorder()
+		_, _ = rec.WriteString(`{"results":[{"index":1,"relevance_score":0.9},{"index":0,"relevance_score":0.1}]}`)
+		return rec.Result(), nil
+	})
+	ids, err := client.rank(context.Background(), "camera lens", []uuid.UUID{a, b}, map[uuid.UUID]experimentalDoc{a: {identity: "Unrelated"}, b: {identity: "Lens"}})
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{b, a}, ids)
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testProviderOpenAI = "openai"
+
 func Test_SearchConf_Defaults(t *testing.T) {
 	var cfg Config
 	_, err := conf.Parse("HBOXTEST", &cfg)
@@ -105,9 +107,21 @@ func Test_EmbeddingConf_Validate(t *testing.T) {
 		{"valid openrouter", func(_ *EmbeddingConf) {}, false},
 		{"valid cloudflare", func(c *EmbeddingConf) { c.Provider = "cloudflare"; c.AccountID = "acct-1" }, false},
 		{"cloudflare missing account_id", func(c *EmbeddingConf) { c.Provider = "cloudflare" }, true},
-		{"valid openai local http no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://127.0.0.1:11434/v1"; c.APIKey = "" }, false},
-		{"valid openai localhost no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://localhost:11434/v1"; c.APIKey = "" }, false},
-		{"valid openai docker service no key", func(c *EmbeddingConf) { c.Provider = "openai"; c.BaseURL = "http://ollama:11434/v1"; c.APIKey = "" }, false},
+		{"valid openai local http no key", func(c *EmbeddingConf) {
+			c.Provider = testProviderOpenAI
+			c.BaseURL = "http://127.0.0.1:11434/v1"
+			c.APIKey = ""
+		}, false},
+		{"valid openai localhost no key", func(c *EmbeddingConf) {
+			c.Provider = testProviderOpenAI
+			c.BaseURL = "http://localhost:11434/v1"
+			c.APIKey = ""
+		}, false},
+		{"valid openai docker service no key", func(c *EmbeddingConf) {
+			c.Provider = testProviderOpenAI
+			c.BaseURL = "http://ollama:11434/v1"
+			c.APIKey = ""
+		}, false},
 		{"https missing hostname rejected", func(c *EmbeddingConf) { c.BaseURL = "https:///v1" }, true},
 		{"base_url embedded credentials rejected", func(c *EmbeddingConf) { c.BaseURL = "https://user:pass@example.com/v1" }, true},
 		{"base_url query rejected", func(c *EmbeddingConf) { c.BaseURL = "https://example.com/v1?foo=bar" }, true},
@@ -152,7 +166,7 @@ func TestRobustRerankerConfigAndPrivacy(t *testing.T) {
 	_, err := conf.Parse("HBOXTEST", &cfg)
 	require.NoError(t, err)
 	c := cfg.Search.Embedding
-	c.Provider = "openai"
+	c.Provider = testProviderOpenAI
 	c.BaseURL = "http://localhost:11434/v1"
 	c.Experimental = true
 	c.ExperimentalStrategy = "recommended"
@@ -187,4 +201,43 @@ func TestExperimentalSearchUsesImprovedRankingByDefault(t *testing.T) {
 		require.True(t, c.RecommendedSearch())
 	}
 	require.False(t, (EmbeddingConf{Experimental: true, ExperimentalStrategy: "legacy"}).RobustSearch())
+}
+
+func TestRobustOpenRouterRerankDefaults(t *testing.T) {
+	var cfg Config
+	_, err := conf.Parse("HBOXTEST", &cfg)
+	require.NoError(t, err)
+	c := cfg.Search.Embedding
+	c.Experimental = true
+	c.APIKey = "embedding-key"
+	eff := c.EffectiveRerank()
+	require.Equal(t, OpenRouterRerankEndpoint, eff.RobustRerankEndpoint)
+	require.Equal(t, OpenRouterRerankModel, eff.RobustRerankModel)
+	require.Equal(t, c.APIKey, eff.RobustRerankAPIKey)
+	require.True(t, eff.RobustRerankAllowRemote)
+	require.NoError(t, eff.Validate())
+	require.Empty(t, c.RobustRerankEndpoint, "do not modify original config")
+	c.RobustRerankModel = "custom/reranker"
+	c.RobustRerankAPIKey = "dedicated-key"
+	eff = c.EffectiveRerank()
+	require.Equal(t, "custom/reranker", eff.RobustRerankModel)
+	require.Equal(t, "dedicated-key", eff.RobustRerankAPIKey)
+	for _, mutate := range []func(*EmbeddingConf){
+		func(c *EmbeddingConf) { c.Experimental = false },
+		func(c *EmbeddingConf) { c.ExperimentalStrategy = "legacy" },
+		func(c *EmbeddingConf) { c.RobustRerankDisableAuto = true },
+		func(c *EmbeddingConf) { c.Provider = testProviderOpenAI },
+		func(c *EmbeddingConf) { c.BaseURL = "https://example.test/v1" },
+		func(c *EmbeddingConf) { c.APIKey = ""; c.RobustRerankAPIKey = "" },
+	} {
+		copy := c
+		mutate(&copy)
+		require.Empty(t, copy.EffectiveRerank().RobustRerankEndpoint)
+	}
+	c.RobustRerankEndpoint = "http://localhost:8990/rerank"
+	c.RobustRerankAPIKey = ""
+	eff = c.EffectiveRerank()
+	require.Equal(t, c.RobustRerankEndpoint, eff.RobustRerankEndpoint)
+	require.Empty(t, eff.RobustRerankAPIKey, "never reuse embedding key for a custom endpoint")
+	require.False(t, eff.RobustRerankAllowRemote)
 }

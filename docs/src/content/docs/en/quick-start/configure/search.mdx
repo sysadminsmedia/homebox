@@ -481,11 +481,25 @@ identifier and quoted queries take the local route first.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ENDPOINT | empty | Optional full HTTP(S) rerank URL; no request when unset |
-| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MODEL | empty | Required model name for configured endpoint |
-| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_API_KEY | empty | Optional bearer token, redacted in configuration output |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_DISABLE_AUTO | false | Disable automatic OpenRouter reranking; explicit endpoints remain available |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ENDPOINT | automatic for standard OpenRouter | Optional full HTTP(S) rerank URL; overrides automatic setup |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MODEL | cohere/rerank-5-fast on OpenRouter | Override model; required for an explicit endpoint |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_API_KEY | embedding key for automatic OpenRouter | Optional separate bearer token, redacted in configuration output |
 | HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ALLOW_REMOTE | false | Explicit permission to send sanitized queries/documents to a public HTTPS service |
 | HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MIN_SCORE | 0 | Optional calibrated rejection threshold in [0,1]; positive thresholds return only reranker-evaluated passing candidates |
+
+With the current experimental mode and standard OpenRouter embedding endpoint
+configured, the reranker automatically uses `https://openrouter.ai/api/v1/rerank`
+and `cohere/rerank-5-fast`, reusing the embedding API key unless a dedicated
+reranker key is specified. The same service receives sanitized candidate
+documents with `provider.data_collection: "deny"` and `provider.zdr: true`.
+This adds paid inference per natural-language query. Set
+`HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_DISABLE_AUTO=true` to opt out, or set
+`HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MODEL` to override the default model.
+Automatic configuration is not applied to a custom embedding base URL,
+other providers, legacy mode, or keyless configurations. Explicit rerank
+URLs override the default and do not inherit embedding credentials; their
+remote-consent rules remain unchanged.
 
 The request is `{"model":"…","query":"…","documents":["…"],"top_n":40}` (with
 `top_n` equal to the actual candidate count). Return all evaluated indexes as
@@ -493,8 +507,8 @@ The request is `{"model":"…","query":"…","documents":["…"],"top_n":40}` (w
 normalized to [0,1]. Incomplete, oversized, malformed, duplicate-index, failed
 or timed-out responses fall back to the local ranking. Endpoints must be
 local/private by default; DNS resolution is verified at connection time,
-redirects disabled, and proxy bypassed in local-only mode. Public endpoints
-require explicit opt-in and HTTPS. Use a trusted provider and calibrate its
+redirects disabled, and proxy bypassed in local-only mode. Custom public endpoints
+require explicit opt-in and HTTPS. The automatic OpenRouter default uses the existing configured service over HTTPS. Use a trusted provider and calibrate its
 scores before enabling rejection.
 
 For MCP clients, `items_list` and `inventory_query` share the ranked engine

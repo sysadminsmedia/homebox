@@ -157,6 +157,9 @@ type SearchConf struct {
 
 const httpsScheme = "https"
 
+const OpenRouterRerankEndpoint = "https://openrouter.ai/api/v1/rerank"
+const OpenRouterRerankModel = "cohere/rerank-5-fast"
+
 // EmbeddingConf configures vector search when SearchConf.Driver is "embedding".
 // Defaults for BaseURL, Model, Dimensions, BatchSize, and MinScore are filled
 // per provider when omitted or left at their sentinel values.
@@ -180,6 +183,7 @@ type EmbeddingConf struct {
 	Hybrid                  bool    `yaml:"hybrid"                     conf:"default:true"`
 	Experimental            bool    `yaml:"experimental"               conf:"default:false"`
 	ExperimentalStrategy    string  `yaml:"experimental_strategy"      conf:"default:recommended"`
+	RobustRerankDisableAuto bool    `yaml:"robust_rerank_disable_auto" conf:"default:false"`
 	RobustRerankEndpoint    string  `yaml:"robust_rerank_endpoint"`
 	RobustRerankModel       string  `yaml:"robust_rerank_model"`
 	RobustRerankAPIKey      string  `yaml:"robust_rerank_api_key"`
@@ -232,6 +236,33 @@ func (c EmbeddingConf) GeminiKey() string {
 	}
 	return ""
 }
+
+// EffectiveRerank resolves the experimental OpenRouter default only for the
+// standard embedding endpoint and a configured key. Custom endpoints keep
+// their independent credentials and remote-data permission.
+func (c EmbeddingConf) EffectiveRerank() EmbeddingConf {
+	if !c.RobustSearch() || c.RobustRerankDisableAuto || c.RobustRerankEndpoint != "" ||
+		!strings.EqualFold(strings.TrimSpace(c.Provider), "openrouter") || strings.TrimSpace(c.BaseURL) != "" {
+		return c
+	}
+	key := strings.TrimSpace(c.RobustRerankAPIKey)
+	if key == "" {
+		key = strings.TrimSpace(c.APIKey)
+	}
+	if key == "" {
+		return c
+	}
+	c.RobustRerankEndpoint = OpenRouterRerankEndpoint
+	if strings.TrimSpace(c.RobustRerankModel) == "" {
+		c.RobustRerankModel = OpenRouterRerankModel
+	}
+	c.RobustRerankAPIKey = key
+	// This is the same explicitly configured inference service, never an
+	// arbitrary endpoint. All custom endpoints still require remote opt-in.
+	c.RobustRerankAllowRemote = true
+	return c
+}
+
 func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 	type alias EmbeddingConf
 	a := alias(c)
