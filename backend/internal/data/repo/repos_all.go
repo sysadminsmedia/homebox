@@ -15,6 +15,7 @@ type AllRepos struct {
 	PasswordResetTokens *PasswordResetTokenRepository
 	APIKeys             *APIKeyRepository
 	FederatedCreds      *FederatedCredentialRepository
+	Passkeys            *PasskeyRepository
 	Groups              *GroupRepository
 	Entities            *EntityRepository
 	EntityTypes         *EntityTypeRepository
@@ -41,6 +42,7 @@ func New(db *ent.Client, bus *eventbus.EventBus, storage config.Storage, pubSubC
 		PasswordResetTokens: &PasswordResetTokenRepository{db},
 		APIKeys:             NewAPIKeyRepository(db),
 		FederatedCreds:      NewFederatedCredentialRepository(db),
+		Passkeys:            NewPasskeyRepository(db),
 		Groups:              NewGroupRepository(db, attachments),
 		Entities:            &EntityRepository{db, bus, attachments, searchEngine},
 		EntityTypes:         &EntityTypeRepository{db, bus},

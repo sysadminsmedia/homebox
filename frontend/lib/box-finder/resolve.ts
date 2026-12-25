@@ -1,6 +1,8 @@
 import type { ItemsQuery } from "../api/classes/items";
 import type { EntityListResult, EntityOut, EntitySummary } from "../api/types/data-contracts";
-import { assetIdFromInput, emptyTarget, isBoxCodeField, normalizeAssetId, type BoxTarget } from "./target";
+import { readBoxCode } from "../box-code/fields";
+import { findByCodes } from "../box-code/match";
+import { assetIdFromInput, emptyTarget, normalizeAssetId, type BoxTarget } from "./target";
 
 /** What the user asked to find. */
 export type TargetRef =
@@ -29,7 +31,6 @@ export interface BoxFinderApi {
     get(id: string): Response<EntityOut>;
     getAll(query: ItemsQuery): Response<EntityListResult>;
     fields: {
-      getAll(): Response<string[]>;
       getAllValues(field: string): Response<string[]>;
     };
   };
@@ -58,15 +59,10 @@ export function targetFromRef(ref: TargetRef): BoxTarget {
   return target;
 }
 
-export function findBoxCode(entity: Pick<EntityOut, "fields">): string | null {
-  const field = entity.fields?.find(f => isBoxCodeField(f.name) && f.textValue.trim());
-  return field ? field.textValue.trim() : null;
-}
-
 /** The places an item may be looked for, most likely first. */
 export function originOptions(item: EntityOut, hasChildren: boolean): TargetRef[] {
   const options: TargetRef[] = [];
-  const code = findBoxCode(item);
+  const { code } = readBoxCode(item.fields);
   if (code) options.push({ type: "code", code });
 
   const container = item.locationId ? item.location : (item.parent ?? item.location);
@@ -111,6 +107,13 @@ function addIdentity(target: BoxTarget, entity: EntitySummary | EntityOut) {
   if (assetId && !target.assetIds.includes(assetId)) target.assetIds.push(assetId);
 }
 
+/** Records the codes a box's own labels may carry. */
+function addLabels(target: BoxTarget, entity: EntityOut) {
+  const { code, raw } = readBoxCode(entity.fields);
+  if (code && !target.codes.includes(code)) target.codes.push(code);
+  if (raw && !target.rawValues.includes(raw)) target.rawValues.push(raw);
+}
+
 /** Loads one entity used as a target: its identifiers and what it holds. */
 async function expandEntity(api: BoxFinderApi, id: string, target: BoxTarget) {
   const entity = await unwrap(api.items.get(id));
@@ -129,8 +132,7 @@ async function expandEntity(api: BoxFinderApi, id: string, target: BoxTarget) {
   }
 
   // A loose item tagged with a Box Code is in that box, not the box itself.
-  const code = findBoxCode(entity);
-  if (code && (isLocation || hasChildren) && !target.codes.includes(code)) target.codes.push(code);
+  if (isLocation || hasChildren) addLabels(target, entity);
 
   return { entity, contents, isContainer: isLocation || hasChildren };
 }
@@ -145,29 +147,13 @@ async function resolveAsset(api: BoxFinderApi, assetId: string, result: Resolved
   result.notFound = items.length === 0;
 }
 
-async function withBoxCode(api: BoxFinderApi, code: string) {
-  const wanted = code.toLowerCase();
-  const filters: string[] = [];
-  const names = (await unwrap(api.items.fields.getAll())).filter(isBoxCodeField);
-  for (const name of names) {
-    const values = await unwrap(api.items.fields.getAllValues(name));
-    for (const value of values) {
-      if (value.trim().toLowerCase() === wanted) filters.push(`${name}=${value}`);
-    }
-  }
-  if (filters.length === 0) return { items: [], locations: [] };
-
-  const [items, locations] = await Promise.all([
-    unwrap(api.items.getAll({ fields: filters })),
-    unwrap(api.items.getAll({ fields: filters, isLocation: true })),
-  ]);
-  return { items: items.items, locations: locations.items };
-}
+/** How many entries are read at once to learn the label values they record. */
+const READ_BATCH = 10;
 
 async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarget) {
-  const { items, locations } = await withBoxCode(api, code);
+  const found = await findByCodes(api.items, [code]);
 
-  if (items.length === 0 && locations.length === 0) {
+  if (found.length === 0) {
     // Only now may the text be an asset ID, so a numeric Box Code never drags
     // in an unrelated asset.
     const assetId = assetIdFromInput(code);
@@ -176,13 +162,21 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
     return;
   }
 
-  // Only locations are identified by their own labels: an item carrying the code
+  // Every entry records the label the box was scanned with.
+  const entries: EntityOut[] = [];
+  for (let start = 0; start < found.length; start += READ_BATCH) {
+    const batch = found.slice(start, start + READ_BATCH);
+    entries.push(...(await Promise.all(batch.map(entry => unwrap(api.items.get(entry.id))))));
+  }
+  entries.forEach(entry => addLabels(result.target, entry));
+
+  // Only locations are identified by their own links: an item carrying the code
   // is inside the box, so seeing its label elsewhere is not finding the box.
+  const locations = entries.filter(e => e.entityType?.isLocation);
   for (const location of locations) {
     addIdentity(result.target, location);
     result.containers.push(containerRef(location));
-    const entity = await unwrap(api.items.get(location.id));
-    result.contents.push(...(entity.children ?? []));
+    result.contents.push(...(location.children ?? []));
   }
   result.contents.push(
     ...(await inLocations(
@@ -191,6 +185,7 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
     ))
   );
 
+  const items = found.filter(e => !e.entityType?.isLocation);
   const children = await childItems(
     api,
     items.map(i => i.id)

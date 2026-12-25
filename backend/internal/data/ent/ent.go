@@ -28,6 +28,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeychallenge"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeycredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
@@ -110,6 +112,8 @@ func checkColumn(t, c string) error {
 			labeltemplate.Table:        labeltemplate.ValidColumn,
 			maintenanceentry.Table:     maintenanceentry.ValidColumn,
 			notifier.Table:             notifier.ValidColumn,
+			passkeychallenge.Table:     passkeychallenge.ValidColumn,
+			passkeycredential.Table:    passkeycredential.ValidColumn,
 			passwordresettokens.Table:  passwordresettokens.ValidColumn,
 			tag.Table:                  tag.ValidColumn,
 			templatefield.Table:        templatefield.ValidColumn,

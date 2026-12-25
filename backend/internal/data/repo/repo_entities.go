@@ -94,7 +94,7 @@ type (
 		TextValue    string     `json:"textValue"           validate:"max_bytes=500"`
 		NumberValue  int        `json:"numberValue"`
 		BooleanValue bool       `json:"booleanValue"`
-		TimeValue    *FieldTime `json:"timeValue,omitempty"`
+		TimeValue    *FieldTime `json:"timeValue,omitempty" swaggertype:"string"`
 	}
 
 	EntityCreate struct {

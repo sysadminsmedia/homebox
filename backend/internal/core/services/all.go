@@ -18,6 +18,7 @@ type AllServices struct {
 	Exports           *ExportService
 	Currencies        *currencies.CurrencyRegistry
 	WorkloadIdentity  *WorkloadIdentityService
+	Passkeys          *PasskeyService
 }
 
 type OptionsFunc func(*options)
@@ -33,6 +34,9 @@ type options struct {
 	dialect              string
 	mailer               *mailer.Mailer
 	workloadIdentity     config.WorkloadIdentityConf
+	passkeys             config.PasskeysConf
+	appOptions           config.Options
+	oidcConfig           config.OIDCConf
 }
 
 func WithAutoIncrementAssetID(v bool) func(*options) {
@@ -84,6 +88,15 @@ func WithWorkloadIdentity(cfg config.WorkloadIdentityConf) func(*options) {
 	}
 }
 
+// WithPasskeysConfig configures WebAuthn / passkey authentication.
+func WithPasskeysConfig(cfg config.PasskeysConf, appOpts config.Options, oidcCfg config.OIDCConf) func(*options) {
+	return func(o *options) {
+		o.passkeys = cfg
+		o.appOptions = appOpts
+		o.oidcConfig = oidcCfg
+	}
+}
+
 // defaultNotifierConf returns a NotifierConf with safe defaults matching the conf tags.
 // This ensures SSRF protections are enabled when WithNotifierConfig is not provided.
 func defaultNotifierConf() *config.NotifierConf {
@@ -116,8 +129,9 @@ func New(repos *repo.AllRepos, opts ...OptionsFunc) *AllServices {
 		opt(options)
 	}
 
+	userSvc := &UserService{repos: repos, mailer: options.mailer}
 	return &AllServices{
-		User:  &UserService{repos: repos, mailer: options.mailer},
+		User:  userSvc,
 		Group: &GroupService{repos},
 		Entities: &EntityService{
 			repo:                 repos,
@@ -138,5 +152,6 @@ func New(repos *repo.AllRepos, opts ...OptionsFunc) *AllServices {
 		},
 		Currencies:       currencies.NewCurrencyService(options.currencies),
 		WorkloadIdentity: NewWorkloadIdentityService(repos, options.workloadIdentity),
+		Passkeys:         NewPasskeyService(repos, userSvc, options.passkeys, options.appOptions, options.oidcConfig),
 	}
 }

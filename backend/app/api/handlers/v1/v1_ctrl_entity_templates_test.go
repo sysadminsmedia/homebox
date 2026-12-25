@@ -50,6 +50,19 @@ func TestMergeTemplateAndImportedFields(t *testing.T) {
 	assert.Equal(t, "Template Country", templateFields[1].TextValue, "merge must not mutate the template slice")
 }
 
+func TestMergeTemplateAndImportedFieldsReplacesBoxCodeOfAnyType(t *testing.T) {
+	templateFields := []repo.EntityFieldData{
+		{Type: "number", Name: "Box Code", NumberValue: 42},
+		{Type: "number", Name: "Box Code Raw Value", NumberValue: 7},
+	}
+	importedFields := []repo.EntityFieldData{
+		{Type: "text", Name: "Box Code", TextValue: "B2"},
+		{Type: "text", Name: "Box Code Raw Value"},
+	}
+
+	assert.Equal(t, importedFields, mergeTemplateAndImportedFields(templateFields, importedFields))
+}
+
 func TestEntityRequestsRejectInvalidCustomFields(t *testing.T) {
 	const id = "b08d1ef2-ed9d-4c33-9ef7-64b7e7fc046a"
 	controller := &V1Controller{}

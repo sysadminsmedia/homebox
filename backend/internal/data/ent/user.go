@@ -61,6 +61,10 @@ type UserEdges struct {
 	APIKeys []*APIKey `json:"api_keys,omitempty"`
 	// FederatedCredentials holds the value of the federated_credentials edge.
 	FederatedCredentials []*FederatedCredential `json:"federated_credentials,omitempty"`
+	// PasskeyCredentials holds the value of the passkey_credentials edge.
+	PasskeyCredentials []*PasskeyCredential `json:"passkey_credentials,omitempty"`
+	// PasskeyChallenges holds the value of the passkey_challenges edge.
+	PasskeyChallenges []*PasskeyChallenge `json:"passkey_challenges,omitempty"`
 	// Notifiers holds the value of the notifiers edge.
 	Notifiers []*Notifier `json:"notifiers,omitempty"`
 	// LabelTemplates holds the value of the label_templates edge.
@@ -69,7 +73,7 @@ type UserEdges struct {
 	UserGroups []*UserGroup `json:"user_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [8]bool
+	loadedTypes [10]bool
 }
 
 // GroupsOrErr returns the Groups value or an error if the edge
@@ -117,10 +121,28 @@ func (e UserEdges) FederatedCredentialsOrErr() ([]*FederatedCredential, error) {
 	return nil, &NotLoadedError{edge: "federated_credentials"}
 }
 
+// PasskeyCredentialsOrErr returns the PasskeyCredentials value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) PasskeyCredentialsOrErr() ([]*PasskeyCredential, error) {
+	if e.loadedTypes[5] {
+		return e.PasskeyCredentials, nil
+	}
+	return nil, &NotLoadedError{edge: "passkey_credentials"}
+}
+
+// PasskeyChallengesOrErr returns the PasskeyChallenges value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) PasskeyChallengesOrErr() ([]*PasskeyChallenge, error) {
+	if e.loadedTypes[6] {
+		return e.PasskeyChallenges, nil
+	}
+	return nil, &NotLoadedError{edge: "passkey_challenges"}
+}
+
 // NotifiersOrErr returns the Notifiers value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) NotifiersOrErr() ([]*Notifier, error) {
-	if e.loadedTypes[5] {
+	if e.loadedTypes[7] {
 		return e.Notifiers, nil
 	}
 	return nil, &NotLoadedError{edge: "notifiers"}
@@ -129,7 +151,7 @@ func (e UserEdges) NotifiersOrErr() ([]*Notifier, error) {
 // LabelTemplatesOrErr returns the LabelTemplates value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
-	if e.loadedTypes[6] {
+	if e.loadedTypes[8] {
 		return e.LabelTemplates, nil
 	}
 	return nil, &NotLoadedError{edge: "label_templates"}
@@ -138,7 +160,7 @@ func (e UserEdges) LabelTemplatesOrErr() ([]*LabelTemplate, error) {
 // UserGroupsOrErr returns the UserGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) UserGroupsOrErr() ([]*UserGroup, error) {
-	if e.loadedTypes[7] {
+	if e.loadedTypes[9] {
 		return e.UserGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_groups"}
@@ -296,6 +318,16 @@ func (_m *User) QueryAPIKeys() *APIKeyQuery {
 // QueryFederatedCredentials queries the "federated_credentials" edge of the User entity.
 func (_m *User) QueryFederatedCredentials() *FederatedCredentialQuery {
 	return NewUserClient(_m.config).QueryFederatedCredentials(_m)
+}
+
+// QueryPasskeyCredentials queries the "passkey_credentials" edge of the User entity.
+func (_m *User) QueryPasskeyCredentials() *PasskeyCredentialQuery {
+	return NewUserClient(_m.config).QueryPasskeyCredentials(_m)
+}
+
+// QueryPasskeyChallenges queries the "passkey_challenges" edge of the User entity.
+func (_m *User) QueryPasskeyChallenges() *PasskeyChallengeQuery {
+	return NewUserClient(_m.config).QueryPasskeyChallenges(_m)
 }
 
 // QueryNotifiers queries the "notifiers" edge of the User entity.

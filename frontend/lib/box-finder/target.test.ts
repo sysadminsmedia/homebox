@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
+import type { LabelRule } from "../box-code/rules";
 import {
   assetIdFromInput,
   assetIdFromLabel,
   emptyTarget,
   gtinKeys,
-  isBoxCodeField,
   matchesTarget,
   normalizeAssetId,
   parseEntityUrl,
@@ -85,11 +85,22 @@ describe("matchesTarget", () => {
   });
 });
 
-describe("isBoxCodeField", () => {
-  test("accepts the spellings in use", () => {
-    for (const name of ["Box Code", "box_code", "BoxCode", "box-code"]) {
-      expect(isBoxCodeField(name)).toBe(true);
-    }
-    expect(isBoxCodeField("Box Color")).toBe(false);
+describe("box labels", () => {
+  const rules: LabelRule[] = [
+    { id: "r", name: "Crates", enabled: true, pattern: { type: "affix", prefix: "CRATE:", suffix: "" }, samples: [] },
+  ];
+  const t = target({ codes: ["Bin  4"], rawValues: ["https://labels.example/x9"] });
+
+  test("compatible mode reads recorded values and label rules", () => {
+    const context = { rules, mode: "compatible" as const };
+    expect(matchesTarget("https://labels.example/x9", t, context)).toBe(true);
+    expect(matchesTarget("CRATE:bin 4", t, context)).toBe(true);
+    expect(matchesTarget("CRATE:bin 5", t, context)).toBe(false);
+  });
+
+  test("code mode ignores recorded values, strict mode ignores rules", () => {
+    expect(matchesTarget("https://labels.example/x9", t, { rules, mode: "code" })).toBe(false);
+    expect(matchesTarget("CRATE:bin 4", t, { rules, mode: "strict" })).toBe(false);
+    expect(matchesTarget("bin 4", t, { rules, mode: "strict" })).toBe(true);
   });
 });

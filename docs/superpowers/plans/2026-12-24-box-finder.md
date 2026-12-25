@@ -140,3 +140,14 @@ useBoxFeedback(setTorch, hasTorch)
 - `originOptions(item, hasChildren)` puts the item itself first when it has children.
 - Asset targets fetch each entity with `items.get` (fields and children); `children ?? []`.
 - The fallback's full-frame pass is downscaled so a whole rotation stays well under the 3 s forget window.
+
+## Changes after merging the managed Box Code feature (#36)
+
+`main` gained a managed `Box Code` / `Box Code Raw Value` field pair, per-device label rules and a matching mode. These replace the plan's own conventions:
+
+- Only the exact field names count; lookup is `findByCodes` from `lib/box-code/match`.
+- `BoxTarget.rawValues` holds the recorded label payloads; `matchesTarget` also reads scanned labels through the label rules, honouring the matching mode (`code` ignores recorded values, `strict` ignores rules; a label that is literally the code always counts).
+
+## Changes from browser testing
+
+- ZXing's JavaScript reader misses some sharp QR codes, so the fallback varies resolution and orientation as well as region.

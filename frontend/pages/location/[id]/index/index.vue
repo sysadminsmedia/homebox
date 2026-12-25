@@ -29,6 +29,7 @@
   import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
   import Markdown from "~/components/global/Markdown.vue";
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
+  import { splitManaged } from "~~/lib/box-code/fields";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
@@ -173,6 +174,8 @@
   });
 
   // Details
+  const box = computed(() => splitManaged(location.value?.fields));
+
   const locationDetails = computed<Details>(() => {
     if (!location.value) {
       return [];
@@ -184,7 +187,9 @@
         type: "markdown",
         text: location.value.notes,
       },
-      ...(location.value.fields || []).map(field => {
+      ...(box.value.pair.code ? [{ name: "box_code.label", slot: "box-code", text: box.value.pair.code }] : []),
+      ...(box.value.pair.raw ? [{ name: "box_code.raw_label", text: box.value.pair.raw, copyable: true }] : []),
+      ...box.value.others.map(field => {
         return {
           name: field.name,
           text: field.textValue,
@@ -334,7 +339,17 @@
       <!-- Details (notes, custom fields) -->
       <BaseCard v-if="locationDetails.length > 0" class="mt-4">
         <template #title> {{ $t("global.details") }} </template>
-        <DetailsSection :details="locationDetails" />
+        <DetailsSection :details="locationDetails">
+          <template #box-code="{ detail }">
+            <NuxtLink
+              :to="{ path: '/box', query: { code: box.pair.code } }"
+              class="inline-flex min-h-6 flex-wrap items-center gap-x-2 break-all text-primary underline"
+            >
+              {{ detail.text }}
+              <span class="text-xs">{{ $t("box_code.view_box") }}</span>
+            </NuxtLink>
+          </template>
+        </DetailsSection>
       </BaseCard>
 
       <!-- Attachments (non-photo) -->

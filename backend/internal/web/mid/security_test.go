@@ -53,9 +53,53 @@ func TestSecurityHeadersAllowSameOriginUSB(t *testing.T) {
 		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	policy := rec.Header().Get("Permissions-Policy")
-	for _, want := range []string{"usb=(self)", "serial=()"} {
+	for _, want := range []string{"usb=(self)", "serial=()", "publickey-credentials-get=(self)", "publickey-credentials-create=(self)"} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("Permissions-Policy lacks %q: %s", want, policy)
 		}
+	}
+}
+
+func TestCheckSameOrigin(t *testing.T) {
+	originFn := func(_ *http.Request) string { return "https://home.example" }
+
+	cases := []struct {
+		name        string
+		contentType string
+		origin      string
+		fetchSite   string
+		requireJSON bool
+		wantOK      bool
+		wantStatus  int
+	}{
+		{name: "same origin json", contentType: "application/json; charset=utf-8", origin: "https://home.example", requireJSON: true, wantOK: true},
+		{name: "default port normalized", contentType: "application/json", origin: "https://HOME.example:443/", requireJSON: true, wantOK: true},
+		{name: "non-browser client no headers", contentType: "application/x-www-form-urlencoded", requireJSON: false, wantOK: true},
+		{name: "missing json content type rejected", contentType: "text/plain", origin: "https://home.example", requireJSON: true, wantOK: false, wantStatus: http.StatusUnsupportedMediaType},
+		{name: "foreign origin rejected", contentType: "application/json", origin: "https://evil.example", requireJSON: true, wantOK: false, wantStatus: http.StatusForbidden},
+		{name: "foreign origin rejected non-json", contentType: "application/x-www-form-urlencoded", origin: "https://evil.example", requireJSON: false, wantOK: false, wantStatus: http.StatusForbidden},
+		{name: "cross-site fetch rejected", contentType: "application/json", fetchSite: "cross-site", requireJSON: true, wantOK: false, wantStatus: http.StatusForbidden},
+		{name: "malformed origin rejected", contentType: "application/json", origin: "null", requireJSON: true, wantOK: false, wantStatus: http.StatusForbidden},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "https://home.example/test", nil)
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			if tc.fetchSite != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.fetchSite)
+			}
+			rec := httptest.NewRecorder()
+			ok := CheckSameOrigin(rec, req, originFn, tc.requireJSON)
+			assert.Equal(t, tc.wantOK, ok)
+			if !tc.wantOK {
+				assert.Equal(t, tc.wantStatus, rec.Code)
+			}
+		})
 	}
 }

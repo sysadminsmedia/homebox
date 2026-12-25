@@ -24,7 +24,6 @@ export type ItemsQuery = {
   page?: number;
   pageSize?: number;
   parentIds?: string[];
-  isLocation?: boolean;
   parentItemIds?: string[];
   entityTypeIds?: string[];
   tags?: string[];
@@ -34,6 +33,7 @@ export type ItemsQuery = {
   onlyWithPhoto?: boolean;
   q?: string;
   fields?: string[];
+  isLocation?: boolean;
 };
 
 export type LocationsQuery = {

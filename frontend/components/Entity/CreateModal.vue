@@ -195,6 +195,7 @@
         "
         :max-length="1000"
       />
+      <BoxCodeInput v-model="boxDraft" />
       <TagSelector v-model="form.tags" :tags="tags ?? []" />
       <PhotoUploader
         :label="
@@ -279,6 +280,8 @@
   } from "~/components/Form/photo-uploader";
   import { useEntityTypeStore } from "~~/stores/entityTypes";
   import EntitySelector from "~/components/Entity/Selector.vue";
+  import BoxCodeInput from "~/components/Box/CodeInput.vue";
+  import { draftFrom, overrideTemplate, pairError, resolveDraft, writeBoxCode } from "~~/lib/box-code/fields";
 
   const { t } = useI18n();
   const { activeDialog, openDialog, closeDialog, registerOpenDialogCallback } = useDialog();
@@ -424,6 +427,7 @@
   const showTemplateDetails = ref(false);
   let importedProduct = false;
   type CreatePhoto = PhotoPreview & { barcodeCover?: true };
+  const boxDraft = ref(draftFrom({ code: "", raw: "" }));
   const form = reactive({
     location: locations.value && locations.value.length > 0 ? locations.value[0] : ({} as EntityOut),
     parentId: null,
@@ -647,6 +651,7 @@
       // These values belong to the previous dialog invocation and must never
       // leak into a regular create or a later barcode import.
       form.fields = [];
+      boxDraft.value = draftFrom({ code: "", raw: "" });
       form.manufacturer = "";
       form.modelNumber = "";
       if (importedProduct) {
@@ -760,6 +765,14 @@
       return;
     }
 
+    const boxPair = resolveDraft(boxDraft.value);
+    const boxError = pairError(boxPair);
+    if (boxError) {
+      toast.error(t(`box_code.error.${boxError}`));
+      return;
+    }
+    const fields = boxPair.code ? writeBoxCode(form.fields, boxPair) : form.fields;
+
     loading.value = true;
 
     if (shift?.value) close = false;
@@ -785,6 +798,7 @@
         entityTypeId: selectedEntityType.value?.id || "",
         quantity: 1,
         tagIds: form.tags,
+        fields,
       });
       error = result.error;
       data = result.data;
@@ -795,7 +809,7 @@
         description: form.description,
         manufacturer: form.manufacturer,
         modelNumber: form.modelNumber,
-        fields: form.fields,
+        fields: overrideTemplate(fields, boxPair, templateData.value.fields),
         parentId: parentId as string,
         locationId: locationOverride,
         tagIds: form.tags,
@@ -815,7 +829,7 @@
         description: form.description,
         manufacturer: form.manufacturer,
         modelNumber: form.modelNumber,
-        fields: form.fields,
+        fields,
         tagIds: form.tags,
         entityTypeId: selectedEntityType.value?.id || "",
       };
@@ -876,6 +890,7 @@
     form.manufacturer = "";
     form.modelNumber = "";
     form.fields = [];
+    boxDraft.value = draftFrom({ code: "", raw: "" });
     form.photos = [];
     form.tags = [];
     resetTemplateSelection();

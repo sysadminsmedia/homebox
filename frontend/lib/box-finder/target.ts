@@ -1,4 +1,7 @@
 import { parseScanResult } from "../../composables/utils";
+import { normalizeBoxCode } from "../box-code/fields";
+import type { MatchingMode } from "../box-code/match";
+import { matchRules, type LabelRule } from "../box-code/rules";
 
 /** Everything that identifies the container being looked for. */
 export interface BoxTarget {
@@ -8,10 +11,18 @@ export interface BoxTarget {
   assetIds: string[];
   /** Free-text codes, such as a Box Code. */
   codes: string[];
+  /** Label payloads recorded as the box's "Box Code Raw Value". */
+  rawValues: string[];
+}
+
+/** This device's label settings, as the scanner uses them. */
+export interface LabelContext {
+  rules: LabelRule[];
+  mode: MatchingMode;
 }
 
 export function emptyTarget(): BoxTarget {
-  return { entityIds: [], assetIds: [], codes: [] };
+  return { entityIds: [], assetIds: [], codes: [], rawValues: [] };
 }
 
 export function normalizeAssetId(value: string): string | null {
@@ -81,7 +92,11 @@ export function parseEntityUrl(raw: string): ScannedUrl | null {
   return { kind, id: match[2]!.toLowerCase(), sameOrigin };
 }
 
-export function matchesTarget(raw: string, target: BoxTarget): boolean {
+export function matchesTarget(
+  raw: string,
+  target: BoxTarget,
+  { rules, mode }: LabelContext = { rules: [], mode: "compatible" }
+): boolean {
   const text = raw.trim();
   if (!text) return false;
 
@@ -97,12 +112,15 @@ export function matchesTarget(raw: string, target: BoxTarget): boolean {
   const assetId = assetIdFromLabel(text);
   if (assetId && target.assetIds.includes(assetId)) return true;
 
-  const keys = gtinKeys(text);
-  return target.codes.some(
-    code => code.trim().toLowerCase() === lower || gtinKeys(code).some(key => keys.includes(key))
-  );
-}
+  if (mode !== "code" && target.rawValues.some(value => value.trim() === text)) return true;
 
-export function isBoxCodeField(name: string): boolean {
-  return name.toLowerCase().replace(/[\s_-]/g, "") === "boxcode";
+  // A label that literally is the code counts in every mode; a code read out of a
+  // label by a rule does not in strict mode, which trusts recorded values only.
+  const read = mode === "strict" ? [text] : [text, ...matchRules(rules, text)];
+  return read.some(candidate => {
+    const keys = gtinKeys(candidate);
+    return target.codes.some(
+      code => normalizeBoxCode(code) === normalizeBoxCode(candidate) || gtinKeys(code).some(key => keys.includes(key))
+    );
+  });
 }

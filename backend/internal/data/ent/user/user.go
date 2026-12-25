@@ -49,6 +49,10 @@ const (
 	EdgeAPIKeys = "api_keys"
 	// EdgeFederatedCredentials holds the string denoting the federated_credentials edge name in mutations.
 	EdgeFederatedCredentials = "federated_credentials"
+	// EdgePasskeyCredentials holds the string denoting the passkey_credentials edge name in mutations.
+	EdgePasskeyCredentials = "passkey_credentials"
+	// EdgePasskeyChallenges holds the string denoting the passkey_challenges edge name in mutations.
+	EdgePasskeyChallenges = "passkey_challenges"
 	// EdgeNotifiers holds the string denoting the notifiers edge name in mutations.
 	EdgeNotifiers = "notifiers"
 	// EdgeLabelTemplates holds the string denoting the label_templates edge name in mutations.
@@ -90,6 +94,20 @@ const (
 	FederatedCredentialsInverseTable = "federated_credentials"
 	// FederatedCredentialsColumn is the table column denoting the federated_credentials relation/edge.
 	FederatedCredentialsColumn = "user_id"
+	// PasskeyCredentialsTable is the table that holds the passkey_credentials relation/edge.
+	PasskeyCredentialsTable = "passkey_credentials"
+	// PasskeyCredentialsInverseTable is the table name for the PasskeyCredential entity.
+	// It exists in this package in order to avoid circular dependency with the "passkeycredential" package.
+	PasskeyCredentialsInverseTable = "passkey_credentials"
+	// PasskeyCredentialsColumn is the table column denoting the passkey_credentials relation/edge.
+	PasskeyCredentialsColumn = "user_id"
+	// PasskeyChallengesTable is the table that holds the passkey_challenges relation/edge.
+	PasskeyChallengesTable = "passkey_challenges"
+	// PasskeyChallengesInverseTable is the table name for the PasskeyChallenge entity.
+	// It exists in this package in order to avoid circular dependency with the "passkeychallenge" package.
+	PasskeyChallengesInverseTable = "passkey_challenges"
+	// PasskeyChallengesColumn is the table column denoting the passkey_challenges relation/edge.
+	PasskeyChallengesColumn = "user_id"
 	// NotifiersTable is the table that holds the notifiers relation/edge.
 	NotifiersTable = "notifiers"
 	// NotifiersInverseTable is the table name for the Notifier entity.
@@ -300,6 +318,34 @@ func ByFederatedCredentials(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOpt
 	}
 }
 
+// ByPasskeyCredentialsCount orders the results by passkey_credentials count.
+func ByPasskeyCredentialsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newPasskeyCredentialsStep(), opts...)
+	}
+}
+
+// ByPasskeyCredentials orders the results by passkey_credentials terms.
+func ByPasskeyCredentials(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPasskeyCredentialsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByPasskeyChallengesCount orders the results by passkey_challenges count.
+func ByPasskeyChallengesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newPasskeyChallengesStep(), opts...)
+	}
+}
+
+// ByPasskeyChallenges orders the results by passkey_challenges terms.
+func ByPasskeyChallenges(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPasskeyChallengesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByNotifiersCount orders the results by notifiers count.
 func ByNotifiersCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -374,6 +420,20 @@ func newFederatedCredentialsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(FederatedCredentialsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, FederatedCredentialsTable, FederatedCredentialsColumn),
+	)
+}
+func newPasskeyCredentialsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PasskeyCredentialsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, PasskeyCredentialsTable, PasskeyCredentialsColumn),
+	)
+}
+func newPasskeyChallengesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PasskeyChallengesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, PasskeyChallengesTable, PasskeyChallengesColumn),
 	)
 }
 func newNotifiersStep() *sqlgraph.Step {

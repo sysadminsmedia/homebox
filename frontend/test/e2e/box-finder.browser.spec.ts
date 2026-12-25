@@ -136,3 +136,30 @@ test("works without vibration, torch or the WASM detector", async ({ page }) => 
   await expect(page.getByRole("link", { name: itemName })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("an item's Box Code is what its detail page looks for", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  const headers = await login(page);
+  const { locationId } = await inventory(page, headers);
+  const code = `BOX-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+  const name = `Finder saw ${code}`;
+  const response = await page.request.post("/api/v1/entities", {
+    headers,
+    data: {
+      name,
+      description: "",
+      quantity: 1,
+      parentId: locationId,
+      fields: [{ name: "Box Code", type: "text", textValue: code, numberValue: 0, booleanValue: false }],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const { id } = await response.json();
+
+  await page.goto(`/box-finder?item=${id}`);
+  await expect(page.getByTestId("box-finder-target")).toContainText(`Box Code ${code}`);
+  await expect(page.getByTestId("box-finder-status")).toContainText("Pan the camera", { timeout: 15_000 });
+  await show(page, code.toLowerCase());
+  await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
+  await expect(page.getByRole("link", { name })).toBeVisible();
+});

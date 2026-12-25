@@ -113,6 +113,7 @@
   import BoxFinderTargetPicker from "@/components/BoxFinder/TargetPicker.vue";
   import { useBoxCamera } from "@/composables/use-box-camera";
   import { useBoxFeedback } from "@/composables/use-box-feedback";
+  import { useBoxSettings } from "@/composables/use-box-settings";
   import { originOptions, resolveTarget, targetFromRef } from "~~/lib/box-finder/resolve";
   import type { ResolvedTarget, TargetRef } from "~~/lib/box-finder/resolve";
   import { SightingTracker } from "~~/lib/box-finder/sightings";
@@ -132,6 +133,7 @@
   const route = useRoute();
   const router = useRouter();
   const api = useUserApi();
+  const { rules, mode } = useBoxSettings();
 
   useHead({ title: computed(() => `HomeBox | ${t("box_finder.title")}`) });
 
@@ -152,8 +154,9 @@
     const target = resolved.value?.target;
     if (!target) return;
 
+    const context = { rules: rules.value, mode: mode.value };
     const event = tracker.observe(
-      values.map(value => ({ value, isMatch: matchesTarget(value, target) })),
+      values.map(value => ({ value, isMatch: matchesTarget(value, target, context) })),
       Date.now()
     );
     checked.value = tracker.checkedCount;

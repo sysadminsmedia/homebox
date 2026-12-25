@@ -13,6 +13,7 @@ interface Fake {
   ownLocation?: string;
   assetId?: string;
   code?: string;
+  raw?: string;
 }
 
 /** Behaves like the backend: an empty filter is no filter. */
@@ -35,7 +36,10 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
   const full = (e: Fake) =>
     ({
       ...summary(e),
-      fields: e.code ? [{ name: "Box Code", textValue: e.code }] : [],
+      fields: [
+        ...(e.code ? [{ name: "Box Code", type: "text", textValue: e.code }] : []),
+        ...(e.raw ? [{ name: "Box Code Raw Value", type: "text", textValue: e.raw }] : []),
+      ],
       children: entities.filter(c => c.location && c.parent === e.id).map(summary),
     }) as unknown as EntityOut;
   const ok = <T>(data: T) => Promise.resolve({ data, error: false });
@@ -54,7 +58,6 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
         return ok({ items: items.map(summary) } as never);
       },
       fields: {
-        getAll: () => ok(entities.some(e => e.code) ? ["Box Code", "Color"] : []),
         getAllValues: () => ok(entities.flatMap(e => (e.code ? [e.code] : []))),
       },
     },
@@ -69,7 +72,7 @@ const ids = (list: { id: string }[]) => list.map(e => e.id).sort();
 const inventory: Fake[] = [
   { id: "garage", location: true },
   { id: "shelf", location: true, parent: "garage", code: "BOX-3", assetId: "000-007" },
-  { id: "drill", parent: "shelf", code: "Tools" },
+  { id: "drill", parent: "shelf", code: "Tools", raw: "VENDOR|tools|1" },
   { id: "camera", parent: "garage", code: "Tools" },
   { id: "lens", parent: "camera" },
   { id: "battery", parent: "camera", ownLocation: "shelf" },
@@ -81,7 +84,7 @@ const inventory: Fake[] = [
 describe("resolveTarget", () => {
   test("a location: its labels and everything stored in it", async () => {
     const result = await resolveTarget(fakeApi(inventory), { type: "entity", id: "shelf" });
-    expect(result.target).toEqual({ entityIds: ["shelf"], assetIds: ["7"], codes: ["BOX-3"] });
+    expect(result.target).toEqual({ entityIds: ["shelf"], assetIds: ["7"], codes: ["BOX-3"], rawValues: [] });
     expect(ids(result.contents)).toEqual(["battery", "charger", "drill"]);
   });
 
@@ -104,7 +107,12 @@ describe("resolveTarget", () => {
 
   test("items carrying a box code are contents, never identifiers", async () => {
     const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "tools" });
-    expect(result.target).toEqual({ entityIds: [], assetIds: [], codes: ["tools"] });
+    expect(result.target).toEqual({
+      entityIds: [],
+      assetIds: [],
+      codes: ["tools", "Tools"],
+      rawValues: ["VENDOR|tools|1"],
+    });
     expect(ids(result.contents)).toEqual(["camera", "charger", "drill", "lens"]);
     expect(matchesTarget("/item/camera", result.target)).toBe(false);
   });
@@ -148,7 +156,7 @@ describe("originOptions", () => {
   const item = {
     id: "i",
     name: "Drill",
-    fields: [{ name: "box code", textValue: " B1 " }],
+    fields: [{ name: "Box Code", type: "text", textValue: "B1" }],
     parent: { id: "p", name: "Shelf" },
     location: { id: "p", name: "Shelf" },
   } as unknown as EntityOut;
