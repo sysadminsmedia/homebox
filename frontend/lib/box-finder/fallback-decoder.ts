@@ -21,22 +21,27 @@ const FORMATS = [
   BarcodeFormat.UPC_E,
 ];
 
-/** Full frame, then four overlapping tiles: [x, y, size] as fractions. */
-const REGIONS = [
-  [0, 0, 1],
-  [0, 0, 0.6],
-  [0.4, 0, 0.6],
-  [0, 0.4, 0.6],
-  [0.4, 0.4, 0.6],
+/**
+ * [x, y, size, width, turned]: a square fraction of the frame, the most pixels
+ * it is decoded at, and whether it is turned a quarter. ZXing misses some
+ * perfectly sharp QR codes and reads the same pixels at another size or turned,
+ * so the full frame is tried several ways; the overlapping tiles keep a
+ * neighbouring label from permanently hiding the target.
+ */
+const PASSES = [
+  [0, 0, 1, 800, false],
+  [0, 0, 0.6, 800, false],
+  [0, 0, 1, 800, true],
+  [0.4, 0, 0.6, 800, false],
+  [0, 0, 1, 240, false],
+  [0, 0.4, 0.6, 800, false],
+  [0, 0, 1, 160, false],
+  [0.4, 0.4, 0.6, 800, false],
 ] as const;
-
-/** Keeps a pass cheap enough for a phone's main thread. */
-const MAX_WIDTH = 800;
 
 /**
  * ZXing in JavaScript, for when the WASM detector cannot load. It reads one code
- * per pass, so passes rotate over the frame and a neighbouring label cannot
- * permanently hide the target.
+ * per pass, so passes rotate.
  */
 export function createFallbackDecoder(): (video: HTMLVideoElement) => string[] {
   const reader = new MultiFormatReader();
@@ -52,22 +57,26 @@ export function createFallbackDecoder(): (video: HTMLVideoElement) => string[] {
 
   return video => {
     if (!context || !video.videoWidth) return [];
-    const [x, y, size] = REGIONS[pass++ % REGIONS.length]!;
-    const width = video.videoWidth * size;
-    const height = video.videoHeight * size;
-    const scale = Math.min(1, MAX_WIDTH / width);
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
+    const [x, y, size, maxWidth, turned] = PASSES[pass++ % PASSES.length]!;
+    const sourceWidth = video.videoWidth * size;
+    const sourceHeight = video.videoHeight * size;
+    const scale = Math.min(1, maxWidth / sourceWidth);
+    const width = Math.round(sourceWidth * scale);
+    const height = Math.round(sourceHeight * scale);
+    canvas.width = turned ? height : width;
+    canvas.height = turned ? width : height;
+    // Resizing the canvas resets its transform.
+    if (turned) context.setTransform(0, 1, -1, 0, height, 0);
     context.drawImage(
       video,
       video.videoWidth * x,
       video.videoHeight * y,
+      sourceWidth,
+      sourceHeight,
+      0,
+      0,
       width,
-      height,
-      0,
-      0,
-      canvas.width,
-      canvas.height
+      height
     );
 
     try {

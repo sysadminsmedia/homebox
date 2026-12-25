@@ -22,7 +22,7 @@ const FORMATS: BarcodeFormat[] = [
 /** Minimum time between frames sent to the worker. */
 const WORKER_INTERVAL = 100;
 /** The fallback decodes on the main thread, so it leaves more room between passes. */
-const FALLBACK_INTERVAL = 120;
+const FALLBACK_INTERVAL = 100;
 /** The worker's WASM comes from a CDN; offline it may never answer. */
 const WORKER_TIMEOUT = 4000;
 
