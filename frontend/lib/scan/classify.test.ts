@@ -55,12 +55,22 @@ describe("parseAssetId", () => {
 });
 
 describe("isProductFormat", () => {
-  test.each(["EAN_13", "EAN13", "EAN_8", "EAN8", "UPC_A", "UPCA", "UPC_E", "UPCE", "UPC_EAN_EXTENSION", "ean_8", "EAN-13", "ISBN"])(
-    "%s",
-    format => {
-      expect(isProductFormat(format)).toBe(true);
-    }
-  );
+  test.each([
+    "EAN_13",
+    "EAN13",
+    "EAN_8",
+    "EAN8",
+    "UPC_A",
+    "UPCA",
+    "UPC_E",
+    "UPCE",
+    "UPC_EAN_EXTENSION",
+    "ean_8",
+    "EAN-13",
+    "ISBN",
+  ])("%s", format => {
+    expect(isProductFormat(format)).toBe(true);
+  });
   test.each(["QR_CODE", "QRCode", "DATA_MATRIX", "DataMatrix", "CODE_128", "Code128", "Aztec", "PDF417"])(
     "not %s",
     format => {
@@ -77,12 +87,9 @@ describe("isLinearFormat and needsConfirmation", () => {
     }
   );
 
-  test.each(["QRCode", "MicroQRCode", "RMQRCode", "DataMatrix", "Aztec", "PDF417", "MaxiCode"])(
-    "%s is 2D",
-    format => {
-      expect(isLinearFormat(format)).toBe(false);
-    }
-  );
+  test.each(["QRCode", "MicroQRCode", "RMQRCode", "DataMatrix", "Aztec", "PDF417", "MaxiCode"])("%s is 2D", format => {
+    expect(isLinearFormat(format)).toBe(false);
+  });
 
   test("only unchecked linear formats need confirmation", () => {
     expect(needsConfirmation("ITF")).toBe(true);

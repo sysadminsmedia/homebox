@@ -107,9 +107,10 @@ describe("matching modes", () => {
       "upce-box",
     ]);
     // Normalized 12-digit UPC-A read matches an 8-digit UPC-E label too.
-    expect(
-      await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"] }, "compatible"))
-    ).toEqual(["upca-box", "upce-box"]);
+    expect(await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"] }, "compatible"))).toEqual([
+      "upca-box",
+      "upce-box",
+    ]);
   });
 });
 

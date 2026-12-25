@@ -127,6 +127,7 @@
   import { useI18n } from "vue-i18n";
   import type { EntityData, Pose3D, Point2D } from "@/composables/use-barcode-detector";
   import { solveHomography, homographyToMatrix3d } from "@/composables/use-barcode-detector";
+  import { isLinearFormat } from "~~/lib/scan/classify";
   import { Badge } from "@/components/ui/badge";
   import { Skeleton } from "@/components/ui/skeleton";
 
@@ -134,6 +135,7 @@
     position: DOMRect;
     pose: Pose3D;
     cornerPoints: Point2D[];
+    format?: string;
     entity: EntityData | null;
     entityType: "item" | "location" | "asset" | "tag";
     loading: boolean;
@@ -159,9 +161,7 @@
     const w = cardW.value;
     const h = cardH.value;
 
-    // Need 4 corner points and a measured card size to compute homography
-    if (corners.length < 4 || !w || !h) {
-      // Fallback: simple translate positioning
+    const flatPosition = () => {
       const box = props.position;
       const left = box.x + box.width / 2;
       const top = box.y + box.height + 8;
@@ -169,6 +169,12 @@
         transformOrigin: "0 0",
         transform: `translate(${left}px, ${top}px) translateX(-50%)`,
       };
+    };
+
+    // Linear (1D) barcodes have thin/collinear quads whose vertical height does not
+    // represent a square perspective plane; always position their cards flat below.
+    if ((props.format && isLinearFormat(props.format)) || corners.length < 4 || !w || !h) {
+      return flatPosition();
     }
 
     const [tl, tr, br, bl] = corners as [Point2D, Point2D, Point2D, Point2D];
@@ -183,10 +189,11 @@
     // Pixel 6 / iPhone 14 in portrait (~390–412 logical px wide). The vw cap
     // keeps it from dominating unusually narrow viewports.
     const apparentSize = (ptDist(tl, tr) + ptDist(bl, br)) / 2;
+    if (apparentSize < 1) return flatPosition();
     const vw = viewportW.value || 1920;
     const minW = Math.min(200, vw * 0.55);
     const targetW = Math.max(minW, apparentSize);
-    const scale = apparentSize > 0 ? targetW / apparentSize : 1;
+    const scale = targetW / apparentSize;
 
     // Scale all four QR corners around the bottom-edge midpoint. This grows
     // (or shrinks) the QR's projected quad while keeping its anchor and
@@ -208,6 +215,7 @@
     const rightDir = { x: sBR.x - sTR.x, y: sBR.y - sTR.y };
     const leftLen = ptDist(sTL, sBL);
     const rightLen = ptDist(sTR, sBR);
+    if (leftLen < 1 || rightLen < 1) return flatPosition();
 
     // Gap between QR bottom edge and card top edge (8 screen px along the
     // perspective down direction)

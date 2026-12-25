@@ -2,9 +2,14 @@ import { ref, type Ref, watch, onUnmounted } from "vue";
 import { useDocumentVisibility } from "@vueuse/core";
 import type { EntityOut, EntitySummary, TagOut } from "~~/lib/api/types/data-contracts";
 import { parseHomeboxTarget, type ScanTarget } from "~~/lib/scan/classify";
+import {
+  acquireBarcodeDecoder,
+  BarcodeDecoderFatalError,
+  type BarcodeDecoder,
+  type DetectedBarcode,
+} from "~~/lib/scan/decoder";
 import { setTorch, torchSupported } from "~~/lib/camera/torch";
 import { acquireStream } from "~~/lib/camera/stream";
-import type { WorkerResponse } from "~~/workers/barcode-detector";
 
 export interface EntityData {
   item?: EntityOut;
@@ -34,6 +39,7 @@ export interface DetectedEntity {
   id: string;
   entityType: ScanTarget["entityType"];
   rawValue: string;
+  format: string;
   boundingBox: DOMRect;
   cornerPoints: Point2D[];
   pose: Pose3D;
@@ -203,12 +209,11 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
   const torchAvailable = ref(false);
   const torchOn = ref(false);
 
-  let worker: Worker | null = null;
+  let decoder: BarcodeDecoder | null = null;
   let stream: MediaStream | null = null;
   let scanning = false;
   let currentDeviceIndex = 0;
   let videoDevices: MediaDeviceInfo[] = [];
-  let detectRequestId = 0;
   let detectInFlight = false;
   let lastDetectTime = 0;
   /** Incremented on each new session; stale loops bail out after awaits */
@@ -234,49 +239,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     }
   });
 
-  function initWorker(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      try {
-        worker = new Worker(new URL("~~/workers/barcode-detector.ts", import.meta.url), { type: "module" });
-
-        worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
-          const msg = event.data;
-
-          if (msg.type === "ready") {
-            isSupported.value = true;
-            console.debug("[AR] Worker ready, BarcodeDetector initialized");
-            resolve();
-          } else if (msg.type === "error") {
-            console.error("[AR] Worker init error:", msg.message);
-            isSupported.value = false;
-            reject(new Error(msg.message));
-          } else if (msg.type === "result") {
-            handleDetectionResult(msg.barcodes);
-          }
-        };
-
-        worker.onerror = e => {
-          console.error("[AR] Worker error:", e);
-          isSupported.value = false;
-          reject(e);
-        };
-      } catch (e) {
-        console.error("[AR] Failed to create worker:", e);
-        reject(e);
-      }
-    });
-  }
-
-  function handleDetectionResult(
-    barcodes: Array<{
-      rawValue: string;
-      format: string;
-      boundingBox: { x: number; y: number; width: number; height: number };
-      cornerPoints: Array<{ x: number; y: number }>;
-    }>
-  ) {
-    detectInFlight = false;
-
+  function handleDetectionResult(barcodes: DetectedBarcode[]) {
     const video = videoRef.value;
     if (!video || !scanning) return;
 
@@ -297,6 +260,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       const existing = trackedEntities.get(key);
 
       if (existing) {
+        existing.format = barcode.format;
         existing.boundingBox = lerpRect(existing.boundingBox, mappedBox, SMOOTH);
         existing.cornerPoints = lerpCorners(existing.cornerPoints, mappedCorners, SMOOTH);
         existing.pose = {
@@ -314,6 +278,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
           id: parsed.id,
           entityType: parsed.entityType,
           rawValue: barcode.rawValue,
+          format: barcode.format,
           boundingBox: mappedBox,
           cornerPoints: mappedCorners,
           pose,
@@ -453,13 +418,14 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
 
   const toggleTorch = () => applyTorch(!torchOn.value);
 
-  /** Tear down stream, worker, and detection without touching sessionId */
+  /** Tear down stream, decoder handle, and detection without touching sessionId */
   function teardown() {
     stopDetection();
+    detectInFlight = false;
     resetTorch();
-    if (worker) {
-      worker.terminate();
-      worker = null;
+    if (decoder) {
+      decoder.dispose();
+      decoder = null;
     }
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
@@ -484,6 +450,11 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       error.value = "scanner.unsupported";
       return;
     }
+
+    const nextDecoder = acquireBarcodeDecoder();
+    decoder = nextDecoder;
+    const decoderReady = nextDecoder.ready();
+    decoderReady.catch(() => {});
 
     try {
       const acquired = await acquireStream(
@@ -521,17 +492,14 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
         torchAvailable.value = torchSupported(currentTrack());
       }
 
-      await initWorker();
+      await decoderReady;
       if (sessionId !== mySession) return;
-
-      if (isSupported.value) {
-        startDetection(mySession);
-      } else {
-        error.value = "scanner_ar.unsupported";
-      }
+      isSupported.value = true;
+      startDetection(mySession);
     } catch (err: unknown) {
       if (sessionId !== mySession) return;
       console.error("[AR] startCamera error:", err);
+      teardown();
       if (err instanceof Error && err.name === "NotAllowedError") {
         error.value = "scanner.permission_denied";
       } else {
@@ -601,7 +569,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
   }
 
   function resumeDetection() {
-    if (!stream || !worker) return;
+    if (!stream || !decoder) return;
     scanning = true;
     isScanning.value = true;
     renderLoop(sessionId);
@@ -626,23 +594,27 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       frameCount = 0;
     }
 
-    // Send frame to worker for detection at throttled rate
-    if (!detectInFlight && worker && video.readyState >= 2 && now - lastDetectTime >= DETECT_INTERVAL) {
-      try {
-        const frame = createImageBitmap(video);
-        frame.then(bitmap => {
-          if (!worker || !scanning || sessionId !== session) {
-            bitmap.close();
-            return;
+    // Send frame to shared WASM worker at throttled rate
+    if (!detectInFlight && decoder && video.readyState >= 2 && now - lastDetectTime >= DETECT_INTERVAL) {
+      detectInFlight = true;
+      lastDetectTime = now;
+      decoder.decode(video).then(
+        barcodes => {
+          detectInFlight = false;
+          if (sessionId === session && scanning) handleDetectionResult(barcodes);
+        },
+        err => {
+          detectInFlight = false;
+          if (sessionId !== session) return;
+          if (err instanceof BarcodeDecoderFatalError) {
+            console.error("[AR] Fatal barcode decoder error:", err);
+            teardown();
+            error.value = "scanner.error";
+          } else {
+            console.debug("[AR] Frame skipped:", err);
           }
-          detectInFlight = true;
-          lastDetectTime = now;
-          detectRequestId++;
-          worker.postMessage({ type: "detect", frame: bitmap, id: detectRequestId }, [bitmap]);
-        });
-      } catch {
-        // createImageBitmap can fail if video not ready
-      }
+        }
+      );
     }
 
     // Remove stale entries every frame (so cards disappear promptly)
@@ -667,6 +639,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       id: e.id,
       entityType: e.entityType,
       rawValue: e.rawValue,
+      format: e.format,
       boundingBox: new DOMRect(e.boundingBox.x, e.boundingBox.y, e.boundingBox.width, e.boundingBox.height),
       cornerPoints: e.cornerPoints.map(p => ({ ...p })),
       pose: { ...e.pose },
