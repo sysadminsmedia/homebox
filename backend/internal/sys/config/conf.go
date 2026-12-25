@@ -183,6 +183,9 @@ type EmbeddingConf struct {
 	Hybrid                  bool    `yaml:"hybrid"                     conf:"default:true"`
 	Experimental            bool    `yaml:"experimental"               conf:"default:false"`
 	ExperimentalStrategy    string  `yaml:"experimental_strategy"      conf:"default:recommended"`
+	WorkersAIAccountID      string  `yaml:"workers_ai_account_id"`
+	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key"`
+	RobustRerankProvider    string  `yaml:"robust_rerank_provider"`
 	RobustRerankDisableAuto bool    `yaml:"robust_rerank_disable_auto" conf:"default:false"`
 	RobustRerankEndpoint    string  `yaml:"robust_rerank_endpoint"`
 	RobustRerankModel       string  `yaml:"robust_rerank_model"`
@@ -201,9 +204,11 @@ type EmbeddingConf struct {
 	ImageTextMinScore       float64 `yaml:"image_text_min_score"       conf:"default:0.25"`
 	ImageRegions            bool    `yaml:"image_regions"              conf:"default:true"`
 	ImageMaxRegions         int     `yaml:"image_max_regions"          conf:"default:3"`
+	ImageRegionProvider     string  `yaml:"image_region_provider"`
 	ImageRegionEndpoint     string  `yaml:"image_region_endpoint"`
 	ImageRegionModel        string  `yaml:"image_region_model"`
 	ImageRegionAPIKey       string  `yaml:"image_region_api_key"`
+	ImageProvider           string  `yaml:"image_provider"`
 	ImageEndpoint           string  `yaml:"image_endpoint"`
 	ImageModel              string  `yaml:"image_model"`
 	ImageDimensions         int     `yaml:"image_dimensions"           conf:"default:512"`
@@ -224,7 +229,7 @@ func (c EmbeddingConf) RobustSearch() bool {
 }
 
 func (c EmbeddingConf) GeminiEnabled() bool {
-	return c.RecommendedSearch() && c.ImageSearch && c.ImageEndpoint == "" && c.ImageAllowRemote && c.GeminiKey() != ""
+	return c.RecommendedSearch() && c.ImageSearch && c.ImageProvider == "" && c.ImageEndpoint == "" && c.ImageAllowRemote && c.GeminiKey() != ""
 }
 
 func (c EmbeddingConf) GeminiKey() string {
@@ -241,7 +246,7 @@ func (c EmbeddingConf) GeminiKey() string {
 // standard embedding endpoint and a configured key. Custom endpoints keep
 // their independent credentials and remote-data permission.
 func (c EmbeddingConf) EffectiveRerank() EmbeddingConf {
-	if !c.RobustSearch() || c.RobustRerankDisableAuto || c.RobustRerankEndpoint != "" ||
+	if !c.RobustSearch() || c.RobustRerankDisableAuto || c.RobustRerankProvider != "" || c.RobustRerankEndpoint != "" ||
 		!strings.EqualFold(strings.TrimSpace(c.Provider), "openrouter") || strings.TrimSpace(c.BaseURL) != "" {
 		return c
 	}
@@ -275,6 +280,9 @@ func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 	if a.ImageRegionAPIKey != "" {
 		a.ImageRegionAPIKey = redactedValue
 	}
+	if a.WorkersAIAPIKey != "" {
+		a.WorkersAIAPIKey = redactedValue
+	}
 	if a.RobustRerankAPIKey != "" {
 		a.RobustRerankAPIKey = redactedValue
 	}
@@ -286,6 +294,10 @@ func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 //
 //nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (c EmbeddingConf) Validate() error {
+	if err := c.validateWorkersAI(); err != nil {
+		return err
+	}
+	c = c.WithWorkersAITextCredentials()
 	provider := strings.ToLower(strings.TrimSpace(c.Provider))
 	switch provider {
 	case "openrouter", "cloudflare", "openai":

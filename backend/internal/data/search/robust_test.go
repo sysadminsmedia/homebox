@@ -374,3 +374,50 @@ func TestRobustOpenRouterRerankRequestPrivacy(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []uuid.UUID{b, a}, ids)
 }
+
+type workersInferenceFunc func(context.Context, any, any) error
+
+func (f workersInferenceFunc) Call(ctx context.Context, in, out any) error {
+	return f(ctx, in, out)
+}
+
+func TestWorkersAIRerankerLogitsAndValidation(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	c := config.EmbeddingConf{Experimental: true, RobustRerankProvider: config.WorkersAIProvider, RobustRerankAllowRemote: true, WorkersAIAccountID: "0123456789abcdef0123456789abcdef", WorkersAIAPIKey: "test-only"}
+	client := newRerankClient(c)
+	require.NotNil(t, client)
+	require.NotNil(t, client.workersAI)
+	invalid := false
+	client.workersAI = workersInferenceFunc(func(_ context.Context, in, out any) error {
+		req := in.(map[string]any)
+		require.Equal(t, "camera lens", req["query"])
+		require.Equal(t, 2, req["top_k"])
+		require.Len(t, req["contexts"], 2)
+		resp := `{"response":[{"id":1,"score":4},{"id":0,"score":-4}]}`
+		if invalid {
+			resp = `{"response":[{"id":1,"score":4},{"id":1,"score":-4}]}`
+		}
+		return json.Unmarshal([]byte(resp), out)
+	})
+	docs := map[uuid.UUID]experimentalDoc{a: {identity: "Unrelated"}, b: {identity: "Lens"}}
+	ids, err := client.rank(context.Background(), "camera lens", []uuid.UUID{a, b}, docs)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{b, a}, ids)
+	invalid = true
+	_, err = client.rank(context.Background(), "camera lens", ids, docs)
+	require.Error(t, err)
+	c.RobustRerankAllowRemote = false
+	require.Nil(t, newRerankClient(c))
+}
+
+func TestWorkersAIGroundedCacheIdentity(t *testing.T) {
+	cfg := config.EmbeddingConf{Experimental: true, ImageSearch: true, ImageAllowRemote: true}
+	original := groundedConfigFingerprint(cfg)
+	cfg.WorkersAIAPIKey = "not-in-fingerprint"
+	require.Equal(t, original, groundedConfigFingerprint(cfg))
+	cfg.ImageRegionProvider = config.WorkersAIProvider
+	region := groundedConfigFingerprint(cfg)
+	require.NotEqual(t, original, region)
+	cfg.ImageProvider = config.WorkersAIProvider
+	require.NotEqual(t, region, groundedConfigFingerprint(cfg))
+}

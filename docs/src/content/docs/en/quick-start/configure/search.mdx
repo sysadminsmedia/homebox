@@ -538,6 +538,58 @@ and mutations/restarts. Synthetic regressions in the backend test these
 mechanics without transmitting a real inventory; they do not establish
 production-model recall or latency.
 
+### Native Cloudflare Workers AI inference
+
+The experimental image encoder, grounding detector, and reranker can each
+use Workers AI independently of the primary text embedding provider. This
+allows retaining OpenRouter for OpenAI text embeddings and Gemini joint
+embeddings while offloading object detection to Moondream on Workers AI.
+
+For example, add the following to the existing OpenRouter configuration:
+
+```sh
+HBOX_SEARCH_EMBEDDING_IMAGE_REGION_PROVIDER=cloudflare
+HBOX_SEARCH_EMBEDDING_WORKERS_AI_ACCOUNT_ID=<32-character-account-id>
+HBOX_SEARCH_EMBEDDING_WORKERS_AI_API_KEY=<workers-ai-api-token>
+HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE=true
+```
+
+The token requires Workers AI inference permission for the chosen account.
+Keep existing experimental image search and regions enabled. The detector
+uses [Moondream 3.1](https://developers.cloudflare.com/workers-ai/models/moondream3.1-9B-A2B/)
+and sends only the validated photo (as a JPEG data URI) and sanitized item
+name; bounding boxes use normalized coordinates. Uploads without an item
+identity are never sent to this detector. No custom endpoint is needed.
+
+Other independently selectable Workers AI stages:
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| HBOX_SEARCH_EMBEDDING_PROVIDER | cloudflare | Existing primary Qwen text embeddings (or explicit supported text model) |
+| HBOX_SEARCH_EMBEDDING_IMAGE_PROVIDER | cloudflare | [EmbeddingGemma 2](https://developers.cloudflare.com/workers-ai/models/embeddinggemma-2/) shared-space text, image and joint embeddings |
+| HBOX_SEARCH_EMBEDDING_IMAGE_DIMENSIONS | 512 | EmbeddingGemma dimensions: 128, 256, 512 or 768 |
+| HBOX_SEARCH_EMBEDDING_IMAGE_REGION_PROVIDER | cloudflare | Moondream language-conditioned photo regions |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_PROVIDER | cloudflare | [BGE reranker v2](https://developers.cloudflare.com/workers-ai/models/bge-reranker-base-v2/); optional `@cf/baai/bge-reranker-base` override |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ALLOW_REMOTE | true | Explicit consent for Cloudflare reranking of sanitized text |
+
+The dedicated Workers AI account and API key are never sent to OpenRouter or
+custom URLs, and the OpenRouter key is never used for native Workers AI.
+Standard Cloudflare primary text configurations can reuse their existing
+account ID and API key for the native stages, or use the dedicated pair for
+all native Cloudflare stages. Explicit native image and rerank selections
+override their automatic OpenRouter counterparts. Omitting these selections
+preserves existing OpenRouter/custom/local behavior.
+
+Workers AI has a shared daily free Neuron allocation; usage above it on a paid
+plan may incur cost. On free-quota error 3036, native adapters cool down until
+the next UTC day; ordinary 429s cool down for one minute. Searches retain the
+local/text fallback when a remote stage is unavailable. Grounded photo work
+interrupted by detector quota exhaustion remains pending rather than
+permanently caching geometry-only results. Subsequent searches resume index
+warm-up after the quota resets. Changing encoder or detector invalidates the
+relevant photo cache, while successful entries survive restart. The progress
+page shows completed and pending entries. See [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+
 For model-enabled local deployment, `backend/tools/search_grounding_adapter.py`
 is a reference adapter using an already-downloaded
 [Grounding DINO](https://arxiv.org/abs/2303.05499) checkpoint and/or

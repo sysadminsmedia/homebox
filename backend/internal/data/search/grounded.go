@@ -23,7 +23,15 @@ const maxGroundedVectorBytes = 64 << 10
 var ErrGroundedIndexIncomplete = errors.New("grounded photo index incomplete")
 
 func groundedConfigFingerprint(c config.EmbeddingConf) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("grounded-v2|%s|%s|%d|%d|%t|%d|%s|%s|%t|%g", c.ImageEndpoint, c.ImageModel, c.ImageDimensions, c.GeminiDimensions, c.ImageRegions, c.ImageMaxRegions, c.ImageRegionEndpoint, c.ImageRegionModel, c.ImageAllowRemote, c.ImageTextMinScore))))
+	fingerprint := fmt.Sprintf("grounded-v2|%s|%s|%d|%d|%t|%d|%s|%s|%t|%g", c.ImageEndpoint, c.ImageModel, c.ImageDimensions, c.GeminiDimensions, c.ImageRegions, c.ImageMaxRegions, c.ImageRegionEndpoint, c.ImageRegionModel, c.ImageAllowRemote, c.ImageTextMinScore)
+	// Preserve existing cache identities unless the new provider is selected.
+	if c.ImageProvider == config.WorkersAIProvider {
+		fingerprint += "|" + config.WorkersAIImageModel
+	}
+	if c.ImageRegionProvider == config.WorkersAIProvider {
+		fingerprint += "|" + config.WorkersAIGroundingModel
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fingerprint)))
 }
 
 func (e *EmbeddingEngine) groundedKey(entityID, attachmentID uuid.UUID, path, identity string) string {
@@ -192,7 +200,14 @@ func (e *EmbeddingEngine) buildGroundedPhoto(ctx context.Context, gid uuid.UUID,
 		return []float32{}, nil
 	}
 	if e.imageRegions {
-		images, err = embed.RegionImages(ctx, data, e.imageMaxRegions, embed.WithIdentityRegions(e.regionProvider, name))
+		detector := embed.WithIdentityRegions(e.regionProvider, name)
+		if _, native := e.regionProvider.(*embed.WorkersAIRegionProvider); native {
+			// A quota or transient failure must leave the photo pending, not
+			// permanently persist a geometry-only result under this model key.
+			images, err = embed.PersistentRegionImages(ctx, data, e.imageMaxRegions, detector)
+		} else {
+			images, err = embed.RegionImages(ctx, data, e.imageMaxRegions, detector)
+		}
 		if err != nil {
 			return nil, err
 		}

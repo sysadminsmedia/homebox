@@ -113,6 +113,7 @@ func knownModelCapabilities(model string) (modelCapabilities, bool) {
 
 // NewProvider constructs the configured embeddings Provider.
 func NewProvider(cfg config.EmbeddingConf) (Provider, error) {
+	cfg = cfg.WithWorkersAITextCredentials()
 	name := strings.ToLower(strings.TrimSpace(cfg.Provider))
 	if name == "" {
 		name = ProviderOpenRouter

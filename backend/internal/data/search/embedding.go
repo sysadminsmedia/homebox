@@ -192,9 +192,15 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 
 	if cfg.ImageSearch {
 		e.imageProvider = embed.LocalImageProvider{}
-		if cfg.ImageEndpoint != "" {
+		switch {
+		case cfg.ImageProvider == config.WorkersAIProvider:
+			if provider := embed.NewWorkersAIImageProvider(cfg); provider != nil {
+				e.imageProvider = provider
+				e.imageJoint = cfg.ImageCrossModal
+			}
+		case cfg.ImageEndpoint != "":
 			e.imageProvider = embed.NewHTTPImageProvider(cfg)
-		} else if cfg.GeminiEnabled() {
+		case cfg.GeminiEnabled():
 			e.imageProvider = embed.NewGeminiImageProvider(cfg)
 			e.imageJoint = cfg.ImageCrossModal
 			// The measured strategy uses the joint signal, not an extra independent photo vote.
@@ -206,7 +212,11 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		e.imageGroupRates = map[uuid.UUID]imageTokenBucket{}
 		e.imageRegions = cfg.ImageRegions
 		e.imageMaxRegions = cfg.ImageMaxRegions
-		if cfg.ImageRegionEndpoint != "" {
+		if cfg.ImageRegionProvider == config.WorkersAIProvider {
+			if provider := embed.NewWorkersAIRegionProvider(cfg); provider != nil {
+				e.regionProvider = provider
+			}
+		} else if cfg.ImageRegionEndpoint != "" {
 			e.regionProvider = embed.NewHTTPRegionProvider(cfg)
 		}
 	}

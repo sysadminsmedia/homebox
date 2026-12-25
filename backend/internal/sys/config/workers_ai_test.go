@@ -1,0 +1,62 @@
+package config
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/ardanlabs/conf/v3"
+	"github.com/stretchr/testify/require"
+)
+
+func TestWorkersAIIndependentProviderConfiguration(t *testing.T) {
+	var cfg Config
+	_, err := conf.Parse("HBOXTEST", &cfg)
+	require.NoError(t, err)
+	c := cfg.Search.Embedding
+	c.APIKey = "openrouter-only-key"
+	c.Experimental = true
+	c.ImageSearch = true
+	c.ImageAllowRemote = true
+	c.ImageRegionProvider = WorkersAIProvider
+	c.WorkersAIAccountID = "0123456789abcdef0123456789abcdef"
+	c.WorkersAIAPIKey = "workers-only-key"
+	require.NoError(t, c.Validate())
+	require.True(t, c.GeminiEnabled(), "Cloudflare grounding preserves OpenRouter image inference")
+	eff := c.EffectiveRerank()
+	require.Equal(t, OpenRouterRerankEndpoint, eff.RobustRerankEndpoint)
+	require.Equal(t, c.APIKey, eff.RobustRerankAPIKey)
+	endpoint, token, err := c.WorkersAIEndpoint(WorkersAIGroundingModel)
+	require.NoError(t, err)
+	require.Equal(t, "https://api.cloudflare.com/client/v4/accounts/"+c.WorkersAIAccountID+"/ai/run/"+WorkersAIGroundingModel, endpoint)
+	require.Equal(t, c.WorkersAIAPIKey, token)
+	c.ImageProvider = WorkersAIProvider
+	c.RobustRerankProvider = WorkersAIProvider
+	c.RobustRerankAllowRemote = true
+	require.NoError(t, c.Validate())
+	require.False(t, c.GeminiEnabled(), "explicit Workers AI image provider overrides Gemini")
+	require.Empty(t, c.EffectiveRerank().RobustRerankEndpoint)
+	encoded, err := json.Marshal(c)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), c.WorkersAIAPIKey)
+	require.NotContains(t, string(encoded), c.APIKey)
+	for _, mutate := range []func(*EmbeddingConf){
+		func(c *EmbeddingConf) { c.WorkersAIAccountID = "../evil/path" },
+		func(c *EmbeddingConf) { c.WorkersAIAPIKey = "" },
+		func(c *EmbeddingConf) { c.ImageAllowRemote = false },
+		func(c *EmbeddingConf) { c.RobustRerankAllowRemote = false },
+		func(c *EmbeddingConf) { c.ImageEndpoint = "https://example.test" },
+		func(c *EmbeddingConf) { c.ImageRegionEndpoint = "https://example.test" },
+		func(c *EmbeddingConf) { c.RobustRerankEndpoint = "https://example.test" },
+		func(c *EmbeddingConf) { c.ImageDimensions = 300 },
+		func(c *EmbeddingConf) { c.Experimental = false },
+	} {
+		copy := c
+		mutate(&copy)
+		require.Error(t, copy.Validate())
+	}
+	c.Provider = WorkersAIProvider
+	require.NoError(t, c.Validate(), "dedicated credentials can also configure primary text")
+	eff = c.WithWorkersAITextCredentials()
+	require.Equal(t, c.WorkersAIAPIKey, eff.APIKey)
+	require.Equal(t, c.WorkersAIAccountID, eff.AccountID)
+}

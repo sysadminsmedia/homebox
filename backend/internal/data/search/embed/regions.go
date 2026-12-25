@@ -161,6 +161,16 @@ func CropImage(data []byte, region Region) ([]byte, error) {
 // RegionImages returns the whole original and at most maxCrops distinct
 // valid bounded crops. An unavailable detector degrades to local geometry.
 func RegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
+	return regionImages(ctx, data, maxCrops, detector, false)
+}
+
+// PersistentRegionImages leaves transient detector errors retryable rather
+// than permanently caching fallback regions under a detector's model identity.
+func PersistentRegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
+	return regionImages(ctx, data, maxCrops, detector, true)
+}
+
+func regionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider, requireDetector bool) ([][]byte, error) {
 	im, err := decodeBoundedImage(data)
 	if err != nil {
 		return nil, err
@@ -172,7 +182,10 @@ func RegionImages(ctx context.Context, data []byte, maxCrops int, detector Regio
 	maxCrops = min(maxCrops, 8)
 	var regions []Region
 	if detector != nil {
-		regions, _ = detector.Regions(ctx, data)
+		regions, err = detector.Regions(ctx, data)
+		if err != nil && requireDetector {
+			return nil, err
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
