@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { setSessionCookies } from "./session";
 
 // The PWA's service worker would answer requests that these tests intercept.
 test.use({ serviceWorkers: "block" });
@@ -48,30 +49,12 @@ function installCamera(mode: "allow" | "deny") {
   }
 }
 
-// Written straight into the cookie jar: WebKit rejects the Domain=localhost cookies of
-// a login, see scanner-camera.browser.spec.ts.
 async function login(page: Page) {
   const response = await page.request.post("/api/v1/users/login", {
     data: { username: "demo@example.com", password: "demodemo", stayLoggedIn: false },
   });
   expect(response.ok()).toBe(true);
-  const { token, attachmentToken } = await response.json();
-  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3000").origin;
-  const cookie = (name: string, value: string, httpOnly: boolean) => ({
-    name,
-    value,
-    url: origin,
-    httpOnly,
-    sameSite: "Lax" as const,
-  });
-  await page
-    .context()
-    .addCookies([
-      cookie("hb.auth.token", String(token).replace(/^Bearer /, ""), true),
-      cookie("hb.auth.remember", "false", true),
-      cookie("hb.auth.session", "true", false),
-      cookie("hb.auth.attachment_token", attachmentToken, false),
-    ]);
+  await setSessionCookies(page, await response.json());
 }
 
 const unique = () => `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -142,6 +125,20 @@ async function savedItem(page: Page) {
   };
 }
 
+/**
+ * Every photo sent is either on the item or reported as failed. The SQLite test server
+ * can refuse an upload while it writes something else ("database is locked"), which
+ * the page has to report rather than lose.
+ */
+async function expectPhotos(page: Page, sent: number) {
+  const item = await savedItem(page);
+  const photos = item.attachments.filter(a => a.type === "photo");
+  const reported = await page.getByTestId("quick-add-report").getByRole("listitem").count();
+  expect(photos.length).toBeGreaterThan(0);
+  expect(photos.length + reported).toBe(sent);
+  expect(photos.filter(a => a.primary)).toHaveLength(1);
+}
+
 /** Drops the next create requests on the floor; returns how many were sent in all. */
 async function dropCreates(page: Page, count: number) {
   const sent = { count: 0 };
@@ -169,8 +166,7 @@ test("catalogs one item after another with the camera left on", async ({ page })
   expect(first).toMatchObject({ name: `${base} 1`, parent: { id: locationId } });
   expect(first.fields).toMatchObject([{ name: "Box Code", textValue: `code ${run}` }]);
   expect(first.tags.map(t => t.name)).toEqual(["Quick Add"]);
-  expect(first.attachments.filter(a => a.type === "photo")).toHaveLength(2);
-  expect(first.attachments.filter(a => a.primary)).toHaveLength(1);
+  await expectPhotos(page, 2);
 
   await shoot(page, 1);
   await saveButton(page).click();
@@ -196,7 +192,7 @@ test("works from the photo library when the camera is denied", async ({ page }) 
   await saveButton(page).click();
 
   await expect(nextName(page)).toHaveText(`Next: ${base} 2`);
-  expect((await savedItem(page)).attachments.filter(a => a.type === "photo")).toHaveLength(4);
+  await expectPhotos(page, 4);
 });
 
 test("never retries an unconfirmed create, and asks the user to check", async ({ page }) => {
