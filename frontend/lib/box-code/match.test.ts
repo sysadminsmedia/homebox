@@ -3,7 +3,7 @@ import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-c
 import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
 import { draftFrom } from "./fields";
 import { findBoxEntities, type BoxApi, type BoxMatch } from "./match";
-import { afterLookup, createScanGuard, resolveScan, RETRY_AFTER_MS, scannedDraft } from "./scan";
+import { afterLookup, createScanGuard, FORGET_AFTER_MS, resolveScan, RETRY_AFTER_MS, scannedDraft } from "./scan";
 
 type Entry = { id: string; code?: string; raw?: string; location?: boolean };
 
@@ -91,6 +91,42 @@ describe("matching modes", () => {
     const broken = { ...api, getAll: async () => ({ data: { items: [] }, error: true }) };
     await expect(findBoxEntities(broken, scan, "strict")).rejects.toThrow();
   });
+
+  test("matches saved 12-digit UPC-A and 8-digit UPC-E box labels without confusing EAN-8 with UPC-A", async () => {
+    const upcApi = fakeApi([
+      { id: "upca-box", code: "042100005264", raw: "042100005264" },
+      { id: "upce-box", code: "04252614", raw: "04252614" },
+      { id: "unrelated-upca", code: "123456000070", raw: "123456000070" },
+    ]);
+    // Expanded 13-digit UPCE read matches both 12-digit UPC-A and legacy 8-digit UPC-E stored values.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"], format: "UPCE" }, "strict"))
+    ).toEqual(["upca-box", "upce-box"]);
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"], format: "UPCE" }, "code"))
+    ).toEqual(["upca-box", "upce-box"]);
+    // UPC-A read matches saved 12-digit UPC-A without matching an 8-digit label.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"], format: "UPCA" }, "compatible"))
+    ).toEqual(["upca-box"]);
+    // An EAN-8 label starting with 0 or 1 never matches an unrelated UPC-A box.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "12345670", codes: ["12345670"], format: "EAN8" }, "strict"))
+    ).toEqual([]);
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "12345670", codes: ["12345670"], format: "EAN8" }, "compatible"))
+    ).toEqual([]);
+    // A Code 128 label matching a 12-digit box does not pull in a distinct 13-digit leading-zero box.
+    const c128Api = fakeApi([
+      { id: "c128-12", code: "042100005264", raw: "042100005264" },
+      { id: "c128-13", code: "0042100005264", raw: "0042100005264" },
+    ]);
+    expect(
+      await ids(
+        findBoxEntities(c128Api, { raw: "042100005264", codes: ["042100005264"], format: "Code128" }, "compatible")
+      )
+    ).toEqual(["c128-12"]);
+  });
 });
 
 describe("scan resolution", () => {
@@ -163,16 +199,45 @@ describe("scan resolution", () => {
     expect(guard.shouldProcess("x")).toBe(true);
   });
 
-  test("the guard asks again about a label whose lookup failed, after a while", () => {
+  test("the guard keeps multiple labels in view suppressed without evicting each other, and forgets once out of view", () => {
+    let time = 1000;
+    const guard = createScanGuard(() => time);
+    guard.markMissed("A");
+    guard.markMissed("B");
+    // Both A and B stay in frame: neither evicts the other even past FORGET_AFTER_MS.
+    for (let i = 0; i < 5; i++) {
+      time += 500;
+      guard.observe(["A", "B"]);
+      expect(guard.shouldProcess("A")).toBe(false);
+      expect(guard.shouldProcess("B")).toBe(false);
+    }
+    // Pan to B only across several frames: B stays refreshed while A expires after FORGET_AFTER_MS.
+    for (let i = 0; i < 3; i++) {
+      time += 500;
+      guard.observe(["B"]);
+    }
+    expect(guard.shouldProcess("B")).toBe(false);
+    expect(guard.shouldProcess("A")).toBe(true);
+
+    // Moving to an empty scene (no observe calls) for >= FORGET_AFTER_MS expires B even when B returns first.
+    time += FORGET_AFTER_MS;
+    guard.observe(["B"]);
+    expect(guard.shouldProcess("B")).toBe(true);
+  });
+
+  test("the guard asks again about a label whose lookup failed, after a while, per payload", () => {
     let time = 1000;
     const guard = createScanGuard(() => time);
     guard.markFailed("x");
+    time += 1000;
+    guard.markFailed("y");
     expect(guard.shouldProcess("x")).toBe(false);
-    expect(guard.shouldProcess("y")).toBe(true);
-    time += RETRY_AFTER_MS - 1;
-    expect(guard.shouldProcess("x")).toBe(false);
-    time += 1;
+    expect(guard.shouldProcess("y")).toBe(false);
+    time += RETRY_AFTER_MS - 1000;
     expect(guard.shouldProcess("x")).toBe(true);
+    expect(guard.shouldProcess("y")).toBe(false);
+    time += 1000;
+    expect(guard.shouldProcess("y")).toBe(true);
     guard.markFailed("x");
     guard.reset();
     expect(guard.shouldProcess("x")).toBe(true);

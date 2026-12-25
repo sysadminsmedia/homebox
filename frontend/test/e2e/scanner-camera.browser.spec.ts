@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { BarcodeFormat, EncodeHintType, QRCodeWriter } from "@zxing/library";
+import { renderBarcode, type RasterBarcode } from "./barcode";
 
 const SCANNER_ERROR = "An error occurred while scanning";
 const PERMISSION_DENIED = "Camera permission denied, please allow access to the camera in your browser settings";
@@ -31,8 +31,8 @@ type CameraStub = {
   maxLiveStreams: number;
   acquisitions: CameraAcquisition[];
   setMode: (mode: CameraMode) => void;
-  setQr: (modules: number[][]) => void;
-  clearQr: () => void;
+  setBarcode: (barcode: RasterBarcode) => void;
+  clearBarcode: () => void;
   hideMediaDevices: () => void;
   liveStreamCount: () => number;
   liveTrackCount: () => number;
@@ -52,29 +52,13 @@ type StubState = {
   acquisitions: CameraAcquisition[];
 };
 
-function qrModules(text: string): number[][] {
-  const hints = new Map<EncodeHintType, string | number>([
-    // ZXing 0.21 cannot read back its own level-H QR output, so the stub uses M.
-    [EncodeHintType.ERROR_CORRECTION, "M"],
-    [EncodeHintType.MARGIN, 4],
-  ]);
-  const matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints);
-  const rows: number[][] = [];
-  for (let y = 0; y < matrix.getHeight(); y++) {
-    const row: number[] = [];
-    for (let x = 0; x < matrix.getWidth(); x++) row.push(matrix.get(x, y) ? 1 : 0);
-    rows.push(row);
-  }
-  return rows;
-}
-
 // Page-init stub. A canvas captureStream stands in for the camera, and a second
 // getUserMedia is rejected while any earlier track is still live.
 function installCameraStub(config: typeof CAMERAS) {
   const outputs: Array<{ ctx: CanvasRenderingContext2D; stream: MediaStream }> = [];
   let hidden = false;
   let mode: CameraMode = "allow";
-  let qr: number[][] | null = null;
+  let sprite: HTMLCanvasElement | null = null;
   let maxLiveStreams = 0;
   let busyRejections = 0;
   let loopStarted = false;
@@ -87,25 +71,19 @@ function installCameraStub(config: typeof CAMERAS) {
     const height = ctx.canvas.height;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
-    const modules = qr;
-    if (modules && modules.length > 0) {
-      const size = modules.length;
-      const scale = Math.max(1, Math.floor(Math.min(width, height) / size));
-      const drawn = scale * size;
-      const ox = Math.floor((width - drawn) / 2);
-      const oy = Math.floor((height - drawn) / 2);
-      ctx.fillStyle = "#000000";
-      for (let y = 0; y < size; y++) {
-        const row = modules[y];
-        if (!row) continue;
-        for (let x = 0; x < row.length; x++) {
-          if (row[x]) ctx.fillRect(ox + x * scale, oy + y * scale, scale, scale);
-        }
-      }
-      if (ox > 2) {
-        ctx.fillStyle = Math.floor(performance.now() / 80) % 2 === 0 ? "#000000" : "#ffffff";
-        ctx.fillRect(0, 0, 1, 1);
-      }
+    if (sprite) {
+      const maxW = width - 80;
+      const maxH = height - 80;
+      const ratio = Math.min(maxW / sprite.width, maxH / sprite.height);
+      const scale = ratio >= 1 ? Math.floor(ratio) : ratio;
+      const drawW = Math.round(sprite.width * scale);
+      const drawH = Math.round(sprite.height * scale);
+      const ox = Math.floor((width - drawW) / 2);
+      const oy = Math.floor((height - drawH) / 2);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, ox, oy, drawW, drawH);
+      ctx.fillStyle = Math.floor(performance.now() / 80) % 2 === 0 ? "#000000" : "#ffffff";
+      ctx.fillRect(0, 0, 1, 1);
       return;
     }
     ctx.fillStyle = Math.floor(performance.now() / 80) % 2 === 0 ? "#f3f3f3" : "#ffffff";
@@ -135,11 +113,11 @@ function installCameraStub(config: typeof CAMERAS) {
 
   function mountCanvas(): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
-    canvas.width = 480;
+    canvas.width = 640;
     canvas.height = 480;
     canvas.setAttribute("aria-hidden", "true");
     canvas.style.cssText =
-      "position:fixed;top:0;left:0;width:480px;height:480px;opacity:0.01;pointer-events:none;z-index:-1;";
+      "position:fixed;top:0;left:0;width:640px;height:480px;opacity:0.01;pointer-events:none;z-index:-1;";
     (document.body || document.documentElement).appendChild(canvas);
     return canvas;
   }
@@ -291,11 +269,24 @@ function installCameraStub(config: typeof CAMERAS) {
     setMode(next) {
       mode = next;
     },
-    setQr(modules) {
-      qr = modules;
+    setBarcode(b) {
+      const off = document.createElement("canvas");
+      off.width = b.width;
+      off.height = b.height;
+      const ctx = off.getContext("2d")!;
+      const img = ctx.createImageData(b.width, b.height);
+      for (let i = 0; i < b.pixels.length; i++) {
+        const v = b.pixels[i]!;
+        img.data[i * 4] = v;
+        img.data[i * 4 + 1] = v;
+        img.data[i * 4 + 2] = v;
+        img.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      sprite = off;
     },
-    clearQr() {
-      qr = null;
+    clearBarcode() {
+      sprite = null;
     },
     hideMediaDevices() {
       hidden = true;
@@ -350,6 +341,7 @@ async function login(page: Page) {
   // detaches the header buttons. Let it settle before the tests click them.
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Quick Statistics" })).toBeVisible();
+  return { Authorization: `Bearer ${String(token).replace(/^Bearer /, "")}` };
 }
 
 function scannerDialog(page: Page) {
@@ -435,9 +427,11 @@ test.describe("scanner camera", () => {
   test.describe.configure({ timeout: 120_000 });
   test.use({ viewport: { width: 1280, height: 800 } });
 
+  let authHeaders: Record<string, string> = {};
+
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(installCameraStub, CAMERAS);
-    await login(page);
+    authHeaders = await login(page);
     const installed = await page.evaluate(() => window.__hbCameraStub?.installed ?? "missing");
     expect(installed, "mediaDevices stub did not install").not.toBe("failed");
   });
@@ -551,7 +545,7 @@ test.describe("scanner camera", () => {
   test("scanning for a new item's barcode never navigates away", async ({ page }) => {
     const start = new URL(page.url()).pathname;
     const target = `${new URL(page.url()).origin}/locations`;
-    await page.evaluate(modules => window.__hbCameraStub?.setQr(modules), qrModules(target));
+    await page.evaluate(b => window.__hbCameraStub?.setBarcode(b), await renderBarcode(target));
     await page.getByRole("button", { name: "Create", exact: true }).first().click();
     await page.getByRole("menuitem", { name: "Item / Asset" }).click();
     await page.getByRole("dialog").locator('button[data-pos="start"]').click();
@@ -563,9 +557,38 @@ test.describe("scanner camera", () => {
     // Use a route that doesn't redirect: /items forwards to /search, so polling for it only
     // passed when the poll happened to land before the redirect finished.
     const target = `${new URL(page.url()).origin}/locations`;
-    await page.evaluate(modules => window.__hbCameraStub?.setQr(modules), qrModules(target));
+    await page.evaluate(b => window.__hbCameraStub?.setBarcode(b), await renderBarcode(target));
     await page.getByRole("button", { name: "Scanner", exact: true }).click();
     await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 }).toBe("/locations");
+    await expect(scannerDialog(page)).toBeHidden();
+    await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
+    await expect.poll(async () => (await stubState(page)).busyRejections).toBe(0);
+  });
+
+  test("a Code 128 asset barcode navigates and releases the camera", async ({ page }) => {
+    const locations = await (
+      await page.request.get("/api/v1/entities?isLocation=true", { headers: authHeaders })
+    ).json();
+    const types: Array<{ id: string; isLocation: boolean }> = await (
+      await page.request.get("/api/v1/entity-types", { headers: authHeaders })
+    ).json();
+    const created = await page.request.post("/api/v1/entities", {
+      headers: authHeaders,
+      data: {
+        name: `Code128 asset ${Date.now().toString(36)}`,
+        quantity: 1,
+        parentId: locations.items[0].id,
+        entityTypeId: types.find(t => !t.isLocation)!.id,
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const { id } = await created.json();
+    const entity = await (await page.request.get(`/api/v1/entities/${id}`, { headers: authHeaders })).json();
+    expect(entity.assetId).toBeTruthy();
+
+    await page.evaluate(b => window.__hbCameraStub?.setBarcode(b), await renderBarcode(entity.assetId, "Code128"));
+    await page.getByRole("button", { name: "Scanner", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 }).toBe(`/item/${id}`);
     await expect(scannerDialog(page)).toBeHidden();
     await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
     await expect.poll(async () => (await stubState(page)).busyRejections).toBe(0);

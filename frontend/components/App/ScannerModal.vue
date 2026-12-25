@@ -46,6 +46,9 @@
           <video
             ref="video"
             class="aspect-video max-sm:aspect-auto w-full rounded-lg bg-muted shadow max-sm:h-[65dvh] max-sm:object-cover"
+            autoplay
+            muted
+            playsinline
             poster="data:image/gif,AAAA"
           />
           <!-- eslint-enable tailwindcss/no-custom-classname -->
@@ -94,13 +97,6 @@
 
 <script setup lang="ts">
   import { computed, ref, watch } from "vue";
-  import {
-    BarcodeFormat,
-    BrowserMultiFormatReader,
-    NotFoundException,
-    type Exception,
-    type Result,
-  } from "@zxing/library";
   import { useI18n } from "vue-i18n";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
   import { Dialog, DialogHeader, DialogScrollContent, DialogTitle } from "@/components/ui/dialog";
@@ -131,8 +127,7 @@
   const selectedSource = ref<string | null>(null);
   const loading = ref(false);
   const video = ref<HTMLVideoElement>();
-  const deviceLister = new BrowserMultiFormatReader();
-  const scan = createScanSession<Result, Exception>(() => new BrowserMultiFormatReader());
+  const scan = createScanSession();
   const errorMessage = ref<string | null>(null);
   const detectedBarcode = ref<string>("");
   const detectedBarcodeType = ref<string>("");
@@ -201,13 +196,13 @@
     openDialog(DialogID.ProductFind, { params: { barcode: detected } });
   };
 
-  const handleProduct = (barcode: ProductBarcode, format: string) => {
+  const handleProduct = (barcode: ProductBarcode) => {
     detected = barcode;
     if (purpose.value === "inventory") return findInInventory();
     if (purpose.value === "select") return onSelect?.(barcode);
     console.info("Barcode detected");
     detectedBarcode.value = barcode.raw;
-    detectedBarcodeType.value = format.replaceAll("_", "-");
+    detectedBarcodeType.value = barcode.symbology;
   };
 
   const openBoxLabels = () => {
@@ -250,7 +245,7 @@
     let found = 0;
     let failed = false;
     try {
-      const result = await findBoxEntities(api.items, { raw, codes: target.codes }, mode.value);
+      const result = await findBoxEntities(api.items, { raw, codes: target.codes, format }, mode.value);
       found = result.entries.length;
     } catch (error) {
       console.error(error);
@@ -261,7 +256,7 @@
 
     const next = afterLookup(target, { found, isProduct });
     if (next === "box") {
-      leaveFor({ path: "/box", query: { scan: raw } });
+      leaveFor({ path: "/box", query: { scan: raw, format } });
       return;
     }
     if (next === "path") {
@@ -287,7 +282,7 @@
       loading.value = false;
     }
     const barcode = parseProductBarcode(raw, format);
-    if (barcode) handleProduct(barcode, format);
+    if (barcode) handleProduct(barcode);
     else errorMessage.value = t("components.item.product_import.error_invalid_barcode");
   }
 
@@ -321,7 +316,7 @@
         throw err;
       }
 
-      const devices = await deviceLister.listVideoInputDevices();
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
       // Closed meanwhile: choosing a camera now would keep the next open from starting it.
       if (!open.value) return;
       sources.value = devices;
@@ -382,19 +377,31 @@
 
     try {
       const constraints = { video: { deviceId: { exact: newSource } } };
-      const started = await scan.start(constraints, video.value!, (result, err) => {
-        if (result && !loading.value && guard.shouldProcess(result.getText())) {
+      const started = await scan.start(
+        constraints,
+        video.value!,
+        barcodes => {
+          guard.observe(barcodes.map(b => b.rawValue));
+          if (loading.value || !open.value) return;
+          // When picking a product barcode, prefer retail formats so an
+          // adjacent non-product label does not flash "Invalid barcode".
+          const ordered =
+            purpose.value || draft.value
+              ? [...barcodes].sort((a, b) => Number(isProductFormat(b.format)) - Number(isProductFormat(a.format)))
+              : barcodes;
+          const next = ordered.find(b => guard.shouldProcess(b.rawValue));
+          if (!next) return;
           loading.value = true;
-          handleScan(result.getText(), BarcodeFormat[result.getBarcodeFormat()]).catch(error => {
+          handleScan(next.rawValue, next.format).catch(error => {
             handleError(error);
             loading.value = false;
           });
-        }
-        if (err && !(err instanceof NotFoundException)) {
-          console.error(err);
+        },
+        err => {
+          resetTorch();
           handleError(err);
         }
-      });
+      );
       // The stream is attached and playing now, unless the camera changed meanwhile.
       if (started) torchAvailable.value = torchSupported(videoTrack(video.value));
     } catch (err) {

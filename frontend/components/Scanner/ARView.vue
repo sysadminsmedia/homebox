@@ -21,6 +21,7 @@
       :position="detection.boundingBox"
       :pose="detection.pose"
       :corner-points="detection.cornerPoints"
+      :format="detection.format"
       :entity="detection.data"
       :entity-type="detection.entityType"
       :loading="detection.loading"

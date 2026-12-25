@@ -1,45 +1,59 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BarcodeFormat, EncodeHintType, QRCodeWriter } from "@zxing/library";
+import type { WriteInputBarcodeFormat } from "zxing-wasm/writer";
+import { renderBarcode, type RasterBarcode } from "./barcode";
 import { setSessionCookies } from "./session";
 
 // Requests the service worker makes are out of reach of page.route.
 test.use({ serviceWorkers: "block" });
 
-/** Modules of a QR code, one cell per module. */
-function qrModules(text: string): boolean[][] {
-  // ZXing 0.21 cannot read back its own level-H QR output, so M.
-  const hints = new Map<EncodeHintType, string | number>([
-    [EncodeHintType.ERROR_CORRECTION, "M"],
-    [EncodeHintType.MARGIN, 4],
-  ]);
-  const matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints);
-  return Array.from({ length: matrix.getHeight() }, (_, y) =>
-    Array.from({ length: matrix.getWidth() }, (_, x) => matrix.get(x, y))
-  );
-}
-
-/** A canvas stands in for the camera and shows whatever `window.__showQr` was given. */
+/** A canvas stands in for the camera and shows whatever `window.__showBarcode` was given. */
 function installCamera() {
-  let modules: boolean[][] | null = null;
-  (window as unknown as { __showQr: (m: boolean[][]) => void }).__showQr = m => (modules = m);
+  let sprite: HTMLCanvasElement | null = null;
+  (window as unknown as { __showBarcode: (b: RasterBarcode | null) => void }).__showBarcode = b => {
+    if (!b) {
+      sprite = null;
+      return;
+    }
+    const off = document.createElement("canvas");
+    off.width = b.width;
+    off.height = b.height;
+    const ctx = off.getContext("2d")!;
+    const img = ctx.createImageData(b.width, b.height);
+    for (let i = 0; i < b.pixels.length; i++) {
+      const v = b.pixels[i]!;
+      img.data[i * 4] = v;
+      img.data[i * 4 + 1] = v;
+      img.data[i * 4 + 2] = v;
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    sprite = off;
+  };
 
   const getUserMedia = async () => {
     const canvas = document.createElement("canvas");
-    canvas.width = 480;
+    canvas.width = 640;
     canvas.height = 480;
     canvas.style.cssText = "position:fixed;top:0;left:0;opacity:0.01;pointer-events:none;z-index:-1;";
     document.body.appendChild(canvas);
     const context = canvas.getContext("2d", { alpha: false })!;
     setInterval(() => {
-      context.fillStyle = Math.floor(performance.now() / 80) % 2 ? "#f3f3f3" : "#ffffff";
-      context.fillRect(0, 0, 480, 480);
-      if (!modules) return;
-      const scale = Math.floor(400 / modules.length);
-      const offset = Math.floor((480 - scale * modules.length) / 2);
-      context.fillStyle = "#000000";
-      modules.forEach((row, y) =>
-        row.forEach((on, x) => on && context.fillRect(offset + x * scale, offset + y * scale, scale, scale))
-      );
+      context.fillStyle = sprite ? "#ffffff" : Math.floor(performance.now() / 80) % 2 ? "#f3f3f3" : "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      if (!sprite) return;
+      const maxW = canvas.width - 80;
+      const maxH = canvas.height - 80;
+      const ratio = Math.min(maxW / sprite.width, maxH / sprite.height);
+      const scale = ratio >= 1 ? Math.floor(ratio) : ratio;
+      const drawW = Math.round(sprite.width * scale);
+      const drawH = Math.round(sprite.height * scale);
+      const ox = Math.floor((canvas.width - drawW) / 2);
+      const oy = Math.floor((canvas.height - drawH) / 2);
+      context.imageSmoothingEnabled = false;
+      context.drawImage(sprite, ox, oy, drawW, drawH);
+      // A changing corner pixel keeps the captured stream producing frames.
+      context.fillStyle = Math.floor(performance.now() / 80) % 2 ? "#000000" : "#ffffff";
+      context.fillRect(0, 0, 1, 1);
     }, 50);
     return canvas.captureStream(30);
   };
@@ -82,8 +96,13 @@ async function inventory(page: Page, headers: Record<string, string>) {
   return { locationId, locationName, itemId, itemName };
 }
 
-const show = (page: Page, text: string) =>
-  page.evaluate(m => (window as unknown as { __showQr: (m: boolean[][]) => void }).__showQr(m), qrModules(text));
+async function show(page: Page, text: string, format: WriteInputBarcodeFormat = "QRCode") {
+  const raster = await renderBarcode(text, format);
+  await page.evaluate(
+    b => (window as unknown as { __showBarcode: (m: RasterBarcode) => void }).__showBarcode(b),
+    raster
+  );
+}
 
 test("finds a location's label and lists what is inside", async ({ page, baseURL }) => {
   await page.addInitScript(installCamera);
@@ -111,14 +130,59 @@ test("finds a location's label and lists what is inside", async ({ page, baseURL
   expect(errors).toEqual([]);
 });
 
-// The case of iOS Safari, plus a phone that cannot fetch the WASM detector.
-test("works without vibration, torch or the WASM detector", async ({ page }) => {
+test("finds a box labeled with Code 128 and DataMatrix barcodes", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  const errors: Error[] = [];
+  page.on("pageerror", error => errors.push(error));
+  const headers = await login(page);
+  const { locationId } = await inventory(page, headers);
+  const code = `C128-${Date.now().toString(36)}`.toUpperCase();
+  const name = `Finder tape ${code}`;
+  const response = await page.request.post("/api/v1/entities", {
+    headers,
+    data: {
+      name,
+      description: "",
+      quantity: 1,
+      parentId: locationId,
+      fields: [{ name: "Box Code", type: "text", textValue: code, numberValue: 0, booleanValue: false }],
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const { id } = await response.json();
+
+  await page.goto(`/box-finder?item=${id}`);
+  await expect(page.getByTestId("box-finder-status")).toContainText("Pan the camera", { timeout: 15_000 });
+
+  // A different Code 128 label counts as a checked non-match.
+  await show(page, "OTHER-128", "Code128");
+  await expect(page.getByTestId("box-finder-status")).toContainText("Checked 1 other label", { timeout: 15_000 });
+
+  // Target Code 128 label matches.
+  await show(page, code, "Code128");
+  await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
+  await expect(page.getByRole("link", { name })).toBeVisible();
+
+  // Also works with DataMatrix on a fresh visit.
+  await page.goto(`/box-finder?code=${code}`);
+  await expect(page.getByTestId("box-finder-status")).toContainText("Pan the camera", { timeout: 15_000 });
+  await show(page, code, "DataMatrix");
+  await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
+// Self-hosted WASM must make zero CDN requests and work without vibration or torch.
+test("works without vibration, torch or external CDN access", async ({ page }) => {
   await page.addInitScript(installCamera);
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: undefined });
     Object.defineProperty(MediaStreamTrack.prototype, "getCapabilities", { configurable: true, value: undefined });
   });
-  await page.context().route(/jsdelivr\.net/, route => route.abort());
+  const cdnRequests: string[] = [];
+  await page.context().route(/jsdelivr\.net/, route => {
+    cdnRequests.push(route.request().url());
+    return route.abort();
+  });
   const errors: Error[] = [];
   page.on("pageerror", error => errors.push(error));
   const headers = await login(page);
@@ -133,11 +197,39 @@ test("works without vibration, torch or the WASM detector", async ({ page }) => 
   await page.getByRole("button", { name: "Test" }).first().click();
   await page.getByRole("button", { name: "Close" }).click();
 
-  // An item's finder looks for the place it is in; a bare UUID is a label too.
   await show(page, locationId);
   await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 20_000 });
   await expect(page.getByRole("link", { name: itemName })).toBeVisible();
+  expect(cdnRequests).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("falls back to ImageData frame capture when createImageBitmap is unavailable", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "createImageBitmap", { configurable: true, value: undefined });
+  });
+  const errors: Error[] = [];
+  page.on("pageerror", error => errors.push(error));
+  const headers = await login(page);
+  const { locationId, itemName } = await inventory(page, headers);
+
+  await page.goto(`/box-finder?location=${locationId}`);
+  await expect(page.getByTestId("box-finder-status")).toContainText("Pan the camera", { timeout: 15_000 });
+  await show(page, locationId, "Code128");
+  await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
+  await expect(page.getByRole("link", { name: itemName })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("shows an error instead of hanging when the local WASM binary cannot load", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  await page.context().route(/zxing_reader.*\.wasm/, route => route.abort());
+  const headers = await login(page);
+  const { locationId } = await inventory(page, headers);
+
+  await page.goto(`/box-finder?location=${locationId}`);
+  await expect(page.getByRole("alert")).toContainText("An error occurred while scanning", { timeout: 15_000 });
 });
 
 test("an item's Box Code is what its detail page looks for", async ({ page }) => {

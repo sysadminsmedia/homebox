@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   barcodesEquivalent,
   barcodeVariants,
+  contractUpcE,
   displaceTemplateBarcode,
+  expandUpcE,
   fieldValue,
+  gtinEquivalents,
   newTextField,
   normalizeProductBarcodeFields,
   parseProductBarcode,
@@ -50,13 +53,44 @@ describe("parseProductBarcode", () => {
     expect(barcodeVariants(C)).toEqual([C]);
   });
 
-  it("expands UPC-E only when the scanner says so", () => {
+  it("expands 8-digit UPC-E and accepts already-expanded 12/13-digit UPC-E from zxing-wasm", () => {
     expect(parseProductBarcode("04252614", "UPC_E")).toEqual({
       raw: "04252614",
       code: "042100005264",
       symbology: "UPC-E",
     });
+    expect(parseProductBarcode("0042100005264", "UPCE")).toEqual({
+      raw: "0042100005264",
+      code: "042100005264",
+      symbology: "UPC-E",
+    });
+    expect(parseProductBarcode("042100005264", "UPCE")).toEqual({
+      raw: "042100005264",
+      code: "042100005264",
+      symbology: "UPC-E",
+    });
     expect(parseProductBarcode("04252615", "UPC-E")).toBeNull();
+    expect(parseProductBarcode("0042100005265", "UPCE")).toBeNull();
+  });
+
+  it("round-trips UPC-E expansion/contraction and respects symbology in GTIN equivalents", () => {
+    for (const upce of ["04252614", "01234538", "01234545", "01234569"]) {
+      const expanded = expandUpcE(upce)!;
+      expect(contractUpcE(expanded)).toBe(upce);
+    }
+    // UPCE format includes 13-digit, 12-digit, and 8-digit forms.
+    expect(gtinEquivalents("0042100005264", "UPCE")).toEqual(
+      expect.arrayContaining(["0042100005264", "042100005264", "04252614"])
+    );
+    expect(gtinEquivalents("04252614", "UPCE")).toEqual(
+      expect.arrayContaining(["04252614", "042100005264", "0042100005264"])
+    );
+    // EAN-8 or untyped 8-digit values are never expanded as UPC-E.
+    expect(gtinEquivalents("12345670", "EAN8")).toEqual(["12345670"]);
+    expect(gtinEquivalents("12345670")).toEqual(["12345670"]);
+    // UPC-A equates 12-digit and leading-zero 13-digit without contracting to an 8-digit EAN-8.
+    expect(gtinEquivalents("042100005264", "UPCA")).toEqual(["042100005264", "0042100005264"]);
+    expect(gtinEquivalents("BOX-12")).toEqual(["BOX-12"]);
   });
 });
 

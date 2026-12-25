@@ -1,44 +1,10 @@
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { useDocumentVisibility } from "@vueuse/core";
-import type { BarcodeFormat } from "barcode-detector";
 import { setTorch as applyTorch, torchSupported } from "~~/lib/camera/torch";
-import { withFallback, type Decoder } from "~~/lib/box-finder/decoder";
-import { createFallbackDecoder } from "~~/lib/box-finder/fallback-decoder";
-import { startWorkerDecoder } from "~~/lib/box-finder/worker-decoder";
+import { acquireBarcodeDecoder, BarcodeDecoderFatalError, type BarcodeDecoder } from "~~/lib/scan/decoder";
 
-const FORMATS: BarcodeFormat[] = [
-  "qr_code",
-  "data_matrix",
-  "code_128",
-  "code_39",
-  "code_93",
-  "codabar",
-  "itf",
-  "ean_13",
-  "ean_8",
-  "upc_a",
-  "upc_e",
-];
-
-/** The fallback decodes on the main thread, so it leaves more room between passes. */
-const FALLBACK_INTERVAL = 100;
-/** How often to look again while there is no decoder interval to go by. */
-const IDLE_INTERVAL = 100;
-
-function fallbackDecoder(): Decoder {
-  const decode = createFallbackDecoder();
-  return { decode: async video => decode(video), interval: FALLBACK_INTERVAL, dispose: () => {} };
-}
-
-async function startDecoder(): Promise<Decoder> {
-  try {
-    const worker = new Worker(new URL("~~/workers/barcode-detector.ts", import.meta.url), { type: "module" });
-    return withFallback(await startWorkerDecoder(worker, FORMATS), fallbackDecoder);
-  } catch (e) {
-    console.warn("[box-finder] using the fallback decoder", e);
-    return fallbackDecoder();
-  }
-}
+/** Minimum time between frames sent to the shared WASM worker. */
+const SCAN_INTERVAL = 100;
 
 /**
  * Rear camera with continuous barcode decoding and, where offered, the torch.
@@ -56,7 +22,7 @@ export function useBoxCamera(
   const canSwitch = ref(false);
 
   let stream: MediaStream | null = null;
-  let decoder: Decoder | null = null;
+  let decoder: BarcodeDecoder | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let session = 0;
   let cameras: MediaDeviceInfo[] = [];
@@ -65,6 +31,7 @@ export function useBoxCamera(
   function release() {
     onRelease();
     clearTimeout(timer);
+    timer = undefined;
     isStarting.value = false;
     isScanning.value = false;
     hasTorch.value = false;
@@ -87,15 +54,22 @@ export function useBoxCamera(
       if (mine !== session || !decoder || !video) return;
       try {
         if (video.readyState >= 2) {
-          const values = await decoder.decode(video);
+          const barcodes = await decoder.decode(video);
           if (mine !== session) return;
-          if (values.length > 0) onCodes(values);
+          if (barcodes.length > 0) onCodes(barcodes.map(b => b.rawValue));
         }
       } catch (e) {
+        if (mine !== session) return;
+        if (e instanceof BarcodeDecoderFatalError) {
+          console.error("[box-finder] barcode decoder failed", e);
+          release();
+          error.value = "scanner.error";
+          return;
+        }
         console.debug("[box-finder] frame skipped", e);
       }
       if (mine === session) loop(mine);
-    }, decoder?.interval ?? IDLE_INTERVAL);
+    }, SCAN_INTERVAL);
   }
 
   async function start() {
@@ -109,6 +83,11 @@ export function useBoxCamera(
     }
 
     isStarting.value = true;
+    const nextDecoder = acquireBarcodeDecoder();
+    decoder = nextDecoder;
+    const decoderReady = nextDecoder.ready();
+    decoderReady.catch(() => {});
+
     try {
       const acquired = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -136,12 +115,8 @@ export function useBoxCamera(
       cameras = devices.filter(d => d.kind === "videoinput");
       canSwitch.value = cameras.length > 1;
 
-      const started = await startDecoder();
-      if (mine !== session) {
-        started.dispose();
-        return;
-      }
-      decoder = started;
+      await decoderReady;
+      if (mine !== session) return;
       isStarting.value = false;
       isScanning.value = true;
       loop(mine);

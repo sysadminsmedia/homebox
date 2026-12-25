@@ -1,13 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  BarcodeFormat,
-  BinaryBitmap,
-  EncodeHintType,
-  HybridBinarizer,
-  MultiFormatReader,
-  QRCodeWriter,
-  RGBLuminanceSource,
-} from "@zxing/library";
+import type { WriteInputBarcodeFormat } from "zxing-wasm/writer";
+import { renderBarcode } from "./barcode";
 import { setSessionCookies } from "./session";
 
 type Field = { name: string; type: string; textValue: string };
@@ -47,55 +40,48 @@ async function fieldsOf(page: Page, headers: Headers, id: string) {
   return Object.fromEntries((item.fields as Field[]).map(f => [f.name, f.textValue]));
 }
 
-function qrModules(text: string) {
-  const hints = new Map<EncodeHintType, string | number>([[EncodeHintType.ERROR_CORRECTION, "M"]]);
-  const matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints);
-  return Array.from({ length: matrix.getHeight() }, (_, y) =>
-    Array.from({ length: matrix.getWidth() }, (_, x) => matrix.get(x, y))
-  );
-}
-
-// ZXing cannot read back a good part of the QR images it writes itself, so only
-// use payloads it can.
-function readable(text: string): boolean {
-  const modules = qrModules(text);
-  const scale = Math.floor(480 / modules.length);
-  const pixels = new Uint8ClampedArray(480 * 480).fill(255);
-  modules.forEach((row, y) =>
-    row.forEach((on, x) => {
-      if (!on) return;
-      for (let dy = 0; dy < scale; dy++) {
-        pixels.fill(0, (y * scale + dy) * 480 + x * scale, (y * scale + dy) * 480 + (x + 1) * scale);
-      }
-    })
-  );
-  try {
-    const bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(pixels, 480, 480)));
-    return new MultiFormatReader().decode(bitmap).getText() === text;
-  } catch {
-    return false;
-  }
-}
-
-/** A camera that only ever sees one QR code. */
-async function showQr(page: Page, text: string) {
-  const rows = qrModules(text);
-  await page.addInitScript(modules => {
+/** A camera that only ever sees one barcode of the requested symbology. */
+async function showBarcode(page: Page, text: string, format: WriteInputBarcodeFormat = "QRCode") {
+  const raster = await renderBarcode(text, format);
+  await page.addInitScript(b => {
     const getUserMedia = async () => {
+      const off = document.createElement("canvas");
+      off.width = b.width;
+      off.height = b.height;
+      const offCtx = off.getContext("2d")!;
+      const img = offCtx.createImageData(b.width, b.height);
+      for (let i = 0; i < b.pixels.length; i++) {
+        const v = b.pixels[i]!;
+        img.data[i * 4] = v;
+        img.data[i * 4 + 1] = v;
+        img.data[i * 4 + 2] = v;
+        img.data[i * 4 + 3] = 255;
+      }
+      offCtx.putImageData(img, 0, 0);
+
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 480;
+      canvas.width = 640;
+      canvas.height = 480;
       canvas.style.cssText = "position:fixed;top:0;left:0;opacity:0.01;pointer-events:none;z-index:-1";
       document.body.appendChild(canvas);
       const context = canvas.getContext("2d", { alpha: false })!;
-      const scale = Math.floor(480 / modules.length);
+      const maxW = canvas.width - 80;
+      const maxH = canvas.height - 80;
+      const ratio = Math.min(maxW / b.width, maxH / b.height);
+      const scale = ratio >= 1 ? Math.floor(ratio) : ratio;
+      const drawW = Math.round(b.width * scale);
+      const drawH = Math.round(b.height * scale);
+      const ox = Math.floor((canvas.width - drawW) / 2);
+      const oy = Math.floor((canvas.height - drawH) / 2);
       let tick = 0;
       setInterval(() => {
         context.fillStyle = "#fff";
-        context.fillRect(0, 0, 480, 480);
-        context.fillStyle = "#000";
-        modules.forEach((row, y) => row.forEach((on, x) => on && context.fillRect(x * scale, y * scale, scale, scale)));
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.imageSmoothingEnabled = false;
+        context.drawImage(off, ox, oy, drawW, drawH);
         // A changing pixel keeps the captured stream producing frames.
-        context.fillRect(479, 479, tick++ % 2, 1);
+        context.fillStyle = tick++ % 2 ? "#000" : "#fff";
+        context.fillRect(0, 0, 1, 1);
       }, 50);
       return canvas.captureStream(30);
     };
@@ -104,7 +90,7 @@ async function showQr(page: Page, text: string) {
       configurable: true,
       get: () => ({ getUserMedia, enumerateDevices: async () => [device] }),
     });
-  }, rows);
+  }, raster);
 }
 
 test.describe("box codes", () => {
@@ -150,10 +136,9 @@ test.describe("box codes", () => {
   });
 
   test("learns a label, names a box on creation and scans to it", async ({ page }) => {
-    let code = unique();
-    while (!readable(`https://labels.example.com/box?id=${code}`)) code = unique();
+    const code = unique();
     const label = `https://labels.example.com/box?id=${code}`;
-    await showQr(page, label);
+    await showBarcode(page, label);
     // The Create button lives in the sidebar, which a phone keeps folded away.
     await page.setViewportSize({ width: 1280, height: 900 });
     const headers = await login(page);
@@ -256,10 +241,33 @@ test.describe("box codes", () => {
     await expect(page).toHaveURL("/box/labels");
   });
 
+  test("scans a Code 128 box label inline and opens it from the scanner", async ({ page }) => {
+    const code = `BIN-${unique()}`;
+    await showBarcode(page, code, "Code128");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const headers = await login(page);
+
+    const locations = await (await page.request.get("/api/v1/entities?isLocation=true", { headers })).json();
+    await page.goto(`/location/${locations.items[0].id}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: /name/i }).first().fill(`c128 ${code}`);
+    await dialog.getByRole("button", { name: "Scan box label" }).click();
+    await expect(dialog.getByRole("textbox", { name: "Box Code" })).toHaveValue(code, { timeout: 30_000 });
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page).toHaveURL(/\/item\//);
+    const id = page.url().split("/item/")[1]!;
+    expect(await fieldsOf(page, headers, id)).toEqual({ "Box Code": code, "Box Code Raw Value": code });
+
+    await page.goto("/home");
+    await page.getByRole("button", { name: "Scanner", exact: true }).click();
+    await expect(page).toHaveURL(`/item/${id}`, { timeout: 30_000 });
+  });
+
   test("a label whose lookup failed is looked up again", async ({ page }) => {
-    let code = unique();
-    while (!readable(code)) code = unique();
-    await showQr(page, code);
+    const code = unique();
+    await showBarcode(page, code);
     const headers = await login(page);
     const id = await createItem(page, headers, `retry ${code}`, [{ name: "Box Code", type: "text", textValue: code }]);
 
@@ -281,7 +289,7 @@ test.describe("box codes", () => {
   });
 
   test("an unknown web address still opens its path", async ({ page }) => {
-    await showQr(page, "https://elsewhere.example.com/locations");
+    await showBarcode(page, "https://elsewhere.example.com/locations");
     await login(page);
     await page.goto("/home");
     await page.getByRole("button", { name: "Scanner", exact: true }).click();

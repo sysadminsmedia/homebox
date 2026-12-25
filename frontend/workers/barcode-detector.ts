@@ -1,15 +1,27 @@
-import { BarcodeDetector, type BarcodeFormat } from "barcode-detector";
+import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader";
+import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
+import { DEFAULT_READER_OPTIONS, mapReadResults, type DetectedBarcode } from "../lib/scan/result";
 
-interface DetectRequest {
+interface DetectBitmapRequest {
   type: "detect";
-  frame: ImageBitmap;
   id: number;
+  frame: ImageBitmap;
 }
 
-/** Asks for other formats than the default QR codes. */
+interface DetectImageDataRequest {
+  type: "detect";
+  id: number;
+  imageData: ImageData;
+}
+
 interface ConfigureRequest {
   type: "configure";
-  formats: BarcodeFormat[];
+  options: Partial<ReaderOptions>;
+}
+
+interface ReadyMessage {
+  type: "ready";
+  hasOffscreenCanvas: boolean;
 }
 
 interface ConfiguredMessage {
@@ -19,18 +31,9 @@ interface ConfiguredMessage {
 interface DetectResult {
   type: "result";
   id: number;
-  barcodes: Array<{
-    rawValue: string;
-    format: string;
-    boundingBox: { x: number; y: number; width: number; height: number };
-    cornerPoints: Array<{ x: number; y: number }>;
-  }>;
+  barcodes: DetectedBarcode[];
   /** Set when detection threw, which is not the same as finding nothing. */
   error?: string;
-}
-
-interface ReadyMessage {
-  type: "ready";
 }
 
 interface ErrorMessage {
@@ -38,31 +41,49 @@ interface ErrorMessage {
   message: string;
 }
 
-export type WorkerMessage = DetectRequest | ConfigureRequest;
-export type WorkerResponse = DetectResult | ReadyMessage | ErrorMessage | ConfiguredMessage;
+export type WorkerMessage = DetectBitmapRequest | DetectImageDataRequest | ConfigureRequest;
+export type WorkerResponse = ReadyMessage | ConfiguredMessage | DetectResult | ErrorMessage;
 
-let detector: BarcodeDetector | null = null;
+let ready = false;
+let readerOptions: ReaderOptions = { ...DEFAULT_READER_OPTIONS };
 
-type Formats = NonNullable<ConstructorParameters<typeof BarcodeDetector>[0]>["formats"];
-
-/** QR and DataMatrix, as far as this detector supports them. */
-async function detectorFormats(): Promise<Formats> {
+let canvas: OffscreenCanvas | null = null;
+let ctx: OffscreenCanvasRenderingContext2D | null = null;
+if (typeof OffscreenCanvas !== "undefined") {
   try {
-    const supported = await BarcodeDetector.getSupportedFormats();
-    const formats = (["qr_code", "data_matrix"] as const).filter(format => supported.includes(format));
-    if (formats.length) return formats;
-  } catch (e) {
-    console.debug("[AR] could not list barcode formats", e);
+    canvas = new OffscreenCanvas(1, 1);
+    ctx = canvas.getContext("2d", { willReadFrequently: true });
+  } catch {
+    canvas = null;
+    ctx = null;
   }
-  return ["qr_code"];
+}
+const hasOffscreenCanvas = Boolean(canvas && ctx);
+
+function bitmapToImageData(frame: ImageBitmap): ImageData {
+  if (!canvas || !ctx) {
+    throw new Error("OffscreenCanvas 2D context is unavailable in barcode worker");
+  }
+  if (canvas.width !== frame.width || canvas.height !== frame.height) {
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+  }
+  ctx.drawImage(frame, 0, 0);
+  return ctx.getImageData(0, 0, frame.width, frame.height);
 }
 
 async function init() {
   try {
-    detector = new BarcodeDetector({ formats: await detectorFormats() });
-    self.postMessage({ type: "ready" } satisfies ReadyMessage);
+    await prepareZXingModule({
+      overrides: {
+        locateFile: (path, prefix) => (path.endsWith(".wasm") ? wasmUrl : prefix + path),
+      },
+      fireImmediately: true,
+    });
+    ready = true;
+    self.postMessage({ type: "ready", hasOffscreenCanvas } satisfies ReadyMessage);
   } catch (e) {
-    self.postMessage({ type: "error", message: `BarcodeDetector init failed: ${e}` } satisfies ErrorMessage);
+    self.postMessage({ type: "error", message: `zxing-wasm init failed: ${e}` } satisfies ErrorMessage);
   }
 }
 
@@ -70,46 +91,33 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
   const msg = event.data;
 
   if (msg.type === "configure") {
-    try {
-      detector = new BarcodeDetector({ formats: msg.formats });
-      // The WASM loads on first use; do it now so a failure is reported.
-      await detector.detect(new ImageData(1, 1));
-      self.postMessage({ type: "configured" } satisfies ConfiguredMessage);
-    } catch (e) {
-      self.postMessage({ type: "error", message: `BarcodeDetector configure failed: ${e}` } satisfies ErrorMessage);
-    }
+    readerOptions = { ...DEFAULT_READER_OPTIONS, ...msg.options };
+    self.postMessage({ type: "configured" } satisfies ConfiguredMessage);
     return;
   }
 
   if (msg.type === "detect") {
-    if (!detector) {
-      self.postMessage({ type: "result", id: msg.id, barcodes: [] } satisfies DetectResult);
-      msg.frame.close();
-      return;
-    }
-
+    const bitmap = "frame" in msg ? msg.frame : null;
     try {
-      const results = await detector.detect(msg.frame);
+      if (!ready) {
+        self.postMessage({
+          type: "result",
+          id: msg.id,
+          barcodes: [],
+          error: "barcode worker not ready",
+        } satisfies DetectResult);
+        return;
+      }
 
-      const barcodes = results.map(b => ({
-        rawValue: b.rawValue,
-        format: b.format,
-        boundingBox: {
-          x: b.boundingBox.x,
-          y: b.boundingBox.y,
-          width: b.boundingBox.width,
-          height: b.boundingBox.height,
-        },
-        cornerPoints: Array.from(b.cornerPoints).map(p => ({ x: p.x, y: p.y })),
-      }));
-
-      self.postMessage({ type: "result", id: msg.id, barcodes } satisfies DetectResult);
+      const imageData = bitmap ? bitmapToImageData(bitmap) : (msg as DetectImageDataRequest).imageData;
+      const results = await readBarcodes(imageData, readerOptions);
+      self.postMessage({ type: "result", id: msg.id, barcodes: mapReadResults(results) } satisfies DetectResult);
     } catch (e) {
       self.postMessage({ type: "result", id: msg.id, barcodes: [], error: String(e) } satisfies DetectResult);
     } finally {
-      msg.frame.close();
+      bitmap?.close();
     }
   }
 };
 
-init();
+void init();

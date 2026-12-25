@@ -20,6 +20,7 @@
   const queryValue = (value: unknown) => (typeof value === "string" ? value : "");
   /** A label as scanned, or a box code picked on a detail page. */
   const scan = computed(() => queryValue(route.query.scan));
+  const format = computed(() => queryValue(route.query.format) || undefined);
   /** What the label or link says before the server is asked. */
   const requested = computed(() => {
     const code = queryValue(route.query.code);
@@ -44,7 +45,11 @@
 
   async function lookup(): Promise<{ found: EntitySummary[]; codes: string[] }> {
     if (scan.value) {
-      const match = await findBoxEntities(api.items, { raw: scan.value, codes: requested.value }, mode.value);
+      const match = await findBoxEntities(
+        api.items,
+        { raw: scan.value, codes: requested.value, format: format.value },
+        mode.value
+      );
       return { found: match.entries, codes: match.codes };
     }
     return { found: await findByCodes(api.items, requested.value), codes: [] };
@@ -95,7 +100,7 @@
   });
 
   watch(
-    () => [route.query.scan, route.query.code],
+    () => [route.query.scan, route.query.format, route.query.code],
     () => load(true),
     { immediate: true }
   );

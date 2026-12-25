@@ -67,9 +67,7 @@
     "@vueuse/core": "^13.9.0",
     "@vueuse/nuxt": "^13.9.0",
     "@vueuse/router": "^13.9.0",
-    "@zxing/library": "^0.21.3",
     "autoprefixer": "^10.7.1",
-    "barcode-detector": "^3.2.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -92,7 +90,8 @@
     "vite": "^7.3.8",
     "vue": "3.5.48",
     "vue-router": "^5.7.6",
-    "vue-sonner": "^2.1.0"
+    "vue-sonner": "^2.1.0",
+    "zxing-wasm": "^3.1.9"
   },
   "packageManager": "pnpm@10.28.0",
   "pnpm": {
