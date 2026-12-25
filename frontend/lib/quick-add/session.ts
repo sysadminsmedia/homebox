@@ -197,7 +197,10 @@ export function parseSession(raw: string | null): Session {
     const config = stored.config;
     session.config = {
       baseName: text(config.baseName),
-      nextNumber: typeof config.nextNumber === "number" ? config.nextNumber : 1,
+      // JSON has no NaN: a number field left empty is stored as null, and must not
+      // come back as a number that might already be taken.
+      nextNumber:
+        typeof config.nextNumber === "number" ? config.nextNumber : config.nextNumber === null ? Number.NaN : 1,
       locationId: text(config.locationId),
       tagIds: strings(config.tagIds),
       boxCode: text(config.boxCode),

@@ -17,6 +17,7 @@ import {
   type SessionConfig,
   type SessionProblem,
 } from "../lib/quick-add/session";
+import { exclusively } from "../lib/quick-add/lock";
 import { AttachmentTypes } from "../lib/api/types/non-generated";
 import type { EntityCreate } from "../lib/api/types/data-contracts";
 
@@ -78,16 +79,6 @@ export type SaveOutcome =
   | { kind: "busy" }
   | { kind: "invalid"; problem: SessionProblem }
   | { kind: "ignored" };
-
-/**
- * Runs `task` while no other tab runs one of the same name. Web Locks need a secure
- * context; without them the stored pending marker is all that keeps tabs apart.
- */
-async function exclusively<T>(name: string, task: (granted: boolean) => Promise<T>): Promise<T> {
-  const locks = globalThis.navigator?.locks;
-  if (!locks) return task(true);
-  return (await locks.request(name, { ifAvailable: true }, lock => task(lock !== null))) as T;
-}
 
 type CreateResult =
   | { kind: "saved"; itemId: string; name: string }
@@ -355,8 +346,18 @@ export function useQuickAdd() {
     session.config.nextNumber = Math.max(session.config.nextNumber, saved + 1);
   }
 
-  /** The user's answer after checking whether an unconfirmed item exists. */
+  /**
+   * The user's answer after checking whether an unconfirmed item exists. Refused, with
+   * false, while a create is running in another tab: the item in question may be it.
+   */
   function resolve(saveId: string, created: boolean) {
+    return exclusively(key, async granted => {
+      if (granted) settle(saveId, created);
+      return granted;
+    });
+  }
+
+  function settle(saveId: string, created: boolean) {
     const sent = s.attempted[saveId]?.photos ?? [];
     update(session => {
       const pending = session.pending[saveId];

@@ -78,7 +78,7 @@
 
   const tagStore = useTagStore();
 
-  const number = ref(String(config.value.nextNumber));
+  const number = ref(Number.isNaN(config.value.nextNumber) ? "" : String(config.value.nextNumber));
   // An empty field is not zero.
   function setNumber(value: string | number) {
     props.quickAdd.configure({ nextNumber: String(value).trim() === "" ? Number.NaN : Number(value) });

@@ -14,10 +14,10 @@
         {{ $t("pages.quick_add.unresolved.search") }}
       </NuxtLink>
       <div class="flex flex-wrap gap-2">
-        <Button type="button" @click="quickAdd.resolve(pending.saveId, true)">
+        <Button type="button" @click="resolve(pending.saveId, true)">
           {{ $t("pages.quick_add.unresolved.created") }}
         </Button>
-        <Button type="button" variant="outline" @click="quickAdd.resolve(pending.saveId, false)">
+        <Button type="button" variant="outline" @click="resolve(pending.saveId, false)">
           {{ $t("pages.quick_add.unresolved.not_created") }}
         </Button>
       </div>
@@ -85,11 +85,18 @@
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from "vue-i18n";
+  import { toast } from "@/components/ui/sonner";
   import { Button } from "~/components/ui/button";
   import type { QuickAdd } from "~/composables/use-quick-add";
 
   const props = defineProps<{ quickAdd: QuickAdd }>();
   const { state, unresolved, interrupted, reports } = props.quickAdd;
+
+  const { t } = useI18n();
+  async function resolve(saveId: string, created: boolean) {
+    if (!(await props.quickAdd.resolve(saveId, created))) toast.error(t("pages.quick_add.toast.busy"));
+  }
 
   // A leading "#" would search for an asset ID instead.
   const searchFor = (name: string) => ({ path: "/search", query: { q: name.replace(/^#+/, "") } });

@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
   });
   vi.stubGlobal("FileReader", FakeReader);
   vi.stubGlobal("useAuthContext", () => auth);
@@ -86,6 +87,14 @@ describe("useQuickAdd", () => {
     expect(api.items.create.mock.calls[1]![0]).toMatchObject({ tagIds: ["shared"], parentId: "loc" });
     expect(stored().config).toMatchObject({ nextNumber: 3, locationId: "loc", boxCode: "A1" });
     expect(stored().pending).toEqual({});
+  });
+
+  it("keeps a cleared number invalid through later changes", async () => {
+    const quickAdd = await session();
+    quickAdd.configure({ nextNumber: Number.NaN });
+    quickAdd.configure({ boxCode: "B2" });
+    expect(quickAdd.problem.value).toBe("number");
+    expect((await quickAdd.save()).kind).toBe("invalid");
   });
 
   it("needs a photo", async () => {
@@ -144,7 +153,7 @@ describe("useQuickAdd", () => {
     it("moves on when the item exists, keeping the photos that were never sent", async () => {
       const quickAdd = await uncertain();
       const { saveId } = quickAdd.unresolved.value[0]!;
-      quickAdd.resolve(saveId, true);
+      await quickAdd.resolve(saveId, true);
       expect(quickAdd.state.photos).toEqual([]);
       expect(quickAdd.nextName.value).toBe("Holiday Box 2");
       expect(quickAdd.reports.value).toMatchObject([{ itemId: "", name: "Holiday Box 1", failedNames: ["a"] }]);
@@ -153,7 +162,7 @@ describe("useQuickAdd", () => {
 
     it("keeps the photos and number when it does not", async () => {
       const quickAdd = await uncertain();
-      quickAdd.resolve(quickAdd.unresolved.value[0]!.saveId, false);
+      await quickAdd.resolve(quickAdd.unresolved.value[0]!.saveId, false);
       expect(quickAdd.state.photos).toHaveLength(1);
       expect((await quickAdd.save()).kind).toBe("saved");
       expect(sentName(1)).toBe("Holiday Box 1");
@@ -286,6 +295,7 @@ describe("useQuickAdd", () => {
           data.set(key, value);
           listeners.forEach(listener => listener({ key }));
         },
+        removeItem: (key: string) => void data.delete(key),
       });
       vi.resetModules();
       const first = (await import("./use-quick-add")).useQuickAdd();
@@ -317,6 +327,9 @@ describe("useQuickAdd", () => {
       await vi.waitFor(() => expect(api.items.create).toHaveBeenCalled());
       // The second is turned away while the first is still creating.
       expect((await saves[1])!.kind).toBe("busy");
+      // Nor may it decide that the first one's item does not exist.
+      expect(await other.resolve(other.unresolved.value[0]!.saveId, false)).toBe(false);
+      expect(stored().pending).not.toEqual({});
       finish();
       expect((await saves[0])!.kind).toBe("saved");
       expect(other.state.photos).toHaveLength(1);
