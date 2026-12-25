@@ -68,9 +68,9 @@ func (a *syntheticAuthenticator) cosePubKey(t *testing.T) []byte {
 	a.key.X.FillBytes(x)
 	a.key.Y.FillBytes(y)
 	m := map[int]any{
-		1:  2, // kty: EC2
+		1:  2,  // kty: EC2
 		3:  -7, // alg: ES256
-		-1: 1, // crv: P-256
+		-1: 1,  // crv: P-256
 		-2: x,
 		-3: y,
 	}
@@ -246,12 +246,12 @@ func TestPasskeyService_FullCeremonyAndSecurityChecks(t *testing.T) {
 
 	// Last sign-in method protection refuses deletion while AllowLocalLogin=true.
 	err = svc.Delete(ctx, usr.ID, created.ID, false)
-	assert.ErrorIs(t, err, repo.ErrPasskeyLastSignInMethod)
+	require.ErrorIs(t, err, repo.ErrPasskeyLastSignInMethod)
 
 	// With AllowLocalLogin=false, login/register are disabled but cleanup delete succeeds.
 	disabledSvc := NewPasskeyService(tRepos, tSvc.User, pkCfg, config.Options{AllowLocalLogin: false}, config.OIDCConf{})
 	assert.False(t, disabledSvc.Enabled())
 	_, _, err = disabledSvc.BeginLogin(ctx, bindA)
-	assert.ErrorIs(t, err, ErrPasskeysDisabled)
+	require.ErrorIs(t, err, ErrPasskeysDisabled)
 	require.NoError(t, disabledSvc.Delete(ctx, usr.ID, created.ID, false))
 }

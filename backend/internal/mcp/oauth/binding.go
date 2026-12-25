@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	// bindingCookieName holds a random per-browser value. Its hash is signed
-	// into each PendingRequest, so a sign-in link only works in the browser
-	// that started the authorization.
+	// bindingCookieName holds a random per-browser value. Its hash is stored
+	// on each PendingRequest, so a sign-in link only works in the browser that
+	// started the authorization.
 	bindingCookieName = "homebox_mcp_oauth_bind"
 
 	// intentQueryParam marks an OIDC login started by the MCP flow.
@@ -39,7 +39,8 @@ func bindingCookie(r *http.Request) (string, bool) {
 }
 
 // ensureBinding returns the binding hash for this browser, reusing an existing
-// cookie so several authorization tabs can be open at once.
+// cookie so several authorization tabs can be open at once, and refreshing its
+// lifetime.
 func ensureBinding(w http.ResponseWriter, r *http.Request, appBase string, secure bool) string {
 	value, ok := bindingCookie(r)
 	if !ok {
@@ -61,7 +62,7 @@ func ensureBinding(w http.ResponseWriter, r *http.Request, appBase string, secur
 	return hashValue(value)
 }
 
-func bindingMatches(r *http.Request, pending *PendingRequest) bool {
+func bindingMatches(r *http.Request, pending PendingRequest) bool {
 	value, ok := bindingCookie(r)
 	return ok && pending.Binding != "" && SafeEqual(hashValue(value), pending.Binding)
 }
@@ -78,14 +79,58 @@ func setIntentCookie(w http.ResponseWriter, appBase, value string, maxAge int, s
 	})
 }
 
-// ClearStaleIntentCookie must run when an OIDC login starts. An intent cookie
-// left over from an abandoned MCP sign-in would otherwise send this unrelated
-// login to the MCP consent page; only the login the MCP flow itself started
-// carries the matching marker.
-func ClearStaleIntentCookie(w http.ResponseWriter, r *http.Request, appBase string, secure bool) {
-	c, err := r.Cookie(IntentCookieName)
-	if err != nil || SafeEqual(r.URL.Query().Get(intentQueryParam), hashValue(c.Value)) {
-		return
-	}
+// ClearIntentCookie removes IntentCookieName immediately.
+func ClearIntentCookie(w http.ResponseWriter, appBase string, secure bool) {
 	setIntentCookie(w, appBase, "", -1, secure)
+}
+
+// PrepareStateIntent checks whether the incoming OIDC login request matches a
+// pending MCP OAuth handle stored in IntentCookieName. When it matches, it
+// returns (handle, true) so the caller can bind it to the freshly generated
+// OIDC state via BindIntentToState; otherwise it clears any stale intent cookie.
+func PrepareStateIntent(w http.ResponseWriter, r *http.Request, appBase string, secure bool) (string, bool) {
+	c, err := r.Cookie(IntentCookieName)
+	if err != nil || c.Value == "" {
+		return "", false
+	}
+	// Already-bound values ("<stateHash>.<handle>") are stale for a new login.
+	if strings.Contains(c.Value, ".") {
+		ClearIntentCookie(w, appBase, secure)
+		return "", false
+	}
+	if SafeEqual(r.URL.Query().Get(intentQueryParam), hashValue(c.Value)) {
+		return c.Value, true
+	}
+	ClearIntentCookie(w, appBase, secure)
+	return "", false
+}
+
+// BindIntentToState pairs an MCP OAuth handle with the newly generated OIDC
+// state parameter before redirecting to the identity provider.
+func BindIntentToState(w http.ResponseWriter, appBase, state, handle string, secure bool) {
+	setIntentCookie(w, appBase, hashValue(state)+"."+handle, int(signInTTLSeconds), secure)
+}
+
+// MatchStateIntent returns the MCP OAuth handle bound to validatedState, if any.
+func MatchStateIntent(r *http.Request, validatedState string) (string, bool) {
+	if validatedState == "" {
+		return "", false
+	}
+	c, err := r.Cookie(IntentCookieName)
+	if err != nil || c.Value == "" {
+		return "", false
+	}
+	stateHash, handle, ok := strings.Cut(c.Value, ".")
+	if !ok || stateHash == "" || handle == "" {
+		return "", false
+	}
+	if !SafeEqual(stateHash, hashValue(validatedState)) {
+		return "", false
+	}
+	return handle, true
+}
+
+// ClearStaleIntentCookie must run when an OIDC link or ordinary login starts.
+func ClearStaleIntentCookie(w http.ResponseWriter, r *http.Request, appBase string, secure bool) {
+	_, _ = PrepareStateIntent(w, r, appBase, secure)
 }

@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -55,9 +56,9 @@ func TestPasskeyChallenge_AtomicDeleteOnClaimAndGuards(t *testing.T) {
 	require.NoError(t, pr.CreateChallenge(ctx, regTok, passkeychallenge.PurposeRegister, &alice.ID, nil, []byte(`{"r":1}`), time.Now().Add(time.Minute), 10, 100))
 
 	_, _, err = pr.ClaimChallenge(ctx, regTok, passkeychallenge.PurposeRegister, &bob.ID, time.Now())
-	assert.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
+	require.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
 	_, _, err = pr.ClaimChallenge(ctx, regTok, passkeychallenge.PurposeLogin, nil, time.Now())
-	assert.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
+	require.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
 
 	// Concurrent claim by Alice: exactly one succeeds.
 	var wins atomic.Int32
@@ -77,7 +78,7 @@ func TestPasskeyChallenge_AtomicDeleteOnClaimAndGuards(t *testing.T) {
 
 	// Second claim (replay) fails because row was deleted on claim.
 	_, _, err = pr.ClaimChallenge(ctx, regTok, passkeychallenge.PurposeRegister, &alice.ID, time.Now())
-	assert.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
+	require.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
 
 	// Anonymous login challenge (user_id NULL) returns binding hash.
 	loginTok := randomBytes(t, 32)
@@ -91,7 +92,7 @@ func TestPasskeyChallenge_AtomicDeleteOnClaimAndGuards(t *testing.T) {
 	expTok := randomBytes(t, 32)
 	require.NoError(t, pr.CreateChallenge(ctx, expTok, passkeychallenge.PurposeLogin, nil, bindHash, []byte(`{}`), time.Now().Add(-time.Second), 10, 100))
 	_, _, err = pr.ClaimChallenge(ctx, expTok, passkeychallenge.PurposeLogin, nil, time.Now())
-	assert.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
+	require.ErrorIs(t, err, ErrPasskeyChallengeInvalid)
 }
 
 func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
@@ -104,14 +105,20 @@ func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
 	// Concurrent admission against hard total retained-row cap of 5.
 	var admitted atomic.Int32
 	var wg sync.WaitGroup
-	for range 20 {
+	tokens := make([][]byte, 20)
+	binds := make([][]byte, 20)
+	for i := range tokens {
+		tokens[i] = randomBytes(t, 32)
+		binds[i] = randomBytes(t, 32)
+	}
+	for i := range 20 {
 		wg.Add(1)
-		go func() {
+		go func(idx int) {
 			defer wg.Done()
-			if err := pr.CreateChallenge(ctx, randomBytes(t, 32), passkeychallenge.PurposeLogin, nil, randomBytes(t, 32), []byte(`{}`), time.Now().Add(time.Minute), 10, 5); err == nil {
+			if err := pr.CreateChallenge(ctx, tokens[idx], passkeychallenge.PurposeLogin, nil, binds[idx], []byte(`{}`), time.Now().Add(time.Minute), 10, 5); err == nil {
 				admitted.Add(1)
 			}
-		}()
+		}(i)
 	}
 	wg.Wait()
 	assert.EqualValues(t, 5, admitted.Load())
@@ -125,7 +132,7 @@ func TestPasskeyChallenge_HardCapConcurrentAdmissionAndPurge(t *testing.T) {
 		require.NoError(t, pr.CreateChallenge(ctx, randomBytes(t, 32), passkeychallenge.PurposeRegister, &usr.ID, nil, []byte(`{}`), time.Now().Add(time.Minute), 2, 100))
 	}
 	err = pr.CreateChallenge(ctx, randomBytes(t, 32), passkeychallenge.PurposeRegister, &usr.ID, nil, []byte(`{}`), time.Now().Add(time.Minute), 2, 100)
-	assert.ErrorIs(t, err, ErrPasskeyChallengeCapacityExceeded)
+	require.ErrorIs(t, err, ErrPasskeyChallengeCapacityExceeded)
 
 	// Sustained begin+claim stays bounded because claim deletes the row.
 	for range 25 {
@@ -200,9 +207,10 @@ func TestPasskeyCredential_DeleteIfHasOtherMethod_ConcurrentAndOIDC(t *testing.T
 		go func(id uuid.UUID) {
 			defer wg.Done()
 			dErr := pr.DeleteIfHasOtherMethod(ctx, usr.ID, id, true, false, "")
-			if dErr == nil {
+			switch {
+			case dErr == nil:
 				okCount.Add(1)
-			} else if dErr == ErrPasskeyLastSignInMethod {
+			case errors.Is(dErr, ErrPasskeyLastSignInMethod):
 				lastMethodCount.Add(1)
 			}
 		}(cid)
@@ -219,12 +227,12 @@ func TestPasskeyCredential_DeleteIfHasOtherMethod_ConcurrentAndOIDC(t *testing.T
 	// Incomplete OIDC mapping (subject without issuer) is not usable.
 	sub := "sub-123"
 	require.NoError(t, client.User.UpdateOneID(usr.ID).SetOidcSubject(sub).Exec(ctx))
-	assert.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, true, "https://idp.example"), ErrPasskeyLastSignInMethod)
+	require.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, true, "https://idp.example"), ErrPasskeyLastSignInMethod)
 
 	// Complete OIDC mapping, but OIDC unavailable / wrong issuer -> still refused.
 	require.NoError(t, client.User.UpdateOneID(usr.ID).SetOidcIssuer("https://other.example").Exec(ctx))
-	assert.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, true, "https://idp.example"), ErrPasskeyLastSignInMethod)
-	assert.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, false, "https://other.example"), ErrPasskeyLastSignInMethod)
+	require.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, true, "https://idp.example"), ErrPasskeyLastSignInMethod)
+	require.ErrorIs(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, true, false, "https://other.example"), ErrPasskeyLastSignInMethod)
 
 	// When AllowLocalLogin is false, cleanup deletion is permitted.
 	require.NoError(t, pr.DeleteIfHasOtherMethod(ctx, usr.ID, lastID, false, false, ""))

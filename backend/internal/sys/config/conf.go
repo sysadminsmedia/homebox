@@ -682,7 +682,7 @@ func validatePasskeyOrigin(raw string) (string, error) {
 	scheme := strings.ToLower(u.Scheme)
 	hostname := strings.ToLower(u.Hostname())
 	isLocalhost := hostname == "localhost" || hostname == "127.0.0.1" || hostname == "::1"
-	if scheme != httpsScheme && !(scheme == "http" && isLocalhost) {
+	if scheme != httpsScheme && (scheme != "http" || !isLocalhost) {
 		return "", fmt.Errorf("origin %q must use https (or http only for localhost/127.0.0.1/::1)", raw)
 	}
 	port := u.Port()

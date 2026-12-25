@@ -75,7 +75,7 @@ type (
 		CloneWarning   bool       `json:"cloneWarning"`
 		Attachment     string     `json:"attachment"`
 		CreatedAt      time.Time  `json:"createdAt"`
-		LastUsedAt     *time.Time `json:"lastUsedAt" extensions:"x-nullable"`
+		LastUsedAt     *time.Time `json:"lastUsedAt"     extensions:"x-nullable"`
 	}
 
 	// PasskeyCredentialRecord contains the full cryptographic record needed to

@@ -28,14 +28,17 @@ func TestGetScheme(t *testing.T) {
 
 func TestNormalizeOrigin(t *testing.T) {
 	valid := map[string]string{
-		"https://Example.COM/":        "https://example.com",
-		"https://example.com:443":     "https://example.com",
-		"http://example.com:80/":      "http://example.com",
-		"http://localhost:7745":       "http://localhost:7745",
-		"https://[::1]:8443/":         "https://[::1]:8443",
-		"http://[::1]:80":             "http://[::1]",
-		"  https://home.example.com ": "https://home.example.com",
+		"https://Example.COM/":     "https://example.com",
+		"https://example.com:443":  "https://example.com",
+		"http://example.com:80/":   "http://example.com",
+		"http://localhost:7745":    "http://localhost:7745",
+		"https://[::1]:8443/":      "https://[::1]:8443",
+		"http://[::1]:80":          "http://[::1]",
+		"https://home.example.com": "https://home.example.com",
 	}
+	gotTrimmed, okTrimmed := NormalizeOrigin("  https://home.example.com ")
+	assert.True(t, okTrimmed)
+	assert.Equal(t, "https://home.example.com", gotTrimmed)
 	for in, want := range valid {
 		got, ok := NormalizeOrigin(in)
 		assert.True(t, ok, "expected valid: %q", in)

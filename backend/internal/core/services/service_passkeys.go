@@ -301,7 +301,7 @@ func (s *PasskeyService) FinishRegistration(
 	if err != nil {
 		recordServiceSpanError(span, err)
 		log.Warn().Err(err).Str("user_id", userID.String()).Msg("passkey registration verification failed")
-		return repo.PasskeyOut{}, fmt.Errorf("%w: %v", ErrPasskeyAuthFailed, err)
+		return repo.PasskeyOut{}, fmt.Errorf("%w: %w", ErrPasskeyAuthFailed, err)
 	}
 
 	out, err := s.repos.Passkeys.CreateCredential(ctx, userID, trimmedName, *cred)

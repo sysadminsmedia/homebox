@@ -58,11 +58,12 @@ func NormalizeOrigin(raw string) (string, bool) {
 		port = ""
 	}
 	var host string
-	if port != "" {
+	switch {
+	case port != "":
 		host = net.JoinHostPort(hostname, port)
-	} else if strings.Contains(hostname, ":") {
+	case strings.Contains(hostname, ":"):
 		host = "[" + hostname + "]"
-	} else {
+	default:
 		host = hostname
 	}
 	return scheme + "://" + host, true

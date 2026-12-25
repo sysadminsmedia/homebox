@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/mcp/oauth"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -97,12 +99,17 @@ type AuthProvider interface {
 	// Authenticate is called when a user attempts to login to the API. The implementation
 	// should return an error if the user cannot be authenticated. If an error is returned
 	// the API controller will return a vague error message to the user.
-	//
-	// Authenticate should do the following:
-	//
-	// 1. Ensure that the user exists within the database (either create, or get)
-	// 2. On successful authentication, they must set the user cookies.
-	Authenticate(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error)
+	// It returns the issued token detail and whether the user asked to stay logged in.
+	Authenticate(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, bool, error)
+}
+
+func (ctrl *V1Controller) issueSessionResponse(w http.ResponseWriter, r *http.Request, newToken services.UserAuthTokenDetail, stayLoggedIn bool) error {
+	ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, stayLoggedIn, newToken.AttachmentToken)
+	return server.JSON(w, http.StatusOK, TokenResponse{
+		Token:           "Bearer " + newToken.Raw,
+		ExpiresAt:       newToken.ExpiresAt,
+		AttachmentToken: newToken.AttachmentToken,
+	})
 }
 
 // HandleAuthLogin godoc
@@ -147,7 +154,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 			return validate.NewRequestError(errors.New("invalid auth provider"), http.StatusBadRequest)
 		}
 
-		newToken, err := p.Authenticate(w, r.WithContext(spanCtx))
+		newToken, stayLoggedIn, err := p.Authenticate(w, r.WithContext(spanCtx))
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("auth.outcome", "authenticate_failed"))
@@ -159,12 +166,7 @@ func (ctrl *V1Controller) HandleAuthLogin(ps ...AuthProvider) errchain.HandlerFu
 			attribute.String("auth.session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 
-		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
-		return server.JSON(w, http.StatusOK, TokenResponse{
-			Token:           "Bearer " + newToken.Raw,
-			ExpiresAt:       newToken.ExpiresAt,
-			AttachmentToken: newToken.AttachmentToken,
-		})
+		return ctrl.issueSessionResponse(w, r, newToken, stayLoggedIn)
 	}
 }
 
@@ -467,13 +469,7 @@ func (ctrl *V1Controller) HandleAuthRefresh() errchain.HandlerFunc {
 // hostname is https, so a session established over HTTPS is never replayed over
 // plain HTTP. Plain-HTTP deployments keep working because neither condition holds.
 func (ctrl *V1Controller) secureCookies(r *http.Request) bool {
-	if ctrl.cookieSecure {
-		return true
-	}
-	if getScheme(r, ctrl.config.Options.TrustProxy) == schemeHTTPS {
-		return true
-	}
-	return strings.HasPrefix(strings.ToLower(ctrl.config.Options.Hostname), schemeHTTPS+"://")
+	return httputil.IsSecureRequest(r, ctrl.cookieSecure, ctrl.config.Options.Hostname, ctrl.config.Options.TrustProxy)
 }
 
 func noPort(host string) string {
@@ -606,9 +602,18 @@ func (ctrl *V1Controller) HandleOIDCLogin() errchain.HandlerFunc {
 			return validate.NewRequestError(errors.New("OIDC provider not available"), http.StatusInternalServerError)
 		}
 
-		oauth.ClearStaleIntentCookie(w, r, ctrl.config.Web.AppBase, ctrl.secureCookies(r))
+		secure := ctrl.secureCookies(r)
+		mcpHandle, hasMCPIntent := oauth.PrepareStateIntent(w, r, ctrl.config.Web.AppBase, secure)
+		var onState func(state string)
+		if hasMCPIntent && ctrl.config.MCP.Enabled {
+			onState = func(state string) {
+				oauth.BindIntentToState(w, ctrl.config.Web.AppBase, state, mcpHandle, secure)
+			}
+		} else if hasMCPIntent {
+			oauth.ClearIntentCookie(w, ctrl.config.Web.AppBase, secure)
+		}
 
-		_, err := ctrl.oidcProvider.InitiateOIDCFlow(w, r.WithContext(spanCtx))
+		_, err := ctrl.oidcProvider.InitiateOIDCFlowWithState(w, r.WithContext(spanCtx), onState)
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("oidc.outcome", "initiate_failed"))
@@ -650,11 +655,23 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			return ctrl.completeOIDCLink(w, r.WithContext(spanCtx), linkUID)
 		}
 
-		newToken, err := ctrl.oidcProvider.HandleCallback(w, r.WithContext(spanCtx))
+		newToken, validatedState, err := ctrl.oidcProvider.HandleCallbackWithState(w, r.WithContext(spanCtx))
+		mcpHandle, hasMCPIntent := "", false
+		if validatedState != "" {
+			mcpHandle, hasMCPIntent = oauth.MatchStateIntent(r, validatedState)
+			if hasMCPIntent {
+				oauth.ClearIntentCookie(w, ctrl.config.Web.AppBase, ctrl.secureCookies(r))
+			}
+		}
+
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("oidc.outcome", "callback_failed"))
 			log.Err(err).Msg("OIDC callback failed")
+			if hasMCPIntent && ctrl.config.MCP.Enabled {
+				http.Redirect(w, r, ctrl.config.Web.AppBase+"?oauth_error=oidc_failed", http.StatusFound)
+				return nil
+			}
 			code := "oidc_auth_failed"
 			if errors.Is(err, services.ErrOIDCAccountExists) {
 				code = "oidc_account_exists"
@@ -668,8 +685,8 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			attribute.String("session.expires_at", newToken.ExpiresAt.Format(time.RFC3339)),
 		)
 		ctrl.setCookies(w, r, noPort(r.Host), newToken.Raw, newToken.ExpiresAt, true, newToken.AttachmentToken)
-		if c, err := r.Cookie(oauth.IntentCookieName); ctrl.config.MCP.Enabled && err == nil && c.Value != "" {
-			http.Redirect(w, r, strings.TrimRight(ctrl.config.Web.AppBase, "/")+"/mcp/oauth/oidc/complete", http.StatusFound)
+		if hasMCPIntent && ctrl.config.MCP.Enabled {
+			http.Redirect(w, r, strings.TrimRight(ctrl.config.Web.AppBase, "/")+"/mcp/oauth/oidc/complete?request="+url.QueryEscape(mcpHandle), http.StatusFound)
 			return nil
 		}
 		http.Redirect(w, r, ctrl.config.Web.AppBase+"home", http.StatusFound)
