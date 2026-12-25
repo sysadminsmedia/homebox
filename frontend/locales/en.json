@@ -1401,6 +1401,7 @@
         "locations": "Locations",
         "maintenance": "Maintenance",
         "profile": "Profile",
+        "quick_add": "Quick Add",
         "scanner": "Scanner",
         "search": "Search",
         "templates": "Templates",
@@ -1408,6 +1409,75 @@
         "value": "Value"
     },
     "pages": {
+        "quick_add": {
+            "description": "Photograph and add one item after another with shared settings.",
+            "base_name": "Base name",
+            "base_name_placeholder": "Holiday Box",
+            "start_number": "Next number",
+            "box_code": "Box code (optional)",
+            "follow_up_tag": "Tag items with “{tag}” for follow-up",
+            "next_item": "Next: {name}",
+            "start": "Start session",
+            "settings": "Session settings",
+            "take_photo": "Take photo ({count}/{max})",
+            "choose_photos": "Choose photos",
+            "photo_alt": "Photo {number}",
+            "make_primary": "Use photo {number} as the primary photo",
+            "delete_photo": "Delete photo {number}",
+            "save": "Save item",
+            "last_saved": "Saved {name}.",
+            "open_item": "Open item",
+            "dismiss": "Dismiss",
+            "interrupted": "{name} was created, but the page closed while its photos were uploading. Some may be missing — check the item.",
+            "camera": {
+                "preview": "Camera preview",
+                "idle": "The camera is paused.",
+                "starting": "Starting the camera…",
+                "live": "Camera ready",
+                "interrupted": "The camera was interrupted.",
+                "denied": "Camera permission was denied. Allow it in your browser settings, or choose photos instead.",
+                "unsupported": "The camera is not available here (it needs HTTPS). Choose photos instead.",
+                "no-camera": "No camera was found. Choose photos instead.",
+                "error": "The camera could not be started. Try again, or choose photos instead.",
+                "retry": "Restart camera"
+            },
+            "problem": {
+                "name_required": "Enter a base name.",
+                "name_too_long": "The item name is too long.",
+                "number": "Enter a whole number, zero or higher.",
+                "location": "Select a location.",
+                "box_code_too_long": "The box code is too long."
+            },
+            "blocked": {
+                "saving": "Saving the item…",
+                "unresolved": "Check the unconfirmed item first.",
+                "photos_loading": "Photos are still loading…",
+                "no_photos": "Add at least one photo to save."
+            },
+            "unresolved": {
+                "title": "{name} may or may not have been created",
+                "guidance": "The server did not confirm the save, and nothing is retried automatically. While you are online, check whether the item exists. If Quick Add is saving in another tab, wait for it to finish.",
+                "search": "Search for it",
+                "created": "It exists — continue",
+                "not_created": "It does not exist — let me save again"
+            },
+            "report": {
+                "title": "{name} was created, but these photos could not be confirmed. Check the item before adding them again.",
+                "unsent": "These photos of {name} were never uploaded. Download them, then add them on the item’s page.",
+                "download": "Download"
+            },
+            "toast": {
+                "saved": "Saved {name}",
+                "saved_partly": "Saved {name}, but not all photos",
+                "busy": "Another tab is saving, or left a save unconfirmed. Try again in a moment.",
+                "rejected": "The server refused the item. Check the session settings and try again.",
+                "unavailable": "Nothing was saved: the server could not be reached. Try again.",
+                "uncertain": "The save was not confirmed",
+                "too_many": "{count} left out: an item takes at most {max} photos",
+                "unreadable": "A photo could not be read",
+                "no_frame": "The camera has no picture yet"
+            }
+        },
         "templates": {
             "no_templates": "No templates yet.",
             "title": "Templates"
