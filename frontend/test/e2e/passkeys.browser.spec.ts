@@ -106,7 +106,7 @@ test.describe("Passkeys & unified MCP OAuth", () => {
     expect(clientRes.status()).toBe(201);
     const client = await clientRes.json();
 
-    const { challenge } = makePKCE();
+    const { verifier, challenge } = makePKCE();
     const state = base64url(randomBytes(16));
     const authUrl = new URL(`${origin}/mcp/oauth/authorize`);
     authUrl.searchParams.set("response_type", "code");
@@ -128,6 +128,24 @@ test.describe("Passkeys & unified MCP OAuth", () => {
     await expect(page.getByTestId("oauth-client-name")).toHaveText("<b>Untrusted Client</b>");
     await expect(page.getByTestId("oauth-redirect-host")).toContainText("127.0.0.1");
 
+    // Scope checkboxes start with only inventory:read checked; selecting all grants every domain.
+    await expect(page.getByTestId("oauth-scope-checkbox-inventory:read")).toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-inventory:write")).not.toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-account:write")).not.toBeChecked();
+
+    await page.getByTestId("oauth-scopes-toggle-all").click();
+    await expect(page.getByTestId("oauth-scope-checkbox-inventory:delete")).toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-inventory:read")).toBeDisabled();
+    await expect(page.getByTestId("oauth-scope-checkbox-inventory:write")).toBeDisabled();
+    await expect(page.getByTestId("oauth-scope-checkbox-account:write")).toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-groups:delete")).toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-notifiers:delete")).toBeChecked();
+
+    // Unchecking one domain removes it while leaving the rest selected.
+    await page.getByTestId("oauth-scope-checkbox-notifiers:delete").click();
+    await expect(page.getByTestId("oauth-scope-checkbox-notifiers:read")).not.toBeChecked();
+    await expect(page.getByTestId("oauth-scope-checkbox-notifiers:write")).not.toBeChecked();
+
     // Intercept the final redirect to the loopback callback URL.
     let callbackUrl = "";
     await page.route("http://127.0.0.1:19876/**", route => {
@@ -139,7 +157,22 @@ test.describe("Passkeys & unified MCP OAuth", () => {
     await expect.poll(() => callbackUrl).not.toBe("");
     const parsedCallback = new URL(callbackUrl);
     expect(parsedCallback.searchParams.get("state")).toBe(state);
-    expect(parsedCallback.searchParams.get("code")).toBeTruthy();
+    const authCode = parsedCallback.searchParams.get("code");
+    expect(authCode).toBeTruthy();
+
+    // Verify the issued token carries the exact scopes chosen on the consent screen.
+    const tokRes = await request.post(`${origin}/mcp/oauth/token`, {
+      form: {
+        grant_type: "authorization_code",
+        code: authCode!,
+        code_verifier: verifier,
+        client_id: client.client_id,
+        redirect_uri: "http://127.0.0.1:19876/callback",
+      },
+    });
+    expect(tokRes.ok()).toBeTruthy();
+    const tokBody = await tokRes.json();
+    expect(tokBody.scope).toBe("inventory:delete account:write groups:delete");
 
     // 8b. OAuth cancel returns access_denied; switch-account logs out and shows login screen.
     const { challenge: denyChallenge } = makePKCE();

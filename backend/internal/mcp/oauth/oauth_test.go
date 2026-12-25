@@ -67,6 +67,8 @@ const (
 	testPKCEVerifier  = "super-secret-pkce-verifier-string-at-least-43-bytes"
 	testSessionCookie = "hb_session"
 	testConsentKey    = "consentNonce"
+	testClientIDKey   = "client_id"
+	testCallbackURI   = "http://127.0.0.1:9999/cb"
 )
 
 func pkceChallenge(verifier string) string {
@@ -165,6 +167,20 @@ func TestOAuthScopesRejectUnknownOrMissingClaims(t *testing.T) {
 	_, err = ParseRequestedScopes("inventory:read account:delete")
 	require.Error(t, err)
 
+	_, err = ParseSelectedScopes(nil)
+	require.Error(t, err)
+	_, err = ParseSelectedScopes([]string{})
+	require.Error(t, err)
+	_, err = ParseSelectedScopes([]string{"inventory:read", "account:delete"})
+	require.Error(t, err)
+	_, err = ParseSelectedScopes([]string{"inventory:read inventory:write"})
+	require.Error(t, err)
+	_, err = ParseSelectedScopes([]string{""})
+	require.Error(t, err)
+	selected, err := ParseSelectedScopes([]string{ScopeNotifiersDelete, ScopeInventoryWrite, ScopeNotifiersDelete})
+	require.NoError(t, err)
+	require.Equal(t, []string{ScopeInventoryWrite, ScopeNotifiersDelete}, selected)
+
 	p := NewProvider("test-pepper-at-least-32-bytes-long-123456")
 	ttl := int64(60)
 	legacy := Seal(TokenAccess, map[string]any{
@@ -218,7 +234,7 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	r.ServeHTTP(rec, regReq)
 	require.Equal(t, http.StatusCreated, rec.Code)
 
-	client, err := p.RegisterClient(ClientMetadata{RedirectURIs: []string{"http://127.0.0.1:9999/cb"}, ClientName: "Demo"})
+	client, err := p.RegisterClient(ClientMetadata{RedirectURIs: []string{testCallbackURI}, ClientName: "Demo"})
 	require.NoError(t, err)
 	handle, binding := authorize(t, r, client.ClientID, nil)
 
@@ -246,6 +262,10 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	require.Equal(t, "alice@example.com", meta.SessionEmail)
 	require.NotEmpty(t, meta.ConsentNonce)
 	require.Equal(t, []oauthScopeItem{{Name: ScopeInventoryRead, Description: ScopeDescription(ScopeInventoryRead)}}, meta.Scopes)
+	require.Len(t, meta.AvailableScopes, len(SupportedScopes()))
+	for i, scope := range SupportedScopes() {
+		require.Equal(t, oauthScopeItem{Name: scope, Description: ScopeDescription(scope)}, meta.AvailableScopes[i])
+	}
 
 	// Only explicit JSON consent with matching nonce issues the code.
 	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{string(TokenRequest): handle, testConsentKey: meta.ConsentNonce}, "https://hb.example", binding, session)
@@ -255,4 +275,104 @@ func TestRouterDiscoveryAndOIDCIntent(t *testing.T) {
 	require.True(t, strings.HasPrefix(out.RedirectURL, "http://127.0.0.1:9999/cb?"))
 	require.Contains(t, out.RedirectURL, "code=")
 	require.Contains(t, out.RedirectURL, "state=st1")
+}
+
+func TestRouterConsentScopeSelection(t *testing.T) {
+	p := NewProvider("test-pepper-at-least-32-bytes-long-123456")
+	r := chi.NewMux()
+	MountRoutes(r, RouterOptions{
+		AppBase:         "/",
+		ResourceName:    "Homebox",
+		AllowLocalLogin: true,
+		BaseURL:         func(_ *http.Request) string { return "https://hb.example" },
+		Provider:        p,
+		ReadSessionCookie: func(req *http.Request) string {
+			c, err := req.Cookie(testSessionCookie)
+			if err != nil {
+				return ""
+			}
+			return c.Value
+		},
+		Auth: stubAuth{sessionEmail: "alice@example.com", sessionToken: "hb-tok"},
+	})
+
+	client, err := p.RegisterClient(ClientMetadata{
+		RedirectURIs:            []string{testCallbackURI},
+		ClientName:              "ChatGPT",
+		TokenEndpointAuthMethod: "none",
+	})
+	require.NoError(t, err)
+	handle, binding := authorize(t, r, client.ClientID, nil)
+	session := &http.Cookie{Name: testSessionCookie, Value: "hb-tok"}
+
+	rec := serve(r, http.MethodGet, "/mcp/oauth/request?request="+url.QueryEscape(handle), nil, binding, session)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var meta oauthRequestMeta
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &meta))
+	require.Len(t, meta.Scopes, 1)
+	require.Equal(t, ScopeInventoryRead, meta.Scopes[0].Name)
+	require.Len(t, meta.AvailableScopes, len(SupportedScopes()))
+
+	// Empty scopes array is rejected without consuming the pending request.
+	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{
+		string(TokenRequest): handle,
+		testConsentKey:       meta.ConsentNonce,
+		"scopes":             []string{},
+	}, "https://hb.example", binding, session)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Contains(t, rec.Body.String(), `"invalid_scope"`)
+
+	// Unsupported scope is rejected without consuming the pending request.
+	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{
+		string(TokenRequest): handle,
+		testConsentKey:       meta.ConsentNonce,
+		"scopes":             []string{ScopeInventoryRead, "account:delete"},
+	}, "https://hb.example", binding, session)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Contains(t, rec.Body.String(), `"invalid_scope"`)
+
+	// Unauthenticated consent returns 401 before scope validation leaks errors.
+	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{
+		string(TokenRequest): handle,
+		testConsentKey:       meta.ConsentNonce,
+		"scopes":             []string{"account:delete"},
+	}, "https://hb.example", binding)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	// Valid expanded selection succeeds and persists through token exchange + refresh.
+	rec = serveJSON(r, http.MethodPost, "/mcp/oauth/consent", map[string]any{
+		string(TokenRequest): handle,
+		testConsentKey:       meta.ConsentNonce,
+		"scopes":             []string{ScopeNotifiersDelete, ScopeInventoryDelete, ScopeAccountWrite, ScopeGroupsDelete},
+	}, "https://hb.example", binding, session)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out oauthRedirectResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	parsed, err := url.Parse(out.RedirectURL)
+	require.NoError(t, err)
+	code := parsed.Query().Get("code")
+	require.NotEmpty(t, code)
+
+	tokRec := serve(r, http.MethodPost, "/mcp/oauth/token", url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"code_verifier": {testPKCEVerifier},
+		testClientIDKey: {client.ClientID},
+		"redirect_uri":  {testCallbackURI},
+	})
+	require.Equal(t, http.StatusOK, tokRec.Code, tokRec.Body.String())
+	var tok TokenResponse
+	require.NoError(t, json.Unmarshal(tokRec.Body.Bytes(), &tok))
+	expected := strings.Join([]string{ScopeInventoryDelete, ScopeAccountWrite, ScopeGroupsDelete, ScopeNotifiersDelete}, " ")
+	require.Equal(t, expected, tok.Scope)
+
+	refRec := serve(r, http.MethodPost, "/mcp/oauth/token", url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {tok.RefreshToken},
+		testClientIDKey: {client.ClientID},
+	})
+	require.Equal(t, http.StatusOK, refRec.Code, refRec.Body.String())
+	var refTok TokenResponse
+	require.NoError(t, json.Unmarshal(refRec.Body.Bytes(), &refTok))
+	require.Equal(t, expected, refTok.Scope)
 }

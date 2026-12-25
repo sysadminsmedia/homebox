@@ -60,17 +60,19 @@ type (
 	}
 
 	oauthRequestMeta struct {
-		ClientName   string           `json:"clientName"`
-		RedirectHost string           `json:"redirectHost"`
-		Scopes       []oauthScopeItem `json:"scopes,omitempty"`
-		SessionEmail string           `json:"sessionEmail,omitempty"`
-		ConsentNonce string           `json:"consentNonce,omitempty"`
-		ExpiresAt    time.Time        `json:"expiresAt"`
+		ClientName      string           `json:"clientName"`
+		RedirectHost    string           `json:"redirectHost"`
+		Scopes          []oauthScopeItem `json:"scopes,omitempty"`
+		AvailableScopes []oauthScopeItem `json:"availableScopes,omitempty"`
+		SessionEmail    string           `json:"sessionEmail,omitempty"`
+		ConsentNonce    string           `json:"consentNonce,omitempty"`
+		ExpiresAt       time.Time        `json:"expiresAt"`
 	}
 
 	oauthConsentBody struct {
-		Request      string `json:"request"`
-		ConsentNonce string `json:"consentNonce"`
+		Request      string   `json:"request"`
+		ConsentNonce string   `json:"consentNonce"`
+		Scopes       []string `json:"scopes,omitempty"`
 	}
 
 	oauthDenyBody struct {
@@ -375,11 +377,21 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 				})
 			}
 
+			supported := SupportedScopes()
+			availableScopes := make([]oauthScopeItem, 0, len(supported))
+			for _, s := range supported {
+				availableScopes = append(availableScopes, oauthScopeItem{
+					Name:        s,
+					Description: ScopeDescription(s),
+				})
+			}
+
 			meta := oauthRequestMeta{
-				ClientName:   clientName,
-				RedirectHost: redirectHost(pending.RedirectURI),
-				Scopes:       scopes,
-				ExpiresAt:    expiresAt,
+				ClientName:      clientName,
+				RedirectHost:    redirectHost(pending.RedirectURI),
+				Scopes:          scopes,
+				AvailableScopes: availableScopes,
+				ExpiresAt:       expiresAt,
 			}
 
 			if su, _ := sessionUser(req); su != nil {
@@ -422,6 +434,16 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 				return
 			}
 
+			var selectedScopes []string
+			if body.Scopes != nil {
+				parsed, err := ParseSelectedScopes(body.Scopes)
+				if err != nil {
+					writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_scope", Description: err.Error()})
+					return
+				}
+				selectedScopes = parsed
+			}
+
 			// Verify account-bound consent nonce and consume atomically.
 			pending, exists, matched := opts.Provider.ConsumePendingWithConsent(body.Request, body.ConsentNonce, su.UserID)
 			if !exists {
@@ -431,6 +453,9 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			if !matched {
 				writeJSON(w, http.StatusConflict, OAuthError{Code: "account_mismatch", Description: "Signed-in account changed. Please review and approve again."})
 				return
+			}
+			if selectedScopes != nil {
+				pending.Scopes = selectedScopes
 			}
 
 			grant, err := opts.Auth.NewGrantSession(req.Context(), cookieTok)

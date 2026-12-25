@@ -272,11 +272,15 @@
     }
   }
 
-  async function handleOAuthApprove() {
+  async function handleOAuthApprove(selectedScopes?: string[]) {
     if (!oauthHandle.value || !oauthMeta.value?.consentNonce || oauthBusy.value) return;
     oauthBusy.value = true;
     try {
-      const { data, error, response } = await api.oauthConsent(oauthHandle.value, oauthMeta.value.consentNonce);
+      const { data, error, response } = await api.oauthConsent(
+        oauthHandle.value,
+        oauthMeta.value.consentNonce,
+        selectedScopes
+      );
       if (error || !data?.redirectUrl) {
         if (response?.status === 409) {
           toast.error(t("index.oauth.toast.account_mismatch"));
@@ -695,6 +699,7 @@
             :client-name="oauthMeta.clientName"
             :redirect-host="oauthMeta.redirectHost"
             :scopes="oauthMeta.scopes"
+            :available-scopes="oauthMeta.availableScopes"
             :session-email="oauthMeta.sessionEmail"
             :busy="oauthBusy"
             @approve="handleOAuthApprove"
