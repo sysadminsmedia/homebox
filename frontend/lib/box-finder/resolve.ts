@@ -1,6 +1,6 @@
 import type { ItemsQuery } from "../api/classes/items";
 import type { EntityListResult, EntityOut, EntitySummary } from "../api/types/data-contracts";
-import { readBoxCode } from "../box-code/fields";
+import { BOX_RAW_FIELD, readBoxCode } from "../box-code/fields";
 import { findByCodes } from "../box-code/match";
 import { assetIdFromInput, emptyTarget, normalizeAssetId, type BoxTarget } from "./target";
 
@@ -107,6 +107,30 @@ function addIdentity(target: BoxTarget, entity: EntitySummary | EntityOut) {
   if (assetId && !target.assetIds.includes(assetId)) target.assetIds.push(assetId);
 }
 
+/** How many entries are read at once to learn the label values they record. */
+const READ_BATCH = 10;
+
+async function readEntries(api: BoxFinderApi, found: EntitySummary[]): Promise<EntityOut[]> {
+  const entries: EntityOut[] = [];
+  for (let start = 0; start < found.length; start += READ_BATCH) {
+    const batch = found.slice(start, start + READ_BATCH);
+    entries.push(...(await Promise.all(batch.map(entry => unwrap(api.items.get(entry.id))))));
+  }
+  return entries;
+}
+
+/** Sorts the recorded label payloads into this box's and everyone else's. */
+async function addRecordedLabels(api: BoxFinderApi, ref: TargetRef, target: BoxTarget) {
+  if (target.codes.length === 0) return;
+  // A code target has read every entry of the box; the others only the container.
+  if (ref.type !== "code") {
+    const entries = await readEntries(api, await findByCodes(api.items, target.codes));
+    entries.forEach(entry => addLabels(target, entry));
+  }
+  const recorded = await unwrap(api.items.fields.getAllValues(BOX_RAW_FIELD));
+  target.otherRawValues = (recorded ?? []).filter(value => !target.rawValues.includes(value));
+}
+
 /** Records the codes a box's own labels may carry. */
 function addLabels(target: BoxTarget, entity: EntityOut) {
   const { code, raw } = readBoxCode(entity.fields);
@@ -147,9 +171,6 @@ async function resolveAsset(api: BoxFinderApi, assetId: string, result: Resolved
   result.notFound = items.length === 0;
 }
 
-/** How many entries are read at once to learn the label values they record. */
-const READ_BATCH = 10;
-
 async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarget) {
   const found = await findByCodes(api.items, [code]);
 
@@ -157,17 +178,18 @@ async function resolveCode(api: BoxFinderApi, code: string, result: ResolvedTarg
     // Only now may the text be an asset ID, so a numeric Box Code never drags
     // in an unrelated asset.
     const assetId = assetIdFromInput(code);
-    if (assetId) await resolveAsset(api, assetId, result);
-    else result.notFound = true;
+    if (!assetId) {
+      result.notFound = true;
+      return;
+    }
+    await resolveAsset(api, assetId, result);
+    // Known to be an asset ID, so the bare text must no longer match as a code.
+    if (!result.notFound) result.target.codes = result.target.codes.filter(c => c !== code);
     return;
   }
 
   // Every entry records the label the box was scanned with.
-  const entries: EntityOut[] = [];
-  for (let start = 0; start < found.length; start += READ_BATCH) {
-    const batch = found.slice(start, start + READ_BATCH);
-    entries.push(...(await Promise.all(batch.map(entry => unwrap(api.items.get(entry.id))))));
-  }
+  const entries = await readEntries(api, found);
   entries.forEach(entry => addLabels(result.target, entry));
 
   // Only locations are identified by their own links: an item carrying the code
@@ -208,6 +230,7 @@ export async function resolveTarget(api: BoxFinderApi, ref: TargetRef): Promise<
   } else {
     await resolveCode(api, ref.code.trim(), result);
   }
+  await addRecordedLabels(api, ref, result.target);
 
   result.contents = unique(result.contents);
   return result;

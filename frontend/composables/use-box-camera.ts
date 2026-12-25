@@ -2,6 +2,7 @@ import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { useDocumentVisibility } from "@vueuse/core";
 import type { BarcodeFormat } from "barcode-detector";
 import { setTorch as applyTorch, torchSupported } from "~~/lib/camera/torch";
+import { withFallback, type Decoder } from "~~/lib/box-finder/decoder";
 import { createFallbackDecoder } from "~~/lib/box-finder/fallback-decoder";
 import type { WorkerResponse } from "~~/workers/barcode-detector";
 
@@ -25,24 +26,23 @@ const WORKER_INTERVAL = 100;
 const FALLBACK_INTERVAL = 100;
 /** The worker's WASM comes from a CDN; offline it may never answer. */
 const WORKER_TIMEOUT = 4000;
-
-type Decode = (video: HTMLVideoElement) => Promise<string[]>;
-
-interface Decoder {
-  decode: Decode;
-  interval: number;
-  dispose: () => void;
-}
+/** A frame the worker has not answered by now never will be. */
+const FRAME_TIMEOUT = 4000;
 
 function startWorkerDecoder(): Promise<Decoder> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("~~/workers/barcode-detector.ts", import.meta.url), { type: "module" });
-    let pending: ((values: string[]) => void) | null = null;
+    let pending: { done: (values: string[]) => void; fail: (reason: unknown) => void } | null = null;
+    let broken: unknown = null;
     let id = 0;
 
+    // Before the worker is ready this rejects the start, afterwards the frames.
     const fail = (reason: unknown) => {
       clearTimeout(timer);
       worker.terminate();
+      broken = reason;
+      pending?.fail(reason);
+      pending = null;
       reject(reason);
     };
     const timer = setTimeout(() => fail(new Error("barcode worker timed out")), WORKER_TIMEOUT);
@@ -50,15 +50,26 @@ function startWorkerDecoder(): Promise<Decoder> {
     const decoder: Decoder = {
       interval: WORKER_INTERVAL,
       async decode(video) {
+        if (broken) throw broken;
         const frame = await createImageBitmap(video);
-        return new Promise<string[]>(done => {
-          pending = done;
+        return new Promise<string[]>((done, failFrame) => {
+          const frameTimer = setTimeout(() => fail(new Error("barcode worker stopped answering")), FRAME_TIMEOUT);
+          pending = {
+            done: values => {
+              clearTimeout(frameTimer);
+              done(values);
+            },
+            fail: reason => {
+              clearTimeout(frameTimer);
+              failFrame(reason);
+            },
+          };
           worker.postMessage({ type: "detect", frame, id: ++id }, [frame]);
         });
       },
       dispose() {
         worker.terminate();
-        pending?.([]);
+        pending?.done([]);
         pending = null;
       },
     };
@@ -74,25 +85,36 @@ function startWorkerDecoder(): Promise<Decoder> {
       } else if (msg.type === "error") {
         fail(new Error(msg.message));
       } else {
-        pending?.(msg.barcodes.map(b => b.rawValue));
+        pending?.done(msg.barcodes.map(b => b.rawValue));
         pending = null;
       }
     };
   });
 }
 
+function fallbackDecoder(): Decoder {
+  const decode = createFallbackDecoder();
+  return { decode: async video => decode(video), interval: FALLBACK_INTERVAL, dispose: () => {} };
+}
+
 async function startDecoder(): Promise<Decoder> {
   try {
-    return await startWorkerDecoder();
+    return withFallback(await startWorkerDecoder(), fallbackDecoder);
   } catch (e) {
     console.warn("[box-finder] using the fallback decoder", e);
-    const decode = createFallbackDecoder();
-    return { decode: async video => decode(video), interval: FALLBACK_INTERVAL, dispose: () => {} };
+    return fallbackDecoder();
   }
 }
 
-/** Rear camera with continuous barcode decoding and, where offered, the torch. */
-export function useBoxCamera(videoRef: Ref<HTMLVideoElement | undefined>, onCodes: (values: string[]) => void) {
+/**
+ * Rear camera with continuous barcode decoding and, where offered, the torch.
+ * `onRelease` runs while the old camera is still open, to end anything using it.
+ */
+export function useBoxCamera(
+  videoRef: Ref<HTMLVideoElement | undefined>,
+  onCodes: (values: string[]) => void,
+  onRelease: () => void
+) {
   const error = ref<string | null>(null);
   const isStarting = ref(false);
   const isScanning = ref(false);
@@ -107,6 +129,7 @@ export function useBoxCamera(videoRef: Ref<HTMLVideoElement | undefined>, onCode
   let deviceId: string | null = null;
 
   function release() {
+    onRelease();
     clearTimeout(timer);
     isStarting.value = false;
     isScanning.value = false;

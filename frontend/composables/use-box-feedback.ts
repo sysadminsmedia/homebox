@@ -41,19 +41,26 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
   let audio: AudioContext | null = null;
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
   let torchTimers: ReturnType<typeof setTimeout>[] = [];
+  /** Set for as long as a match is being announced, on whichever channels are on. */
+  let celebration: ReturnType<typeof setTimeout> | undefined;
 
   /** Call from a user gesture: browsers keep audio suspended until then. */
   function unlockAudio() {
     const Context =
       window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Context) return;
-    if (!audio) {
-      audio = new Context();
-      audio.onstatechange = () => (audioReady.value = audio?.state === "running");
+    // Without audio the finder still works, so nothing here may throw.
+    try {
+      if (!audio) {
+        audio = new Context();
+        audio.onstatechange = () => (audioReady.value = audio?.state === "running");
+      }
+      // iOS also reports "interrupted" after a call or a trip to the background.
+      if (audio.state !== "running") void audio.resume().catch(() => {});
+      audioReady.value = audio.state === "running";
+    } catch (e) {
+      console.debug("[box-finder] no audio", e);
     }
-    // iOS also reports "interrupted" after a call or a trip to the background.
-    if (audio.state !== "running") void audio.resume().catch(() => {});
-    audioReady.value = audio.state === "running";
   }
 
   function tone(frequency: number, delay: number, duration: number, level: number) {
@@ -102,6 +109,8 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
 
   function cancel() {
     clearTimeout(flashTimer);
+    clearTimeout(celebration);
+    celebration = undefined;
     flash.value = null;
     stopTorch();
     if (canVibrate) navigator.vibrate(0);
@@ -109,6 +118,7 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
 
   function match() {
     cancel();
+    celebration = setTimeout(() => (celebration = undefined), FLASH_MS);
     chime();
     vibrate(MATCH_VIBRATION);
     if (prefs.value.flash) showFlash("match", FLASH_MS);
@@ -117,7 +127,7 @@ export function useBoxFeedback(setTorch: (on: boolean) => Promise<void>, hasTorc
 
   /** A label that is not the target: just enough to show it was read. */
   function other() {
-    if (flash.value === "match") return;
+    if (celebration !== undefined) return;
     tone(440, 0, 0.04, 0.35);
     vibrate(20);
     if (prefs.value.flash) showFlash("other", OTHER_FLASH_MS);

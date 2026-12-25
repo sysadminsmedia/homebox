@@ -135,6 +135,7 @@
             "asset": "Asset {id}",
             "box_code": "Box Code {code}",
             "change": "Change",
+            "choose": "Choose target",
             "seeking": "Looking for {target}"
         }
     },

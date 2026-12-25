@@ -20,11 +20,14 @@
             <MdiCog class="size-5" />
           </Button>
         </div>
-        <div v-if="targetRef" class="flex items-center gap-2">
-          <p class="min-w-0 grow truncate text-sm text-foreground" data-testid="box-finder-target">
+        <div class="flex items-center gap-2">
+          <p v-if="targetRef" class="min-w-0 grow truncate text-sm text-foreground" data-testid="box-finder-target">
             {{ t("box_finder.target.seeking", { target: targetLabel }) }}
           </p>
-          <Button variant="outline" size="sm" @click="toggle('picker')">{{ t("box_finder.target.change") }}</Button>
+          <div v-else class="grow" />
+          <Button variant="outline" size="sm" @click="toggle('picker')">
+            {{ targetRef ? t("box_finder.target.change") : t("box_finder.target.choose") }}
+          </Button>
         </div>
         <div v-if="options.length > 1" class="flex gap-2 overflow-x-auto">
           <Button
@@ -171,7 +174,7 @@
     }
   }
 
-  const camera = useBoxCamera(videoEl, onCodes);
+  const camera = useBoxCamera(videoEl, onCodes, () => feedback.cancel());
   const feedback = useBoxFeedback(camera.setTorch, camera.hasTorch);
 
   function param(name: string): string {

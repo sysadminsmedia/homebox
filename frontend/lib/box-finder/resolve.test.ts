@@ -58,7 +58,8 @@ function fakeApi(entities: Fake[]): BoxFinderApi {
         return ok({ items: items.map(summary) } as never);
       },
       fields: {
-        getAllValues: () => ok(entities.flatMap(e => (e.code ? [e.code] : []))),
+        getAllValues: name =>
+          ok(entities.flatMap(e => (name === "Box Code" ? (e.code ? [e.code] : []) : e.raw ? [e.raw] : []))),
       },
     },
     assets: {
@@ -84,7 +85,13 @@ const inventory: Fake[] = [
 describe("resolveTarget", () => {
   test("a location: its labels and everything stored in it", async () => {
     const result = await resolveTarget(fakeApi(inventory), { type: "entity", id: "shelf" });
-    expect(result.target).toEqual({ entityIds: ["shelf"], assetIds: ["7"], codes: ["BOX-3"], rawValues: [] });
+    expect(result.target).toEqual({
+      entityIds: ["shelf"],
+      assetIds: ["7"],
+      codes: ["BOX-3"],
+      rawValues: [],
+      otherRawValues: ["VENDOR|tools|1"],
+    });
     expect(ids(result.contents)).toEqual(["battery", "charger", "drill"]);
   });
 
@@ -112,6 +119,7 @@ describe("resolveTarget", () => {
       assetIds: [],
       codes: ["tools", "Tools"],
       rawValues: ["VENDOR|tools|1"],
+      otherRawValues: [],
     });
     expect(ids(result.contents)).toEqual(["camera", "charger", "drill", "lens"]);
     expect(matchesTarget("/item/camera", result.target)).toBe(false);
@@ -140,6 +148,23 @@ describe("resolveTarget", () => {
     const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "100234" });
     expect(result.target.entityIds).toEqual([]);
     expect(ids(result.contents)).toEqual(["crate"]);
+  });
+
+  test("a typed asset number stops matching as bare text once found", async () => {
+    const result = await resolveTarget(fakeApi(inventory), { type: "code", code: "000012" });
+    expect(matchesTarget("000012", result.target)).toBe(false);
+    expect(matchesTarget("000-012", result.target)).toBe(true);
+  });
+
+  test("a container learns the label values its box's entries record", async () => {
+    const api = fakeApi([
+      { id: "shelf", location: true, code: "B1" },
+      { id: "saw", code: "B1", raw: "sticker-1" },
+      { id: "other", code: "B2", raw: "sticker-2" },
+    ]);
+    const result = await resolveTarget(api, { type: "entity", id: "shelf" });
+    expect(result.target.rawValues).toEqual(["sticker-1"]);
+    expect(result.target.otherRawValues).toEqual(["sticker-2"]);
   });
 
   test("an unknown asset is not found", async () => {

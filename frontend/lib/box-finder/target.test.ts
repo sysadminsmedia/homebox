@@ -98,6 +98,12 @@ describe("box labels", () => {
     expect(matchesTarget("CRATE:bin 5", t, context)).toBe(false);
   });
 
+  test("a label recorded for another box is not read by a rule", () => {
+    const other = { ...t, otherRawValues: ["CRATE:bin 4"] };
+    expect(matchesTarget("CRATE:bin 4", other, { rules, mode: "compatible" })).toBe(false);
+    expect(matchesTarget("CRATE:bin 4", other, { rules, mode: "code" })).toBe(true);
+  });
+
   test("code mode ignores recorded values, strict mode ignores rules", () => {
     expect(matchesTarget("https://labels.example/x9", t, { rules, mode: "code" })).toBe(false);
     expect(matchesTarget("CRATE:bin 4", t, { rules, mode: "strict" })).toBe(false);

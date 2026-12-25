@@ -13,6 +13,8 @@ export interface BoxTarget {
   codes: string[];
   /** Label payloads recorded as the box's "Box Code Raw Value". */
   rawValues: string[];
+  /** Payloads recorded for other boxes only; no rule may claim them for this one. */
+  otherRawValues: string[];
 }
 
 /** This device's label settings, as the scanner uses them. */
@@ -22,7 +24,7 @@ export interface LabelContext {
 }
 
 export function emptyTarget(): BoxTarget {
-  return { entityIds: [], assetIds: [], codes: [], rawValues: [] };
+  return { entityIds: [], assetIds: [], codes: [], rawValues: [], otherRawValues: [] };
 }
 
 export function normalizeAssetId(value: string): string | null {
@@ -112,7 +114,11 @@ export function matchesTarget(
   const assetId = assetIdFromLabel(text);
   if (assetId && target.assetIds.includes(assetId)) return true;
 
-  if (mode !== "code" && target.rawValues.some(value => value.trim() === text)) return true;
+  if (mode !== "code") {
+    if (target.rawValues.some(value => value.trim() === text)) return true;
+    // As in the scanner, what was recorded decides before what a label reads as.
+    if (target.otherRawValues.some(value => value.trim() === text)) return false;
+  }
 
   // A label that literally is the code counts in every mode; a code read out of a
   // label by a rule does not in strict mode, which trusts recorded values only.

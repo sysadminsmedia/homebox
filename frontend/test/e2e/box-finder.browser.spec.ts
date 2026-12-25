@@ -163,3 +163,14 @@ test("an item's Box Code is what its detail page looks for", async ({ page }) =>
   await expect(page.getByTestId("box-finder-status")).toContainText("Found", { timeout: 15_000 });
   await expect(page.getByRole("link", { name })).toBeVisible();
 });
+
+test("a dismissed target picker can be opened again", async ({ page }) => {
+  await page.addInitScript(installCamera);
+  await login(page);
+
+  await page.goto("/box-finder");
+  await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Choose target" }).click();
+  await expect(page.getByRole("heading", { name: "What are you looking for?" })).toBeVisible();
+});
