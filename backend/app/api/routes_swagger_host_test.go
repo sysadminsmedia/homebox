@@ -14,8 +14,8 @@ import (
 // out" request the Swagger UI issues, Authorization header included. Honoring a
 // raw X-Forwarded-Host let any unauthenticated client choose that host; behind a
 // cache that does not key on the header, the poisoned spec would then be served
-// to operators. X-Forwarded-Host must be ignored unless the operator opted into
-// TrustProxy.
+// to operators. X-Forwarded-Host must be ignored even when TrustProxy is set;
+// only the configured hostname may override the request host.
 func TestSwaggerDocHostNotAttackerControlled(t *testing.T) {
 	const (
 		realHost = "homebox.example:3007"
@@ -72,15 +72,15 @@ func TestSwaggerDocHostNotAttackerControlled(t *testing.T) {
 		}
 	})
 
-	t.Run("ForwardedHostHonoredWithTrustProxy", func(t *testing.T) {
+	t.Run("ForwardedHostIgnoredWithTrustProxy", func(t *testing.T) {
 		opts := config.Options{TrustProxy: true}
 		got := docHost(t, opts, map[string]string{"X-Forwarded-Host": "proxy.example"})
-		if got != "proxy.example" {
-			t.Errorf("host = %q, want %q", got, "proxy.example")
+		if got != realHost {
+			t.Errorf("host = %q, want fallback %q", got, realHost)
 		}
 	})
 
-	t.Run("MalformedForwardedHostRejectedUnderTrustProxy", func(t *testing.T) {
+	t.Run("MalformedForwardedHostIgnoredUnderTrustProxy", func(t *testing.T) {
 		opts := config.Options{TrustProxy: true}
 		got := docHost(t, opts, map[string]string{"X-Forwarded-Host": "evil.example/path?x=1"})
 		if got != realHost {

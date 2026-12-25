@@ -49,6 +49,12 @@ func registerPurgeTasks(app *app, runner *graceful.Runner) {
 		}
 	}))
 
+	runner.AddPlugin(NewTask("recover-stale-exports", time.Minute, func(ctx context.Context) {
+		if err := app.services.Exports.RecoverStaleExports(ctx); err != nil {
+			log.Err(err).Msg("failed to recover stale exports")
+		}
+	}))
+
 	runner.AddPlugin(NewTask("purge-stale-exports", 24*time.Hour, func(ctx context.Context) {
 		purgeStaleExports(ctx, app)
 	}))
