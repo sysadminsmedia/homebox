@@ -48,6 +48,23 @@ export function safeVersion(value: unknown): string {
   return typeof value === "string" && /^[\w.+-]{1,64}$/.test(value) ? value : "unknown";
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+const hasId = (value: unknown) => isObject(value) && typeof value.id === "string";
+const isPage = (value: unknown) => isObject(value) && typeof value.total === "number" && Array.isArray(value.items);
+
+// Just enough of each response to tell it from a proxy or captive portal answering 200
+// with JSON of its own.
+const EXPECTED: Record<Probe["key"], (body: unknown) => boolean> = {
+  status: body => isObject(body) && typeof body.health === "boolean" && isObject(body.build),
+  self: body => isObject(body) && hasId(body.item),
+  group: hasId,
+  groups: body => Array.isArray(body) && body.every(hasId),
+  locations: isPage,
+  tags: body => Array.isArray(body) && body.every(hasId),
+  items: isPage,
+};
+
 /** What a good response held, described without repeating any of the user's data. */
 function summarize(key: Probe["key"], body: unknown): string {
   if (Array.isArray(body)) return `${body.length} entries`;
@@ -95,7 +112,13 @@ export async function runProbe(probe: Probe, options: ProbeOptions = {}): Promis
     if (status === 204) return { ...result, detail: "" };
 
     const body: unknown = await response.json();
-    const build = (body as { build?: { version?: unknown; commit?: unknown } } | null)?.build;
+    if (!EXPECTED[probe.key](body)) {
+      return { ...result, category: "unexpected_content", passed: false, detail: summarize(probe.key, body) };
+    }
+    if (probe.key === "status" && (body as { health: boolean }).health !== true) {
+      return { ...result, category: "server_error", passed: false, detail: summarize(probe.key, body) };
+    }
+    const build = (body as { build?: { version?: unknown; commit?: unknown } }).build;
     return {
       ...result,
       detail: summarize(probe.key, body),

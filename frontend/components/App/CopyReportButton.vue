@@ -10,19 +10,20 @@
   }>();
 
   const copied = ref(false);
-  const manual = ref("");
+  const manual = ref(false);
+  // Computed, not a snapshot: clearing the log or running again must change what is shown.
+  const manualText = computed(() => (manual.value ? props.text() : ""));
   const field = ref<HTMLTextAreaElement | null>(null);
 
   async function copy() {
-    const value = props.text();
     try {
-      await navigator.clipboard.writeText(value);
-      manual.value = "";
+      await navigator.clipboard.writeText(props.text());
+      manual.value = false;
       copied.value = true;
       setTimeout(() => (copied.value = false), 2000);
     } catch {
       // No clipboard over plain HTTP, as on many home networks: offer the text instead.
-      manual.value = value;
+      manual.value = true;
       await nextTick();
       field.value?.focus();
       field.value?.select();
@@ -42,7 +43,7 @@
         ref="field"
         readonly
         rows="8"
-        :value="manual"
+        :value="manualText"
         class="mt-1 w-full rounded-md border bg-muted p-2 font-mono text-xs"
       />
     </label>

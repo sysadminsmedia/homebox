@@ -22,16 +22,34 @@ const env = {
 
 describe("runProbe", () => {
   test("busts the service worker cache without showing that in the result", async () => {
-    const fetch = respond({ health: true });
+    const fetch = respond({ health: true, build: {} });
     const result = await runProbe(statusProbe, { fetch });
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toMatch(/\/api\/v1\/status\?_probe=\d+$/);
     expect(result.path).toBe("/api/v1/status");
   });
 
   test("passes a good response and describes it without its data", async () => {
-    const fetch = respond({ item: { email: "someone@example.com" } });
+    const fetch = respond({ item: { id: "1", email: "someone@example.com" } });
     const result = await runProbe(selfProbe, { fetch });
     expect(result).toMatchObject({ status: 200, category: "ok", passed: true, detail: "fields: item" });
+  });
+
+  test.each(PROBES.map(p => [p.key, p] as const))("%s does not pass on somebody else's JSON", async (_, probe) => {
+    const result = await runProbe(probe, { fetch: respond({ error: "authentication required" }) });
+    expect(result).toMatchObject({ status: 200, category: "unexpected_content", passed: false });
+  });
+
+  test("passes the list shapes the server sends", async () => {
+    const page = { page: 1, pageSize: 1, total: 0, items: [] };
+    for (const probe of PROBES.slice(2)) {
+      const body = probe.path === "/entities" ? page : probe.key === "group" ? { id: "1" } : [{ id: "1" }];
+      await expect(runProbe(probe, { fetch: respond(body) })).resolves.toMatchObject({ passed: true });
+    }
+  });
+
+  test("fails a server that says it is unhealthy", async () => {
+    const result = await runProbe(statusProbe, { fetch: respond({ health: false, build: {} }) });
+    expect(result).toMatchObject({ category: "server_error", passed: false });
   });
 
   test("reports a failure with its message and no sensitive headers", async () => {

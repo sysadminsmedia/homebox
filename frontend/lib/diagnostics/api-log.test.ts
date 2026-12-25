@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { API_LOG_ENABLED_KEY, createApiLog } from "./api-log";
+import { buildReport } from "./probe";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -69,6 +70,20 @@ describe("createApiLog", () => {
     expect(await response.json()).toHaveProperty("error");
     await vi.waitFor(() => expect(log.entries.value[0]?.error).toBe("nope token=[redacted]"));
     expect(log.entries.value[0]?.outcome).toBe("http_error");
+  });
+
+  test("keeps credentials in an error message out of the entry and the report", async () => {
+    const log = enabledLog();
+    const error = `bad login {"Cookie":"a=secretvalue"} password=correct horse secretvalue`;
+    const response = new Response(JSON.stringify({ error }), {
+      status: 400,
+      headers: { "Content-Type": "application/json" },
+    });
+    log.record({ method: "POST", url: "/api/v1/users/login", durationMs: 1, response });
+    await vi.waitFor(() => expect(log.entries.value[0]?.error).toContain("bad login"));
+
+    const env = { appUrl: "/", buildId: "b", userAgent: "t", online: true, serviceWorker: false };
+    expect(buildReport([], log.entries.value, env)).not.toContain("secretvalue");
   });
 
   test("tells a network failure from a cancelled request", () => {

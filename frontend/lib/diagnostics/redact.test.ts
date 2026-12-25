@@ -52,6 +52,24 @@ describe("redactText", () => {
     }
   });
 
+  test.each([
+    `{"Cookie":"foo=secretvalue"}`,
+    `{"Set-Cookie": "sid=secretvalue; Path=/"}`,
+    `{"password":"abc\\"secretvalue"}`,
+    `{\\"password\\":\\"secretvalue\\"}`,
+    `password=correct horse battery secretvalue`,
+    `password: pa;ss,secretvalue`,
+    `"password":"unterminated secretvalue`,
+    `{"password_confirmation":"secretvalue"}`,
+  ])("removes the whole credential from %s", input => {
+    expect(redactText(input)).not.toContain("secretvalue");
+  });
+
+  test("keeps the rest of a query and of a JSON body around a credential", () => {
+    expect(redactText("GET /a?token=abc&page=2")).toBe("GET /a?token=[redacted]&page=2");
+    expect(redactText(`{"password":"x y","name":"box"}`)).toBe(`{"password":[redacted],"name":"box"}`);
+  });
+
   test("removes email addresses", () => {
     expect(redactText("user someone@example.com not found")).not.toContain("someone@example.com");
   });

@@ -21,6 +21,10 @@ const SAFE_HEADERS = ["content-type", "content-length", "date", "server", "x-req
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Also matches a JSON key, escaped or not, and longer names such as `password_confirmation`.
+const CREDENTIAL =
+  /((?:token|password|passwd|secret|authorization|cookie|session|api_?key)[\w-]*\\?["']?\s*[:=](?!\s*\[redacted\])\s*)("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\r\n]+)/gi;
+
 /**
  * Session and attachment tokens are 26 characters of base32. A run that long which is all
  * upper case or mixes in digits is treated as one; camelCase identifiers in stack traces
@@ -61,12 +65,10 @@ export function redactText(text: string, max = 500): string {
     .replace(/([?&])([^=&\s"'?]+)=([^&\s"'#)]*)/g, (match, sep: string, key: string) =>
       SAFE_PARAMS.has(key) ? match : `${sep}${key}=${REDACTED}`
     )
-    .replace(/\b((?:set-)?cookie\s*:\s*)[^\r\n]+/gi, `$1${REDACTED}`)
     .replace(/\b(Bearer|Basic)\s+[^\s"',;]+/gi, `$1 ${REDACTED}`)
-    .replace(
-      /((?:token|password|passwd|secret|authorization|session|api_?key)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;&}]+)/gi,
-      `$1${REDACTED}`
-    )
+    // A labelled credential. A quoted value ends at its closing quote; an unquoted one may
+    // contain spaces or separators, so the rest of the line goes with it.
+    .replace(CREDENTIAL, `$1${REDACTED}`)
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, REDACTED)
     .replace(/\bhb(?:wi)?_[\w-]+/g, REDACTED)
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]")
