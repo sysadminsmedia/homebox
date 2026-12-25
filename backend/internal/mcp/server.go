@@ -143,9 +143,62 @@ func resultToStructured(result any) any {
 
 var missingBundleWarnOnce sync.Once
 
+// requiredOAuthScope assigns every tool to a delegated authorization boundary.
+// Account deletion is intentionally unavailable because OAuth consent is not
+// an independent step-up confirmation for permanently deleting the account.
+func requiredOAuthScope(tool tools.ToolDef) string {
+	switch {
+	case tool.Name == "users_self_delete":
+		return ""
+	case strings.HasPrefix(tool.Name, "users_"):
+		if tool.Write {
+			return oauth.ScopeAccountWrite
+		}
+		return oauth.ScopeAccountRead
+	case strings.HasPrefix(tool.Name, "group_"):
+		if tool.Name == "group_delete" {
+			return oauth.ScopeGroupsDelete
+		}
+		if tool.Write {
+			return oauth.ScopeGroupsWrite
+		}
+		return oauth.ScopeGroupsRead
+	case strings.HasPrefix(tool.Name, "notifiers_"):
+		if tool.Name == "notifiers_delete" {
+			return oauth.ScopeNotifiersDelete
+		}
+		if tool.Write {
+			return oauth.ScopeNotifiersWrite
+		}
+		return oauth.ScopeNotifiersRead
+	case tool.Annotations != nil && tool.Annotations.Destructive,
+		strings.HasSuffix(tool.Name, "_delete"):
+		return oauth.ScopeInventoryDelete
+	case tool.Write:
+		return oauth.ScopeInventoryWrite
+	default:
+		return oauth.ScopeInventoryRead
+	}
+}
+
+func oauthTools(active []tools.ToolDef, scopes []string) []tools.ToolDef {
+	filtered := make([]tools.ToolDef, 0, len(active))
+	for _, tool := range active {
+		required := requiredOAuthScope(tool)
+		if required != "" && oauth.ScopeAllows(scopes, required) {
+			filtered = append(filtered, tool)
+		}
+	}
+	return filtered
+}
+
 // BuildServer creates an MCP server instance registered with all active tools
 // and (when AppsEnabled and bundles are embedded) MCP App UI resources.
 func BuildServer(env *tools.Env) *sdkmcp.Server {
+	return buildServer(env, nil, false)
+}
+
+func buildServer(env *tools.Env, scopes []string, delegated bool) *sdkmcp.Server {
 	server := sdkmcp.NewServer(&sdkmcp.Implementation{
 		Name:    ServerName,
 		Version: ServerVersion,
@@ -195,6 +248,9 @@ func BuildServer(env *tools.Env) *sdkmcp.Server {
 	hasAnyApp := len(availableApps) > 0
 
 	activeTools := tools.ActiveTools(env)
+	if delegated {
+		activeTools = oauthTools(activeTools, scopes)
+	}
 	for _, t := range activeTools {
 		tool := t
 		// If no MCP App bundles are embedded in this binary, omit app-only tools cleanly.
@@ -302,6 +358,13 @@ func toolHandler(env *tools.Env, tool tools.ToolDef) sdkmcp.ToolHandler {
 			}
 		}()
 
+		if scopes, delegated := oauth.GrantScopesFromContext(ctx); delegated && !isCodemodeTool(tool.Name) {
+			required := requiredOAuthScope(tool)
+			if required == "" || !oauth.ScopeAllows(scopes, required) {
+				return structuredToolError(tools.NewStructuredError("insufficient_scope", "OAuth grant does not authorize "+tool.Name)), nil
+			}
+		}
+
 		if env != nil && env.Config.ToolAttempt != nil {
 			if retryAfter, rlErr := env.Config.ToolAttempt(ctx, tool.Name, tool.Write); rlErr != nil {
 				retrySec := 0
@@ -356,8 +419,9 @@ func toolHandler(env *tools.Env, tool tools.ToolDef) sdkmcp.ToolHandler {
 // BuildHTTPHandler builds the authenticated Streamable HTTP handler for /mcp.
 // Only Authorization: Bearer headers are accepted (never cookies or query params).
 func BuildHTTPHandler(opts ServerOptions) http.Handler {
-	mcpHandler := sdkmcp.NewStreamableHTTPHandler(func(_ *http.Request) *sdkmcp.Server {
-		return BuildServer(opts.Env)
+	mcpHandler := sdkmcp.NewStreamableHTTPHandler(func(req *http.Request) *sdkmcp.Server {
+		scopes, delegated := oauth.GrantScopesFromContext(req.Context())
+		return buildServer(opts.Env, scopes, delegated)
 	}, &sdkmcp.StreamableHTTPOptions{
 		Stateless:                  true,
 		JSONResponse:               true,
@@ -392,6 +456,8 @@ func BuildHTTPHandler(opts ServerOptions) http.Handler {
 		}
 
 		hbToken := rawBearer
+		var grantScopes []string
+		delegated := false
 		authRes, err := opts.TokenVerifier(r.Context(), hbToken)
 		if err != nil {
 			log.Error().Err(err).Msg("MCP token verification failed")
@@ -403,6 +469,8 @@ func BuildHTTPHandler(opts ServerOptions) http.Handler {
 		if authRes == nil && opts.OAuthProvider != nil {
 			if info, vErr := opts.OAuthProvider.VerifyAccessToken(rawBearer, expectedResource); vErr == nil {
 				hbToken = info.HomeboxToken
+				grantScopes = info.Scopes
+				delegated = true
 				authRes, err = opts.TokenVerifier(r.Context(), hbToken)
 				if err != nil {
 					log.Error().Err(err).Msg("MCP OAuth token verification failed")
@@ -441,6 +509,9 @@ func BuildHTTPHandler(opts ServerOptions) http.Handler {
 
 		ctx := services.SetUserCtx(tools.WithOrigin(r.Context(), origin), authRes.User, hbToken)
 		ctx = services.SetTenantCtx(ctx, tenantID)
+		if delegated {
+			ctx = oauth.WithGrantScopes(ctx, grantScopes)
+		}
 		if authRes.IsAPIKey {
 			ctx = services.SetAPIKeyAuth(ctx)
 		}

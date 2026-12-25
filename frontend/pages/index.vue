@@ -527,10 +527,12 @@
         </div>
       </div>
     </div>
-    <footer v-if="status" class="bottom-0 mt-auto w-full pb-4 text-center">
-      <p class="text-center text-sm">
+    <footer class="bottom-0 mt-auto w-full pb-4 text-center">
+      <p v-if="status" class="text-center text-sm">
         {{ $t("global.build", { build: status.build.commit }) }}
       </p>
+      <!-- Outside the status check: an unreachable server is when this is wanted. -->
+      <NuxtLink to="/diagnostics" class="text-sm underline">{{ $t("diagnostics.title") }}</NuxtLink>
     </footer>
   </div>
 </template>
