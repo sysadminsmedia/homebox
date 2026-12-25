@@ -297,6 +297,17 @@
                     "remove_tags": "Remove Tags",
                     "title": "Change Item Details"
                 },
+                "bulk_bar": {
+                    "archive": "Archive",
+                    "clear": "Clear selection",
+                    "label": "Selected items",
+                    "move": "Move",
+                    "restore": "Restore",
+                    "select_all_matching": "Select all {count} matching",
+                    "select_page": "Select page",
+                    "selected": "{count} selected",
+                    "tag": "Tag"
+                },
                 "selectable": {
                     "card": "Card",
                     "items": "Items",

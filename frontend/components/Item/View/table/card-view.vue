@@ -5,6 +5,7 @@
   import MdiSelectSearch from "~icons/mdi/select-search";
   import { Checkbox } from "@/components/ui/checkbox";
   import DropdownAction from "./data-table-dropdown.vue";
+  import { getSelectedItems } from "~/lib/item-selection";
 
   const preferences = useViewPreferences();
 
@@ -17,7 +18,7 @@
     (e: "refresh"): void;
   }>();
 
-  const selectedCount = computed(() => props.table.getSelectedRowModel().rows.length);
+  const selectedCount = computed(() => getSelectedItems(props.table).length);
 </script>
 
 <template>
@@ -35,7 +36,7 @@
 
     <div :class="['relative inline-flex items-center', selectedCount === 0 ? 'pointer-events-none opacity-50' : '']">
       <DropdownAction
-        :multi="{ items: table.getSelectedRowModel().rows, columns: table.getAllColumns() }"
+        :multi="{ columns: table.getAllColumns() }"
         view="card"
         :table="table"
         @refresh="$emit('refresh')"

@@ -10,7 +10,7 @@
     DropdownMenuSeparator,
   } from "@/components/ui/dropdown-menu";
   import type { EntitySummary } from "~/lib/api/types/data-contracts";
-  import type { Column, Row, Table } from "@tanstack/vue-table";
+  import type { Column, Table } from "@tanstack/vue-table";
   import { useI18n } from "vue-i18n";
   import { toast } from "~/components/ui/sonner";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -46,8 +46,8 @@
 
   const props = defineProps<{
     item?: EntitySummary;
+    /** Set for the bulk menu, which acts on the table's selection. */
     multi?: {
-      items: Row<EntitySummary>[];
       columns: Column<EntitySummary>[];
     };
     view: "table" | "card";
