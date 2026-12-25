@@ -90,6 +90,16 @@ export default defineNuxtConfig({
           options: {
             cacheName: "api-cache",
             cacheableResponse: { statuses: [0, 200] },
+            // Videos are too large to keep, and a cached full response would be
+            // handed to a player asking for a byte range, which Safari refuses.
+            // The plugin is copied into sw.js as source: keep it self-contained.
+            plugins: [
+              {
+                cacheWillUpdate: async ({ response }: { response: Response }) => {
+                  return response.headers.get("Content-Type")?.startsWith("video/") ? null : response;
+                },
+              },
+            ],
             expiration: { maxAgeSeconds: 60 * 60 * 24 },
           },
         },

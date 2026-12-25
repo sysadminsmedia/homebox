@@ -128,6 +128,7 @@ type (
 		Demo              bool            `json:"demo"`
 		AllowRegistration bool            `json:"allowRegistration"`
 		LabelPrinting     bool            `json:"labelPrinting"`
+		MaxUploadSize     int64           `json:"maxUploadSize"` // MB
 		OIDC              OIDCStatus      `json:"oidc"`
 		Passkeys          PasskeyStatus   `json:"passkeys"`
 		Telemetry         TelemetryStatus `json:"telemetry"`
@@ -198,6 +199,7 @@ func (ctrl *V1Controller) HandleBase(ready ReadyFunc, build Build) errchain.Hand
 			Demo:              ctrl.isDemo,
 			AllowRegistration: ctrl.allowRegistration,
 			LabelPrinting:     ctrl.config.LabelMaker.PrintCommand != nil && *ctrl.config.LabelMaker.PrintCommand != "",
+			MaxUploadSize:     ctrl.maxUploadSize,
 			OIDC: OIDCStatus{
 				Enabled:      ctrl.config.OIDC.Enabled,
 				ButtonText:   ctrl.config.OIDC.ButtonText,

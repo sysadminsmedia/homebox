@@ -4,7 +4,7 @@
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
   import { itemWrites } from "~~/lib/serial-queue";
-  import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
+  import type { EntityOut, ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiMinus from "~icons/mdi/minus";
@@ -40,6 +40,11 @@
   import BaseContainer from "@/components/Base/Container.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import ItemPdfDialog from "~/components/Item/PdfDialog.vue";
+  import ItemVideoDialog from "~/components/Item/VideoDialog.vue";
+  import ItemVideoUploadDialog from "~/components/Item/VideoUploadDialog.vue";
+  import ItemAttachmentUploadControls from "~/components/Item/AttachmentUploadControls.vue";
+  import { isVideoAttachment } from "~/lib/attachments/media";
+  import { withAdded } from "~/lib/attachments/upload";
   import ItemDuplicateSettings from "~/components/Item/DuplicateSettings.vue";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import TagChip from "~/components/Tag/Chip.vue";
@@ -78,8 +83,26 @@
   // By route record: the URL may carry a trailing slash, query or fragment.
   const hasNested = computed<boolean>(() => route.matched.length > 1);
 
+  // Created here, in the page that stays mounted across the item's tabs, and
+  // before the first fetch, which reads it.
+  const uploader = useAttachmentUploader(itemId);
+
+  /**
+   * Makes a request answering with the item, keeping any file stored while it
+   * was pending: the answer may have been written before that file was.
+   */
+  async function keepingUploads<R extends { error: boolean; data: EntityOut }>(request: () => Promise<R>): Promise<R> {
+    const seq = uploader.stored.value?.seq ?? 0;
+    const response = await request();
+    if (!response.error) {
+      const missed = uploader.storedSince(seq, response.data.id);
+      response.data = { ...response.data, attachments: withAdded(response.data.attachments, missed) };
+    }
+    return response;
+  }
+
   const { data: item, refresh } = useAsyncData(itemId.value, async () => {
-    const { data, error } = await api.items.get(itemId.value);
+    const { data, error } = await keepingUploads(() => api.items.get(itemId.value));
     if (error) {
       toast.error(t("items.toast.failed_load_item"));
       navigateTo("/home");
@@ -96,6 +119,12 @@
   watch(isEditing, (editing, wasEditing) => {
     if (wasEditing && !editing) {
       reload();
+    }
+  });
+
+  watch(uploader.stored, upload => {
+    if (upload && item.value?.id === upload.itemId) {
+      item.value = { ...item.value, attachments: withAdded(item.value.attachments, [upload.attachment]) };
     }
   });
 
@@ -126,7 +155,7 @@
     }
 
     // A dropped connection rejects rather than returning an error.
-    const resp = await api.items.patch(id, { id, quantity: newQuantity }).catch(() => null);
+    const resp = await keepingUploads(() => api.items.patch(id, { id, quantity: newQuantity })).catch(() => null);
 
     if (!resp || resp.error) {
       toast.error(t("items.toast.failed_adjust_quantity"));
@@ -158,7 +187,7 @@
 
   async function patchArchived(id: string, archived: boolean) {
     // A dropped connection rejects rather than returning an error.
-    const resp = await api.items.patch(id, { id, archived }).catch(() => null);
+    const resp = await keepingUploads(() => api.items.patch(id, { id, archived })).catch(() => null);
     if (!resp || resp.error) {
       toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
       return;
@@ -194,7 +223,7 @@
     }
     return (
       item.value.attachments.reduce((acc, cur) => {
-        if (cur.type === "photo") {
+        if (cur.type === "photo" && !isVideoAttachment(cur)) {
           const photo: Photo = {
             originalSrc: api.authURL(`/entities/${item.value!.id}/attachments/${cur.id}`),
             originalType: cur.mimeType,
@@ -224,7 +253,8 @@
 
     return item.value.attachments.reduce(
       (acc, attachment) => {
-        if (attachment.type === "photo") {
+        // A video filed as a photo is listed here, where it can be played.
+        if (attachment.type === "photo" && !isVideoAttachment(attachment)) {
           return acc;
         }
         if (attachment.type === "warranty") {
@@ -548,8 +578,15 @@
     return v;
   });
 
+  // Replaced rather than mutated: useAsyncData's data is only shallowly reactive.
   function removeAttachment(attachmentId: string) {
-    item.value!.attachments = item.value!.attachments.filter(a => a.id !== attachmentId);
+    item.value = { ...item.value!, attachments: item.value!.attachments.filter(a => a.id !== attachmentId) };
+  }
+
+  // The viewer belongs to this page even when the edit tab opened it.
+  function onVideoDeleted(attachmentId: string) {
+    removeAttachment(attachmentId);
+    uploader.remove(attachmentId);
   }
 
   function openImageDialog(img: Photo, itemId: string) {
@@ -564,7 +601,7 @@
       },
       onClose: result => {
         if (result?.action === "delete") {
-          item.value!.attachments = item.value!.attachments.filter(a => a.id !== result.id);
+          removeAttachment(result.id);
         }
       },
     });
@@ -772,6 +809,8 @@
 
     <ItemImageDialog />
     <ItemPdfDialog />
+    <ItemVideoDialog @deleted="onVideoDeleted" />
+    <ItemVideoUploadDialog />
     <Dialog :dialog-id="DialogID.DuplicateTemporarySettings">
       <DialogContent>
         <DialogHeader>
@@ -1006,6 +1045,13 @@
 
         <!-- anything in this is not rendered if on another page -->
         <template v-if="!hasNested">
+          <BaseCard collapsable>
+            <template #title> {{ $t("components.item.upload_controls.title") }} </template>
+            <div class="border-t p-4">
+              <ItemAttachmentUploadControls />
+            </div>
+          </BaseCard>
+
           <BaseCard v-if="photos && photos.length > 0">
             <template #title> {{ $t("items.photos") }} </template>
             <div class="scroll-bg container mx-auto flex max-h-[500px] flex-wrap gap-2 overflow-y-scroll border-t p-4">

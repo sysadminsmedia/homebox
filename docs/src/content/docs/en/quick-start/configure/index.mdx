@@ -130,6 +130,13 @@ import {Tabs, TabItem} from "@astrojs/starlight/components";
 | HBOX_MCP_MAX_BULK_ACTION_ITEMS          | 500                                                                                            | maximum number of items a single MCP bulk action processes                                                                                                                                |
 | HBOX_MCP_BODY_LIMIT_BYTES               | 10485760                                                                                       | maximum size in bytes of an MCP request body                                                                                                                                              |
 
+### Upload size and videos
+
+`HBOX_WEB_MAX_UPLOAD_SIZE` defaults to 10 MB, which phone video reaches within seconds. Raise it if you want to attach clips, such as the five-minute recordings the app accepts, which can run to hundreds of MB or more.
+
+- Homebox holds an uploaded file in memory while storing it, so allow for at least twice the limit of free memory per upload in progress.
+- A reverse proxy in front of Homebox has its own request body limit (for example nginx's `client_max_body_size`) and timeouts. Raise those too.
+
 ### Discogs attribution
 
 This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.

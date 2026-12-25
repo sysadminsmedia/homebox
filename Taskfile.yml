@@ -102,6 +102,8 @@ tasks:
     env:
       HBOX_DEMO: true
       UNSAFE_DISABLE_PASSWORD_PROJECTION: "yes_i_am_sure"
+      # The suite registers and logs in many users from one address
+      HBOX_AUTH_RATE_LIMIT_ENABLED: "false"
     desc: Runs all go test and lint related tasks
     dir: backend
     cmds:

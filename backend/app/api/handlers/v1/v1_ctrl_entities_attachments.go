@@ -53,6 +53,8 @@ func (ctrl *V1Controller) HandleEntityAttachmentCreate() errchain.HandlerFunc {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityAttachmentCreate")
 		defer span.End()
 
+		allowSlowUpload(w, r)
+
 		_, parseSpan := startEntityCtrlSpan(spanCtx, "controller.V1.HandleEntityAttachmentCreate.parseForm")
 		err := r.ParseMultipartForm(ctrl.maxUploadSize << 20)
 		if err != nil {
@@ -291,6 +293,11 @@ func (ctrl *V1Controller) handleEntityAttachmentsHandler(w http.ResponseWriter, 
 		}
 		disposition += "; filename*=UTF-8''" + url.QueryEscape(doc.Title)
 		w.Header().Set("Content-Disposition", disposition)
+		// ServeContent otherwise guesses from the title's extension, using a
+		// system MIME table that a minimal container may not have.
+		if videoType := videoContentType(doc.MimeType, doc.Title); videoType != "" {
+			w.Header().Set("Content-Type", videoType)
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Download-Options", "noopen")

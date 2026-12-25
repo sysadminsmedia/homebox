@@ -1104,7 +1104,7 @@ func (r *AttachmentRepo) UploadFile(ctx context.Context, itemGroup *ent.Group, d
 		}
 	}(bucket)
 
-	contentType := http.DetectContentType(contentBytes[:min(512, len(contentBytes))])
+	contentType := detectContentType(contentBytes)
 	options := &blob.WriterOptions{
 		ContentType: contentType,
 		ContentMD5:  md5Hasher.Sum(nil),
@@ -1121,6 +1121,31 @@ func (r *AttachmentRepo) UploadFile(ctx context.Context, itemGroup *ent.Group, d
 		Path:        relativePath,
 		ContentType: contentType,
 	}, nil
+}
+
+// detectContentType is http.DetectContentType plus the phone video containers
+// it does not know, such as the QuickTime files an iPhone records.
+func detectContentType(data []byte) string {
+	head := data[:min(512, len(data))]
+	contentType := http.DetectContentType(head)
+	if contentType != "application/octet-stream" || len(head) < 12 || string(head[4:8]) != "ftyp" {
+		return contentType
+	}
+
+	// The major brand of the ISO base media file type box. Anything else that
+	// uses the container (HEIC, AVIF, M4A) is left alone.
+	switch brand := string(head[8:12]); {
+	case brand == "qt  ":
+		return "video/quicktime"
+	case strings.HasPrefix(brand, "3gp"):
+		return "video/3gpp"
+	case strings.HasPrefix(brand, "3g2"):
+		return "video/3gpp2"
+	case brand == "M4V ", brand == "isom", brand == "iso2", brand == "mp41", brand == "mp42", brand == "avc1":
+		return "video/mp4"
+	}
+
+	return contentType
 }
 
 // checkThumbnailSourceDimensions reads only the header of an image and rejects it

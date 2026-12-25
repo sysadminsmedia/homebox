@@ -1,8 +1,10 @@
 package v1
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,6 +33,54 @@ func allowSlowResponse(w http.ResponseWriter, r *http.Request) {
 			Str("path", r.URL.Path).
 			Msg("could not clear write deadline; large downloads may be truncated by web.write_timeout")
 	}
+}
+
+// slowUploadTimeout bounds an attachment upload that outlasts the server's
+// read and write timeouts.
+const slowUploadTimeout = time.Hour
+
+// allowSlowUpload extends the deadlines for a request with a large body.
+//
+// http.Server.ReadTimeout covers reading the whole body and WriteTimeout is
+// armed when the headers are read, so with the 10s defaults a video uploaded
+// over a phone connection is cut off. The body size stays capped by the
+// max body size middleware. Failure is only logged, as in allowSlowResponse.
+func allowSlowUpload(w http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(slowUploadTimeout)
+	if err := errors.Join(rc.SetReadDeadline(deadline), rc.SetWriteDeadline(deadline)); err != nil {
+		log.Warn().Err(err).
+			Str("path", r.URL.Path).
+			Msg("could not extend deadlines; slow uploads may be cut off by web.read_timeout")
+	}
+}
+
+// videoContentType returns the type to serve a video attachment as, or "" when
+// the attachment is not a video. Rows stored before video sniffing have
+// application/octet-stream, and every Ogg file is detected as application/ogg,
+// so those fall back to the file name.
+func videoContentType(mimeType, title string) string {
+	if strings.HasPrefix(mimeType, "video/") {
+		return mimeType
+	}
+	if mimeType != "" && mimeType != "application/octet-stream" && mimeType != "application/ogg" {
+		return ""
+	}
+	switch strings.ToLower(filepath.Ext(title)) {
+	case ".mp4", ".m4v":
+		return "video/mp4"
+	case ".mov":
+		return "video/quicktime"
+	case ".webm":
+		return "video/webm"
+	case ".3gp":
+		return "video/3gpp"
+	case ".3g2":
+		return "video/3gpp2"
+	case ".ogv":
+		return "video/ogg"
+	}
+	return ""
 }
 
 // GetHBURL determines the base URL of the Homebox instance using the following priority:

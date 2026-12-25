@@ -51,6 +51,16 @@
               <TooltipContent> {{ $t("items.edit.view_pdf") }} </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          <TooltipProvider v-if="isVideoAttachment(attachment)" :delay-duration="0">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button size="icon" :aria-label="$t('items.edit.view_video')" @click="openVideoDialog(attachment)">
+                  <MdiPlayCircleOutline aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent> {{ $t("items.edit.view_video") }} </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <TooltipProvider :delay-duration="0">
             <Tooltip>
               <TooltipTrigger as-child>
@@ -83,6 +93,8 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import { isPdfAttachment } from "~/lib/pdf/is-pdf";
+  import { isVideoAttachment } from "~/lib/attachments/media";
+  import MdiPlayCircleOutline from "~icons/mdi/play-circle-outline";
   import MdiFileEyeOutline from "~icons/mdi/file-eye-outline";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPaperclip from "~icons/mdi/paperclip";
@@ -116,6 +128,12 @@
           emit("deleted", result.id);
         }
       },
+    });
+  }
+
+  function openVideoDialog(attachment: ItemAttachment) {
+    openDialog(DialogID.ItemVideo, {
+      params: { itemId: props.itemId, attachmentId: attachment.id, title: attachment.title },
     });
   }
 

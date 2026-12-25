@@ -447,6 +447,39 @@
                 "search_placeholder": "Type to search…",
                 "searching": "Searching…"
             },
+            "upload_controls": {
+                "add_photo": "Add Photo",
+                "attach_file": "Attach File",
+                "busy": "Another upload is still in progress",
+                "category": "Attachment category",
+                "failure": {
+                    "failed": "Could not upload {name}. The connection may have dropped, or the file may be too large.",
+                    "rejectedTooLarge": "Could not upload {name}: the server or a proxy refused it as too large",
+                    "tooLarge": "{name} is larger than the server's {limit} MB upload limit"
+                },
+                "record_video": "Record Video",
+                "title": "Add photos and files",
+                "uploading": "Uploading {current} of {total}…"
+            },
+            "video_dialog": {
+                "cannot_play": "This browser can't play this video. Download it to watch it in another app.",
+                "description": "Video attachment player"
+            },
+            "video_upload": {
+                "choose": "Choose video",
+                "discard": "Discard",
+                "discard_to_replace": "Discard this video to pick another one.",
+                "leave_confirm": "This video has not finished uploading. Leave anyway?",
+                "max_length": "Videos can be up to 5 minutes long.",
+                "no_preview": "The length of this video can't be checked in this browser.",
+                "not_a_video": "That file is not a video",
+                "record": "Record with camera",
+                "save_to_device": "Save to device",
+                "server_limit": "Server upload limit: {limit} MB.",
+                "small_limit": "Phone video can reach that in seconds.",
+                "title": "Record or upload video",
+                "too_long": "This video is longer than 5 minutes. Trim it and choose it again."
+            },
             "view": {
                 "change_details": {
                     "add_tags": "Add Tags",
@@ -1097,6 +1130,7 @@
         "create_and_add": "Create and Add Another",
         "create_subitem": "Create Subitem",
         "created": "Created",
+        "default": "Default",
         "delete": "Delete",
         "delete_confirm": "Are you sure you want to delete this item? ",
         "delete_named": "Delete {name}",
@@ -1135,6 +1169,7 @@
         "preview": "Preview",
         "quantity": "Quantity",
         "read_docs": "Read the Docs",
+        "remove": "Remove",
         "results": "Results",
         "return_home": "Return Home",
         "save": "Save",
@@ -1149,12 +1184,11 @@
         "unknown": "Unknown",
         "update": "Update",
         "updating": "Updating",
+        "upload": "Upload",
         "value": "Value",
         "version": "Version: { version }",
         "welcome": "Welcome, { username }",
-        "yes": "Yes",
-        "default": "Default",
-        "remove": "Remove"
+        "yes": "Yes"
     },
     "home": {
         "quick_statistics": "Quick Statistics",
@@ -1334,7 +1368,8 @@
             },
             "open_link": "Open link in a new tab",
             "view_image": "View Image",
-            "view_pdf": "View PDF"
+            "view_pdf": "View PDF",
+            "view_video": "View video"
         },
         "edit_details": "Edit Details",
         "field": "Field",

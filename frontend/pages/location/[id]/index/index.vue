@@ -35,6 +35,7 @@
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
   import ItemImageDialog from "~/components/Item/ImageDialog.vue";
   import ItemPdfDialog from "~/components/Item/PdfDialog.vue";
+  import ItemVideoDialog from "~/components/Item/VideoDialog.vue";
   import LocationCard from "~/components/Location/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
 
@@ -123,8 +124,12 @@
     }, [] as Photo[]);
   });
 
+  // Replaced rather than mutated: useAsyncData's data is only shallowly reactive.
   function removeAttachment(attachmentId: string) {
-    location.value!.attachments = location.value!.attachments.filter(a => a.id !== attachmentId);
+    location.value = {
+      ...location.value!,
+      attachments: location.value!.attachments.filter(a => a.id !== attachmentId),
+    };
   }
 
   function openImageDialog(img: Photo, entityId: string) {
@@ -139,7 +144,7 @@
       },
       onClose: result => {
         if (result?.action === "delete") {
-          location.value!.attachments = location.value!.attachments.filter(a => a.id !== result.id);
+          removeAttachment(result.id);
         }
       },
     });
@@ -232,6 +237,7 @@
   <div>
     <ItemImageDialog />
     <ItemPdfDialog />
+    <ItemVideoDialog @deleted="removeAttachment" />
 
     <div v-if="location">
       <!-- set page title -->
