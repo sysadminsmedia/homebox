@@ -222,6 +222,8 @@ func (a *app) mountRoutes(r *chi.Mux, chain *errchain.ErrChain, repos *repo.AllR
 		r.Get("/groups/statistics/locations", chain.ToHandlerFunc(v1Ctrl.HandleGroupStatisticsLocations(), userMW...))
 		r.Get("/groups/statistics/tags", chain.ToHandlerFunc(v1Ctrl.HandleGroupStatisticsTags(), userMW...))
 
+		r.Get("/coverage", chain.ToHandlerFunc(v1Ctrl.HandleCoverageReport(), userMW...))
+
 		r.Get("/value", chain.ToHandlerFunc(v1Ctrl.HandleValueReport(), userMW...))
 		r.Post("/value/history", chain.ToHandlerFunc(v1Ctrl.HandleValueHistoryImport(), userMW...))
 		r.Delete("/value/history/{date}", chain.ToHandlerFunc(v1Ctrl.HandleValueHistoryDelete(), userMW...))

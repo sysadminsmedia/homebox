@@ -1080,6 +1080,20 @@ export interface BarcodeProduct {
   search_engine_name: string;
 }
 
+export interface CoverageItem {
+  id: string;
+  insured: boolean;
+  lifetimeWarranty: boolean;
+  name: string;
+  quantity: number;
+  value: number;
+  warrantyExpires: Date | string;
+}
+
+export interface CoverageReport {
+  items: CoverageItem[];
+}
+
 export interface DuplicateOptions {
   copyAttachments: boolean;
   copyCustomFields: boolean;
