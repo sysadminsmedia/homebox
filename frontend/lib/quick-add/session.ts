@@ -94,6 +94,7 @@ export function buildItemPayload(config: SessionConfig, entityTypeId: string, ta
             textValue: boxCode,
             numberValue: 0,
             booleanValue: false,
+            timeValue: "",
           },
         ]
       : [],
