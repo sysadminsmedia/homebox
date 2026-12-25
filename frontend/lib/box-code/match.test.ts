@@ -116,6 +116,16 @@ describe("matching modes", () => {
     expect(
       await ids(findBoxEntities(upcApi, { raw: "12345670", codes: ["12345670"], format: "EAN8" }, "compatible"))
     ).toEqual([]);
+    // A Code 128 label matching a 12-digit box does not pull in a distinct 13-digit leading-zero box.
+    const c128Api = fakeApi([
+      { id: "c128-12", code: "042100005264", raw: "042100005264" },
+      { id: "c128-13", code: "0042100005264", raw: "0042100005264" },
+    ]);
+    expect(
+      await ids(
+        findBoxEntities(c128Api, { raw: "042100005264", codes: ["042100005264"], format: "Code128" }, "compatible")
+      )
+    ).toEqual(["c128-12"]);
   });
 });
 

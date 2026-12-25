@@ -90,5 +90,5 @@ export async function findBoxEntities(
 
   const stored = await storedCodes(api, hits, codes);
   if (mode === "strict") return { entries: hits, codes: stored };
-  return { entries: unique([...hits, ...(await findByCodes(api, stored))]), codes: stored };
+  return { entries: unique([...hits, ...(await findByCodes(api, stored, format))]), codes: stored };
 }
