@@ -38,7 +38,12 @@ export async function findByCodes(api: BoxApi, codes: string[]): Promise<EntityS
   if (!wanted.size) return [];
   const stored = await unwrap(api.fields.getAllValues(BOX_CODE_FIELD));
   const values = (stored ?? []).filter(v => wanted.has(normalizeBoxCode(v)));
-  return values.length ? byFields(api, values.map(v => `${BOX_CODE_FIELD}=${v}`)) : [];
+  return values.length
+    ? byFields(
+        api,
+        values.map(v => `${BOX_CODE_FIELD}=${v}`)
+      )
+    : [];
 }
 
 /**

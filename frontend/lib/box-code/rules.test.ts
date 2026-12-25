@@ -92,7 +92,9 @@ describe("pattern inference", () => {
   });
 
   test("survives malformed escapes", () => {
-    expect(() => extractCode({ type: "path", host: "x.io", segments: [null], index: 0 }, "https://x.io/%E0%A4%A")).not.toThrow();
+    expect(() =>
+      extractCode({ type: "path", host: "x.io", segments: [null], index: 0 }, "https://x.io/%E0%A4%A")
+    ).not.toThrow();
   });
 });
 

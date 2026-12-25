@@ -1,0 +1,81 @@
+<script setup lang="ts">
+  import { useI18n } from "vue-i18n";
+  import BaseContainer from "@/components/Base/Container.vue";
+  import { Button } from "@/components/ui/button";
+  import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
+  import MdiLoading from "~icons/mdi/loading";
+  import type { EntitySummary } from "~~/lib/api/types/data-contracts";
+  import { findBoxEntities, findByCodes } from "~~/lib/box-code/match";
+  import { boxCandidates } from "~~/lib/box-code/scan";
+
+  definePageMeta({
+    middleware: ["auth"],
+  });
+
+  const route = useRoute();
+  const api = useUserApi();
+  const { t } = useI18n();
+  const { rules, mode } = useBoxSettings();
+
+  const queryValue = (value: unknown) => (typeof value === "string" ? value : "");
+  /** A label as scanned, or a box code picked on a detail page. */
+  const scan = computed(() => queryValue(route.query.scan));
+  const codes = computed(() => {
+    const code = queryValue(route.query.code);
+    if (code) return [code];
+    return scan.value ? boxCandidates(scan.value, rules.value) : [];
+  });
+
+  const items = ref<EntitySummary[]>([]);
+  const loading = ref(true);
+  const failed = ref(false);
+  let request = 0;
+
+  async function load(openSingle: boolean) {
+    const mine = ++request;
+    loading.value = true;
+    failed.value = false;
+    let found: EntitySummary[] = [];
+    try {
+      found = scan.value
+        ? await findBoxEntities(api.items, { raw: scan.value, codes: codes.value }, mode.value)
+        : await findByCodes(api.items, codes.value);
+    } catch (error) {
+      console.error(error);
+      if (mine === request) failed.value = true;
+    }
+    if (mine !== request) return;
+    items.value = found;
+    loading.value = false;
+
+    const [only] = found;
+    if (openSingle && scan.value && found.length === 1 && only) {
+      await navigateTo(`/${only.entityType?.isLocation ? "location" : "item"}/${only.id}`, { replace: true });
+    }
+  }
+
+  watch(
+    () => [route.query.scan, route.query.code],
+    () => load(true),
+    { immediate: true }
+  );
+</script>
+
+<template>
+  <BaseContainer class="flex flex-col gap-4">
+    <Title>{{ t("box_code.box.title", { code: codes.join(", ") }) }}</Title>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="break-all text-2xl font-semibold">{{ t("box_code.box.title", { code: codes.join(", ") }) }}</h1>
+      <NuxtLink to="/box/labels">
+        <Button variant="outline" size="sm">{{ t("box_code.labels.title") }}</Button>
+      </NuxtLink>
+    </div>
+
+    <div v-if="loading" class="flex justify-center py-8">
+      <MdiLoading class="size-8 animate-spin" :aria-label="t('global.loading')" />
+    </div>
+    <p v-else-if="failed" role="alert" class="text-destructive">{{ t("box_code.scan.lookup_failed") }}</p>
+    <p v-else-if="!items.length" class="text-muted-foreground">{{ t("box_code.box.empty") }}</p>
+    <ItemViewSelectable v-else :items="items" @refresh="load(false)" />
+  </BaseContainer>
+</template>

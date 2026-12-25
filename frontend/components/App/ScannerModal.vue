@@ -47,6 +47,10 @@
               </SelectItem>
             </SelectContent>
           </Select>
+          <Button variant="outline" class="w-full" @click="openBoxLabels">
+            <MdiQrcodeEdit class="mr-2" />
+            {{ t("box_code.labels.title") }}
+          </Button>
           <Button variant="outline" class="w-full" @click="openArMode">
             <MdiCameraOutline class="mr-2" />
             {{ t("scanner_ar.ar_mode") }}
@@ -68,6 +72,10 @@
   import MdiBarcode from "~icons/mdi/barcode";
   import MdiAlertCircleOutline from "~icons/mdi/alert-circle-outline";
   import MdiCameraOutline from "~icons/mdi/camera-outline";
+  import MdiQrcodeEdit from "~icons/mdi/qrcode-edit";
+  import { toast } from "@/components/ui/sonner";
+  import { findBoxEntities } from "~~/lib/box-code/match";
+  import { createScanGuard, resolveScan } from "~~/lib/box-code/scan";
   import { useDialog } from "@/components/ui/dialog-provider";
 
   const { t } = useI18n();
@@ -82,6 +90,16 @@
   const errorMessage = ref<string | null>(null);
   const detectedBarcode = ref<string>("");
   const detectedBarcodeType = ref<string>("");
+  const api = useUserApi();
+  const { rules, mode } = useBoxSettings();
+  const guard = createScanGuard();
+
+  const PRODUCT_FORMATS = [
+    BarcodeFormat.EAN_13,
+    BarcodeFormat.UPC_A,
+    BarcodeFormat.UPC_E,
+    BarcodeFormat.UPC_EAN_EXTENSION,
+  ];
 
   const LAST_USED_DEVICE_ID_KEY = "homebox:lastUsedDeviceId";
 
@@ -93,6 +111,61 @@
   const handleButtonClick = () => {
     openDialog(DialogID.ProductImport, { params: { barcode: detectedBarcode.value } });
   };
+
+  const openBoxLabels = () => {
+    closeDialog(DialogID.Scanner);
+    navigateTo("/box/labels");
+  };
+
+  function leaveFor(to: Parameters<typeof navigateTo>[0]) {
+    closeDialog(DialogID.Scanner);
+    navigateTo(to);
+  }
+
+  async function handleScan(raw: string, format: BarcodeFormat) {
+    const current = guard.ticket();
+    const target = resolveScan(raw, rules.value, window.location.origin);
+    if (target.kind === "navigate") {
+      leaveFor(target.path);
+      return;
+    }
+
+    let found = 0;
+    let failed = false;
+    try {
+      found = (await findBoxEntities(api.items, { raw, codes: target.codes }, mode.value)).length;
+    } catch (error) {
+      console.error(error);
+      failed = true;
+    }
+    // The scanner was closed or reopened while the server was asked.
+    if (!current()) return;
+
+    const box = { path: "/box", query: { scan: raw } };
+    const isProduct = PRODUCT_FORMATS.includes(format);
+    if (found) {
+      leaveFor(box);
+      return;
+    }
+    if (!isProduct && target.ruleMatched && !failed) {
+      leaveFor(box);
+      return;
+    }
+    if (!isProduct && target.path !== undefined) {
+      if (failed) toast.error(t("box_code.scan.lookup_failed"));
+      leaveFor(target.path);
+      return;
+    }
+
+    if (isProduct) {
+      detectedBarcode.value = raw;
+      detectedBarcodeType.value = BarcodeFormat[format].replaceAll("_", "-");
+    }
+    errorMessage.value = failed ? t("box_code.scan.lookup_failed") : isProduct ? null : t("box_code.scan.no_match");
+    // The camera keeps seeing this label; asking again would not change the answer.
+    guard.markMissed(raw);
+    loading.value = false;
+  }
 
   const openArMode = () => {
     closeDialog(DialogID.Scanner);
@@ -155,6 +228,8 @@
   };
 
   watch(open, async isOpen => {
+    guard.reset();
+    loading.value = false;
     if (isOpen) {
       detectedBarcode.value = "";
       await startScanner();
@@ -175,36 +250,12 @@
 
     try {
       await codeReader.decodeFromVideoDevice(newSource, video.value!, (result, err) => {
-        if (result && !loading.value) {
+        if (result && !loading.value && guard.shouldProcess(result.getText())) {
           loading.value = true;
-          try {
-            const url = parseScanResult(result.getText());
-            if (!url || !url.pathname.startsWith("/")) {
-              throw new Error(t("scanner.invalid_url"));
-            }
-            const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
-            closeDialog(DialogID.Scanner);
-            navigateTo(sanitizedPath);
-          } catch (err) {
-            // Check if it's a barcode for a new element
-            const bcfmt = result.getBarcodeFormat();
-
-            switch (bcfmt) {
-              case BarcodeFormat.EAN_13:
-              case BarcodeFormat.UPC_A:
-              case BarcodeFormat.UPC_E:
-              case BarcodeFormat.UPC_EAN_EXTENSION:
-                console.info("Barcode detected");
-                detectedBarcode.value = result.getText();
-                detectedBarcodeType.value = BarcodeFormat[bcfmt].replaceAll("_", "-");
-                break;
-
-              default:
-                handleError(err);
-            }
-
+          handleScan(result.getText(), result.getBarcodeFormat()).catch(error => {
+            handleError(error);
             loading.value = false;
-          }
+          });
         }
         if (err && !(err instanceof NotFoundException)) {
           console.error(err);
@@ -217,6 +268,7 @@
   });
 
   onUnmounted(() => {
+    guard.reset();
     stopScanner();
   });
 </script>

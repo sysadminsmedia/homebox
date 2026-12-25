@@ -236,6 +236,21 @@
       >
         {{ t("components.item.view.table.dropdown.change_tags") }}
       </DropdownMenuItem>
+      <!-- box code -->
+      <DropdownMenuItem
+        @click="
+          openDialog(DialogID.ItemChangeDetails, {
+            params: { items: multi ? multi.items.map(row => row.original) : [item!], changeBoxCode: true },
+            onClose: result => {
+              if (result) {
+                resetSelection();
+              }
+            },
+          })
+        "
+      >
+        {{ t("box_code.bulk.menu") }}
+      </DropdownMenuItem>
       <!-- maintenance -->
       <DropdownMenuItem
         @click="

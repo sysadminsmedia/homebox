@@ -570,6 +570,20 @@
 
       <ProfileWorkloadIdentity />
 
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
+            <span> {{ $t("box_code.labels.title") }} </span>
+            <template #description>{{ $t("box_code.labels.description") }}</template>
+          </BaseSectionHeader>
+        </template>
+        <div class="px-4 pb-4">
+          <Button variant="secondary" size="sm" @click="navigateTo('/box/labels')">
+            {{ $t("box_code.labels.title") }}
+          </Button>
+        </div>
+      </BaseCard>
+
       <!-- TODO: Remove this notice once users are familiar with the collection-based settings. -->
       <BaseCard plain-title>
         <template #title>
