@@ -57,7 +57,7 @@ func newMCPTestRouter(t *testing.T, tune ...func(*config.Config)) (*app, *chi.Mu
 	require.NoError(t, err)
 
 	r := chi.NewMux()
-	a.mountMCPRoutes(r)
+	a.mountMCPRoutes(r, false)
 	return a, r, tokens.Raw, apiKey.Token
 }
 
@@ -147,7 +147,7 @@ func TestMCPAuthAndDirectTools(t *testing.T) {
 
 func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	a, r, sessionTok, _ := newMCPTestRouter(t)
-	usr, err := a.services.User.GetSelf(context.Background(), sessionTok)
+	_, err := a.services.User.GetSelf(context.Background(), sessionTok)
 	require.NoError(t, err)
 
 	// Register an OAuth client.
@@ -157,11 +157,11 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	var client oauth.ClientInfo
 	require.NoError(t, json.Unmarshal(regRec.Body.Bytes(), &client))
 
-	verifier := "pkce-verifier-value-for-testing-1234"
+	verifier := "pkce-verifier-value-for-testing-1234567890-abcdef"
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 
-	// GET /mcp/oauth/authorize renders login form.
+	// GET /mcp/oauth/authorize redirects to regular Homebox SPA with opaque handle.
 	authQ := url.Values{
 		"response_type":         {"code"},
 		keyClientID:             {client.ClientID},
@@ -172,30 +172,56 @@ func TestMCPOAuthFullLocalLoginFlow(t *testing.T) {
 	}
 	authRec := httptest.NewRecorder()
 	r.ServeHTTP(authRec, httptest.NewRequest(http.MethodGet, "/mcp/oauth/authorize?"+authQ.Encode(), nil))
-	require.Equal(t, http.StatusOK, authRec.Code)
-	body := authRec.Body.String()
-	require.Contains(t, body, `name="email"`)
-	require.Contains(t, body, `name="password"`)
-	require.Contains(t, body, oauth.ScopeInventoryRead)
-	require.Contains(t, body, "View inventory records")
-	require.Contains(t, body, "cannot delete your Homebox account")
+	require.Equal(t, http.StatusFound, authRec.Code)
+	authLoc, err := url.Parse(authRec.Header().Get("Location"))
+	require.NoError(t, err)
+	handle := authLoc.Query().Get("oauth_request")
+	require.NotEmpty(t, handle)
 	binding := authRec.Result().Cookies()
 
-	// Extract hidden request token from HTML.
-	signedReq := hiddenRequest(t, body)
+	// Removed standalone login route returns JSON 404.
+	oldLogin := mcpForm(r, "/mcp/oauth/login", url.Values{"request": {handle}}, binding...)
+	require.Equal(t, http.StatusNotFound, oldLogin.Code)
+	require.Contains(t, oldLogin.Header().Get("Content-Type"), "application/json")
 
-	// Wrong password fails with 401.
-	badForm := url.Values{"request": {signedReq}, keyEmail: {usr.Email}, keyPassword: {"wrong"}}
-	require.Equal(t, http.StatusUnauthorized, mcpForm(r, "/mcp/oauth/login", badForm, binding...).Code)
+	// SPA fetches metadata & account-bound consent nonce.
+	metaReq := httptest.NewRequest(http.MethodGet, "/mcp/oauth/request?request="+url.QueryEscape(handle), nil)
+	for _, c := range append(sessionCookies(sessionTok), binding...) {
+		metaReq.AddCookie(c)
+	}
+	metaRec := httptest.NewRecorder()
+	r.ServeHTTP(metaRec, metaReq)
+	require.Equal(t, http.StatusOK, metaRec.Code, metaRec.Body.String())
+	var meta struct {
+		ClientName   string `json:"clientName"`
+		ConsentNonce string `json:"consentNonce"`
+		Scopes       []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"scopes"`
+	}
+	require.NoError(t, json.Unmarshal(metaRec.Body.Bytes(), &meta))
+	require.Equal(t, "CLI", meta.ClientName)
+	require.NotEmpty(t, meta.ConsentNonce)
+	require.Len(t, meta.Scopes, 1)
+	require.Equal(t, oauth.ScopeInventoryRead, meta.Scopes[0].Name)
+	require.Equal(t, oauth.ScopeDescription(oauth.ScopeInventoryRead), meta.Scopes[0].Description)
 
-	// Existing session consent works as an alternative.
-	consentRec := mcpForm(r, "/mcp/oauth/consent", url.Values{"request": {signedReq}},
+	// Explicit JSON consent returns redirectUrl containing code and state.
+	consentRec := mcpJSON(r, http.MethodPost, "/mcp/oauth/consent",
+		map[string]any{"request": handle, "consentNonce": meta.ConsentNonce},
+		"https://hb.example",
 		append(sessionCookies(sessionTok), binding...)...)
-	require.Equal(t, http.StatusFound, consentRec.Code, consentRec.Body.String())
-	u, err := url.Parse(consentRec.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, consentRec.Code, consentRec.Body.String())
+	var redir struct {
+		RedirectURL string `json:"redirectUrl"`
+	}
+	require.NoError(t, json.Unmarshal(consentRec.Body.Bytes(), &redir))
+	u, err := url.Parse(redir.RedirectURL)
 	require.NoError(t, err)
 	code := u.Query().Get("code")
 	require.NotEmpty(t, code)
+	require.Equal(t, "s1", u.Query().Get("state"))
 
 	tokRec := mcpForm(r, "/mcp/oauth/token", url.Values{
 		"grant_type":    {"authorization_code"},
@@ -348,7 +374,7 @@ func TestMCPAppsResourcesMetadataAndHelpers(t *testing.T) {
 	// Disabling AppsEnabled hides _meta.ui, app-only tools, and ui:// resources.
 	a.conf.MCP.AppsEnabled = false
 	rNoApps := chi.NewMux()
-	a.mountMCPRoutes(rNoApps)
+	a.mountMCPRoutes(rNoApps, false)
 
 	rec = mcpPost(rNoApps, apiKeyTok, map[string]any{mcpJSONRPCKey: "2.0", "id": 8, mcpMethodKey: mcpToolsList})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

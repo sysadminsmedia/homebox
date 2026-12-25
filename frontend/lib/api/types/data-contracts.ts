@@ -35,6 +35,11 @@ export enum EntityPathType {
   EntityPathTypeItem = "item",
 }
 
+export enum PasskeychallengePurpose {
+  PurposeRegister = "register",
+  PurposeLogin = "login",
+}
+
 export enum LabelmakerContentType {
   /** Can encode any text (URLs, names, etc.) */
   ContentTypeAny = "any",
@@ -676,6 +681,76 @@ export interface EntNotifierEdges {
   user: EntUser;
 }
 
+export interface EntPasskeyChallenge {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the PasskeyChallengeQuery when eager-loading is set.
+   */
+  edges: EntPasskeyChallengeEdges;
+  /** ExpiresAt holds the value of the "expires_at" field. */
+  expires_at: string;
+  /** ID of the ent. */
+  id: string;
+  /** Purpose holds the value of the "purpose" field. */
+  purpose: PasskeychallengePurpose;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+  /** UserID holds the value of the "user_id" field. */
+  user_id: string;
+}
+
+export interface EntPasskeyChallengeEdges {
+  /** User holds the value of the user edge. */
+  user: EntUser;
+}
+
+export interface EntPasskeyCredential {
+  /** Aaguid holds the value of the "aaguid" field. */
+  aaguid: number[];
+  /** Attachment holds the value of the "attachment" field. */
+  attachment: string;
+  /** AttestationType holds the value of the "attestation_type" field. */
+  attestation_type: string;
+  /** BackupEligible holds the value of the "backup_eligible" field. */
+  backup_eligible: boolean;
+  /** BackupState holds the value of the "backup_state" field. */
+  backup_state: boolean;
+  /** CloneWarning holds the value of the "clone_warning" field. */
+  clone_warning: boolean;
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the PasskeyCredentialQuery when eager-loading is set.
+   */
+  edges: EntPasskeyCredentialEdges;
+  /** ID of the ent. */
+  id: string;
+  /** LastUsedAt holds the value of the "last_used_at" field. */
+  last_used_at: string;
+  /** Name holds the value of the "name" field. */
+  name: string;
+  /** SignCount holds the value of the "sign_count" field. */
+  sign_count: number;
+  /** Transports holds the value of the "transports" field. */
+  transports: string[];
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+  /** UserID holds the value of the "user_id" field. */
+  user_id: string;
+  /** UserPresent holds the value of the "user_present" field. */
+  user_present: boolean;
+  /** UserVerified holds the value of the "user_verified" field. */
+  user_verified: boolean;
+}
+
+export interface EntPasskeyCredentialEdges {
+  /** User holds the value of the user edge. */
+  user: EntUser;
+}
+
 export interface EntPasswordResetTokens {
   /** CreatedAt holds the value of the "created_at" field. */
   created_at: string;
@@ -816,6 +891,10 @@ export interface EntUserEdges {
   label_templates: EntLabelTemplate[];
   /** Notifiers holds the value of the notifiers edge. */
   notifiers: EntNotifier[];
+  /** PasskeyChallenges holds the value of the passkey_challenges edge. */
+  passkey_challenges: EntPasskeyChallenge[];
+  /** PasskeyCredentials holds the value of the passkey_credentials edge. */
+  passkey_credentials: EntPasskeyCredential[];
   /** PasswordResetTokens holds the value of the password_reset_tokens edge. */
   password_reset_tokens: EntPasswordResetTokens[];
   /** UserGroups holds the value of the user_groups edge. */
@@ -1040,6 +1119,7 @@ export interface EntityFieldData {
   name: string;
   numberValue: number;
   textValue: string;
+  timeValue: string;
   type: string;
 }
 
@@ -1643,6 +1723,18 @@ export interface PaginationResultEntitySummary {
   total: number;
 }
 
+export interface PasskeyOut {
+  attachment: string;
+  backupEligible: boolean;
+  backupState: boolean;
+  cloneWarning: boolean;
+  createdAt: Date | string;
+  id: string;
+  lastUsedAt?: string | null;
+  name: string;
+  userId: string;
+}
+
 export interface PublicContact {
   details: string;
   message: string;
@@ -1852,6 +1944,7 @@ export interface APISummary {
   latest: Latest;
   message: string;
   oidc: OIDCStatus;
+  passkeys: PasskeyStatus;
   telemetry: TelemetryStatus;
   title: string;
   versions: string[];
@@ -2029,6 +2122,28 @@ export interface OIDCStatus {
   allowLocal: boolean;
   autoRedirect: boolean;
   buttonText: string;
+  enabled: boolean;
+  initialized: boolean;
+}
+
+export interface PasskeyChallengeResponse {
+  challengeId: string;
+  options: any;
+}
+
+export interface PasskeyLoginFinishRequest {
+  challengeId: string;
+  credential: object;
+  stayLoggedIn: boolean;
+}
+
+export interface PasskeyRegisterFinishRequest {
+  challengeId: string;
+  credential: object;
+  name: string;
+}
+
+export interface PasskeyStatus {
   enabled: boolean;
   initialized: boolean;
 }

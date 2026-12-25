@@ -73,3 +73,28 @@ func TestNewOIDCProviderWithDiscoveryURLExpectsTheIssuersTokens(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "issued by a different provider")
 }
+
+func TestOIDCProvider_BaseURLAndSecureMultiHopProxy(t *testing.T) {
+	p := &OIDCProvider{
+		config:    &config.OIDCConf{ClientID: "c", ClientSecret: "s", Scope: "openid profile email"},
+		options:   &config.Options{Hostname: "https://inv.example/", TrustProxy: true},
+		webConfig: &config.WebConfig{AppBase: "/homebox/"},
+	}
+
+	req := httptest.NewRequest("GET", "http://internal:7745/homebox/api/v1/users/login/oidc", nil)
+	req.Header.Set("X-Forwarded-Proto", "https, http")
+	req.Header.Set("X-Forwarded-Host", "evil.example")
+
+	assert.Equal(t, "https://inv.example", p.getBaseURL(req))
+	assert.True(t, p.isSecure(req))
+	cfg := p.getOAuth2Config(p.getBaseURL(req))
+	assert.Equal(t, "https://inv.example/homebox/api/v1/users/login/oidc/callback", cfg.RedirectURL)
+
+	// Without configured hostname, honors first-hop X-Forwarded-Proto when trusted.
+	p2 := &OIDCProvider{
+		options:   &config.Options{TrustProxy: true},
+		webConfig: &config.WebConfig{AppBase: "/homebox/"},
+	}
+	assert.Equal(t, "https://internal:7745", p2.getBaseURL(req))
+	assert.True(t, p2.isSecure(req))
+}

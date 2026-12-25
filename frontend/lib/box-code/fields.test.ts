@@ -20,6 +20,7 @@ const field = (name: string, textValue: string, extra: Partial<EntityFieldData> 
   textValue,
   numberValue: 0,
   booleanValue: false,
+  timeValue: "",
   ...extra,
 });
 

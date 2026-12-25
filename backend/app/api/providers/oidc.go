@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,8 +19,14 @@ import (
 	"github.com/samber/lo"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/httputil"
 	"golang.org/x/oauth2"
 )
+
+// ErrOIDCStateMismatch is returned when an OIDC callback's state parameter
+// does not match the active flow's cookie. Flow cookies are left intact so a
+// stale callback cannot invalidate a newer in-flight transaction.
+var ErrOIDCStateMismatch = errors.New("OIDC state parameter mismatch")
 
 // oidcLinkCookie marks an authorization flow started to link an identity to the
 // signed-in user rather than to log in. It holds that user's ID.
@@ -414,8 +421,8 @@ func (p *OIDCProvider) getOAuth2Config(baseURL string) oauth2.Config {
 }
 
 // initiateOIDCFlow handles the initial OIDC authentication request by redirecting to the provider
-func (p *OIDCProvider) initiateOIDCFlow(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
-	authURL, err := p.startFlow(w, r, uuid.Nil)
+func (p *OIDCProvider) initiateOIDCFlow(w http.ResponseWriter, r *http.Request, onState func(state string)) (services.UserAuthTokenDetail, error) {
+	authURL, err := p.startFlow(w, r, uuid.Nil, onState)
 	if err != nil {
 		return services.UserAuthTokenDetail{}, err
 	}
@@ -434,7 +441,7 @@ func (p *OIDCProvider) InitiateLinkFlow(w http.ResponseWriter, r *http.Request, 
 	if linkUID == uuid.Nil {
 		return "", fmt.Errorf("link flow requires a user")
 	}
-	return p.startFlow(w, r, linkUID)
+	return p.startFlow(w, r, linkUID, nil)
 }
 
 // LinkIntent reports whether the callback request belongs to a link flow, and
@@ -456,7 +463,7 @@ func (p *OIDCProvider) LinkIntent(r *http.Request) (uuid.UUID, bool) {
 // authorization request and returns the provider's authorization URL. A login
 // flow (linkUID == uuid.Nil) clears any stale link intent so an abandoned link
 // attempt can never turn a later login into a link.
-func (p *OIDCProvider) startFlow(w http.ResponseWriter, r *http.Request, linkUID uuid.UUID) (string, error) {
+func (p *OIDCProvider) startFlow(w http.ResponseWriter, r *http.Request, linkUID uuid.UUID, onState func(state string)) (string, error) {
 	// Generate state parameter for CSRF protection
 	state, err := generateSecureToken()
 	if err != nil {
@@ -537,23 +544,28 @@ func (p *OIDCProvider) startFlow(w http.ResponseWriter, r *http.Request, linkUID
 		SameSite: http.SameSiteLaxMode,
 	})
 
+	if onState != nil {
+		onState(state)
+	}
+
 	return p.GetAuthURL(baseURL, state, nonce, pkceVerifier), nil
 }
 
 // handleCallback processes the OAuth2 callback from the OIDC provider for a login.
-func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
-	baseURL, nonce, pkceVerifier, err := p.checkCallback(w, r)
+func (p *OIDCProvider) handleCallback(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, string, error) {
+	baseURL, nonce, pkceVerifier, validatedState, err := p.checkCallback(w, r)
 	if err != nil {
-		return services.UserAuthTokenDetail{}, err
+		return services.UserAuthTokenDetail{}, validatedState, err
 	}
 
-	return p.AuthenticateWithBaseURL(baseURL, nonce, pkceVerifier, w, r)
+	tok, err := p.AuthenticateWithBaseURL(baseURL, nonce, pkceVerifier, w, r)
+	return tok, validatedState, err
 }
 
 // HandleLinkCallback processes the OAuth2 callback for a link flow and returns
 // the verified identity without signing anyone in.
 func (p *OIDCProvider) HandleLinkCallback(w http.ResponseWriter, r *http.Request) (services.OIDCIdentity, error) {
-	baseURL, nonce, pkceVerifier, err := p.checkCallback(w, r)
+	baseURL, nonce, pkceVerifier, _, err := p.checkCallback(w, r)
 	if err != nil {
 		return services.OIDCIdentity{}, err
 	}
@@ -561,10 +573,11 @@ func (p *OIDCProvider) HandleLinkCallback(w http.ResponseWriter, r *http.Request
 	return p.verifyCallback(baseURL, nonce, pkceVerifier, r)
 }
 
-// checkCallback validates the callback's state against its cookie, reads the
-// nonce and PKCE verifier, and clears every flow cookie (including link intent)
-// whatever the outcome.
-func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (baseURL, nonce, pkceVerifier string, err error) {
+// checkCallback validates the callback's state against its cookie FIRST (so an
+// obsolete callback cannot clear cookies belonging to a newer transaction),
+// then checks provider errors, reads nonce and PKCE verifier, and clears the
+// matched transaction's cookies.
+func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (baseURL, nonce, pkceVerifier, validatedState string, err error) {
 	// Helper to clear state cookie using computed domain
 	baseURL = p.getBaseURL(r)
 	u, _ := url.Parse(baseURL)
@@ -619,33 +632,33 @@ func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (ba
 		})
 	}
 
-	// Check for OAuth error responses first
-	if errCode := r.URL.Query().Get("error"); errCode != "" {
-		errDesc := r.URL.Query().Get("error_description")
-		log.Warn().Str("error", errCode).Str("description", errDesc).Msg("OIDC provider returned error")
-		clearCookies()
-		return "", "", "", fmt.Errorf("OIDC provider error: %s - %s", errCode, errDesc)
-	}
-
-	// Verify state parameter
+	// Verify state parameter FIRST without clearing cookies on mismatch so an
+	// obsolete callback can never invalidate a newer in-flight transaction.
 	stateCookie, err := r.Cookie("oidc_state")
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC state cookie not found - possible CSRF attack or expired session")
-		clearCookies()
-		return "", "", "", fmt.Errorf("state cookie not found")
+		return "", "", "", "", ErrOIDCStateMismatch
 	}
 
 	stateParam := r.URL.Query().Get("state")
 	if stateParam == "" {
 		log.Warn().Msg("OIDC state parameter missing from callback")
-		clearCookies()
-		return "", "", "", fmt.Errorf("state parameter missing")
+		return "", "", "", "", ErrOIDCStateMismatch
 	}
 
 	if stateParam != stateCookie.Value {
 		log.Warn().Str("received", stateParam).Str("expected", stateCookie.Value).Msg("OIDC state mismatch - possible CSRF attack")
+		return "", "", "", "", ErrOIDCStateMismatch
+	}
+
+	validatedState = stateParam
+
+	// Check for OAuth error responses only after state matches this transaction.
+	if errCode := r.URL.Query().Get("error"); errCode != "" {
+		errDesc := r.URL.Query().Get("error_description")
+		log.Warn().Str("error", errCode).Str("description", errDesc).Msg("OIDC provider returned error")
 		clearCookies()
-		return "", "", "", fmt.Errorf("state parameter mismatch")
+		return "", "", "", validatedState, fmt.Errorf("OIDC provider error: %s - %s", errCode, errDesc)
 	}
 
 	// Verify nonce parameter
@@ -653,7 +666,7 @@ func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (ba
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC nonce cookie not found - possible replay attack or expired session")
 		clearCookies()
-		return "", "", "", fmt.Errorf("nonce cookie not found")
+		return "", "", "", validatedState, fmt.Errorf("nonce cookie not found")
 	}
 
 	// Verify PKCE verifier parameter
@@ -661,13 +674,13 @@ func (p *OIDCProvider) checkCallback(w http.ResponseWriter, r *http.Request) (ba
 	if err != nil {
 		log.Warn().Err(err).Msg("OIDC PKCE verifier cookie not found - possible code interception attack or expired session")
 		clearCookies()
-		return "", "", "", fmt.Errorf("PKCE verifier cookie not found")
+		return "", "", "", validatedState, fmt.Errorf("PKCE verifier cookie not found")
 	}
 
 	// Clear cookies before proceeding to token verification
 	clearCookies()
 
-	return baseURL, nonceCookie.Value, pkceCookie.Value, nil
+	return baseURL, nonceCookie.Value, pkceCookie.Value, validatedState, nil
 }
 
 // Helper functions
@@ -705,48 +718,36 @@ func noPort(host string) string {
 }
 
 func (p *OIDCProvider) getBaseURL(r *http.Request) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	} else if p.options.TrustProxy && r.Header.Get("X-Forwarded-Proto") == "https" {
-		scheme = "https"
-	}
-
-	host := r.Host
-	if p.options.Hostname != "" {
-		host = p.options.Hostname
-	} else if p.options.TrustProxy {
-		if xfHost := r.Header.Get("X-Forwarded-Host"); xfHost != "" {
-			host = xfHost
-		}
-	}
-
-	return scheme + "://" + host
+	return httputil.CanonicalRequestOrigin(r, p.options.Hostname, p.options.TrustProxy)
 }
 
 // isSecure reports whether cookies set on this response should carry the Secure
 // attribute: always when configured, and otherwise whenever the request arrived
-// over HTTPS (directly or via a trusted proxy) or the public hostname is https.
+// over HTTPS (directly or via a trusted proxy's first hop) or the public hostname is https.
 func (p *OIDCProvider) isSecure(r *http.Request) bool {
-	if p.cookieSecure || r.TLS != nil {
-		return true
-	}
-	if p.options.TrustProxy {
-		proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
-		if strings.EqualFold(strings.TrimSpace(proto), "https") {
-			return true
-		}
-	}
-	return strings.HasPrefix(strings.ToLower(p.options.Hostname), "https://")
+	return httputil.IsSecureRequest(r, p.cookieSecure, p.options.Hostname, p.options.TrustProxy)
 }
 
 // InitiateOIDCFlow starts the OIDC authentication flow by redirecting to the provider
 func (p *OIDCProvider) InitiateOIDCFlow(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
-	return p.initiateOIDCFlow(w, r)
+	return p.initiateOIDCFlow(w, r, nil)
 }
 
-// HandleCallback processes the OIDC callback and returns the authenticated user token
+// InitiateOIDCFlowWithState starts the OIDC authentication flow, invoking
+// onState with the newly generated state parameter before issuing the redirect.
+func (p *OIDCProvider) InitiateOIDCFlowWithState(w http.ResponseWriter, r *http.Request, onState func(state string)) (services.UserAuthTokenDetail, error) {
+	return p.initiateOIDCFlow(w, r, onState)
+}
+
+// HandleCallback processes the OIDC callback and returns the authenticated user token.
 func (p *OIDCProvider) HandleCallback(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
+	tok, _, err := p.handleCallback(w, r)
+	return tok, err
+}
+
+// HandleCallbackWithState processes the OIDC callback and returns both the
+// authenticated user token and the validated state parameter (when state matched).
+func (p *OIDCProvider) HandleCallbackWithState(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, string, error) {
 	return p.handleCallback(w, r)
 }
 

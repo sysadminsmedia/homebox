@@ -1124,6 +1124,32 @@
         "forgot_password_title": "Reset your password",
         "joining_group": "You're Joining an Existing Group!",
         "login": "Login",
+        "login_with_passkey": "Sign in with a passkey",
+        "oauth": {
+            "allow": "Allow access",
+            "back_home": "Back to Homebox",
+            "cancel": "Cancel",
+            "invalid_body": "This authorization link is invalid or has expired. Start again from your application.",
+            "invalid_title": "Authorization link invalid",
+            "no_account_delete_notice": "This delegated grant cannot delete your Homebox account.",
+            "permissions_notice": "Approving grants persistent access to your Homebox inventory until you sign out of all devices or change your password.",
+            "redirect_notice": "After continuing, you will be redirected to:",
+            "request_summary": "is asking for access to your Homebox inventory.",
+            "scopes_heading": "This application will be able to:",
+            "signed_in_as": "Signed in as",
+            "switch_account": "Sign in with a different account",
+            "title": "Authorize application",
+            "unnamed_client": "An application",
+            "toast": {
+                "account_mismatch": "The signed-in account changed. Review the account shown and approve again.",
+                "consent_failed": "Could not complete authorization. Please try again.",
+                "deny_failed": "Could not cancel authorization. Please try again.",
+                "invalid_request": "This authorization link is invalid or has expired.",
+                "oidc_disabled": "Single sign-on is not enabled on this instance.",
+                "oidc_failed": "Single sign-on did not complete. Please try again.",
+                "session_expired": "Your session expired. Please sign in again."
+            }
+        },
         "oidc_unavailable": "Single sign-on is unavailable right now. Please contact your administrator.",
         "or": "or",
         "register": "Register",
@@ -1153,6 +1179,8 @@
             "oidc_token_expired": "OIDC token has expired",
             "oidc_token_invalid": "OIDC token signature is invalid",
             "problem_registering": "Problem registering user",
+            "passkey_failed": "Passkey sign-in failed",
+            "passkey_unsupported": "Passkeys are not supported in this browser",
             "user_registered": "User registered"
         }
     },
@@ -1669,6 +1697,30 @@
         "sso_not_linked": "Your account is not linked to an SSO identity. Link it to sign in with your identity provider.",
         "sso_sub": "Sign in with your identity provider",
         "sso_unlink": "Unlink SSO account",
+        "passkeys": {
+            "clone_warning": "Counter warning",
+            "create": "Add passkey",
+            "created": "Created",
+            "default_name": "Passkey",
+            "delete_confirm": "Are you sure you want to remove this passkey?",
+            "disabled_local_login": "Local sign-in is disabled by your administrator. You can remove existing passkeys, but adding new ones is disabled.",
+            "last_used": "Last used",
+            "name": "Name",
+            "name_placeholder": "e.g. MacBook Touch ID",
+            "none": "No passkeys registered",
+            "sub": "Sign in passwordlessly with a security key, Touch ID, Windows Hello, or password manager.",
+            "synced": "Synced",
+            "title": "Passkeys",
+            "unsupported": "Your browser does not support passkeys on this origin (HTTPS or localhost is required).",
+            "toast": {
+                "created": "Passkey added.",
+                "deleted": "Passkey removed.",
+                "failed_create": "Could not register passkey.",
+                "failed_delete": "Could not remove passkey.",
+                "failed_load": "Could not load passkeys.",
+                "last_method": "Cannot remove your last usable sign-in method."
+            }
+        },
         "workload_identity": {
             "add_condition": "Add condition",
             "audience": "Audience",

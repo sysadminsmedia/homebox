@@ -21,6 +21,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeychallenge"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passkeycredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/schema"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
@@ -826,6 +828,98 @@ func init() {
 	notifierDescID := notifierMixinFields0[0].Descriptor()
 	// notifier.DefaultID holds the default value on creation for the id field.
 	notifier.DefaultID = notifierDescID.Default.(func() uuid.UUID)
+	passkeychallengeMixin := schema.PasskeyChallenge{}.Mixin()
+	passkeychallengeMixinFields0 := passkeychallengeMixin[0].Fields()
+	_ = passkeychallengeMixinFields0
+	passkeychallengeFields := schema.PasskeyChallenge{}.Fields()
+	_ = passkeychallengeFields
+	// passkeychallengeDescCreatedAt is the schema descriptor for created_at field.
+	passkeychallengeDescCreatedAt := passkeychallengeMixinFields0[1].Descriptor()
+	// passkeychallenge.DefaultCreatedAt holds the default value on creation for the created_at field.
+	passkeychallenge.DefaultCreatedAt = passkeychallengeDescCreatedAt.Default.(func() time.Time)
+	// passkeychallengeDescUpdatedAt is the schema descriptor for updated_at field.
+	passkeychallengeDescUpdatedAt := passkeychallengeMixinFields0[2].Descriptor()
+	// passkeychallenge.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	passkeychallenge.DefaultUpdatedAt = passkeychallengeDescUpdatedAt.Default.(func() time.Time)
+	// passkeychallenge.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	passkeychallenge.UpdateDefaultUpdatedAt = passkeychallengeDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// passkeychallengeDescID is the schema descriptor for id field.
+	passkeychallengeDescID := passkeychallengeMixinFields0[0].Descriptor()
+	// passkeychallenge.DefaultID holds the default value on creation for the id field.
+	passkeychallenge.DefaultID = passkeychallengeDescID.Default.(func() uuid.UUID)
+	passkeycredentialMixin := schema.PasskeyCredential{}.Mixin()
+	passkeycredentialMixinFields0 := passkeycredentialMixin[0].Fields()
+	_ = passkeycredentialMixinFields0
+	passkeycredentialFields := schema.PasskeyCredential{}.Fields()
+	_ = passkeycredentialFields
+	// passkeycredentialDescCreatedAt is the schema descriptor for created_at field.
+	passkeycredentialDescCreatedAt := passkeycredentialMixinFields0[1].Descriptor()
+	// passkeycredential.DefaultCreatedAt holds the default value on creation for the created_at field.
+	passkeycredential.DefaultCreatedAt = passkeycredentialDescCreatedAt.Default.(func() time.Time)
+	// passkeycredentialDescUpdatedAt is the schema descriptor for updated_at field.
+	passkeycredentialDescUpdatedAt := passkeycredentialMixinFields0[2].Descriptor()
+	// passkeycredential.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	passkeycredential.DefaultUpdatedAt = passkeycredentialDescUpdatedAt.Default.(func() time.Time)
+	// passkeycredential.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	passkeycredential.UpdateDefaultUpdatedAt = passkeycredentialDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// passkeycredentialDescName is the schema descriptor for name field.
+	passkeycredentialDescName := passkeycredentialFields[0].Descriptor()
+	// passkeycredential.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	passkeycredential.NameValidator = func() func(string) error {
+		validators := passkeycredentialDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// passkeycredentialDescAttestationType is the schema descriptor for attestation_type field.
+	passkeycredentialDescAttestationType := passkeycredentialFields[3].Descriptor()
+	// passkeycredential.DefaultAttestationType holds the default value on creation for the attestation_type field.
+	passkeycredential.DefaultAttestationType = passkeycredentialDescAttestationType.Default.(string)
+	// passkeycredential.AttestationTypeValidator is a validator for the "attestation_type" field. It is called by the builders before save.
+	passkeycredential.AttestationTypeValidator = passkeycredentialDescAttestationType.Validators[0].(func(string) error)
+	// passkeycredentialDescSignCount is the schema descriptor for sign_count field.
+	passkeycredentialDescSignCount := passkeycredentialFields[6].Descriptor()
+	// passkeycredential.DefaultSignCount holds the default value on creation for the sign_count field.
+	passkeycredential.DefaultSignCount = passkeycredentialDescSignCount.Default.(uint32)
+	// passkeycredentialDescCloneWarning is the schema descriptor for clone_warning field.
+	passkeycredentialDescCloneWarning := passkeycredentialFields[7].Descriptor()
+	// passkeycredential.DefaultCloneWarning holds the default value on creation for the clone_warning field.
+	passkeycredential.DefaultCloneWarning = passkeycredentialDescCloneWarning.Default.(bool)
+	// passkeycredentialDescUserPresent is the schema descriptor for user_present field.
+	passkeycredentialDescUserPresent := passkeycredentialFields[8].Descriptor()
+	// passkeycredential.DefaultUserPresent holds the default value on creation for the user_present field.
+	passkeycredential.DefaultUserPresent = passkeycredentialDescUserPresent.Default.(bool)
+	// passkeycredentialDescUserVerified is the schema descriptor for user_verified field.
+	passkeycredentialDescUserVerified := passkeycredentialFields[9].Descriptor()
+	// passkeycredential.DefaultUserVerified holds the default value on creation for the user_verified field.
+	passkeycredential.DefaultUserVerified = passkeycredentialDescUserVerified.Default.(bool)
+	// passkeycredentialDescBackupEligible is the schema descriptor for backup_eligible field.
+	passkeycredentialDescBackupEligible := passkeycredentialFields[10].Descriptor()
+	// passkeycredential.DefaultBackupEligible holds the default value on creation for the backup_eligible field.
+	passkeycredential.DefaultBackupEligible = passkeycredentialDescBackupEligible.Default.(bool)
+	// passkeycredentialDescBackupState is the schema descriptor for backup_state field.
+	passkeycredentialDescBackupState := passkeycredentialFields[11].Descriptor()
+	// passkeycredential.DefaultBackupState holds the default value on creation for the backup_state field.
+	passkeycredential.DefaultBackupState = passkeycredentialDescBackupState.Default.(bool)
+	// passkeycredentialDescAttachment is the schema descriptor for attachment field.
+	passkeycredentialDescAttachment := passkeycredentialFields[12].Descriptor()
+	// passkeycredential.DefaultAttachment holds the default value on creation for the attachment field.
+	passkeycredential.DefaultAttachment = passkeycredentialDescAttachment.Default.(string)
+	// passkeycredential.AttachmentValidator is a validator for the "attachment" field. It is called by the builders before save.
+	passkeycredential.AttachmentValidator = passkeycredentialDescAttachment.Validators[0].(func(string) error)
+	// passkeycredentialDescID is the schema descriptor for id field.
+	passkeycredentialDescID := passkeycredentialMixinFields0[0].Descriptor()
+	// passkeycredential.DefaultID holds the default value on creation for the id field.
+	passkeycredential.DefaultID = passkeycredentialDescID.Default.(func() uuid.UUID)
 	passwordresettokensMixin := schema.PasswordResetTokens{}.Mixin()
 	passwordresettokensMixinFields0 := passwordresettokensMixin[0].Fields()
 	_ = passwordresettokensMixinFields0

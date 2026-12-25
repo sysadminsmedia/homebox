@@ -37,3 +37,24 @@ export function route(rest: string, params: Record<string, QueryValue> = {}): st
 
   return url.toString().replace("http://localhost.com", "");
 }
+
+/**
+ * baseRoute builds a URL relative to the app base path WITHOUT the /api/v1
+ * prefix — used for endpoints mounted outside /api/v1 such as /mcp/oauth/*.
+ */
+export function baseRoute(rest: string, params: Record<string, QueryValue> = {}): string {
+  const base = parts.base.replace(/\/$/, "");
+  const url = new URL(base + rest, parts.host);
+
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        url.searchParams.append(key, String(item));
+      }
+    } else if (value !== null && value !== undefined) {
+      url.searchParams.append(key, String(value));
+    }
+  }
+
+  return url.toString().replace("http://localhost.com", "");
+}
