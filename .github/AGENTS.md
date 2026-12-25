@@ -4,6 +4,10 @@ To make life easier, the use of a Taskfile is included for the majority of devel
 
 Please follow these guidelines when contributing:
 
+## Default Workflow
+- Use the `plan-review-pr-fix-merge` skill (`.agents/skills/plan-review-pr-fix-merge/SKILL.md`, symlinked at `.claude/skills/plan-review-pr-fix-merge`) by default for feature work, refactors, and bug fixes unless the user explicitly opts out.
+- Reviews (especially plan reviews) must be performed by a stronger model from a different model family than the authoring model, preferring native harnesses (Codex, Claude Code, Antigravity).
+
 ## Required Before Each Commit
 - Generate Swagger Files: `task swag --force`
 - Generate JS API Client: `task typescript-types --force`
