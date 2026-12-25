@@ -50,6 +50,7 @@ func (ctrl *V1Controller) HandleExportsList() errchain.HandlerFunc {
 //	@Tags			Group
 //	@Produce		json
 //	@Success		202	{object}	repo.ExportOut
+//	@Failure		409	{object}	validate.ErrorResponse
 //	@Router			/v1/group/exports [POST]
 //	@Security		Bearer
 func (ctrl *V1Controller) HandleExportsCreate() errchain.HandlerFunc {
@@ -57,6 +58,9 @@ func (ctrl *V1Controller) HandleExportsCreate() errchain.HandlerFunc {
 		ctx := services.NewContext(r.Context())
 		out, err := ctrl.svc.Exports.Enqueue(ctx, ctx.GID)
 		if err != nil {
+			if errors.Is(err, repo.ErrExportAlreadyExists) {
+				return validate.NewRequestError(err, http.StatusConflict)
+			}
 			log.Err(err).Msg("failed to enqueue export")
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}
@@ -153,6 +157,7 @@ func (ctrl *V1Controller) HandleExportDownload() errchain.HandlerFunc {
 //	@Tags			Group
 //	@Param			id	path	string	true	"Export ID"
 //	@Success		204
+//	@Failure		409	{object}	validate.ErrorResponse
 //	@Router			/v1/group/exports/{id} [DELETE]
 //	@Security		Bearer
 func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
@@ -167,6 +172,14 @@ func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
 				return nil, nil
 			}
 			return nil, err
+		}
+		if isActiveCollectionExport(out) {
+			// Deleting an active row would reopen the group slot while its queued
+			// worker can still be copying the full attachment corpus.
+			return nil, validate.NewRequestError(
+				errors.New("an export in progress cannot be deleted"),
+				http.StatusConflict,
+			)
 		}
 		if out.ArtifactPath != "" {
 			// Defence in depth: only touch blobs that live under the caller's
@@ -191,6 +204,10 @@ func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
 	}
 
 	return adapters.CommandID("id", fn, http.StatusNoContent)
+}
+
+func isActiveCollectionExport(out repo.ExportOut) bool {
+	return out.Kind == "export" && (out.Status == "pending" || out.Status == "running")
 }
 
 // HandleCollectionImport godoc

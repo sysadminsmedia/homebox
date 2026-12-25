@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -15,6 +16,20 @@ import (
 // rows owned by a different group.
 type ExportRepository struct {
 	db *ent.Client
+}
+
+// ErrExportAlreadyExists is returned when a group already has a collection
+// export row. Callers must delete that row before reserving the group's single
+// export slot again.
+var ErrExportAlreadyExists = errors.New("delete the existing collection export before creating another")
+
+// collectionExportID gives each group one stable export identity. Besides
+// making artifact paths stable across successive backups, the exports primary
+// key makes concurrent attempts to reserve an empty group slot atomic. Export
+// and group IDs live in separate tables, so the group UUID is also a valid,
+// collision-free export UUID.
+func collectionExportID(gid uuid.UUID) uuid.UUID {
+	return gid
 }
 
 type ExportOut struct {
@@ -49,13 +64,37 @@ func mapExport(e *ent.Export) ExportOut {
 }
 
 func (r *ExportRepository) Create(ctx context.Context, gid uuid.UUID) (ExportOut, error) {
-	e, err := r.db.Export.Create().
-		SetGroupID(gid).
-		Save(ctx)
+	exists, err := r.groupHasExport(ctx, gid)
 	if err != nil {
 		return ExportOut{}, err
 	}
+	if exists {
+		return ExportOut{}, ErrExportAlreadyExists
+	}
+
+	e, err := r.db.Export.Create().
+		SetID(collectionExportID(gid)).
+		SetGroupID(gid).
+		Save(ctx)
+	if err != nil {
+		// Two concurrent requests can both observe an empty slot. Their stable
+		// IDs collide at the primary key; translate the losing request into the
+		// same expected conflict after confirming the winning export exists.
+		if ent.IsConstraintError(err) {
+			exists, lookupErr := r.groupHasExport(ctx, gid)
+			if lookupErr == nil && exists {
+				return ExportOut{}, ErrExportAlreadyExists
+			}
+		}
+		return ExportOut{}, err
+	}
 	return mapExport(e), nil
+}
+
+func (r *ExportRepository) groupHasExport(ctx context.Context, gid uuid.UUID) (bool, error) {
+	return r.db.Export.Query().
+		Where(export.GroupID(gid), export.KindEQ(export.KindExport)).
+		Exist(ctx)
 }
 
 // CreateImport stages a new pending row representing an upload that the
