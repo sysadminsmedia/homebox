@@ -23,15 +23,6 @@ type ExportRepository struct {
 // export slot again.
 var ErrExportAlreadyExists = errors.New("delete the existing collection export before creating another")
 
-// collectionExportID gives each group one stable export identity. Besides
-// making artifact paths stable across successive backups, the exports primary
-// key makes concurrent attempts to reserve an empty group slot atomic. Export
-// and group IDs live in separate tables, so the group UUID is also a valid,
-// collision-free export UUID.
-func collectionExportID(gid uuid.UUID) uuid.UUID {
-	return gid
-}
-
 type ExportOut struct {
 	ID      uuid.UUID `json:"id"`
 	GroupID uuid.UUID `json:"groupId"`
@@ -73,13 +64,11 @@ func (r *ExportRepository) Create(ctx context.Context, gid uuid.UUID) (ExportOut
 	}
 
 	e, err := r.db.Export.Create().
-		SetID(collectionExportID(gid)).
+		SetCollectionSlot(gid).
 		SetGroupID(gid).
 		Save(ctx)
 	if err != nil {
-		// Two concurrent requests can both observe an empty slot. Their stable
-		// IDs collide at the primary key; translate the losing request into the
-		// same expected conflict after confirming the winning export exists.
+		// The unique slot handles concurrent creates while keeping job IDs distinct.
 		if ent.IsConstraintError(err) {
 			exists, lookupErr := r.groupHasExport(ctx, gid)
 			if lookupErr == nil && exists {
@@ -140,6 +129,59 @@ func (r *ExportRepository) Get(ctx context.Context, gid uuid.UUID, id uuid.UUID)
 	return mapExport(e), nil
 }
 
+// ClaimCollectionExport starts a pending export exactly once and records
+// its artifact key before the worker can write to storage.
+func (r *ExportRepository) ClaimCollectionExport(ctx context.Context, gid, id uuid.UUID, artifactPath string) error {
+	return r.db.Export.UpdateOneID(id).
+		Where(export.GroupID(gid), export.KindEQ(export.KindExport), export.StatusEQ(export.StatusPending)).
+		SetStatus(export.StatusRunning).
+		SetProgress(0).
+		SetArtifactPath(artifactPath).
+		Exec(ctx)
+}
+
+// FailPendingCollectionExport leaves a claimed job alone if publishing
+// reported an error after delivering the message.
+func (r *ExportRepository) FailPendingCollectionExport(ctx context.Context, gid, id uuid.UUID) error {
+	return r.db.Export.UpdateOneID(id).
+		Where(export.GroupID(gid), export.KindEQ(export.KindExport), export.StatusEQ(export.StatusPending)).
+		SetStatus(export.StatusFailed).
+		SetError("Failed to enqueue export. Delete it and start a new export.").
+		Exec(ctx)
+}
+
+// FailStaleCollectionExports makes abandoned jobs deletable and returns the
+// groups to notify. Recheck the same predicates when updating so a job that
+// has since started or finished keeps its current status.
+func (r *ExportRepository) FailStaleCollectionExports(ctx context.Context, pendingBefore, runningBefore time.Time) ([]uuid.UUID, error) {
+	stale := export.And(
+		export.KindEQ(export.KindExport),
+		export.Or(
+			export.And(export.StatusEQ(export.StatusPending), export.UpdatedAtLT(pendingBefore)),
+			export.And(export.StatusEQ(export.StatusRunning), export.UpdatedAtLT(runningBefore)),
+		),
+	)
+	rows, err := r.db.Export.Query().Where(stale).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		changed, err := r.db.Export.Update().
+			Where(export.ID(row.ID), stale).
+			SetStatus(export.StatusFailed).
+			SetError("Export expired before it could finish. Delete it and start a new export.").
+			Save(ctx)
+		if err != nil {
+			return groups, err
+		}
+		if changed > 0 {
+			groups = append(groups, row.GroupID)
+		}
+	}
+	return groups, nil
+}
+
 // SetRunning, SetProgress, SetCompleted, and SetFailed all carry gid so the
 // underlying UPDATE matches only when the row belongs to that group. A
 // mismatched gid yields ent.NotFoundError rather than a silent cross-tenant
@@ -166,7 +208,7 @@ func (r *ExportRepository) SetProgress(ctx context.Context, gid, id uuid.UUID, p
 
 func (r *ExportRepository) SetCompleted(ctx context.Context, gid, id uuid.UUID, artifactPath string, sizeBytes int64) error {
 	return r.db.Export.UpdateOneID(id).
-		Where(export.GroupID(gid)).
+		Where(export.GroupID(gid), export.StatusEQ(export.StatusRunning)).
 		SetStatus(export.StatusCompleted).
 		SetProgress(100).
 		SetArtifactPath(artifactPath).
@@ -214,7 +256,10 @@ func (r *ExportRepository) Delete(ctx context.Context, gid uuid.UUID, id uuid.UU
 // group on purpose: this is the cleanup task that sweeps every tenant.
 func (r *ExportRepository) ListOlderThan(ctx context.Context, cutoff time.Time) ([]ExportOut, error) {
 	rows, err := r.db.Export.Query().
-		Where(export.CreatedAtLT(cutoff)).
+		Where(export.CreatedAtLT(cutoff), export.Or(
+			export.KindEQ(export.KindImport),
+			export.StatusIn(export.StatusCompleted, export.StatusFailed),
+		)).
 		All(ctx)
 	if err != nil {
 		return nil, err
