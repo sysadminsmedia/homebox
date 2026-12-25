@@ -18,6 +18,11 @@ const (
 	PDFPageLetter PDFPageSize = "Letter"
 	PDFPageA4     PDFPageSize = "A4"
 	PDFPageCustom PDFPageSize = "Custom"
+
+	sheetDPI             = 300
+	rgbaBytesPerPixel    = 4
+	maxSheetImageBytes   = 48 << 20 // Keeps the outer RGBA page below 48 MiB; Letter and A4 remain supported.
+	maxSheetRenderPixels = maxSheetImageBytes / rgbaBytesPerPixel
 )
 
 // PDFRenderOptions configures PDF output
@@ -319,6 +324,36 @@ func (r *TemplateRenderer) RenderFirstItemToImage(template *TemplateData, items 
 	})
 }
 
+// checkedRasterDimensions converts a physical size to pixels and checks the
+// complete raster before image.NewRGBA performs its size arithmetic.
+func checkedRasterDimensions(kind string, widthMM, heightMM float64, dpi, maxPixels int) (int, int, error) {
+	if !(widthMM > 0) || !(heightMM > 0) {
+		return 0, 0, fmt.Errorf("%s size %gx%g mm renders to an empty image", kind, widthMM, heightMM)
+	}
+	// Bound each float before conversion as well as the combined pixel count;
+	// this rejects non-finite or out-of-range values without relying on the
+	// implementation-specific result of converting them to int.
+	maxDimensionMM := float64(maxPixels) * 25.4 / float64(dpi)
+	if widthMM > maxDimensionMM || heightMM > maxDimensionMM {
+		return 0, 0, fmt.Errorf("%s size %gx%g mm at %d dpi exceeds the renderer limit of %d pixels", kind, widthMM, heightMM, dpi, maxPixels)
+	}
+	width := mmToPixels(widthMM, dpi)
+	height := mmToPixels(heightMM, dpi)
+	if width <= 0 || height <= 0 {
+		return 0, 0, fmt.Errorf("%s size %gx%g mm renders to an empty image", kind, widthMM, heightMM)
+	}
+	// Divide before multiplying so even malformed dimensions cannot overflow
+	// an int and bypass the aggregate pixel budget.
+	if width > maxPixels/height {
+		return 0, 0, fmt.Errorf("%s size %gx%g mm at %d dpi exceeds the renderer limit of %d pixels", kind, widthMM, heightMM, dpi, maxPixels)
+	}
+	return width, height, nil
+}
+
+func sheetImageDimensions(layout *SheetLayout) (int, int, error) {
+	return checkedRasterDimensions("sheet", layout.PageWidth, layout.PageHeight, sheetDPI, maxSheetRenderPixels)
+}
+
 // RenderToSheet renders multiple labels arranged on a sheet (for Avery-style labels)
 // Returns PNG data for a single sheet. If more items than fit on a sheet, only renders first sheet.
 func (r *TemplateRenderer) RenderToSheet(template *TemplateData, items []*EntityData, layout *SheetLayout) ([]byte, error) {
@@ -335,20 +370,24 @@ func (r *TemplateRenderer) RenderToSheet(template *TemplateData, items []*Entity
 		return nil, fmt.Errorf("sheet layout must have positive columns (%d) and rows (%d)", layout.Columns, layout.Rows)
 	}
 
-	// Calculate sheet dimensions in pixels (use 300 DPI for high quality)
-	sheetDPI := 300
-	sheetWidthPx := int(layout.PageWidth * float64(sheetDPI) / 25.4)
-	sheetHeightPx := int(layout.PageHeight * float64(sheetDPI) / 25.4)
+	// Calculate and bound the full sheet allocation at 300 DPI before allocating.
+	sheetWidthPx, sheetHeightPx, err := sheetImageDimensions(layout)
+	if err != nil {
+		return nil, err
+	}
+	labelWidthPx, labelHeightPx, err := checkedRasterDimensions("sheet label", template.Width, template.Height, sheetDPI, maxSheetRenderPixels)
+	if err != nil {
+		return nil, err
+	}
+	if labelWidthPx > sheetWidthPx || labelHeightPx > sheetHeightPx {
+		return nil, fmt.Errorf("sheet label size %gx%g mm does not fit page size %gx%g mm", template.Width, template.Height, layout.PageWidth, layout.PageHeight)
+	}
 
 	// Create a new image for the sheet
 	sheetImg := image.NewRGBA(image.Rect(0, 0, sheetWidthPx, sheetHeightPx))
 
 	// Fill with white background
 	draw.Draw(sheetImg, sheetImg.Bounds(), image.White, image.Point{}, draw.Src)
-
-	// Calculate label size in pixels
-	labelWidthPx := int(template.Width * float64(sheetDPI) / 25.4)
-	labelHeightPx := int(template.Height * float64(sheetDPI) / 25.4)
 
 	// Calculate layout positions
 	marginTopPx := int(layout.MarginTop * float64(sheetDPI) / 25.4)

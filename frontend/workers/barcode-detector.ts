@@ -41,9 +41,23 @@ export type WorkerResponse = DetectResult | ReadyMessage | ErrorMessage | Config
 
 let detector: BarcodeDetector | null = null;
 
+type Formats = NonNullable<ConstructorParameters<typeof BarcodeDetector>[0]>["formats"];
+
+/** QR and DataMatrix, as far as this detector supports them. */
+async function detectorFormats(): Promise<Formats> {
+  try {
+    const supported = await BarcodeDetector.getSupportedFormats();
+    const formats = (["qr_code", "data_matrix"] as const).filter(format => supported.includes(format));
+    if (formats.length) return formats;
+  } catch (e) {
+    console.debug("[AR] could not list barcode formats", e);
+  }
+  return ["qr_code"];
+}
+
 async function init() {
   try {
-    detector = new BarcodeDetector({ formats: ["qr_code"] });
+    detector = new BarcodeDetector({ formats: await detectorFormats() });
     self.postMessage({ type: "ready" } satisfies ReadyMessage);
   } catch (e) {
     self.postMessage({ type: "error", message: `BarcodeDetector init failed: ${e}` } satisfies ErrorMessage);

@@ -54,12 +54,13 @@ const GrantSessionTTL = 30*24*time.Hour + time.Hour
 // PendingRequest holds an in-flight OAuth authorization request signed into the
 // login form or OIDC intent cookie.
 type PendingRequest struct {
-	ClientID      string `json:"clientId"`
-	RedirectURI   string `json:"redirectUri"`
-	CodeChallenge string `json:"codeChallenge"`
-	Resource      string `json:"resource"`
-	State         string `json:"state,omitempty"`
-	Binding       string `json:"binding,omitempty"`
+	ClientID      string   `json:"clientId"`
+	RedirectURI   string   `json:"redirectUri"`
+	CodeChallenge string   `json:"codeChallenge"`
+	Resource      string   `json:"resource"`
+	Scopes        []string `json:"scopes"`
+	State         string   `json:"state,omitempty"`
+	Binding       string   `json:"binding,omitempty"`
 }
 
 // ClientMetadata describes a dynamically registered OAuth client.
@@ -89,6 +90,7 @@ type TokenResponse struct {
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int64  `json:"expires_in"`
 	RefreshToken string `json:"refresh_token"`
+	Scope        string `json:"scope"`
 }
 
 // AuthInfo describes a verified, decrypted OAuth access token.
@@ -96,6 +98,7 @@ type AuthInfo struct {
 	HomeboxToken string
 	ClientID     string
 	Resource     string
+	Scopes       []string
 	ExpiresAt    int64
 }
 
@@ -252,6 +255,7 @@ func (p *Provider) SignPendingRequest(req PendingRequest) string {
 		"redirectUri":   req.RedirectURI,
 		"codeChallenge": req.CodeChallenge,
 		"resource":      req.Resource,
+		"scope":         strings.Join(req.Scopes, " "),
 	}
 	if req.State != "" {
 		data["state"] = req.State
@@ -272,9 +276,11 @@ func (p *Provider) VerifyPendingRequest(token string) (*PendingRequest, bool) {
 	ruri, _ := data["redirectUri"].(string)
 	cc, _ := data["codeChallenge"].(string)
 	res, _ := data["resource"].(string)
+	rawScope, _ := data["scope"].(string)
+	scopes, validScopes := parseTokenScopes(rawScope)
 	state, _ := data["state"].(string)
 	binding, _ := data["binding"].(string)
-	if cid == "" || ruri == "" || cc == "" || res == "" {
+	if cid == "" || ruri == "" || cc == "" || res == "" || !validScopes {
 		return nil, false
 	}
 	return &PendingRequest{
@@ -282,6 +288,7 @@ func (p *Provider) VerifyPendingRequest(token string) (*PendingRequest, bool) {
 		RedirectURI:   ruri,
 		CodeChallenge: cc,
 		Resource:      res,
+		Scopes:        scopes,
 		State:         state,
 		Binding:       binding,
 	}, true
@@ -317,14 +324,16 @@ func randomID() string {
 	return base64.RawURLEncoding.EncodeToString(buf)
 }
 
-func (p *Provider) issueTokens(clientHash, resource, hbToken string) TokenResponse {
+func (p *Provider) issueTokens(clientHash, resource, hbToken string, scopes []string) TokenResponse {
 	accessTTL := accessTTLSeconds
 	refreshTTL := refreshTTLSeconds
+	scope := strings.Join(scopes, " ")
 	return TokenResponse{
 		TokenType:    "Bearer",
 		ExpiresIn:    accessTTL,
-		AccessToken:  Seal(TokenAccess, map[string]any{"client": clientHash, "resource": resource, "hb": hbToken, "id": randomID()}, p.Key, &accessTTL),
-		RefreshToken: Seal(TokenRefresh, map[string]any{"client": clientHash, "resource": resource, "hb": hbToken, "id": randomID()}, p.Key, &refreshTTL),
+		AccessToken:  Seal(TokenAccess, map[string]any{"client": clientHash, "resource": resource, "scope": scope, "hb": hbToken, "id": randomID()}, p.Key, &accessTTL),
+		RefreshToken: Seal(TokenRefresh, map[string]any{"client": clientHash, "resource": resource, "scope": scope, "hb": hbToken, "id": randomID()}, p.Key, &refreshTTL),
+		Scope:        scope,
 	}
 }
 
@@ -360,12 +369,13 @@ func (p *Provider) ExchangeAuthorizationCode(client *ClientInfo, code, codeVerif
 	delete(p.codes, code)
 	p.mu.Unlock()
 
-	resp := p.issueTokens(p.clientHash(client.ClientID), entry.Resource, entry.hbToken)
+	resp := p.issueTokens(p.clientHash(client.ClientID), entry.Resource, entry.hbToken, entry.Scopes)
 	return &resp, nil
 }
 
 type refreshGrant struct {
 	clientHash, resource, hbToken string
+	scopes                        []string
 }
 
 func (p *Provider) openRefreshToken(client *ClientInfo, refreshToken, requestedResource string) (*refreshGrant, error) {
@@ -376,13 +386,15 @@ func (p *Provider) openRefreshToken(client *ClientInfo, refreshToken, requestedR
 	gc, _ := grant["client"].(string)
 	gr, _ := grant["resource"].(string)
 	hb, _ := grant["hb"].(string)
-	if gc != p.clientHash(client.ClientID) || hb == "" || gr == "" {
+	rawScope, _ := grant["scope"].(string)
+	scopes, validScopes := parseTokenScopes(rawScope)
+	if gc != p.clientHash(client.ClientID) || hb == "" || gr == "" || !validScopes {
 		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Invalid or expired refresh token", Status: 400}
 	}
 	if requestedResource != "" && requestedResource != gr {
 		return nil, &OAuthError{Code: errCodeInvalidGrant, Description: "Unknown resource", Status: 400}
 	}
-	return &refreshGrant{clientHash: gc, resource: gr, hbToken: hb}, nil
+	return &refreshGrant{clientHash: gc, resource: gr, hbToken: hb, scopes: scopes}, nil
 }
 
 // RefreshSessionToken returns the Homebox session wrapped by a valid refresh
@@ -401,7 +413,7 @@ func (p *Provider) ExchangeRefreshToken(client *ClientInfo, refreshToken, reques
 	if err != nil {
 		return nil, err
 	}
-	resp := p.issueTokens(grant.clientHash, grant.resource, grant.hbToken)
+	resp := p.issueTokens(grant.clientHash, grant.resource, grant.hbToken, grant.scopes)
 	return &resp, nil
 }
 
@@ -414,7 +426,9 @@ func (p *Provider) VerifyAccessToken(token, expectedResource string) (*AuthInfo,
 	}
 	gr, _ := grant["resource"].(string)
 	hb, _ := grant["hb"].(string)
-	if hb == "" || gr == "" {
+	rawScope, _ := grant["scope"].(string)
+	scopes, validScopes := parseTokenScopes(rawScope)
+	if hb == "" || gr == "" || !validScopes {
 		return nil, &OAuthError{Code: "invalid_token", Description: "Invalid or expired access token", Status: 401}
 	}
 	if expectedResource != "" && gr != expectedResource {
@@ -429,6 +443,7 @@ func (p *Provider) VerifyAccessToken(token, expectedResource string) (*AuthInfo,
 		HomeboxToken: hb,
 		ClientID:     cid,
 		Resource:     gr,
+		Scopes:       scopes,
 		ExpiresAt:    exp,
 	}, nil
 }

@@ -115,6 +115,8 @@ func TestExportRoundTrip(t *testing.T) {
 	// Artifact must live under the source group's prefix.
 	assert.True(t, strings.HasPrefix(artifactPath, src.ID.String()+"/exports/"),
 		"artifact path %q must be scoped to source group", artifactPath)
+	assert.Equal(t, src.ID.String()+"/exports/"+expRow.ID.String()+".zip", artifactPath,
+		"the group export slot must reuse one bounded artifact key")
 
 	// --- Destination: fresh group with seeded defaults -----------------
 	// Mirror what real registration does: a new group has default locations

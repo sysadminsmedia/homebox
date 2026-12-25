@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import { useDocumentVisibility } from "@vueuse/core";
 import type { BarcodeFormat } from "barcode-detector";
+import { setTorch as applyTorch, torchSupported } from "~~/lib/camera/torch";
 import { createFallbackDecoder } from "~~/lib/box-finder/fallback-decoder";
 import type { WorkerResponse } from "~~/workers/barcode-detector";
 
@@ -90,8 +91,6 @@ async function startDecoder(): Promise<Decoder> {
   }
 }
 
-type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
-
 /** Rear camera with continuous barcode decoding and, where offered, the torch. */
 export function useBoxCamera(videoRef: Ref<HTMLVideoElement | undefined>, onCodes: (values: string[]) => void) {
   const error = ref<string | null>(null);
@@ -167,13 +166,13 @@ export function useBoxCamera(videoRef: Ref<HTMLVideoElement | undefined>, onCode
       }
       stream = acquired;
 
-      const track = acquired.getVideoTracks()[0];
-      hasTorch.value = !!(track?.getCapabilities?.() as TorchCapabilities | undefined)?.torch;
-
       const video = videoRef.value;
       if (!video) return;
       video.srcObject = acquired;
       await video.play();
+      if (mine !== session) return;
+      // Some browsers only report the torch once the camera is playing.
+      hasTorch.value = torchSupported(acquired.getVideoTracks()[0]);
 
       const devices = await navigator.mediaDevices.enumerateDevices();
       if (mine !== session) return;
@@ -210,7 +209,7 @@ export function useBoxCamera(videoRef: Ref<HTMLVideoElement | undefined>, onCode
     const track = stream?.getVideoTracks()[0];
     if (!track || !hasTorch.value) return;
     try {
-      await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+      await applyTorch(track, on);
     } catch (e) {
       console.debug("[box-finder] torch unavailable", e);
     }

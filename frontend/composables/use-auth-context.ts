@@ -1,4 +1,5 @@
 import type { CookieRef } from "nuxt/app";
+import { apiLog } from "~~/lib/diagnostics/api-log";
 import type { PublicApi } from "~~/lib/api/public";
 import type { UserOut } from "~~/lib/api/types/data-contracts";
 import type { UserClient } from "~~/lib/api/user";
@@ -103,6 +104,9 @@ class AuthContext implements IAuthContext {
 
     if (!r.error) {
       this.invalidateSession();
+      // The next person to sign in here should not see this session's requests. An expired
+      // session keeps them: they explain why it ended.
+      apiLog.clear();
     }
 
     return r;

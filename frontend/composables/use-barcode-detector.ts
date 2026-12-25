@@ -1,12 +1,18 @@
 import { ref, type Ref, watch, onUnmounted } from "vue";
 import { useDocumentVisibility } from "@vueuse/core";
-import type { EntityOut, EntitySummary } from "~~/lib/api/types/data-contracts";
+import type { EntityOut, EntitySummary, TagOut } from "~~/lib/api/types/data-contracts";
+import { parseHomeboxTarget, type ScanTarget } from "~~/lib/scan/classify";
+import { setTorch, torchSupported } from "~~/lib/camera/torch";
+import { acquireStream } from "~~/lib/camera/stream";
 import type { WorkerResponse } from "~~/workers/barcode-detector";
 
 export interface EntityData {
   item?: EntityOut;
   location?: EntityOut;
+  tag?: TagOut;
   childItems?: EntitySummary[];
+  /** every item carrying the tag; childItems may be a single page */
+  totalItems?: number;
 }
 
 export interface Point2D {
@@ -26,7 +32,7 @@ export interface Pose3D {
 
 export interface DetectedEntity {
   id: string;
-  entityType: "item" | "location" | "asset";
+  entityType: ScanTarget["entityType"];
   rawValue: string;
   boundingBox: DOMRect;
   cornerPoints: Point2D[];
@@ -69,36 +75,6 @@ function lerpRect(prev: DOMRect, next: DOMRect, t: number): DOMRect {
 function lerpCorners(prev: Point2D[], next: Point2D[], t: number): Point2D[] {
   if (prev.length !== next.length) return next;
   return prev.map((p, i) => lerpPoint(p, next[i]!, t));
-}
-
-function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | "asset"; id: string } | null {
-  try {
-    let pathname: string;
-    if (rawValue.startsWith("/")) {
-      pathname = rawValue;
-    } else {
-      const url = parseScanResult(rawValue);
-      if (!url) return null;
-      if (url.origin !== globalThis.location?.origin) return null;
-      pathname = url.pathname;
-    }
-
-    const sanitized = pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
-
-    // Case-insensitive so uppercase-encoded codes resolve to the right entity.
-    const assetMatch = sanitized.match(/^\/a\/([a-zA-Z0-9-_]+)/i);
-    if (assetMatch) return { entityType: "asset", id: assetMatch[1]! };
-
-    const itemMatch = sanitized.match(/^\/item\/([a-zA-Z0-9-_]+)/i);
-    if (itemMatch) return { entityType: "item", id: itemMatch[1]! };
-
-    const locationMatch = sanitized.match(/^\/location\/([a-zA-Z0-9-_]+)/i);
-    if (locationMatch) return { entityType: "location", id: locationMatch[1]! };
-
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 interface VideoTransform {
@@ -224,6 +200,8 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
   const isScanning = ref(false);
   const error = ref<string | null>(null);
   const detections = ref<DetectedEntity[]>([]);
+  const torchAvailable = ref(false);
+  const torchOn = ref(false);
 
   let worker: Worker | null = null;
   let stream: MediaStream | null = null;
@@ -244,6 +222,9 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
   let wasScanning = false;
 
   watch(visibility, vis => {
+    // A hidden page can lose the torch, so come back with it off.
+    if (vis === "visible" && torchOn.value) void applyTorch(false);
+
     if (vis === "hidden" && scanning) {
       wasScanning = true;
       pauseDetection();
@@ -303,7 +284,10 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     const now = Date.now();
 
     for (const barcode of barcodes.slice(0, MAX_DETECTIONS)) {
-      const parsed = parseHomeboxUrl(barcode.rawValue);
+      const parsed = parseHomeboxTarget(barcode.rawValue, barcode.format, {
+        origin: globalThis.location?.origin,
+        base: useAppBase(),
+      });
       if (!parsed) continue;
 
       const key = `${parsed.entityType}:${parsed.id}`;
@@ -350,7 +334,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
               "[AR] Data fetched for",
               key,
               data
-                ? `item: ${data.item?.name ?? "-"}, location: ${data.location?.name ?? "-"}, children: ${data.childItems?.length ?? 0}`
+                ? `item: ${data.item?.name ?? "-"}, location: ${data.location?.name ?? "-"}, tag: ${data.tag?.name ?? "-"}, children: ${data.childItems?.length ?? 0}`
                 : "not found"
             );
             updateDetections();
@@ -369,7 +353,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     updateDetections();
   }
 
-  async function fetchEntityData(entityType: "item" | "location" | "asset", id: string): Promise<EntityData | null> {
+  async function fetchEntityData(entityType: ScanTarget["entityType"], id: string): Promise<EntityData | null> {
     const cacheKey = `${entityType}:${id}`;
 
     const cached = entityCache.get(cacheKey);
@@ -412,6 +396,18 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
           return null;
         }
 
+        if (entityType === "tag") {
+          const [tagRes, itemsRes] = await Promise.all([api.tags.get(id), api.items.getAll({ tags: [id] })]);
+          if (tagRes.error || !tagRes.data || itemsRes.error) return null;
+          const result: EntityData = {
+            tag: tagRes.data,
+            childItems: itemsRes.data?.items ?? [],
+            totalItems: itemsRes.data?.total ?? 0,
+          };
+          entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
+          return result;
+        }
+
         const [locRes, itemsRes] = await Promise.all([api.locations.get(id), api.items.getAll({ parentIds: [id] })]);
         if (locRes.data) {
           const result: EntityData = { location: locRes.data, childItems: itemsRes.data?.items ?? [] };
@@ -431,9 +427,35 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     return request;
   }
 
+  const currentTrack = () => stream?.getVideoTracks()[0] ?? null;
+
+  function resetTorch() {
+    torchAvailable.value = false;
+    torchOn.value = false;
+  }
+
+  async function applyTorch(on: boolean) {
+    const track = currentTrack();
+    if (!track) return resetTorch();
+    // The old track stays in place while a camera switch is pending, so the
+    // session is what says whether this result is still wanted.
+    const session = sessionId;
+    try {
+      await setTorch(track, on);
+      // The camera may have been switched or stopped in the meantime.
+      if (sessionId === session) torchOn.value = on;
+    } catch (e) {
+      console.warn("[AR] failed to set the torch", e);
+      if (sessionId === session) resetTorch();
+    }
+  }
+
+  const toggleTorch = () => applyTorch(!torchOn.value);
+
   /** Tear down stream, worker, and detection without touching sessionId */
   function teardown() {
     stopDetection();
+    resetTorch();
     if (worker) {
       worker.terminate();
       worker = null;
@@ -463,14 +485,18 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+      const acquired = await acquireStream(
+        {
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
         },
-      });
-      if (sessionId !== mySession) return; // superseded
+        () => sessionId === mySession
+      );
+      if (!acquired) return; // superseded
+      stream = acquired;
 
       console.debug("[AR] Camera stream acquired");
 
@@ -478,9 +504,9 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       if (sessionId !== mySession) return;
       videoDevices = devices.filter(d => d.kind === "videoinput");
 
-      const currentTrack = stream.getVideoTracks()[0];
-      if (currentTrack) {
-        const settings = currentTrack.getSettings();
+      const activeTrack = stream.getVideoTracks()[0];
+      if (activeTrack) {
+        const settings = activeTrack.getSettings();
         currentDeviceIndex = videoDevices.findIndex(d => d.deviceId === settings.deviceId);
         if (currentDeviceIndex === -1) currentDeviceIndex = 0;
       }
@@ -491,6 +517,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
         await videoRef.value.play();
         if (sessionId !== mySession) return;
         console.debug("[AR] Video playing:", videoRef.value.videoWidth, "x", videoRef.value.videoHeight);
+        torchAvailable.value = torchSupported(currentTrack());
       }
 
       await initWorker();
@@ -526,20 +553,24 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     if (!nextDevice) return;
 
     stopDetection();
+    resetTorch();
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
     }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: nextDevice.deviceId } },
-      });
-      if (sessionId !== mySession) return;
+      const acquired = await acquireStream(
+        { video: { deviceId: { exact: nextDevice.deviceId } } },
+        () => sessionId === mySession
+      );
+      if (!acquired) return;
+      stream = acquired;
 
       if (videoRef.value) {
         videoRef.value.srcObject = stream;
         await videoRef.value.play();
         if (sessionId !== mySession) return;
+        torchAvailable.value = torchSupported(currentTrack());
       }
 
       startDetection(mySession);
@@ -654,6 +685,9 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     isScanning,
     error,
     detections,
+    torchAvailable,
+    torchOn,
+    toggleTorch,
     startCamera,
     stopCamera,
     switchCamera,

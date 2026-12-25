@@ -291,7 +291,7 @@
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="location.id" type="location" :name="location.name" variant="outline" />
-              <PageQRCode />
+              <PageQRCode :name="location.name" />
               <Button as-child variant="outline" class="w-9 md:w-auto">
                 <NuxtLink
                   :to="{ path: '/box-finder', query: { location: location.id } }"

@@ -811,7 +811,7 @@
                   <span class="hidden md:inline">{{ $t("box_finder.action") }}</span>
                 </NuxtLink>
               </Button>
-              <PageQRCode />
+              <PageQRCode :name="item.name" :asset-id="item.assetId" />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />
                 <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>

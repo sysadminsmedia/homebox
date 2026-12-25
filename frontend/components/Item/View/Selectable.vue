@@ -20,6 +20,7 @@
     pagination?: Pagination;
     disableSort?: boolean;
     title?: string;
+    loading?: boolean;
   }>();
 
   const emit = defineEmits<{
@@ -90,7 +91,10 @@
       </template>
     </BaseSectionHeader>
 
-    <p v-if="externalPagination && pagination!.totalSize > 0" class="mb-4 flex items-center text-base font-medium">
+    <p
+      v-if="!loading && externalPagination && pagination!.totalSize > 0"
+      class="mb-4 flex items-center text-base font-medium"
+    >
       {{ $t("items.results", { total: pagination!.totalSize }) }}
       <span class="ml-auto text-base">
         {{
@@ -108,6 +112,7 @@
       :data="items"
       :location-flat-tree="locationFlatTree"
       :external-pagination="pagination"
+      :loading="loading"
       @refresh="$emit('refresh')"
     />
   </section>

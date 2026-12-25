@@ -25,6 +25,18 @@
         <MdiCameraFlip class="mr-1.5 size-4" />
         {{ t("scanner_ar.switch_camera") }}
       </Button>
+      <Button
+        v-if="torchAvailable"
+        :variant="torchOn ? 'default' : 'outline'"
+        size="sm"
+        :aria-pressed="torchOn"
+        :aria-label="torchOn ? t('scanner.torch_off') : t('scanner.torch_on')"
+        :title="torchOn ? t('scanner.torch_off') : t('scanner.torch_on')"
+        @click="$emit('toggleTorch')"
+      >
+        <MdiFlashlight v-if="torchOn" class="size-4" />
+        <MdiFlashlightOff v-else class="size-4" />
+      </Button>
       <Button variant="outline" size="sm" @click="navigateTo('/box-finder')">
         <MdiCrosshairsGps class="mr-1.5 size-4" />
         {{ t("box_finder.title") }}
@@ -39,14 +51,19 @@
   import MdiArrowLeft from "~icons/mdi/arrow-left";
   import MdiCameraFlip from "~icons/mdi/camera-flip";
   import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
+  import MdiFlashlight from "~icons/mdi/flashlight";
+  import MdiFlashlightOff from "~icons/mdi/flashlight-off";
 
   defineProps<{
     isScanning: boolean;
+    torchAvailable: boolean;
+    torchOn: boolean;
   }>();
 
   defineEmits<{
     back: [];
     switchCamera: [];
+    toggleTorch: [];
   }>();
 
   const { t } = useI18n();
