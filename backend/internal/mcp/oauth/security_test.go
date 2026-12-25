@@ -97,6 +97,19 @@ func testRouter(t *testing.T, tune func(*RouterOptions)) (*chi.Mux, *Provider, *
 	return r, p, client
 }
 
+func TestAuthorizeRejectsUnknownScope(t *testing.T) {
+	r, _, client := testRouter(t, nil)
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {client.ClientID},
+		"redirect_uri":   {"http://127.0.0.1:9999/cb"},
+		"code_challenge": {pkceChallenge("v123")}, "code_challenge_method": {"S256"},
+		"scope": {ScopeInventoryRead + " account:delete"},
+	}
+	rec := serve(r, http.MethodGet, "/mcp/oauth/authorize?"+q.Encode(), nil)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "invalid_scope")
+}
+
 func TestSignInLinkIsBoundToTheBrowser(t *testing.T) {
 	r, _, client := testRouter(t, nil)
 	signed, binding := authorize(t, r, client.ClientID, nil)
@@ -179,7 +192,7 @@ func TestKeyedLimiterIsBounded(t *testing.T) {
 func TestRefreshChecksTheGrantSession(t *testing.T) {
 	r, p, client := testRouter(t, nil)
 	refresh := func(session string) *httptest.ResponseRecorder {
-		tok := p.issueTokens(p.clientHash(client.ClientID), "https://hb.example/mcp", session)
+		tok := p.issueTokens(p.clientHash(client.ClientID), "https://hb.example/mcp", session, []string{ScopeInventoryRead})
 		return serve(r, http.MethodPost, "/mcp/oauth/token", url.Values{
 			"grant_type": {"refresh_token"}, "client_id": {client.ClientID}, "refresh_token": {tok.RefreshToken},
 		})
