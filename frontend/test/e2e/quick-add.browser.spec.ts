@@ -180,6 +180,23 @@ test("catalogs one item after another with the camera left on", async ({ page })
   await expect(nextName(page)).toHaveText(`Next: ${base} 3`);
 });
 
+test("shows the location and number that another tab set", async ({ page }) => {
+  await startSession(page);
+  await page.getByRole("button", { name: "Session settings" }).click();
+  const elsewhere = `Other shelf ${unique()}`;
+  await makeLocation(page, elsewhere);
+  const other = await page.context().newPage();
+  await other.goto("/quick-add");
+
+  await other.getByRole("combobox", { name: "Parent Location" }).click();
+  await other.getByPlaceholder("Search Locations").fill(elsewhere);
+  await other.getByRole("option", { name: elsewhere }).click();
+  await other.getByLabel("Next number").fill("7");
+
+  await expect(page.getByRole("combobox", { name: "Parent Location" })).toContainText(elsewhere);
+  await expect(page.getByLabel("Next number")).toHaveValue("7");
+});
+
 test("works from the photo library when the camera is denied", async ({ page }) => {
   const { base } = await startSession(page, { camera: "deny" });
 

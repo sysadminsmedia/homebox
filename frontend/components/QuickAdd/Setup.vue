@@ -69,32 +69,16 @@
   import { Input } from "~/components/ui/input";
   import { Label } from "~/components/ui/label";
   import type { QuickAdd } from "~/composables/use-quick-add";
+  import { useQuickAddFields } from "~/composables/use-quick-add-fields";
   import { FOLLOW_UP_TAG } from "~/lib/quick-add/session";
   import { useTagStore } from "~/stores/tags";
-  import type { EntitySummary } from "~~/lib/api/types/data-contracts";
 
   const props = defineProps<{ quickAdd: QuickAdd }>();
   const { config, problem, nextName, locked } = props.quickAdd;
 
   const tagStore = useTagStore();
 
-  const number = ref(Number.isNaN(config.value.nextNumber) ? "" : String(config.value.nextNumber));
-  // An empty field is not zero.
-  function setNumber(value: string | number) {
-    props.quickAdd.configure({ nextNumber: String(value).trim() === "" ? Number.NaN : Number(value) });
-  }
-
-  const location = ref<EntitySummary | null>(null);
-  let chosen = false;
-  watch(location, value => {
-    if (value) chosen = true;
-    // Until something was picked, an empty selector only means the stored one is loading.
-    if (chosen) props.quickAdd.configure({ locationId: value?.id ?? "" });
-  });
-  onMounted(async () => {
-    const stored = await props.quickAdd.loadLocation();
-    if (stored && !chosen) location.value = stored;
-  });
+  const { location, number, setNumber } = useQuickAddFields(props.quickAdd);
 
   function start() {
     if (!problem.value) props.quickAdd.setActive(true);
