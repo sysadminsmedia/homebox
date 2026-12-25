@@ -15,6 +15,7 @@
   import MdiContentSaveEdit from "~icons/mdi/content-save-edit";
   import MdiDotsVertical from "~icons/mdi/dots-vertical";
   import MdiMapMarkerOutline from "~icons/mdi/map-marker-outline";
+  import MdiCrosshairsGps from "~icons/mdi/crosshairs-gps";
   import { Separator } from "@/components/ui/separator";
   import {
     DropdownMenu,
@@ -870,6 +871,12 @@
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="item.id" type="item" :name="item.name" />
+              <Button as-child variant="outline" class="w-9 md:w-auto">
+                <NuxtLink :to="{ path: '/box-finder', query: { item: item.id } }" :aria-label="$t('box_finder.action')">
+                  <MdiCrosshairsGps />
+                  <span class="hidden md:inline">{{ $t("box_finder.action") }}</span>
+                </NuxtLink>
+              </Button>
               <PageQRCode :name="item.name" :asset-id="item.assetId" />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />

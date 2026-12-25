@@ -90,6 +90,56 @@
             }
         }
     },
+    "box_finder": {
+        "back": "Back",
+        "close": "Close",
+        "enable_sound": "Tap to enable sound",
+        "retry": "Retry",
+        "switch_camera": "Switch Camera",
+        "title": "Box Finder",
+        "action": "Find box",
+        "match": {
+            "empty": "Nothing is recorded in this container.",
+            "show": "Show contents",
+            "title": "Contents: {target}"
+        },
+        "picker": {
+            "find": "Find",
+            "hint": "Pick a location, or type a Box Code or an asset ID such as 000-012 or #12.",
+            "label": "Box code, asset ID, or location name",
+            "placeholder": "e.g. BOX-12",
+            "title": "What are you looking for?"
+        },
+        "settings": {
+            "flash": "Screen flash",
+            "silent_hint": "On an iPhone the silent switch can mute these sounds.",
+            "sound": "Sound",
+            "test": "Test",
+            "title": "Feedback settings",
+            "torch": "Flashlight pulse",
+            "torch_unsupported": "This browser or camera does not let a web app control the flashlight.",
+            "vibrate": "Vibration",
+            "vibrate_unsupported": "This browser does not support vibration.",
+            "volume": "Volume"
+        },
+        "status": {
+            "found": "Found {target}!",
+            "looking_up": "Looking up the target…",
+            "lookup_failed": "Could not load the target. Scanning still matches its label.",
+            "lookup_failed_no_target": "Could not load the target.",
+            "no_target": "Choose what to look for.",
+            "not_in_inventory": "Nothing in your inventory matches. Scanning for the label text.",
+            "scanning": "{count, plural, =0 {Pan the camera across your boxes} one {Checked # other label} other {Checked # other labels}}",
+            "starting": "Starting the scanner…"
+        },
+        "target": {
+            "asset": "Asset {id}",
+            "box_code": "Box Code {code}",
+            "change": "Change",
+            "choose": "Choose target",
+            "seeking": "Looking for {target}"
+        }
+    },
     "collection": {
         "contact": {
             "description": "Shown on the login screen so that whoever finds a labelled item can return it. Anyone who can reach the login page can read this.",
@@ -1471,7 +1521,8 @@
         "search": "Search",
         "templates": "Templates",
         "label_templates": "Label Templates",
-        "value": "Value"
+        "value": "Value",
+        "box_finder": "Box Finder"
     },
     "pages": {
         "quick_add": {

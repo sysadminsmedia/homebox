@@ -1,9 +1,19 @@
-import { BarcodeDetector } from "barcode-detector";
+import { BarcodeDetector, type BarcodeFormat } from "barcode-detector";
 
 interface DetectRequest {
   type: "detect";
   frame: ImageBitmap;
   id: number;
+}
+
+/** Asks for other formats than the default QR codes. */
+interface ConfigureRequest {
+  type: "configure";
+  formats: BarcodeFormat[];
+}
+
+interface ConfiguredMessage {
+  type: "configured";
 }
 
 interface DetectResult {
@@ -15,6 +25,8 @@ interface DetectResult {
     boundingBox: { x: number; y: number; width: number; height: number };
     cornerPoints: Array<{ x: number; y: number }>;
   }>;
+  /** Set when detection threw, which is not the same as finding nothing. */
+  error?: string;
 }
 
 interface ReadyMessage {
@@ -26,8 +38,8 @@ interface ErrorMessage {
   message: string;
 }
 
-export type WorkerMessage = DetectRequest;
-export type WorkerResponse = DetectResult | ReadyMessage | ErrorMessage;
+export type WorkerMessage = DetectRequest | ConfigureRequest;
+export type WorkerResponse = DetectResult | ReadyMessage | ErrorMessage | ConfiguredMessage;
 
 let detector: BarcodeDetector | null = null;
 
@@ -57,6 +69,18 @@ async function init() {
 self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
   const msg = event.data;
 
+  if (msg.type === "configure") {
+    try {
+      detector = new BarcodeDetector({ formats: msg.formats });
+      // The WASM loads on first use; do it now so a failure is reported.
+      await detector.detect(new ImageData(1, 1));
+      self.postMessage({ type: "configured" } satisfies ConfiguredMessage);
+    } catch (e) {
+      self.postMessage({ type: "error", message: `BarcodeDetector configure failed: ${e}` } satisfies ErrorMessage);
+    }
+    return;
+  }
+
   if (msg.type === "detect") {
     if (!detector) {
       self.postMessage({ type: "result", id: msg.id, barcodes: [] } satisfies DetectResult);
@@ -80,8 +104,8 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
       }));
 
       self.postMessage({ type: "result", id: msg.id, barcodes } satisfies DetectResult);
-    } catch {
-      self.postMessage({ type: "result", id: msg.id, barcodes: [] } satisfies DetectResult);
+    } catch (e) {
+      self.postMessage({ type: "result", id: msg.id, barcodes: [], error: String(e) } satisfies DetectResult);
     } finally {
       msg.frame.close();
     }
