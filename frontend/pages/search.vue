@@ -378,12 +378,13 @@
   async function fetchAllMatching() {
     if (!fetchListedQuery) return null;
 
-    const { data, error } = await fetchListedQuery();
-    if (error) {
+    // A dropped connection rejects rather than returning an error.
+    const result = await fetchListedQuery().catch(() => null);
+    if (!result || result.error) {
       toast.error(t("items.toast.failed_search_items"));
       return null;
     }
-    return data.items;
+    return result.data.items;
   }
 
   async function search() {

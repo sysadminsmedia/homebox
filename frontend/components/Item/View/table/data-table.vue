@@ -25,7 +25,9 @@
   import CardView from "./card-view.vue";
   import DataTableControls from "./data-table-controls.vue";
   import BulkActionBar from "./bulk-action-bar.vue";
-  import { pruneSelection, type ItemTableMeta } from "~/lib/item-selection";
+  import { matchesListing, pruneSelection, type ItemTableMeta } from "~/lib/item-selection";
+  import { toast } from "~/components/ui/sonner";
+  import { useI18n } from "vue-i18n";
   import type { Pagination } from "../pagination";
   import Switch from "~/components/ui/switch/Switch.vue";
 
@@ -38,9 +40,11 @@
     externalPagination?: Pagination;
   }>();
 
-  defineEmits<{
+  const emit = defineEmits<{
     (e: "refresh"): void;
   }>();
+
+  const { t } = useI18n();
 
   const preferences = useViewPreferences();
   const defaultPageSize = preferences.value.itemsPerTablePage;
@@ -95,7 +99,10 @@
     manualPagination: !!props.externalPagination,
     // Selection follows the item, not its position, when the list changes underneath it.
     getRowId: row => row.id,
-    meta: { allMatching: () => allMatching.value } satisfies ItemTableMeta,
+    meta: {
+      allMatching: () => allMatching.value,
+      selectingAll: () => selectingAll.value,
+    } satisfies ItemTableMeta,
 
     get data() {
       return props.data;
@@ -153,7 +160,8 @@
   );
 
   const selectAll = async () => {
-    const fetchAllMatching = props.externalPagination?.fetchAllMatching;
+    const external = props.externalPagination;
+    const fetchAllMatching = external?.fetchAllMatching;
     if (!fetchAllMatching) {
       table.toggleAllRowsSelected(true);
       return;
@@ -161,12 +169,25 @@
 
     const data = props.data;
     const selection = rowSelection.value;
+    const total = external.totalSize;
     selectingAll.value = true;
-    const items = await fetchAllMatching();
-    selectingAll.value = false;
+    let items: EntitySummary[] | null;
+    try {
+      items = await fetchAllMatching();
+    } finally {
+      selectingAll.value = false;
+    }
 
     // The results or the selection changed while loading, so these may not be what the user sees.
     if (!items || data !== props.data || selection !== rowSelection.value) {
+      return;
+    }
+
+    // Someone else changed the matches since they were listed: show the new ones before acting on them.
+    if (!matchesListing(items, data, total)) {
+      toast.error(t("components.item.view.bulk_bar.results_changed"));
+      table.resetRowSelection();
+      emit("refresh");
       return;
     }
 

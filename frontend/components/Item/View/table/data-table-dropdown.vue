@@ -16,7 +16,7 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import { formatValueAsCsvField } from "~/lib/utils";
-  import { allMatchingItems, getSelectedItems, needsArchiveChange } from "~/lib/item-selection";
+  import { getSelectedItems, isSelectingAll, needsArchiveChange, spansPages } from "~/lib/item-selection";
 
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -135,7 +135,7 @@
 
   const targets = () => (props.multi ? getSelectedItems(props.table) : [props.item!]);
   const targetIds = () => targets().map(item => item.id);
-  const isAllMatching = () => !!props.multi && allMatchingItems(props.table) !== null;
+  const isMultiPage = () => !!props.multi && spansPages(props.table);
   const canSetArchived = (archived: boolean) => needsArchiveChange(targets(), archived).length > 0;
 
   const run = async (action: Promise<boolean>) => {
@@ -149,6 +149,7 @@
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <Button
+        :disabled="!!multi && isSelectingAll(table)"
         :variant="view === 'table' ? 'ghost' : 'outline'"
         class="size-8 p-0 hover:bg-primary hover:text-primary-foreground"
       >
@@ -164,7 +165,7 @@
           {{ t("components.item.view.table.dropdown.view_item") }}
         </NuxtLink>
       </DropdownMenuItem>
-      <DropdownMenuItem v-if="multi && !isAllMatching()" @click="openMultiTab(targets())">
+      <DropdownMenuItem v-if="multi && !isMultiPage()" @click="openMultiTab(targets())">
         {{ t("components.item.view.table.dropdown.view_items") }}
       </DropdownMenuItem>
       <DropdownMenuItem v-if="view === 'table'" @click="$emit('expand')">
@@ -180,9 +181,9 @@
         {{ t("components.item.view.table.dropdown.change_tags") }}
       </DropdownMenuItem>
       <!-- maintenance -->
-      <!-- one unthrottled request per entry, so not offered for every match -->
+      <!-- one unthrottled request per entry, so not offered beyond the listed page -->
       <DropdownMenuItem
-        v-if="!isAllMatching()"
+        v-if="!isMultiPage()"
         @click="
           openDialog(DialogID.EditMaintenance, {
             params: { type: 'create', itemId: multi ? targetIds() : item!.id },
@@ -201,7 +202,7 @@
         }}
       </DropdownMenuItem>
       <!-- duplicate -->
-      <DropdownMenuItem @click="run(duplicateItems(targets(), { confirmFirst: isAllMatching() }))">
+      <DropdownMenuItem @click="run(duplicateItems(targets(), { confirmFirst: isMultiPage() }))">
         {{
           multi
             ? t("components.item.view.table.dropdown.duplicate_selected")

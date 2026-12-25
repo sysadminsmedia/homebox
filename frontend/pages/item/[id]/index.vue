@@ -126,7 +126,7 @@
 
   const archiving = ref(false);
   // The edit form saves its own copy of the item, which would undo a change made behind its back.
-  const canArchive = computed(() => !route.path.endsWith("/edit"));
+  const canArchive = computed(() => !route.matched.some(record => record.path.endsWith("/edit")));
 
   async function setArchived(archived: boolean) {
     if (!item.value || archiving.value) {
@@ -135,8 +135,9 @@
 
     archiving.value = true;
     try {
-      const resp = await api.items.patch(item.value.id, { id: item.value.id, archived });
-      if (resp.error) {
+      // A dropped connection rejects rather than returning an error.
+      const resp = await api.items.patch(item.value.id, { id: item.value.id, archived }).catch(() => null);
+      if (!resp || resp.error) {
         toast.error(t(archived ? "items.toast.failed_archive_item" : "items.toast.failed_restore_item"));
         return;
       }

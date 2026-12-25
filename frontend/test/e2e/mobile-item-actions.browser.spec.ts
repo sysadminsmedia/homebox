@@ -69,6 +69,13 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
   await expect(banner).toBeHidden();
 
+  // The edit form would save over an archive made behind its back, however its URL is spelled.
+  await page.goto(`/item/${firstId}/edit/`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Archive" })).toBeHidden();
+  await page.keyboard.press("Escape");
+
   const bar = page.getByRole("region", { name: "Selected items" });
   const confirmDialog = page.getByRole("alertdialog");
   const selectAll = async () => {
@@ -84,6 +91,25 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   };
 
   await page.goto("/search?q=Widget");
+
+  // Nothing can act on the partial selection while the rest is still loading.
+  let release = () => {};
+  const held = new Promise<void>(resolve => (release = resolve));
+  const unpaged = (url: URL) => url.searchParams.get("q") === "Widget" && !url.searchParams.has("pageSize");
+  await page.route(unpaged, async route => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("checkbox", { name: "Select Card" }).first().click();
+  await bar.getByRole("button", { name: `Select all ${total} matching` }).click();
+  await expect(bar.getByRole("button", { name: "Archive" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "Delete" })).toBeDisabled();
+  release();
+  await expect(bar).toContainText(`${total} selected`);
+  await expect(bar.getByRole("button", { name: "Archive" })).toBeEnabled();
+  await page.unroute(unpaged);
+  await bar.getByRole("button", { name: "Clear selection" }).click();
+
   await selectAll();
 
   // Cancelling leaves everything alone.

@@ -4,6 +4,8 @@ import type { EntitySummary } from "./api/types/data-contracts";
 export type ItemTableMeta = {
   /** Every item matching the current query, while the user has all of them selected, including unlisted pages. */
   allMatching: () => EntitySummary[] | null;
+  /** Whether every match is still being loaded, so the selection is not yet what was asked for. */
+  selectingAll?: () => boolean;
 };
 
 export function allMatchingItems(table: Table<EntitySummary>): EntitySummary[] | null {
@@ -12,6 +14,23 @@ export function allMatchingItems(table: Table<EntitySummary>): EntitySummary[] |
 
 export function getSelectedItems(table: Table<EntitySummary>): EntitySummary[] {
   return allMatchingItems(table) ?? table.getSelectedRowModel().rows.map(row => row.original);
+}
+
+export function isSelectingAll(table: Table<EntitySummary>): boolean {
+  return (table.options.meta as ItemTableMeta | undefined)?.selectingAll?.() ?? false;
+}
+
+/** Whether the selection reaches entries the user can't see on the listed page. */
+export function spansPages(table: Table<EntitySummary>): boolean {
+  if (allMatchingItems(table) !== null) return true;
+  const listed = new Set(table.getRowModel().rows.map(row => row.id));
+  return table.getSelectedRowModel().rows.some(row => !listed.has(row.id));
+}
+
+/** Whether freshly loaded results still agree with the listed page and total. */
+export function matchesListing(results: EntitySummary[], listed: EntitySummary[], total: number): boolean {
+  const ids = new Set(results.map(item => item.id));
+  return results.length === total && listed.every(item => ids.has(item.id));
 }
 
 /** Drops selected ids that are no longer listed. Returns the same object if there are none. */

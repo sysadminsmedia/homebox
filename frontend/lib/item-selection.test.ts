@@ -4,9 +4,11 @@ import type { EntitySummary } from "./api/types/data-contracts";
 import {
   countLocations,
   getSelectedItems,
+  matchesListing,
   needsArchiveChange,
   pruneSelection,
   runSequentially,
+  spansPages,
 } from "./item-selection";
 
 const item = (id: string, archived = false, isLocation = false) =>
@@ -26,6 +28,35 @@ describe("getSelectedItems", () => {
 
   it("returns every match when all matching items are selected", () => {
     expect(getSelectedItems(table([item("a")], [item("a"), item("b")])).map(i => i.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("spansPages", () => {
+  const paged = (selected: string[], listed: string[], allMatching: EntitySummary[] | null = null) =>
+    ({
+      options: { meta: { allMatching: () => allMatching } },
+      getRowModel: () => ({ rows: listed.map(id => ({ id })) }),
+      getSelectedRowModel: () => ({ rows: selected.map(id => ({ id })) }),
+    }) as unknown as Parameters<typeof spansPages>[0];
+
+  it("is false while everything selected is on the listed page", () => {
+    expect(spansPages(paged(["a"], ["a", "b"]))).toBe(false);
+  });
+
+  it("is true for a selection reaching other pages, however they are paginated", () => {
+    expect(spansPages(paged(["a", "c"], ["a", "b"]))).toBe(true);
+    expect(spansPages(paged(["a"], ["a"], [item("a"), item("c")]))).toBe(true);
+  });
+});
+
+describe("matchesListing", () => {
+  it("accepts results that agree with the listed page and total", () => {
+    expect(matchesListing([item("a"), item("b")], [item("a")], 2)).toBe(true);
+  });
+
+  it("rejects results that lost a listed entry or changed in number", () => {
+    expect(matchesListing([item("b"), item("c")], [item("a")], 2)).toBe(false);
+    expect(matchesListing([item("a"), item("b"), item("c")], [item("a")], 2)).toBe(false);
   });
 });
 

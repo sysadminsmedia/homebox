@@ -43,6 +43,9 @@
     }
   };
 
+  // Until every match is loaded, an action would only reach part of what was asked for.
+  const blocked = computed(() => busy.value || props.selectingAll);
+
   const actionClass = "h-auto min-h-11 flex-1 basis-0 flex-col gap-1 whitespace-normal px-1 py-1 text-xs";
 </script>
 
@@ -90,11 +93,11 @@
           </Button>
         </div>
         <div class="mt-1 flex gap-1">
-          <Button variant="outline" :class="actionClass" :disabled="busy" @click="changeLocation(selected, done)">
+          <Button variant="outline" :class="actionClass" :disabled="blocked" @click="changeLocation(selected, done)">
             <MdiMapMarkerOutline class="size-4" />
             {{ t("components.item.view.bulk_bar.move") }}
           </Button>
-          <Button variant="outline" :class="actionClass" :disabled="busy" @click="changeTags(selected, done)">
+          <Button variant="outline" :class="actionClass" :disabled="blocked" @click="changeTags(selected, done)">
             <MdiTagOutline class="size-4" />
             {{ t("components.item.view.bulk_bar.tag") }}
           </Button>
@@ -102,7 +105,7 @@
             v-if="canArchive"
             variant="outline"
             :class="actionClass"
-            :disabled="busy"
+            :disabled="blocked"
             @click="run(setArchived(selected, true))"
           >
             <MdiArchive class="size-4" />
@@ -112,13 +115,13 @@
             v-if="canRestore"
             variant="outline"
             :class="actionClass"
-            :disabled="busy"
+            :disabled="blocked"
             @click="run(setArchived(selected, false))"
           >
             <MdiArchiveArrowUp class="size-4" />
             {{ t("components.item.view.bulk_bar.restore") }}
           </Button>
-          <Button variant="destructive" :class="actionClass" :disabled="busy" @click="run(deleteItems(selected))">
+          <Button variant="destructive" :class="actionClass" :disabled="blocked" @click="run(deleteItems(selected))">
             <MdiDelete class="size-4" />
             {{ t("global.delete") }}
           </Button>
