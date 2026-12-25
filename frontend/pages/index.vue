@@ -534,6 +534,7 @@
     stopConditionalUI();
     authCommitInFlight.value = true;
     passkeyLoading.value = true;
+    let succeeded = false;
     try {
       const beginRes = await api.passkeyLoginBegin();
       if (beginRes.error || !beginRes.data) {
@@ -546,6 +547,7 @@
         toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
         return;
       }
+      succeeded = true;
       await handleLoginSuccess();
     } catch (err) {
       if (!isPasskeyCancelled(err)) {
@@ -554,7 +556,7 @@
     } finally {
       passkeyLoading.value = false;
       authCommitInFlight.value = false;
-      if (pageMode.value === "login" && !registerForm.value) {
+      if (!succeeded && pageMode.value === "login" && !registerForm.value) {
         void startConditionalUI();
       }
     }

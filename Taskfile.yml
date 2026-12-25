@@ -293,7 +293,7 @@ tasks:
     env:
       HBOX_DEMO: "false"
       HBOX_DATABASE_DRIVER: sqlite3
-      HBOX_DATABASE_SQLITE_PATH: .data/passkeys-e2e.db?_pragma=busy_timeout=1000&_pragma=journal_mode=WAL&_fk=1&_time_format=sqlite
+      HBOX_DATABASE_SQLITE_PATH: ../.data/passkeys-e2e.db?_pragma=busy_timeout=1000&_pragma=journal_mode=WAL&_fk=1&_time_format=sqlite
       HBOX_OPTIONS_ALLOW_REGISTRATION: "true"
       HBOX_OPTIONS_ALLOW_LOCAL_LOGIN: "true"
       HBOX_AUTH_PASSKEYS_ENABLED: "true"

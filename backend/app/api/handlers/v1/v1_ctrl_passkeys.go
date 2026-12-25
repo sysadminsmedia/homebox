@@ -44,13 +44,13 @@ type (
 	PasskeyRegisterFinishRequest struct {
 		ChallengeID string          `json:"challengeId"`
 		Name        string          `json:"name"`
-		Credential  json.RawMessage `json:"credential" swaggertype:"object"`
+		Credential  json.RawMessage `json:"credential"  swaggertype:"object"`
 	}
 
 	PasskeyLoginFinishRequest struct {
 		ChallengeID  string          `json:"challengeId"`
 		StayLoggedIn bool            `json:"stayLoggedIn"`
-		Credential   json.RawMessage `json:"credential" swaggertype:"object"`
+		Credential   json.RawMessage `json:"credential"   swaggertype:"object"`
 	}
 )
 
@@ -288,6 +288,12 @@ func (ctrl *V1Controller) HandlePasskeyRegisterFinish() errchain.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		if ctrl.isDemo {
 			return validate.NewRequestError(nil, http.StatusForbidden)
+		}
+		if !ctrl.svc.Passkeys.Enabled() {
+			return mapPasskeyError(w, services.ErrPasskeysDisabled)
+		}
+		if !ctrl.svc.Passkeys.Initialized() {
+			return mapPasskeyError(w, services.ErrPasskeysUninit)
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxPasskeyFinishBody)
 

@@ -506,13 +506,12 @@ func (r *PasskeyRepository) CreateChallenge(
 			if cErr == nil {
 				committed = true
 			}
-			_ = conn.Close()
 			return cErr
 		}
 		rollback = func() {
+			defer func() { _ = conn.Close() }()
 			if !committed {
 				_, _ = conn.ExecContext(context.WithoutCancel(ctx), `ROLLBACK`)
-				_ = conn.Close()
 			}
 		}
 	}
