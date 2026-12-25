@@ -1,4 +1,6 @@
 import { BaseAPI, route } from "../base";
+import type { PasskeyChallengeResponse } from "../public";
+import type { SerializedRegistrationCredential } from "../../webauthn";
 import type {
   APIKeyCreate,
   APIKeyCreatedOut,
@@ -10,6 +12,18 @@ import type {
   WorkloadIdentityConfigOut,
 } from "../types/data-contracts";
 import type { Result } from "../types/non-generated";
+
+export type PasskeyOut = {
+  id: string;
+  userId: string;
+  name: string;
+  backupEligible: boolean;
+  backupState: boolean;
+  cloneWarning: boolean;
+  attachment: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
 
 /** Response from starting an SSO link: the provider URL to navigate to. */
 export type OIDCLinkStartOut = { authUrl: string };
@@ -111,5 +125,30 @@ export class UserApi extends BaseAPI {
 
   public deleteFederatedCredential(id: string) {
     return this.http.delete<void>({ url: route(`/users/self/federated-credentials/${id}`) });
+  }
+
+  public listPasskeys() {
+    return this.http.get<PasskeyOut[]>({ url: route("/users/self/passkeys") });
+  }
+
+  public passkeyRegisterBegin() {
+    return this.http.post<object, PasskeyChallengeResponse>({
+      url: route("/users/self/passkeys/register/begin"),
+      body: {},
+    });
+  }
+
+  public passkeyRegisterFinish(challengeId: string, name: string, credential: SerializedRegistrationCredential) {
+    return this.http.post<
+      { challengeId: string; name: string; credential: SerializedRegistrationCredential },
+      PasskeyOut
+    >({
+      url: route("/users/self/passkeys/register/finish"),
+      body: { challengeId, name, credential },
+    });
+  }
+
+  public deletePasskey(id: string) {
+    return this.http.delete<void>({ url: route(`/users/self/passkeys/${id}`) });
   }
 }

@@ -25,6 +25,7 @@
   import DetailsSection from "@/components/global/DetailsSection/DetailsSection.vue";
   import DateTime from "@/components/global/DateTime.vue";
   import ProfileWorkloadIdentity from "~/components/Profile/WorkloadIdentity.vue";
+  import ProfilePasskeys from "~/components/Profile/Passkeys.vue";
   import PasswordScore from "~/components/global/PasswordScore.vue";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
   import type { APIKeyOut } from "~~/lib/api/types/data-contracts";
@@ -567,6 +568,8 @@
           </div>
         </div>
       </BaseCard>
+
+      <ProfilePasskeys />
 
       <ProfileWorkloadIdentity />
 

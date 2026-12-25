@@ -287,6 +287,29 @@ tasks:
       - curl -fsS -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:7745/api/v1/status
       - TEST_SHUTDOWN_API_SERVER=true E2E_BASE_URL=http://localhost:7745 pnpm exec playwright test -c ./test/playwright.config.ts {{ .CLI_ARGS }}
 
+  test:e2e:passkeys:
+    desc: Runs Chromium WebAuthn/passkey and MCP OAuth E2E tests against a dedicated non-demo server
+    dir: frontend
+    env:
+      HBOX_DEMO: "false"
+      HBOX_OPTIONS_ALLOW_REGISTRATION: "true"
+      HBOX_OPTIONS_ALLOW_LOCAL_LOGIN: "true"
+      HBOX_AUTH_PASSKEYS_ENABLED: "true"
+      HBOX_AUTH_PASSKEYS_RP_ID: localhost
+      HBOX_AUTH_PASSKEYS_RP_ORIGINS: http://localhost:7745
+      HBOX_MCP_ENABLED: "true"
+      E2E_PASSKEYS: "true"
+    cmds:
+      - pnpm exec playwright install chromium
+      - pnpm install --frozen-lockfile
+      - pnpm run build
+      - cp -r ./.output/public ../backend/app/api/static/
+      - cd ../backend && go build -o ../build/homebox-passkeys-e2e ./app/api
+      - ../build/homebox-passkeys-e2e &
+      - curl -fsS -o /dev/null --retry 90 --retry-delay 2 --retry-connrefused http://localhost:7745/api/v1/status
+      - E2E_BASE_URL=http://localhost:7745 pnpm exec playwright test -c ./test/playwright.config.ts --project=chromium passkeys.browser.spec.ts {{ .CLI_ARGS }}
+      - defer: pkill -SIGTERM -f homebox-passkeys-e2e || true
+
   pr:
     desc: Runs all tasks required for a PR
     cmds:
