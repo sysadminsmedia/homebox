@@ -228,8 +228,14 @@ func (s *IOSheet) Read(data io.Reader) error {
 // CSV HB.location path for item: its explicit location override when valid,
 // otherwise its nearest location ancestor along the parent chain (ignoring
 // intermediate items' overrides). Falls back to the first missing parent ID if
-// entitiesByID is a partial slice.
-func resolvePhysicalLocationID(entitiesByID map[uuid.UUID]repo.EntityOut, item repo.EntityOut) uuid.UUID {
+// entitiesByID is a partial slice. inheritedMemo caches nearest-location-
+// ancestor results per entity ID so deep acyclic chains run in O(N) total work.
+func resolvePhysicalLocationID(
+	ctx context.Context,
+	entitiesByID map[uuid.UUID]repo.EntityOut,
+	item repo.EntityOut,
+	inheritedMemo map[uuid.UUID]uuid.UUID,
+) (uuid.UUID, error) {
 	var overrideID uuid.UUID
 	switch {
 	case item.EntitySummary.Location != nil:
@@ -239,24 +245,48 @@ func resolvePhysicalLocationID(entitiesByID map[uuid.UUID]repo.EntityOut, item r
 	}
 	if overrideID != uuid.Nil {
 		if loc, ok := entitiesByID[overrideID]; ok && loc.EntityType != nil && loc.EntityType.IsLocation {
-			return loc.ID
+			return loc.ID, nil
 		}
 	}
 
+	if cached, ok := inheritedMemo[item.ID]; ok {
+		return cached, nil
+	}
+
+	var path []uuid.UUID
+	cachePath := func(res uuid.UUID) uuid.UUID {
+		for _, id := range path {
+			inheritedMemo[id] = res
+		}
+		return res
+	}
+
 	seen := map[uuid.UUID]bool{item.ID: true}
+	path = append(path, item.ID)
 	cur := item
-	for cur.Parent != nil && !seen[cur.Parent.ID] {
-		parent, ok := entitiesByID[cur.Parent.ID]
+	for cur.Parent != nil {
+		if err := ctx.Err(); err != nil {
+			return uuid.Nil, err
+		}
+		parentID := cur.Parent.ID
+		if seen[parentID] {
+			return cachePath(uuid.Nil), nil
+		}
+		parent, ok := entitiesByID[parentID]
 		if !ok {
-			return cur.Parent.ID
+			return cachePath(parentID), nil
 		}
 		if parent.EntityType != nil && parent.EntityType.IsLocation {
-			return parent.ID
+			return cachePath(parent.ID), nil
 		}
-		seen[parent.ID] = true
+		if cached, ok := inheritedMemo[parentID]; ok {
+			return cachePath(cached), nil
+		}
+		seen[parentID] = true
+		path = append(path, parentID)
 		cur = parent
 	}
-	return uuid.Nil
+	return cachePath(uuid.Nil), nil
 }
 
 // ReadItems writes the sheet to a writer.
@@ -268,6 +298,7 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 	entitiesByID := lo.SliceToMap(entities, func(item repo.EntityOut) (uuid.UUID, repo.EntityOut) {
 		return item.ID, item
 	})
+	inheritedMemo := make(map[uuid.UUID]uuid.UUID, len(entities))
 	pathCache := map[uuid.UUID]LocationString{}
 
 	for i := range entities {
@@ -280,7 +311,11 @@ func (s *IOSheet) ReadItems(ctx context.Context, entities []repo.EntityOut, gid 
 				parentImportRef = parent.ImportRef
 			}
 		}
-		if locationID := resolvePhysicalLocationID(entitiesByID, item); locationID != uuid.Nil {
+		locationID, err := resolvePhysicalLocationID(ctx, entitiesByID, item, inheritedMemo)
+		if err != nil {
+			return err
+		}
+		if locationID != uuid.Nil {
 			if cached, ok := pathCache[locationID]; ok {
 				locString = cached
 			} else {
