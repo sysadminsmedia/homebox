@@ -32,6 +32,26 @@ type RegionProvider interface {
 	Regions(context.Context, []byte) ([]Region, error)
 }
 
+// GroundedRegionProvider optionally supports language-conditioned detection.
+// The prompt is the sanitized inventory object's identity, never the user query.
+type GroundedRegionProvider interface {
+	RegionsForIdentity(context.Context, []byte, string) ([]Region, error)
+}
+type identityRegions struct {
+	provider GroundedRegionProvider
+	identity string
+}
+
+func (p identityRegions) Regions(ctx context.Context, data []byte) ([]Region, error) {
+	return p.provider.RegionsForIdentity(ctx, data, p.identity)
+}
+func WithIdentityRegions(provider RegionProvider, identity string) RegionProvider {
+	if p, ok := provider.(GroundedRegionProvider); ok && identity != "" {
+		return identityRegions{p, identity}
+	}
+	return provider
+}
+
 func decodeBoundedImage(data []byte) (image.Image, error) {
 	if len(data) == 0 || len(data) > MaxImageBytes {
 		return nil, fmt.Errorf("invalid image size")

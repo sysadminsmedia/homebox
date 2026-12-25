@@ -26,6 +26,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/attachment"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/search"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search/embed"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 	"github.com/sysadminsmedia/homebox/backend/internal/web/mid"
 )
@@ -33,6 +34,7 @@ import (
 const testImageModelPath = "/image"
 const testImageSearchPath = "/entities/search/image"
 const testImageModelKey = "model"
+const testEmbeddingKey = "embedding"
 
 func testImage(t *testing.T, c color.Color) []byte {
 	im := image.NewRGBA(image.Rect(0, 0, 32, 32))
@@ -87,10 +89,10 @@ func TestExperimentalImageSearchAPI(t *testing.T) {
 				vector = []float32{1, 0}
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", "embedding": vector})
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", testEmbeddingKey: vector})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, Hybrid: true, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	storageDir, err := os.MkdirTemp(os.TempDir(), "homebox-image-search-")
@@ -193,10 +195,10 @@ func TestRecommendedJointTextWarmupAPI(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", "embedding": []float32{1, 0}})
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "shared-mock", testEmbeddingKey: []float32{1, 0}})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "recommended", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: 100 * time.Millisecond, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ExperimentalStrategy: "recommended", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "shared-mock", ImageDimensions: 2, QueryTimeout: 100 * time.Millisecond, IndexTimeout: 5 * time.Second, Hybrid: true, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	dir := t.TempDir()
@@ -248,10 +250,10 @@ func testVisualWarmup(t *testing.T, uploaded bool) {
 			}
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "upload-mock", "embedding": []float32{1, 0}})
+		_ = json.NewEncoder(w).Encode(map[string]any{testImageModelKey: "upload-mock", testEmbeddingKey: []float32{1, 0}})
 	}))
 	defer mock.Close()
-	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: "openai", BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
+	engine, err := search.NewEmbeddingEngine(config.EmbeddingConf{Provider: embed.ProviderOpenAI, BaseURL: mock.URL, Experimental: true, ImageSearch: true, ImageCrossModal: true, ImageSemanticWeight: 1, ImageTextMinScore: .25, ImageEndpoint: mock.URL + testImageModelPath, ImageModel: "upload-mock", ImageDimensions: 2, QueryTimeout: 200 * time.Millisecond, IndexTimeout: 5 * time.Second, MinScore: -1}, o.a.db, nil)
 	require.NoError(t, err)
 	defer func() { _ = engine.Close() }()
 	dir, err := os.MkdirTemp(os.TempDir(), "homebox-upload-warmup-")

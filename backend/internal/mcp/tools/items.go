@@ -24,7 +24,7 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 			Write:       false,
 			UI:          &ToolUIMeta{ResourceURI: "ui://homebox/inventory-explorer.html"},
 			InputSchema: schemaObj(map[string]any{
-				"q":                propStr("Search query text"),
+				"q":                propStr("Search query text; prefix asset ID with # for exact lookup"),
 				keyIsLocation:      propBool("List locations (true) instead of items. Defaults to items only."),
 				"parentIds":        propStrArray("Filter by parent location UUIDs", 0),
 				keyTagIDs:          propStrArray("Filter by tag UUIDs", 0),
@@ -52,6 +52,12 @@ func itemTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool regist
 				}
 				if s, ok := getString(args, "q"); ok {
 					q.Search = s
+					if strings.HasPrefix(s, "#") {
+						if aid, valid := repo.ParseAssetID(strings.TrimPrefix(s, "#")); valid && !aid.Nil() {
+							q.Search = ""
+							q.AssetID = aid
+						}
+					}
 				}
 				if s, ok := getString(args, "sortBy"); ok {
 					q.SortBy = s

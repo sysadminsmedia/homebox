@@ -65,6 +65,9 @@ type EmbeddingEngine struct {
 	hybrid              bool
 	experimental        bool
 	recommended         bool
+	robust              bool
+	groundedFingerprint string
+	robustReranker      *rerankClient
 	lexicalWeight       float64
 	semanticWeight      float64
 	identityWeight      float64
@@ -155,22 +158,25 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &EmbeddingEngine{
-		provider:        prov,
-		db:              db,
-		dialect:         db.Dialect(),
-		fallback:        NewDatabaseEngine(db),
-		maxHits:         maxHits,
-		minScore:        minScore,
-		hybrid:          cfg.Hybrid,
-		experimental:    cfg.Experimental,
-		recommended:     cfg.RecommendedSearch(),
-		lexicalWeight:   cfg.LexicalWeight,
-		semanticWeight:  cfg.SemanticWeight,
-		identityWeight:  cfg.IdentityWeight,
-		rerankWeight:    cfg.RerankWeight,
-		imageSearch:     cfg.ImageSearch,
-		imageCrossModal: cfg.ImageCrossModal,
-		imageJoint:      cfg.ImageJoint, imageJointWeight: cfg.ImageJointWeight,
+		provider:            prov,
+		db:                  db,
+		dialect:             db.Dialect(),
+		fallback:            NewDatabaseEngine(db),
+		maxHits:             maxHits,
+		minScore:            minScore,
+		hybrid:              cfg.Hybrid,
+		experimental:        cfg.Experimental,
+		recommended:         cfg.RecommendedSearch(),
+		robust:              cfg.RobustSearch(),
+		groundedFingerprint: groundedConfigFingerprint(cfg),
+		robustReranker:      newRerankClient(cfg),
+		lexicalWeight:       cfg.LexicalWeight,
+		semanticWeight:      cfg.SemanticWeight,
+		identityWeight:      cfg.IdentityWeight,
+		rerankWeight:        cfg.RerankWeight,
+		imageSearch:         cfg.ImageSearch,
+		imageCrossModal:     cfg.ImageCrossModal,
+		imageJoint:          cfg.ImageJoint, imageJointWeight: cfg.ImageJointWeight,
 		imageSemanticWeight: cfg.ImageSemanticWeight,
 		imageTextMinScore:   cfg.ImageTextMinScore,
 		queryTimeout:        queryTimeout,

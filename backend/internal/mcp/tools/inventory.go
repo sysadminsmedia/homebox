@@ -347,7 +347,8 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 			Write:       false,
 			Annotations: &ToolAnnotations{ReadOnly: true, Idempotent: true},
 			InputSchema: schemaObj(map[string]any{
-				"q":                          propStr("Optional free-text search matching name, description, notes, manufacturer, modelNumber, serialNumber, assetId, or custom fields"),
+				"q":                          propStr("Optional text search; use #assetId for exact lookup"),
+				"searchMode":                 propEnum("Text matching policy; relevance uses experimental embedding ranking, lexical preserves literal substring matching (robust strategy defaults to relevance)", "lexical", "relevance"),
 				keyIsLocation:                propBool("Filter by locations (true) or items (false); omit for both"),
 				"parentIds":                  propStrArray("Filter by location/parent UUIDs", 0),
 				"includeDescendantLocations": propBool("Include entities under descendant locations of parentIds (default true)"),
@@ -382,7 +383,7 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				},
 				"view":           propEnum("Response detail level: summary (default, lightweight) or full", "summary", "full"),
 				"selectFields":   propStrArray("Optional whitelist of keys to include per returned record", 0),
-				"sortBy":         propEnum("Sort field (id is always used as deterministic tie-breaker)", keyUpdatedAt, "createdAt", "name", "assetId", keyPurchasePrice, keyEstimatedMarketValue, "id"),
+				"sortBy":         propEnum("Sort field (id is always used as deterministic tie-breaker)", keyUpdatedAt, "createdAt", "name", "assetId", keyPurchasePrice, keyEstimatedMarketValue, "id", "relevance"),
 				"orderDirection": propEnum("Sort direction", "asc", "desc"),
 				"page":           propInt("Page number (1-based)", intPtr(1), nil),
 				"pageSize":       propInt("Records per page (default 50, max 500)", intPtr(1), intPtr(500)),
@@ -444,6 +445,16 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				isLocPtr := getBoolPtr(args, keyIsLocation)
 				searchQ, _ := getString(args, "q")
 				searchLower := strings.ToLower(strings.TrimSpace(searchQ))
+				searchMode, _ := getString(args, "searchMode")
+				relevance := searchMode == "relevance" || (searchMode == "" && env.Repos.Entities.RobustSearchEnabled())
+				assetID, assetLookup := repo.AssetID(0), false
+				if strings.HasPrefix(searchLower, "#") {
+					assetID, assetLookup = repo.ParseAssetID(strings.TrimPrefix(searchLower, "#"))
+					assetLookup = assetLookup && !assetID.Nil()
+				}
+				if assetLookup || searchLower == "" {
+					relevance = false
+				}
 				missingFields := getStringSlice(args, "missingFields")
 				valStatus, _ := getString(args, "valuationStatus")
 				view, _ := getString(args, "view")
@@ -455,6 +466,16 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 				sortBy, _ := getString(args, "sortBy")
 				if sortBy == "" {
 					sortBy = "name"
+					if relevance {
+						sortBy = "relevance"
+					}
+				}
+				if sortBy == "relevance" && !relevance {
+					if assetLookup {
+						sortBy = "name"
+					} else {
+						return nil, NewStructuredError(errCodeValidation, "relevance sort requires a nonempty relevance query")
+					}
 				}
 				orderDir, _ := getString(args, "orderDirection")
 				if orderDir == "" {
@@ -527,14 +548,19 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					}
 					if len(parentIDs) > 0 {
 						hit := false
-						if includeDescLoc {
+						switch {
+						case includeDescLoc:
 							for _, pid := range parentIDs {
 								if isUnder(byID, e, pid) {
 									hit = true
 									break
 								}
 							}
-						} else if e.Parent != nil && parentSet[e.Parent.ID] {
+						case relevance:
+							if loc := effectiveLocation(byID, e); loc != nil && parentSet[loc.ID] {
+								hit = true
+							}
+						case e.Parent != nil && parentSet[e.Parent.ID]:
 							hit = true
 						}
 						if !hit {
@@ -608,7 +634,10 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 							continue
 						}
 					}
-					if searchLower != "" {
+					if assetLookup && e.AssetID != assetID {
+						continue
+					}
+					if searchLower != "" && !relevance && !assetLookup {
 						haystack := strings.ToLower(strings.Join([]string{
 							e.Name, e.Description, e.Notes, e.Manufacturer, e.ModelNumber, e.SerialNumber, e.AssetID.String(),
 						}, " "))
@@ -628,9 +657,26 @@ func inventoryTools(env *Env) []ToolDef { //nolint:gocyclo // declarative tool r
 					matched = append(matched, e)
 				}
 
+				rank := map[uuid.UUID]int{}
+				if relevance {
+					ids := make([]uuid.UUID, 0, len(matched))
+					for _, e := range matched {
+						ids = append(ids, e.ID)
+					}
+					ranked, err := env.Repos.Entities.RankInventoryCandidates(ctx, sc.GID, searchQ, ids)
+					if err != nil {
+						return nil, err
+					}
+					for j, id := range ranked {
+						rank[id] = j
+					}
+					matched = slices.DeleteFunc(matched, func(e repo.EntityOut) bool { _, ok := rank[e.ID]; return !ok })
+				}
 				slices.SortFunc(matched, func(a, b repo.EntityOut) int {
 					var c int
 					switch sortBy {
+					case "relevance":
+						c = cmp.Compare(rank[a.ID], rank[b.ID])
 					case keyUpdatedAt:
 						c = a.UpdatedAt.Compare(b.UpdatedAt)
 					case "createdAt":

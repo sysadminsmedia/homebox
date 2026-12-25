@@ -1,0 +1,257 @@
+package search
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/attachment"
+	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
+)
+
+// Synthetic, deliberately adversarial dense ranks. These regressions do not
+// require remote models, credentials, or a user's actual inventory.
+func TestRobustNaturalLanguageRegressions(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	lt, err := db.EntityType.Create().SetName("Room").SetIsLocation(true).SetGroup(g).Save(ctx)
+	require.NoError(t, err)
+	location := func(name string, parent *ent.Entity) *ent.Entity {
+		c := db.Entity.Create().SetName(name).SetGroup(g).SetEntityType(lt)
+		if parent != nil {
+			c.SetParent(parent)
+		}
+		r, err := c.Save(ctx)
+		require.NoError(t, err)
+		return r
+	}
+	root := location("Test Home", nil)
+	dining := location("Dining Room", root)
+	table := location("Dining Table", dining)
+	garage := location("Garage", root)
+	item := func(name, desc, model, brand string, loc *ent.Entity) *ent.Entity {
+		c := db.Entity.Create().SetName(name).SetDescription(desc).SetModelNumber(model).SetManufacturer(brand).SetGroup(g).SetEntityType(et)
+		if loc != nil {
+			c.SetParent(loc)
+		}
+		r, err := c.Save(ctx)
+		require.NoError(t, err)
+		return r
+	}
+	television := item("Acme 77-inch OLED TV", "A large television", "TV77X", "Acme", dining)
+	_, err = db.Entity.UpdateOneID(television.ID).SetAssetID(321).Save(ctx)
+	require.NoError(t, err)
+	box := item("Acme 50-inch TV Empty Carton", "television packaging", "BOX50", "Acme", garage)
+	streamer := item("TV Streaming Player", "watch movies on a large television", "", "", dining)
+	smallTV := item("Acme 50-inch TV", "small television", "TV50X", "Acme", garage)
+	power := item("Cordless Drill", "electric motor and tool battery", "", "", garage)
+	manual := item("Manual Hex Screwdriver Set", "hand tools", "", "", garage)
+	yard := item("Battery Charger", "charger for cordless power tool", "", "", garage)
+	cam := item("Dual USB Camera Battery Charger", "charges camera batteries", "", "", table)
+	cable := item("Ethernet Cable", "network cable", "", "", table)
+	otherCable := item("USB Cable", "cable", "", "", garage)
+	adapter := item("AC Power Cord", "cable", "", "", table)
+	_, err = db.Entity.UpdateOneID(adapter.ID).SetParent(streamer).SetLocation(table).Save(ctx)
+	require.NoError(t, err)
+	cases := item("Red Modular Tool Cases", "stackable toolbox", "", "", garage)
+	truck := item("Red Hand Truck", "shop storage equipment", "", "", garage)
+	nas := item("Network Storage Server", "network attached storage", "", "", garage)
+	switchDevice := item("Network Switch", "small network device used with storage", "", "", garage)
+	white := item("White Compact Camera", "fixed lens", "", "", dining)
+	black := item("Black Compact Camera", "fixed lens", "", "", dining)
+	otherGroup, otherET := newTestFixture(t, db)
+	cross, err := db.Entity.Create().SetName("Acme 77-inch OLED TV").SetGroup(otherGroup).SetEntityType(otherET).Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "robust-test", dims: 2, maxBatch: 16, minScore: .3, vecFor: func(s string) []float32 {
+		if strings.Contains(s, "xyzqv") {
+			return []float32{0, 1}
+		}
+		return []float32{1, 0}
+	}}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", SemanticWeight: 2, LexicalWeight: 1.2, MinScore: -1, MaxHits: 100}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	ask := func(q string) []uuid.UUID {
+		t.Helper()
+		_, ids, err := e.RankEligible(ctx, g.ID, q, nil)
+		require.NoError(t, err, q)
+		require.NotContains(t, ids, cross.ID)
+		return ids
+	}
+	for _, tc := range []struct {
+		query    string
+		top      uuid.UUID
+		excluded []uuid.UUID
+	}{
+		{"large TV", television.ID, []uuid.UUID{box.ID, streamer.ID}},
+		{"television over 65 inches", television.ID, []uuid.UUID{smallTV.ID, box.ID}},
+		{"power tools", power.ID, []uuid.UUID{manual.ID, yard.ID}},
+		{"camera battery charger", cam.ID, []uuid.UUID{yard.ID}},
+		{"red stackable tool cases", cases.ID, []uuid.UUID{truck.ID}},
+		{"small computer for network storage", nas.ID, []uuid.UUID{switchDevice.ID}},
+		{"camera not black", white.ID, []uuid.UUID{black.ID}},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			ids := ask(tc.query)
+			require.NotEmpty(t, ids)
+			require.Equal(t, tc.top, ids[0])
+			for _, id := range tc.excluded {
+				require.NotContains(t, ids, id)
+			}
+		})
+	}
+	ids := ask("cables in the dining room")
+	require.Contains(t, ids, cable.ID)
+	require.Contains(t, ids, adapter.ID)
+	require.NotContains(t, ids, otherCable.ID)
+	require.Equal(t, []uuid.UUID{television.ID}, ask("Acme TV77X"))
+	calls := prov.queryCalls
+	require.Equal(t, []uuid.UUID{television.ID}, ask("000-321"))
+	require.Equal(t, calls, prov.queryCalls, "asset lookup stays local")
+	require.Empty(t, ask("xyzqv nonexistent"))
+	_, ids, err = e.RankEligible(ctx, g.ID, "large TV", []uuid.UUID{smallTV.ID, cross.ID})
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{smallTV.ID}, ids)
+	// Strong constraints cannot cause an excluded/other-tenant item to enter.
+	_, ids, err = e.RankEligible(ctx, g.ID, "cables in the dining room", []uuid.UUID{otherCable.ID})
+	require.NoError(t, err)
+	require.Empty(t, ids)
+}
+
+func TestGroundedRegionIgnoresUnrelatedCrop(t *testing.T) {
+	// The central target and incidental background object are orthogonal.
+	// Grounding always selects the target before the user's query exists.
+	idx, ok := groundedRegion([]float32{1, 0}, [][]float32{{.5, .5}, {0, 1}, {1, 0}}, .25)
+	require.True(t, ok)
+	require.Equal(t, 2, idx)
+	_, ok = groundedRegion([]float32{1, 0}, [][]float32{{0, 1}}, .25)
+	require.False(t, ok)
+}
+
+func TestGroundedVectorPersistenceAndCascade(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	item, err := db.Entity.Create().SetName("Target").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	photo, err := db.Attachment.Create().SetEntity(item).SetType(attachment.TypePhoto).SetTitle("photo").SetPath("fixture").SetMimeType("image/png").Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .3}
+	cfg := config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", ImageSearch: true}
+	e := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
+	key := e.groundedKey(item.ID, photo.ID, "fixture", "Name: Target")
+	require.NoError(t, e.persistGrounded(ctx, g.ID, item.ID, photo.ID, key, []float32{1, 0}))
+	require.NoError(t, e.Close())
+	// New engine proves this is persistent, not an in-memory cache hit.
+	e2 := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
+	t.Cleanup(func() { _ = e2.Close() })
+	vec, ok, err := e2.persistedGrounded(ctx, g.ID, key)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, []float32{1, 0}, vec)
+	_, ok, err = e2.persistedGrounded(ctx, uuid.New(), key)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.NoError(t, db.Attachment.DeleteOne(photo).Exec(ctx))
+	// Verify cascade directly in the DB; a cached row can never be selected
+	// by subsequent group-scoped attachment enumeration after deletion.
+	var count int
+	require.NoError(t, db.Sql().QueryRowContext(ctx, "SELECT COUNT(*) FROM grounded_photo_vectors").Scan(&count))
+	require.Zero(t, count)
+}
+
+func TestOptionalRerankerRejectsInvalidAndSupportsAbstention(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	var invalid atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Query     string
+			Documents []string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Query != "test query" || len(body.Documents) != 2 {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		out := `{"results":[{"index":1,"relevance_score":0.9},{"index":0,"relevance_score":0.1}]}`
+		if invalid.Load() {
+			out = `{"results":[{"index":1,"relevance_score":0.9},{"index":1,"relevance_score":0.5}]}`
+		}
+		_, _ = w.Write([]byte(out))
+	}))
+	defer server.Close()
+	c := newRerankClient(config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", RobustRerankEndpoint: server.URL, RobustRerankModel: "test", RobustRerankMinScore: .5, QueryTimeout: time.Second})
+	require.NotNil(t, c)
+	docs := map[uuid.UUID]experimentalDoc{a: {identity: "Unrelated"}, b: {identity: "Target"}}
+	ids, err := c.rank(context.Background(), "test query", []uuid.UUID{a, b}, docs)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{b}, ids)
+	invalid.Store(true)
+	_, err = c.rank(context.Background(), "test query", []uuid.UUID{a, b}, docs)
+	require.Error(t, err)
+}
+
+type groundedMockProvider struct{ calls int }
+
+func (p *groundedMockProvider) EmbedText(context.Context, string) ([]float32, error) {
+	p.calls++
+	return []float32{1, 0}, nil
+}
+func (p *groundedMockProvider) EmbedImage(context.Context, []byte) ([]float32, error) {
+	p.calls++
+	return []float32{1, 0}, nil
+}
+func (p *groundedMockProvider) EmbedJoint(context.Context, string, []byte) ([]float32, error) {
+	p.calls++
+	return []float32{0, 1}, nil
+}
+
+func TestGroundedColdReadNeverCallsProvider(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	item, err := db.Entity.Create().SetName("Target Object").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	photo, err := db.Attachment.Create().SetEntity(item).SetType(attachment.TypePhoto).SetTitle("image").SetPath("fixture-image").SetMimeType("image/png").Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "test", dims: 2, maxBatch: 4, minScore: .3}
+	cfg := config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "robust", ImageSearch: true, ImageCrossModal: true, ImageJoint: true, ImageJointWeight: 1, ImageTextMinScore: .25}
+	e := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
+	mock := &groundedMockProvider{}
+	e.imageProvider = mock
+	var data bytes.Buffer
+	require.NoError(t, png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 4, 4))))
+	loads := 0
+	load := func() ([]byte, error) { loads++; return data.Bytes(), nil }
+	_, err = e.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", false, load)
+	require.ErrorIs(t, err, ErrGroundedIndexIncomplete)
+	require.Zero(t, mock.calls)
+	require.Zero(t, loads)
+	v, err := e.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", true, load)
+	require.NoError(t, err)
+	require.Equal(t, []float32{0, 1}, v)
+	require.Equal(t, 3, mock.calls)
+	require.Equal(t, 1, loads)
+	require.NoError(t, e.Close())
+	e2 := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
+	e2.imageProvider = mock
+	t.Cleanup(func() { _ = e2.Close() })
+	v, err = e2.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", false, load)
+	require.NoError(t, err)
+	require.Equal(t, []float32{0, 1}, v)
+	require.Equal(t, 3, mock.calls)
+	require.Equal(t, 1, loads)
+	_, err = e2.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Renamed Target", false, load)
+	require.ErrorIs(t, err, ErrGroundedIndexIncomplete)
+}

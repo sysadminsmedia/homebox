@@ -146,3 +146,35 @@ func Test_EmbeddingConf_RedactsAPIKey(t *testing.T) {
 	assert.NotContains(t, string(out), "super-secret-embed-key")
 	assert.Contains(t, string(out), sentinel)
 }
+
+func TestRobustRerankerConfigAndPrivacy(t *testing.T) {
+	var cfg Config
+	_, err := conf.Parse("HBOXTEST", &cfg)
+	require.NoError(t, err)
+	c := cfg.Search.Embedding
+	c.Provider = "openai"
+	c.BaseURL = "http://localhost:11434/v1"
+	c.Experimental = true
+	c.ExperimentalStrategy = "robust"
+	c.RobustRerankModel = "local-cross-encoder"
+	c.RobustRerankEndpoint = "http://localhost:7997/rerank"
+	c.RobustRerankAPIKey = "secret-reranker-token"
+	require.True(t, c.RecommendedSearch(), "reuse recommended document embeddings")
+	require.True(t, c.RobustSearch())
+	require.NoError(t, c.Validate())
+	encoded, err := json.Marshal(c)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), c.RobustRerankAPIKey)
+	c.RobustRerankEndpoint = "https://8.8.8.8/rerank"
+	require.Error(t, c.Validate(), "remote reranking requires explicit opt-in")
+	c.RobustRerankAllowRemote = true
+	require.NoError(t, c.Validate())
+	c.RobustRerankEndpoint = "http://8.8.8.8/rerank"
+	require.Error(t, c.Validate())
+	c.RobustRerankEndpoint = "https://example.com/rerank"
+	c.ExperimentalStrategy = "recommended"
+	require.Error(t, c.Validate(), "endpoint only active in robust mode")
+	c.RobustRerankEndpoint = ""
+	require.NoError(t, c.Validate())
+	require.False(t, c.RobustSearch())
+}

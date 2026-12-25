@@ -89,6 +89,9 @@ func (r *EntityRepository) rankTextPhotos(ctx context.Context, gid uuid.UUID, qb
 	if err != nil {
 		return search.PhotoRankings{}, err
 	}
+	if engine.Robust() {
+		return r.rankGroundedTextPhotos(ctx, gid, qb, qvec, identities)
+	}
 	out := search.PhotoRankings{}
 	if engine.IndependentPhotoEnabled() {
 		out.Independent, err = r.rankPhotoVectors(ctx, gid, qb, qvec, false, engine.ImageTextMinScore(), nil)

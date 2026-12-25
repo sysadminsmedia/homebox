@@ -383,7 +383,49 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 	for _, id := range eligible {
 		allowed[id] = true
 	}
+	var intent robustIntent
+	if e.robust {
+		intent = buildRobustIntent(trimmed, rows)
+		// Exact identity/asset and quoted phrase lookups must not be
+		// accidentally narrowed by a room name occurring in an item title.
+		if strings.Contains(trimmed, "\"") {
+			intent.locations = nil
+		} else {
+			for _, row := range rows {
+				if eligible != nil && !allowed[row.ID] {
+					continue
+				}
+				if exactIdentifier(row, trimmed) || brandModelExact(row, trimmed) || matchesAssetID(row, trimmed) || textutils.Fold(strings.TrimSpace(row.Name)) == textutils.Fold(trimmed) {
+					intent.locations = nil
+					break
+				}
+			}
+		}
+		if len(intent.locations) > 0 {
+			byID := rowByID(rows)
+			restricted := make([]uuid.UUID, 0)
+			for _, row := range rows {
+				if (eligible == nil || allowed[row.ID]) && intent.inLocation(row, byID) {
+					restricted = append(restricted, row.ID)
+				}
+			}
+			eligible = restricted
+			allowed = map[uuid.UUID]bool{}
+			for _, id := range eligible {
+				allowed[id] = true
+			}
+			if len(eligible) == 0 {
+				return entity.IDIn(), nil, nil
+			}
+		}
+		if eligible == nil {
+			for _, row := range rows {
+				allowed[row.ID] = true
+			}
+		}
+	}
 	exact := []rankedScore{}
+	assetExact := []rankedScore{}
 	lex := []rankedScore{}
 	privateQuery := false
 	for _, row := range rows {
@@ -393,12 +435,19 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		if eligible != nil && !allowed[row.ID] {
 			continue
 		}
-		if exactIdentifier(row, trimmed) || (e.recommended && textutils.Fold(strings.TrimSpace(row.Name)) == textutils.Fold(trimmed)) {
+		if e.robust && matchesAssetID(row, trimmed) {
+			assetExact = append(assetExact, rankedScore{row.ID, 1})
+		}
+		if exactIdentifier(row, trimmed) || (e.recommended && textutils.Fold(strings.TrimSpace(row.Name)) == textutils.Fold(trimmed)) || (e.robust && (brandModelExact(row, trimmed) || matchesAssetID(row, trimmed))) {
 			exact = append(exact, rankedScore{row.ID, 1})
 		}
 		if v := lexicalScore(row, documents[row.ID], trimmed); v > 0 {
 			lex = append(lex, rankedScore{row.ID, v})
 		}
+	}
+	if len(assetExact) > 0 {
+		ids := descending(assetExact)
+		return entity.IDIn(ids...), ids, nil
 	}
 	if len(exact) > 0 {
 		ids := descending(exact)
@@ -410,10 +459,22 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		return entity.IDIn(lexIDs...), lexIDs, nil
 	}
 	var vecIDs []uuid.UUID
+	semanticScores := map[uuid.UUID]float64{}
+	queryText := trimmed
+	if e.robust && len(intent.locations) > 0 {
+		if len(intent.terms) == 0 {
+			ids := robustRerank(intent, rows, documents, allowed, nil, nil, nil, nil, nil, nil, e.minScore, e.imageTextMinScore)
+			if len(ids) > e.maxHits {
+				ids = ids[:e.maxHits]
+			}
+			return entity.IDIn(ids...), ids, nil
+		}
+		queryText = intent.query
+	}
 	if e.semanticWeight > 0 && !e.isCircuitOpen() {
 		cache, cacheErr := e.loadGroupCache(ctx, gid)
 		if cacheErr == nil && cache.ready {
-			qvec, qerr := e.embedQueryCached(ctx, trimmed)
+			qvec, qerr := e.embedQueryCached(ctx, queryText)
 			if ctx.Err() != nil {
 				return nil, nil, ctx.Err()
 			}
@@ -429,6 +490,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 					if e.recommended {
 						if score, err := embed.Dot(qvec, entry.vector); err == nil && float64(score) >= e.minScore {
 							scores = append(scores, rankedScore{entry.id, float64(score)})
+							semanticScores[entry.id] = float64(score)
 						}
 						continue
 					}
@@ -447,11 +509,12 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		}
 	}
 	var photoIDs, jointIDs []uuid.UUID
+	var photoScores, jointScores map[uuid.UUID]float64
 	if photoRank != nil && e.CrossModalEnabled() {
 		// Bound the extra inference stage independently of ordinary text search.
 		photoCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
 		identities := map[uuid.UUID]string{}
-		if e.JointEnabled() {
+		if e.JointEnabled() || e.robust {
 			for id, doc := range documents {
 				if eligible == nil || allowed[id] {
 					identities[id] = doc.identity
@@ -461,8 +524,9 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 				}
 			}
 		}
-		photos, _ := photoRank(photoCtx, trimmed, identities)
+		photos, _ := photoRank(photoCtx, queryText, identities)
 		photoIDs, jointIDs = photos.Independent, photos.Joint
+		photoScores, jointScores = photos.IndependentScores, photos.JointScores
 		cancel()
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
@@ -484,6 +548,23 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 			}
 			jointIDs = valid
 		}
+	}
+	if e.robust {
+		ids := robustRerank(intent, rows, documents, allowed, semanticScores, jointScores, photoScores, vecIDs, jointIDs, photoIDs, e.minScore, e.imageTextMinScore)
+		if e.robustReranker != nil && len(ids) > 0 {
+			rerankCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
+			if reranked, err := e.robustReranker.rank(rerankCtx, semanticText(queryText), ids, documents); err == nil {
+				ids = reranked
+			}
+			cancel()
+		}
+		if len(ids) > e.maxHits {
+			ids = ids[:e.maxHits]
+		}
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		return entity.IDIn(ids...), ids, nil
 	}
 	lexicalWeight := e.lexicalWeight
 	if e.recommended && (len(vecIDs) > 0 || len(jointIDs) > 0) {
@@ -659,7 +740,11 @@ func rerankLexical(ids []uuid.UUID, lex []rankedScore, weight float64) []uuid.UU
 
 // PhotoRankings are separate ranked lists in the learned visual space; they
 // never share raw cosine scores with the text embedding model.
-type PhotoRankings struct{ Independent, Joint []uuid.UUID }
+type PhotoRankings struct {
+	Independent, Joint []uuid.UUID
+	// Raw scores are meaningful within each modality only.
+	IndependentScores, JointScores map[uuid.UUID]float64
+}
 
 // JointTextVector is the Gemini fallback for items without usable photos.
 func (e *EmbeddingEngine) JointTextVector(ctx context.Context, gid, id uuid.UUID, doc string) ([][]float32, error) {

@@ -182,7 +182,7 @@ text providers fall back to the weighted lexical scorer.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL` | false | Enable experimental text search |
-| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Rich text + joint-model strategy; set legacy for the earlier dual-text vector experiment |
+| `HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY` | recommended | Rich text + joint-model strategy; set legacy for the earlier dual-text vector experiment or robust for the additional opt-in robustness experiment |
 | `HBOX_SEARCH_EMBEDDING_LEXICAL_WEIGHT` | 1.2 | Lexical contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_SEMANTIC_WEIGHT` | 2 | Semantic contribution to RRF |
 | `HBOX_SEARCH_EMBEDDING_IDENTITY_WEIGHT` | 0.65 | Weight of identity vector relative to detail vector (0–1) |
@@ -407,3 +407,136 @@ for photo/joint variants. Nothing is
 uploaded and the benchmark prints only aggregate metrics; do not commit
 private data fixtures. For production model evaluation, use a trusted local
 provider and measure real latency/cost separately.
+
+
+### Opt-in robust natural-language strategy
+
+The `robust` strategy is a further experiment on top of the recommended
+rich-text model. Enable it explicitly, leaving existing installations on their
+current strategy:
+
+```yaml
+HBOX_SEARCH_DRIVER: embedding
+HBOX_SEARCH_EMBEDDING_EXPERIMENTAL: "true"
+HBOX_SEARCH_EMBEDDING_EXPERIMENTAL_STRATEGY: robust
+```
+
+It uses the same recommended text embedding profile and reuses compatible
+rich-text vectors. It changes retrieval and ranking, not inventory records.
+
+- **Object intent before relatedness:** local candidate generation and ranking
+  use normalized informative terms, partial identity coverage, high-confidence
+  object classes and explicit attributes. Exact names, model tokens and
+  manufacturer/model combinations are prioritized. Explicit inch ranges reject
+  known contradictory sizes in the identified category; unknown attributes
+  are not treated as contradictions. Named colors, including simple "not
+  black" negation, are checked against the object's identity. The small
+  object-class vocabulary is a conservative ranking prior, not a comprehensive
+  ontology.
+- **Physical locations:** explicit, unambiguous room phrases are resolved
+  locally using actual location ancestry and removed from the text-provider
+  query; the candidate set is restricted before retrieval. Structured parent
+  filters include physical descendants in robust search (not ordinary
+  browsing). Cross-location children keep their own explicit storage location.
+  Ambiguous competing room phrases remain ordinary semantic text queries.
+- **Object-grounded visuals:** instead of maximizing a user's query against
+  arbitrary crops of a photograph, first embed the sanitized item name in the
+  image encoder's shared space, select the best identity-aligned region, then
+  embed that selected region jointly with the sanitized document when supported.
+  A no-match photo contributes no visual signal. Primary and up to two alternate
+  photos are used. This follows the motivation of language-guided object
+  grounding (see [GLIP](https://arxiv.org/abs/2112.03857)); similarity-based
+  crop selection is an approximation, not a trained grounding detector.
+- **Persistent, complete visual ranking:** vectors (never original photos or
+  raw query strings) are cached in the database per collection, entity,
+  attachment, content path, model/crop configuration and sanitized identity hash.
+  Attachments/entities/group deletion cascade to cached rows; stale versions
+  are bounded to 4,096 entries per collection. Cold/missing entries are filled
+  by a bounded background pass, using existing provider privacy controls. A
+  foreground search uses a complete eligible visual index or falls back to
+  deterministic text retrieval; it does not rank a UUID-ordered partial prefix.
+  A degraded/oversized index is logged without query content. Full coverage
+  may require multiple warm-up passes, and results can improve once the visual
+  index becomes ready. This is a cache, not a guarantee of immediate indexing.
+- **Confidence:** the local second stage uses continuous similarities and
+  identifiable textual evidence instead of blindly accepting all RRF ranks;
+  weak single-modality candidates without supporting evidence can be discarded.
+  Set the existing `MIN_SCORE` and `IMAGE_TEXT_MIN_SCORE` for the actual
+  configured models. Score thresholds must be calibrated with held-out positive
+  and no-match queries; the experiment is not a guarantee that every absurd
+  query returns zero matches.
+
+For stronger intent matching, optionally connect a **local cross-encoder
+reranker** exposing a Cohere-compatible JSON POST contract. Retrieval limits
+the reranker to the first 40 candidates. This is motivated by
+[BEIR](https://arxiv.org/abs/2104.08663) and
+[In Defense of Cross-Encoders for Zero-Shot Retrieval](https://arxiv.org/abs/2212.06121):
+cross-encoder reranking improves relevance at the cost of inference latency.
+Only sanitized rich text and the sanitized search query are supplied; photos,
+asset IDs and arbitrary notes/custom fields are not included. Exact/private
+identifier and quoted queries take the local route first.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ENDPOINT | empty | Optional full HTTP(S) rerank URL; no request when unset |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MODEL | empty | Required model name for configured endpoint |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_API_KEY | empty | Optional bearer token, redacted in configuration output |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_ALLOW_REMOTE | false | Explicit permission to send sanitized queries/documents to a public HTTPS service |
+| HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MIN_SCORE | 0 | Optional calibrated rejection threshold in [0,1]; positive thresholds return only reranker-evaluated passing candidates |
+
+The request is `{"model":"…","query":"…","documents":["…"],"top_n":40}` (with
+`top_n` equal to the actual candidate count). Return all evaluated indexes as
+`{"results":[{"index":0,"relevance_score":0.92},…]}`. Scores must be finite and
+normalized to [0,1]. Incomplete, oversized, malformed, duplicate-index, failed
+or timed-out responses fall back to the local ranking. Endpoints must be
+local/private by default; DNS resolution is verified at connection time,
+redirects disabled, and proxy bypassed in local-only mode. Public endpoints
+require explicit opt-in and HTTPS. Use a trusted provider and calibrate its
+scores before enabling rejection.
+
+For MCP clients, `items_list` and `inventory_query` share the ranked engine
+under the robust strategy. `inventory_query(searchMode:"lexical")` retains
+literal substring behavior; `searchMode:"relevance"` explicitly requests the
+experimental engine and defaults to relevance ordering unless another sort
+field is requested. Structured filters apply before scoring. `#<assetId>`
+uses local exact lookup, and canonical bare asset IDs also resolve locally
+under robust mode.
+
+**Evaluation:** compare the default recommended and robust profiles against
+held-out, inventory-specific query judgments, including exact identifiers,
+synonyms, visual-only appearance, deliberately distracting background objects,
+multiple physical locations, numeric ranges, apparatus vs accessories, and
+nonexistent items. Record Hit@1/5/10, NDCG@10, no-match false positives, cold
+vs warmed index coverage and p50/p95 latency. Include mixed-modality queries
+and mutations/restarts. Synthetic regressions in the backend test these
+mechanics without transmitting a real inventory; they do not establish
+production-model recall or latency. Keep the recommended profile available
+as a one-setting rollback.
+
+For model-enabled local deployment, `backend/tools/search_grounding_adapter.py`
+is a reference adapter using an already-downloaded
+[Grounding DINO](https://arxiv.org/abs/2303.05499) checkpoint and/or
+[Sentence Transformers CrossEncoder](https://sbert.net/docs/cross_encoder/usage/usage.html)
+binary relevance checkpoint. It downloads no models, binds only to loopback,
+limits requests, and does not log images or text. In the robust strategy an
+existing region detector receives the optional `text` field containing only
+the sanitized item name; older detectors may ignore it or fail, in which case
+the existing geometric region fallback is used. The service can be run
+locally, for example:
+
+```sh
+python backend/tools/search_grounding_adapter.py \
+  --detector-path /path/to/local/grounding-dino \
+  --reranker-path /path/to/local/binary-reranker
+```
+
+Configure the region endpoint at `http://127.0.0.1:8990/regions` with model
+`local-grounding-dino`, and/or reranker endpoint at
+`http://127.0.0.1:8990/rerank` with model `local-cross-encoder` (use a trusted
+local network endpoint if Homebox runs in a separate container). Region,
+image-search and remote-inference permissions remain independently enforced
+by Homebox. Without the detector, name-conditioned crop selection still
+operates in the configured multimodal encoder's shared space. The reference
+adapter requires the relevant local Python model libraries and model files;
+the Go regressions exercise the protocol using synthetic providers rather than
+downloading neural checkpoints.

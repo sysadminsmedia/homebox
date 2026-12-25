@@ -144,3 +144,22 @@ func TestDetectorContract(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, regions, 2)
 }
+
+func TestGroundedDetectorContract(t *testing.T) {
+	data := fixtureImage(t, color.White)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input map[string]string
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&input))
+		assert.Equal(t, "grounded-detector", input["model"])
+		assert.Equal(t, "synthetic target object", input["text"])
+		_ = json.NewEncoder(w).Encode(map[string]any{"model": "grounded-detector", "boxes": []Region{
+			{X: .2, Y: .2, Width: .3, Height: .3, Score: .9},
+		}})
+	}))
+	defer server.Close()
+	p := NewHTTPRegionProvider(config.EmbeddingConf{ImageRegionEndpoint: server.URL, ImageRegionModel: "grounded-detector"})
+	regions, err := WithIdentityRegions(p, "synthetic target object").Regions(context.Background(), data)
+	require.NoError(t, err)
+	require.Len(t, regions, 1)
+	require.InDelta(t, 1.9, regions[0].Score, .001)
+}
