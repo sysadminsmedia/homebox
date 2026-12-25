@@ -255,3 +255,47 @@ func TestGroundedColdReadNeverCallsProvider(t *testing.T) {
 	_, err = e2.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Renamed Target", false, load)
 	require.ErrorIs(t, err, ErrGroundedIndexIncomplete)
 }
+
+// Review regressions: do not require the photo modality for confident semantic
+// text matches, lose private/local fields during rank fusion, or veto a camera
+// accessory when the accessory itself is what was requested.
+func TestRobustTextAndExplicitAccessoryRecall(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	camera, err := db.Entity.Create().SetName("Canon EOS R6").SetDescription("Mirrorless digital camera").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	modelOnly, err := db.Entity.Create().SetName("Canon RP").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	lens, err := db.Entity.Create().SetName("Canon EF Lens").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	private, err := db.Entity.Create().SetName("Unmarked item").SetNotes("Frobnicating").SetPurchaseFrom("AcmeRetailer").SetDescription("Zirconium").SetGroup(g).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	prov := &fakeEmbedProvider{name: "fake", model: "review", dims: 2, maxBatch: 16, minScore: .3, vecFor: func(s string) []float32 {
+		if strings.Contains(s, "camera") || strings.Contains(s, "Canon") {
+			return []float32{1, 0}
+		}
+		return []float32{0, 1}
+	}}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, SemanticWeight: 2, MinScore: .3, MaxHits: 100}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	_, ids, err := e.RankEligible(ctx, g.ID, "camera", nil)
+	require.NoError(t, err)
+	require.Contains(t, ids, camera.ID)
+	require.Contains(t, ids, modelOnly.ID, "strong semantic text alone must be sufficient for a simple object class")
+	require.NotContains(t, ids, lens.ID)
+	_, ids, err = e.RankEligible(ctx, g.ID, "Canon camera lens", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, ids)
+	require.Equal(t, lens.ID, ids[0])
+	// Simulate the provider being offline; lexical recall works without
+	// sending the stored notes or purchase-source document to it.
+	prov.failQueryErr = context.DeadlineExceeded
+	for _, query := range []string{"frobnicating", "AcmeRetailer", "zirconium"} {
+		_, ids, err = e.RankEligible(ctx, g.ID, query, nil)
+		require.NoError(t, err)
+		require.Contains(t, ids, private.ID, query)
+	}
+	require.NotContains(t, strings.Join(prov.docTexts, " "), "Frobnicating")
+}

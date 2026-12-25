@@ -78,6 +78,22 @@ func normalTerm(s string) string {
 		return "printer"
 	case "cameras":
 		return termCamera
+	case "lenses":
+		return "lens"
+	case "straps":
+		return "strap"
+	case "bags":
+		return "bag"
+	case "mounts":
+		return "mount"
+	case "remotes":
+		return "remote"
+	case "nozzles":
+		return "nozzle"
+	case "stands":
+		return "stand"
+	case "manuals":
+		return "manual"
 	case "cases":
 		return "case"
 	case "boxes":
@@ -249,6 +265,7 @@ func buildRobustIntent(q string, rows []*ent.Entity) robustIntent {
 	case oneOf(n, "book", "books"):
 		i.kind = "book"
 	}
+	i.kind = explicitAccessoryKind(i.kind, query)
 	for _, c := range []string{"black", "white", "red", "green", "blue", "purple", "pink", "orange", "yellow", "gray", "grey", "silver", "gold", "brown", "clear"} {
 		if oneOf(n, "not "+c, "without "+c, "excluding "+c, "except "+c) {
 			i.excludedColors = append(i.excludedColors, normalTerm(c))
@@ -275,6 +292,27 @@ func buildRobustIntent(q string, rows []*ent.Entity) robustIntent {
 		}
 	}
 	return i
+}
+
+// Accessory nouns can be the actual object, rather than incidental device
+// modifiers. Never replace a more specific charger or power-supply intent.
+func explicitAccessoryKind(kind, query string) string {
+	rule, ok := objectClasses[kind]
+	if !ok || kind == "camera-charger" || kind == "power-supply" {
+		return kind
+	}
+	qterms := termSet(query)
+	for _, accessory := range []string{"lens", "case", "bag", "battery", "strap", "mount", "stand", "remote", "nozzle", "manual", "carton"} {
+		if !qterms[accessory] {
+			continue
+		}
+		for _, negative := range rule.negative {
+			if termSet(negative)[accessory] {
+				return "accessory:" + accessory
+			}
+		}
+	}
+	return kind
 }
 
 func (i robustIntent) inLocation(row *ent.Entity, byID map[uuid.UUID]*ent.Entity) bool {
@@ -340,6 +378,12 @@ var objectClasses = map[string]objectClass{
 
 func kindEvidence(kind string, row *ent.Entity) float64 {
 	n := normPhrase(row.Name)
+	if accessory, ok := strings.CutPrefix(kind, "accessory:"); ok {
+		if termSet(row.Name)[accessory] {
+			return 1
+		}
+		return 0
+	}
 	if existingPackaging(n) {
 		return -1
 	}
@@ -503,17 +547,24 @@ type modalSignals struct {
 	minText, minPhoto           float64
 }
 
-func candidateConfident(i robustIntent, ev robustEvidence, m modalSignals) bool {
+func candidateConfident(i robustIntent, ev robustEvidence, m modalSignals, lexical bool) bool {
 	if len(i.terms) == 0 {
 		return len(i.locations) > 0
 	}
 	strongText := m.hasText && m.text >= math.Min(.98, m.minText+.10)
 	strongPhoto := (m.hasJoint && m.joint >= math.Min(.98, m.minPhoto+.10)) || (m.hasPhoto && m.photo >= math.Min(.98, m.minPhoto+.10))
 	agree := (m.hasText && m.text >= m.minText) && ((m.hasJoint && m.joint >= m.minPhoto) || (m.hasPhoto && m.photo >= m.minPhoto))
-	if i.kind != "" && ev.kind == 0 && ev.identity < .45 && (!strongPhoto || !strongText) {
-		return false
+	if i.kind != "" && ev.kind == 0 && ev.identity < .45 {
+		// A confident text-only match may identify the class in the details
+		// rather than the name (or, for a simple class query, via semantics).
+		// For multi-term class queries avoid admitting an unrelated object
+		// just because a model returns a strong but unsupported score.
+		supportedText := strongText && (ev.detail >= .25 || len(i.terms) == 1)
+		if !lexical && !supportedText && (!strongPhoto || !strongText) {
+			return false
+		}
 	}
-	return ev.model || ev.kind > 0 || ev.identity >= .45 || (ev.detail >= .65 && len(i.terms) > 1) || strongText || strongPhoto || agree
+	return ev.model || ev.kind > 0 || ev.identity >= .45 || lexical || (ev.detail >= .65 && len(i.terms) > 1) || strongText || strongPhoto || agree
 }
 
 func scoreEvidence(ev robustEvidence, m modalSignals) float64 {
@@ -536,8 +587,8 @@ func scoreEvidence(ev robustEvidence, m modalSignals) float64 {
 // Rank on object evidence and continuous similarity rather than trusting RRF
 // membership alone. Unknown attributes stay soft; contradicted explicit sizes
 // are suppressed for objects of the requested class. No domain-specific IDs.
-func robustRerank(i robustIntent, rows []*ent.Entity, docs map[uuid.UUID]experimentalDoc, eligible map[uuid.UUID]bool, semantic, joint, photo map[uuid.UUID]float64, vectorIDs, jointIDs, photoIDs []uuid.UUID, minText, minPhoto float64) []uuid.UUID {
-	tp, jp, pp := rankPrior(vectorIDs), rankPrior(jointIDs), rankPrior(photoIDs)
+func robustRerank(i robustIntent, rows []*ent.Entity, docs map[uuid.UUID]experimentalDoc, eligible map[uuid.UUID]bool, semantic, joint, photo map[uuid.UUID]float64, vectorIDs, jointIDs, photoIDs, lexicalIDs []uuid.UUID, minText, minPhoto float64) []uuid.UUID {
+	tp, jp, pp, lp := rankPrior(vectorIDs), rankPrior(jointIDs), rankPrior(photoIDs), rankPrior(lexicalIDs)
 	ranked := []rankedScore{}
 	for _, row := range rows {
 		if !eligible[row.ID] {
@@ -551,10 +602,10 @@ func robustRerank(i robustIntent, rows []*ent.Entity, docs map[uuid.UUID]experim
 		j, jh := joint[row.ID]
 		p, ph := photo[row.ID]
 		signals := modalSignals{text: t, joint: j, photo: p, hasText: th, hasJoint: jh, hasPhoto: ph, minText: minText, minPhoto: minPhoto}
-		if !candidateConfident(i, ev, signals) {
+		if !candidateConfident(i, ev, signals, lp[row.ID] > 0) {
 			continue
 		}
-		score := scoreEvidence(ev, signals) + 1.2*tp[row.ID] + .9*jp[row.ID] + .55*pp[row.ID]
+		score := scoreEvidence(ev, signals) + 1.2*tp[row.ID] + .9*jp[row.ID] + .55*pp[row.ID] + .45*lp[row.ID]
 		ranked = append(ranked, rankedScore{row.ID, score})
 	}
 	return descending(ranked)

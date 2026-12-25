@@ -460,6 +460,10 @@ rich-text vectors. It changes retrieval and ranking, not inventory records.
 - **Confidence:** the local second stage uses continuous similarities and
   identifiable textual evidence instead of blindly accepting all RRF ranks;
   weak single-modality candidates without supporting evidence can be discarded.
+  Strong text-only evidence remains eligible, and local full-token lexical
+  matches (including notes and purchase source) retain recall even when the
+  embedding provider is offline. Explicitly requested accessory nouns take
+  precedence over the associated device-class veto.
   Set the existing `MIN_SCORE` and `IMAGE_TEXT_MIN_SCORE` for the actual
   configured models. Score thresholds must be calibrated with held-out positive
   and no-match queries; the experiment is not a guarantee that every absurd

@@ -463,7 +463,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 	queryText := trimmed
 	if e.robust && len(intent.locations) > 0 {
 		if len(intent.terms) == 0 {
-			ids := robustRerank(intent, rows, documents, allowed, nil, nil, nil, nil, nil, nil, e.minScore, e.imageTextMinScore)
+			ids := robustRerank(intent, rows, documents, allowed, nil, nil, nil, nil, nil, nil, nil, e.minScore, e.imageTextMinScore)
 			if len(ids) > e.maxHits {
 				ids = ids[:e.maxHits]
 			}
@@ -550,7 +550,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		}
 	}
 	if e.robust {
-		ids := robustRerank(intent, rows, documents, allowed, semanticScores, jointScores, photoScores, vecIDs, jointIDs, photoIDs, e.minScore, e.imageTextMinScore)
+		ids := robustRerank(intent, rows, documents, allowed, semanticScores, jointScores, photoScores, vecIDs, jointIDs, photoIDs, lexIDs, e.minScore, e.imageTextMinScore)
 		if e.robustReranker != nil && len(ids) > 0 {
 			rerankCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
 			if reranked, err := e.robustReranker.rank(rerankCtx, semanticText(queryText), ids, documents); err == nil {
