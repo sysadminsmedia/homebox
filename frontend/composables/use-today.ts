@@ -1,6 +1,6 @@
 import { useDocumentVisibility } from "@vueuse/core";
 import { toDateOnlyString } from "~/lib/datelib/dateOnly";
-import { msUntilTomorrow } from "~~/lib/overview/dates";
+import { midnightTimer } from "~~/lib/overview/midnight";
 
 /**
  * Calls back when the page comes back into view. A phone can keep an installed
@@ -16,16 +16,14 @@ export function onPageVisible(callback: () => void) {
 /** Today's local date as YYYY-MM-DD. Call refresh when new data arrives. */
 export function useToday() {
   const today = ref(toDateOnlyString(new Date()));
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const midnight = midnightTimer(() => refresh());
   // Also reschedules: a suspended phone does not run timers on time.
-  const refresh = () => {
-    const now = new Date();
-    today.value = toDateOnlyString(now);
-    clearTimeout(timer);
-    timer = setTimeout(refresh, msUntilTomorrow(now) + 1000);
-  };
+  function refresh() {
+    today.value = toDateOnlyString(new Date());
+    midnight.schedule();
+  }
   onMounted(refresh);
-  onUnmounted(() => clearTimeout(timer));
+  onUnmounted(midnight.dispose);
   onPageVisible(refresh);
   return { today, refresh };
 }
