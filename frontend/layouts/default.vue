@@ -486,14 +486,14 @@
     },
     {
       icon: MdiCalendarClock,
-      id: 9,
+      id: 11,
       active: computed(() => route.path === "/warranties"),
       name: computed(() => t("menu.warranties")),
       to: "/warranties",
     },
     {
       icon: MdiShieldCheck,
-      id: 10,
+      id: 12,
       active: computed(() => route.path === "/insurance"),
       name: computed(() => t("menu.insurance")),
       to: "/insurance",
