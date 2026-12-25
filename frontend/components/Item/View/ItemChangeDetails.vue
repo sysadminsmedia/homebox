@@ -10,6 +10,7 @@
   import { useI18n } from "vue-i18n";
   import TagSelector from "~/components/Tag/Selector.vue";
   import { runSequentially } from "~/lib/item-selection";
+  import { itemWrites } from "~/lib/serial-queue";
 
   const { closeDialog, registerOpenDialogCallback } = useDialog();
 
@@ -59,6 +60,9 @@
     const cleanup = registerOpenDialogCallback(DialogID.ItemChangeDetails, params => {
       items.value = params.items;
       onDone = params.onDone;
+      newLocation.value = null;
+      addTags.value = [];
+      removeTags.value = [];
       enabled.changeLocation = params.changeLocation ?? false;
       enabled.addTags = params.addTags ?? false;
       enabled.removeTags = params.removeTags ?? false;
@@ -97,7 +101,8 @@
     const removing = enabled.removeTags;
     const done = onDone;
 
-    const result = await runSequentially(items.value, item => {
+    const targets = items.value;
+    const patchItem = async (item: EntitySummary) => {
       const patch: EntityPatch = {
         id: item.id,
       };
@@ -120,8 +125,14 @@
         patch.tagIds = Array.from(new Set(currentTags));
       }
 
-      return api.items.patch(item.id, patch);
-    });
+      const resp = await api.items.patch(item.id, patch);
+      // Another change to the same selection builds on these tags, maybe before the list has reloaded.
+      if (!resp.error) {
+        item.tags = resp.data.tags;
+      }
+      return resp;
+    };
+    const result = await itemWrites.run(() => runSequentially(targets, patchItem));
 
     busy.value = false;
     if (result.failed > 0) {

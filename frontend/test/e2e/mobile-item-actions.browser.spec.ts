@@ -57,7 +57,8 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
     firstId ||= (await created.json()).id;
   }
 
-  await page.goto(`/item/${firstId}`);
+  // A query or trailing slash must not hide the details card.
+  await page.goto(`/item/${firstId}/?from=test`);
   const increase = page.getByRole("button", { name: "Increase quantity" });
   await expect(increase.locator("..")).toHaveCSS("opacity", "1");
   expect((await increase.boundingBox())!.width).toBeGreaterThanOrEqual(44);
@@ -69,7 +70,7 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
   await expect(banner).toBeHidden();
 
-  // Changes queue up, and Edit opens only once they are saved, so its form is never stale.
+  // The edit form loads only once pending changes are saved, so it is never stale.
   let release = () => {};
   let held = new Promise<void>(resolve => (release = resolve));
   const itemApi = (url: URL) => url.pathname === `/api/v1/entities/${firstId}`;
@@ -77,17 +78,17 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
     if (route.request().method() === "PATCH") await held;
     await route.continue();
   });
+  const archivedBox = page.getByRole("checkbox", { name: "Archived" });
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Archive" }).click();
   await increase.click();
   await page.getByRole("link", { name: "Edit", exact: true }).click();
-  await expect(page).toHaveURL(`/item/${firstId}`);
-  // Queued while the navigation is already waiting.
-  await increase.click();
-  release();
   await expect(page).toHaveURL(`/item/${firstId}/edit`);
+  await expect(archivedBox).toBeHidden();
+  release();
+  await expect(archivedBox).toBeChecked();
   const saved = await (await page.request.get(`/api/v1/entities/${firstId}`)).json();
-  expect(saved).toMatchObject({ archived: true, quantity: 3 });
+  expect(saved).toMatchObject({ archived: true, quantity: 2 });
   await page.unroute(itemApi);
   await page.getByRole("link", { name: "Details", exact: true }).click();
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
@@ -157,10 +158,23 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   expect(moved.items.map((i: { parent?: { name: string } }) => i.parent?.name)).toEqual(Array(total).fill("Garage"));
 
   await selectAll();
+  // Leaving for an edit form while a bulk run is still writing.
+  held = new Promise<void>(resolve => (release = resolve));
+  const anyItem = (url: URL) => /^\/api\/v1\/entities\/[^/]+$/.test(url.pathname);
+  await page.route(anyItem, async route => {
+    if (route.request().method() === "PATCH") await held;
+    await route.continue();
+  });
   await bar.getByRole("button", { name: "Archive" }).click();
   await confirmDialog.getByRole("button", { name: "Confirm" }).click();
+  await page.getByRole("link", { name: /Widget 12/ }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(archivedBox).toBeHidden();
+  release();
   await expect(page.getByText(`Archived ${total} entries`)).toBeVisible();
-  await expect(bar).toBeHidden();
+  await expect(archivedBox).toBeChecked();
+  await page.unroute(anyItem);
   expect(await archivedCount()).toBe(total);
 
   await page.goto("/search?q=Widget&archived=true");

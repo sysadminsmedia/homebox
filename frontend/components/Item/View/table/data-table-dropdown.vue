@@ -136,6 +136,9 @@
   const targets = () => (props.multi ? getSelectedItems(props.table) : [props.item!]);
   const targetIds = () => targets().map(item => item.id);
   const isMultiPage = () => !!props.multi && spansPages(props.table);
+  // The server renders at most this many labels at once.
+  const MAX_PRINT_ENTRIES = 500;
+  const canPrint = () => targets().length <= MAX_PRINT_ENTRIES;
   const canSetArchived = (archived: boolean) => needsArchiveChange(targets(), archived).length > 0;
 
   const run = async (action: Promise<boolean>) => {
@@ -210,7 +213,11 @@
         }}
       </DropdownMenuItem>
       <!-- quick print (default template and server label printer configured) -->
-      <DropdownMenuItem v-if="isQuickPrintAvailable" :disabled="isQuickPrinting" @click="handleQuickPrint(targetIds())">
+      <DropdownMenuItem
+        v-if="isQuickPrintAvailable && canPrint()"
+        :disabled="isQuickPrinting"
+        @click="handleQuickPrint(targetIds())"
+      >
         {{
           multi
             ? t("components.item.view.table.dropdown.quick_print_selected")
@@ -219,6 +226,7 @@
       </DropdownMenuItem>
       <!-- print labels (with dialog) -->
       <DropdownMenuItem
+        v-if="canPrint()"
         @click="
           openDialog(DialogID.PrintLabelTemplate, {
             params: { itemIds: targetIds() },

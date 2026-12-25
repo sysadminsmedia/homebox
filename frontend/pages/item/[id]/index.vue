@@ -3,7 +3,7 @@
   import { toast } from "@/components/ui/sonner";
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
-  import { createSerialQueue } from "~~/lib/serial-queue";
+  import { itemWrites } from "~~/lib/serial-queue";
   import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
@@ -73,9 +73,8 @@
     copyPrefixOverride: preferences.value.duplicateSettings.copyPrefixOverride,
   });
 
-  const hasNested = computed<boolean>(() => {
-    return route.fullPath.split("/").at(-1) !== itemId.value;
-  });
+  // By route record: the URL may carry a trailing slash, query or fragment.
+  const hasNested = computed<boolean>(() => route.matched.length > 1);
 
   const { data: item, refresh } = useAsyncData(itemId.value, async () => {
     const { data, error } = await api.items.get(itemId.value);
@@ -87,8 +86,7 @@
     return data;
   });
   // Changes and reloads each replace the whole item, so they must not overlap.
-  const mutations = createSerialQueue();
-  const reload = () => mutations.run(() => refresh());
+  const reload = () => itemWrites.run(() => refresh());
   onMounted(reload);
 
   // By route record: the URL may carry a trailing slash or a query.
@@ -99,13 +97,8 @@
     }
   });
 
-  // Navigation waits for pending changes, or the edit form could load, and later save, the item as it
-  // was before them. beforeResolve runs last, so nothing can be queued between the wait and the change.
-  const stopWaiting = useRouter().beforeResolve(() => mutations.idle());
-  onUnmounted(stopWaiting);
-
   function adjustQuantity(amount: number) {
-    return mutations.run(() => patchQuantity(amount));
+    return itemWrites.run(() => patchQuantity(amount));
   }
 
   async function patchQuantity(amount: number) {
@@ -148,7 +141,7 @@
 
     archiving.value = true;
     try {
-      await mutations.run(() => patchArchived(archived));
+      await itemWrites.run(() => patchArchived(archived));
     } finally {
       archiving.value = false;
     }
