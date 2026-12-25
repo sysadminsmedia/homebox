@@ -600,13 +600,15 @@ func (e *EmbeddingEngine) ReindexAll(ctx context.Context) error {
 //
 //nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error {
-	query := e.db.Entity.Query().Where(entity.HasGroupWith(group.ID(gid))).Order(ent.Asc(entity.FieldID)).WithTag().WithFields()
-	if e.experimental {
-		query.WithParent().WithEntityType().WithLocation()
-	}
+	query := e.db.Entity.Query().Where(entity.HasGroupWith(group.ID(gid))).Order(ent.Asc(entity.FieldID)).WithTag().WithFields().WithParent().WithEntityType().WithLocation()
 	entities, err := query.All(ctx)
 	if err != nil {
 		return fmt.Errorf("embedding reindex: loading entities: %w", err)
+	}
+
+	byID := make(map[uuid.UUID]*ent.Entity, len(entities))
+	for _, row := range entities {
+		byID[row.ID] = row
 	}
 
 	existingHashes, err := e.loadExistingHashes(ctx, gid)
@@ -629,7 +631,7 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 	}
 	toEmbed := make([]pendingItem, 0)
 	for _, row := range entities {
-		text := buildEmbeddingText(row)
+		text := buildEmbeddingText(row, buildLocationPath(row, byID, false, nil))
 		identity := ""
 		if e.experimental {
 			doc := contextDocs[row.ID]
@@ -1022,11 +1024,52 @@ func (c *queryLRUCache) put(key string, vec []float32) {
 
 // --- Document rendering & hashing --------------------------------------------
 
+// buildLocationPath walks an entity's location ancestors using byID and
+// returns them joined root-to-leaf with " > ". If transform is non-nil, each
+// location name is passed through it and empty results are skipped. When
+// skipRoot is true, the root entity (Parent == nil) is omitted.
+func buildLocationPath(row *ent.Entity, byID map[uuid.UUID]*ent.Entity, skipRoot bool, transform func(string) string) string {
+	var parts []string
+	seen := map[uuid.UUID]bool{}
+	cur := row.Edges.Location
+	if cur == nil {
+		cur = row.Edges.Parent
+	}
+	for cur != nil && !seen[cur.ID] {
+		seen[cur.ID] = true
+		next := byID[cur.ID]
+		if next == nil {
+			break
+		}
+		if skipRoot && next.Edges.Parent == nil {
+			break
+		}
+		if next.Edges.EntityType != nil && next.Edges.EntityType.IsLocation {
+			name := strings.TrimSpace(next.Name)
+			if transform != nil {
+				name = strings.TrimSpace(transform(name))
+			}
+			if name != "" {
+				parts = append(parts, name)
+			}
+		}
+		if next.Edges.Location != nil {
+			cur = next.Edges.Location
+		} else {
+			cur = next.Edges.Parent
+		}
+	}
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	return strings.Join(parts, " > ")
+}
+
 // buildEmbeddingText renders searchable entity fields into a deterministic
 // labeled text block. Tags and custom fields are sorted so Ent edge order
 // never invalidates content_hash. Serial numbers and purchase_from are omitted
 // for privacy and remain searchable via keyword matching in hybrid mode.
-func buildEmbeddingText(e *ent.Entity) string {
+func buildEmbeddingText(e *ent.Entity, locationPath string) string {
 	var b strings.Builder
 	write := func(label, val string) {
 		val = strings.TrimSpace(val)
@@ -1046,6 +1089,7 @@ func buildEmbeddingText(e *ent.Entity) string {
 	write("Manufacturer", e.Manufacturer)
 	write("Model", e.ModelNumber)
 	write("Notes", e.Notes)
+	write("Location", locationPath)
 
 	if len(e.Edges.Tag) > 0 {
 		tags := make([]string, 0, len(e.Edges.Tag))

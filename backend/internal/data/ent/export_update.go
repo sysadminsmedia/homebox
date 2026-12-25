@@ -250,6 +250,9 @@ func (_u *ExportUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(export.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if _u.mutation.CollectionSlotCleared() {
+		_spec.ClearField(export.FieldCollectionSlot, field.TypeUUID)
+	}
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(export.FieldKind, field.TypeEnum, value)
 	}
@@ -578,6 +581,9 @@ func (_u *ExportUpdateOne) sqlSave(ctx context.Context) (_node *Export, err erro
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(export.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if _u.mutation.CollectionSlotCleared() {
+		_spec.ClearField(export.FieldCollectionSlot, field.TypeUUID)
 	}
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(export.FieldKind, field.TypeEnum, value)

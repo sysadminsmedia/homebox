@@ -13,6 +13,7 @@ import (
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
 	"gocloud.dev/blob"
+	"gocloud.dev/gcerrors"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
@@ -50,6 +51,7 @@ func (ctrl *V1Controller) HandleExportsList() errchain.HandlerFunc {
 //	@Tags			Group
 //	@Produce		json
 //	@Success		202	{object}	repo.ExportOut
+//	@Failure		409	{object}	validate.ErrorResponse
 //	@Router			/v1/group/exports [POST]
 //	@Security		Bearer
 func (ctrl *V1Controller) HandleExportsCreate() errchain.HandlerFunc {
@@ -57,6 +59,9 @@ func (ctrl *V1Controller) HandleExportsCreate() errchain.HandlerFunc {
 		ctx := services.NewContext(r.Context())
 		out, err := ctrl.svc.Exports.Enqueue(ctx, ctx.GID)
 		if err != nil {
+			if errors.Is(err, repo.ErrExportAlreadyExists) {
+				return validate.NewRequestError(err, http.StatusConflict)
+			}
 			log.Err(err).Msg("failed to enqueue export")
 			return validate.NewRequestError(err, http.StatusInternalServerError)
 		}
@@ -153,6 +158,7 @@ func (ctrl *V1Controller) HandleExportDownload() errchain.HandlerFunc {
 //	@Tags			Group
 //	@Param			id	path	string	true	"Export ID"
 //	@Success		204
+//	@Failure		409	{object}	validate.ErrorResponse
 //	@Router			/v1/group/exports/{id} [DELETE]
 //	@Security		Bearer
 func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
@@ -168,21 +174,16 @@ func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
 			}
 			return nil, err
 		}
-		if out.ArtifactPath != "" {
-			// Defence in depth: only touch blobs that live under the caller's
-			// group prefix. The repo Get above already enforces ownership; this
-			// catches a stale row whose artifact_path was tampered with, and
-			// path.Clean collapses any traversal segments before the prefix
-			// check so "<gid>/exports/../../other" can't slip through.
-			cleanPath := path.Clean(out.ArtifactPath)
-			expectedPrefix := ctx.GID.String() + "/exports/"
-			if strings.HasPrefix(cleanPath, expectedPrefix) {
-				bucket, err := blob.OpenBucket(r.Context(), ctrl.repo.Attachments.GetConnString())
-				if err == nil {
-					_ = bucket.Delete(r.Context(), ctrl.repo.Attachments.GetFullPath(cleanPath))
-					_ = bucket.Close()
-				}
-			}
+		if isActiveCollectionExport(out) {
+			// Deleting an active row would reopen the group slot while its queued
+			// worker can still be copying the full attachment corpus.
+			return nil, validate.NewRequestError(
+				errors.New("an export in progress cannot be deleted"),
+				http.StatusConflict,
+			)
+		}
+		if err := ctrl.deleteCollectionExportArtifact(r, ctx.GID, out.ArtifactPath); err != nil {
+			return nil, err
 		}
 		if _, err := ctrl.repo.Exports.Delete(ctx, ctx.GID, id); err != nil {
 			return nil, err
@@ -191,6 +192,31 @@ func (ctrl *V1Controller) HandleExportDelete() errchain.HandlerFunc {
 	}
 
 	return adapters.CommandID("id", fn, http.StatusNoContent)
+}
+
+func (ctrl *V1Controller) deleteCollectionExportArtifact(r *http.Request, gid uuid.UUID, artifactPath string) error {
+	// Only delete blobs under the caller's exports prefix, even if a stored
+	// path contains traversal segments. Imports have a separate lifecycle.
+	cleanPath := path.Clean(artifactPath)
+	if !strings.HasPrefix(cleanPath, gid.String()+"/exports/") {
+		return nil
+	}
+	bucket, err := blob.OpenBucket(r.Context(), ctrl.repo.Attachments.GetConnString())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = bucket.Close() }()
+
+	// Keep the row and its cleanup pointer until the blob is gone.
+	err = bucket.Delete(r.Context(), ctrl.repo.Attachments.GetFullPath(cleanPath))
+	if gcerrors.Code(err) == gcerrors.NotFound {
+		return nil
+	}
+	return err
+}
+
+func isActiveCollectionExport(out repo.ExportOut) bool {
+	return out.Kind == "export" && (out.Status == "pending" || out.Status == "running")
 }
 
 // HandleCollectionImport godoc
