@@ -563,6 +563,9 @@ HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE=true
 ```
 
 The token requires Workers AI inference permission for the chosen account.
+The earlier parser spelling `HBOX_SEARCH_EMBEDDING_WORKERS_AIAPI_KEY` is
+accepted as a compatibility fallback; prefer `HBOX_SEARCH_EMBEDDING_WORKERS_AI_API_KEY`.
+If both are set, the documented spelling takes precedence.
 Keep existing experimental image search and regions enabled. The detector
 uses [Moondream 3.1](https://developers.cloudflare.com/workers-ai/models/moondream3.1-9B-A2B/)
 and sends only the validated photo (as a JPEG data URI) and sanitized item
