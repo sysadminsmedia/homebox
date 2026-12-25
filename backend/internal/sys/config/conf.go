@@ -184,7 +184,7 @@ type EmbeddingConf struct {
 	Experimental            bool    `yaml:"experimental"               conf:"default:false"`
 	ExperimentalStrategy    string  `yaml:"experimental_strategy"      conf:"default:recommended"`
 	WorkersAIAccountID      string  `yaml:"workers_ai_account_id"`
-	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key"`
+	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key" conf:"env:SEARCH_EMBEDDING_WORKERS_AI_API_KEY"`
 	RobustRerankProvider    string  `yaml:"robust_rerank_provider"`
 	RobustRerankDisableAuto bool    `yaml:"robust_rerank_disable_auto" conf:"default:false"`
 	RobustRerankEndpoint    string  `yaml:"robust_rerank_endpoint"`
@@ -892,6 +892,13 @@ func New(buildstr string, description string) (*Config, error) {
 			os.Exit(0)
 		}
 		return &cfg, fmt.Errorf("parsing config: %w", err)
+	}
+
+	// conf's automatic casing combines adjacent acronyms (AIAPI). Keep the
+	// previously accepted spelling as a fallback for existing deployments.
+	// An explicit canonical value, including an empty one, always wins.
+	if _, configured := os.LookupEnv(prefix + "_SEARCH_EMBEDDING_WORKERS_AI_API_KEY"); !configured && cfg.Search.Embedding.WorkersAIAPIKey == "" {
+		cfg.Search.Embedding.WorkersAIAPIKey = os.Getenv(prefix + "_SEARCH_EMBEDDING_WORKERS_AIAPI_KEY")
 	}
 
 	// Only enforce search driver transport rules when that driver is selected;

@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/ardanlabs/conf/v3"
@@ -59,4 +60,49 @@ func TestWorkersAIIndependentProviderConfiguration(t *testing.T) {
 	eff = c.WithWorkersAITextCredentials()
 	require.Equal(t, c.WorkersAIAPIKey, eff.APIKey)
 	require.Equal(t, c.WorkersAIAccountID, eff.AccountID)
+}
+
+func TestWorkersAIEnvironmentConfiguration(t *testing.T) {
+	t.Setenv("HBOX_SEARCH_DRIVER", "embedding")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_PROVIDER", "openrouter")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_API_KEY", "openrouter-only-key")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_EXPERIMENTAL", "true")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_IMAGE_SEARCH", "true")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_IMAGE_ALLOW_REMOTE", "true")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_IMAGE_REGION_PROVIDER", "cloudflare")
+	t.Setenv("HBOX_SEARCH_EMBEDDING_WORKERS_AI_ACCOUNT_ID", "0123456789abcdef0123456789abcdef")
+	const canonical = "HBOX_SEARCH_EMBEDDING_WORKERS_AI_API_KEY"
+	const legacy = "HBOX_SEARCH_EMBEDDING_WORKERS_AIAPI_KEY"
+	// Capture and restore inherited values before explicitly unsetting either
+	// spelling. Each subtest sets only the intended configuration.
+	t.Setenv(canonical, "")
+	t.Setenv(legacy, "")
+	for _, tc := range []struct {
+		name           string
+		canonicalSet   bool
+		canonicalValue string
+		legacyValue    string
+		want           string
+	}{
+		{"documented spelling", true, "workers-only-key", "", "workers-only-key"},
+		{"legacy spelling", false, "", "legacy-only-key", "legacy-only-key"},
+		{"canonical precedence", true, "workers-only-key", "legacy-only-key", "workers-only-key"},
+		{"explicit empty canonical rejects legacy fallback", true, "", "legacy-only-key", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(canonical, tc.canonicalValue)
+			t.Setenv(legacy, tc.legacyValue)
+			if !tc.canonicalSet {
+				require.NoError(t, os.Unsetenv(canonical))
+			}
+			cfg, err := New("test", "test")
+			if tc.want == "" {
+				require.ErrorContains(t, err, "workers AI account ID and API token")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfg.Search.Embedding.WorkersAIAPIKey)
+			require.Equal(t, "openrouter-only-key", cfg.Search.Embedding.APIKey)
+		})
+	}
 }
