@@ -8,9 +8,13 @@ export function createSerialQueue() {
       tail = result.catch(() => {});
       return result;
     },
-    /** Resolves once everything queued so far has finished. */
+    /** Resolves once the queue is empty, including tasks queued while waiting. */
     async idle(): Promise<void> {
-      await tail;
+      let awaited;
+      do {
+        awaited = tail;
+        await awaited;
+      } while (awaited !== tail);
     },
   };
 }

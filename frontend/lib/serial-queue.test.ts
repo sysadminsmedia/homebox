@@ -32,4 +32,18 @@ describe("createSerialQueue", () => {
     await expect(next).resolves.toBe(2);
     await expect(queue.idle()).resolves.toBeUndefined();
   });
+
+  it("is not idle until work queued while waiting is done too", async () => {
+    const queue = createSerialQueue();
+    let lateDone = false;
+    void queue.run(tick);
+    const idle = queue.idle();
+    void queue.run(async () => {
+      await tick();
+      lateDone = true;
+    });
+
+    await idle;
+    expect(lateDone).toBe(true);
+  });
 });

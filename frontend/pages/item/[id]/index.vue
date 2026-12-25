@@ -86,23 +86,23 @@
     }
     return data;
   });
-  onMounted(() => {
-    refresh();
-  });
+  // Changes and reloads each replace the whole item, so they must not overlap.
+  const mutations = createSerialQueue();
+  const reload = () => mutations.run(() => refresh());
+  onMounted(reload);
 
   // By route record: the URL may carry a trailing slash or a query.
   const isEditing = computed(() => route.matched.some(record => record.path.endsWith("/edit")));
   watch(isEditing, (editing, wasEditing) => {
     if (wasEditing && !editing) {
-      refresh();
+      reload();
     }
   });
 
-  // Each change replaces the whole item with its response, so they must not overlap. Navigation waits
-  // for them too, or the edit form could load, and later save, the item as it was before.
-  const mutations = createSerialQueue();
-  onBeforeRouteUpdate(() => mutations.idle());
-  onBeforeRouteLeave(() => mutations.idle());
+  // Navigation waits for pending changes, or the edit form could load, and later save, the item as it
+  // was before them. beforeResolve runs last, so nothing can be queued between the wait and the change.
+  const stopWaiting = useRouter().beforeResolve(() => mutations.idle());
+  onUnmounted(stopWaiting);
 
   function adjustQuantity(amount: number) {
     return mutations.run(() => patchQuantity(amount));
@@ -119,12 +119,15 @@
       return;
     }
 
-    const resp = await api.items.patch(item.value.id, {
-      id: item.value.id,
-      quantity: newQuantity,
-    });
+    // A dropped connection rejects rather than returning an error.
+    const resp = await api.items
+      .patch(item.value.id, {
+        id: item.value.id,
+        quantity: newQuantity,
+      })
+      .catch(() => null);
 
-    if (resp.error) {
+    if (!resp || resp.error) {
       toast.error(t("items.toast.failed_adjust_quantity"));
       return;
     }

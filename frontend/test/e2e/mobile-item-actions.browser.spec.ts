@@ -82,14 +82,21 @@ test("item actions and bulk operations on a phone", async ({ page }) => {
   await increase.click();
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(page).toHaveURL(`/item/${firstId}`);
+  // Queued while the navigation is already waiting.
+  await increase.click();
   release();
   await expect(page).toHaveURL(`/item/${firstId}/edit`);
   const saved = await (await page.request.get(`/api/v1/entities/${firstId}`)).json();
-  expect(saved).toMatchObject({ archived: true, quantity: 2 });
+  expect(saved).toMatchObject({ archived: true, quantity: 3 });
   await page.unroute(itemApi);
   await page.getByRole("link", { name: "Details", exact: true }).click();
   await banner.getByRole("button", { name: "Restore from Archive" }).click();
   await expect(banner).toBeHidden();
+
+  await page.route(itemApi, route => (route.request().method() === "PATCH" ? route.abort() : route.continue()));
+  await increase.click();
+  await expect(page.getByText("Failed to adjust quantity")).toBeVisible();
+  await page.unroute(itemApi);
 
   // The edit form would save over an archive made behind its back, however its URL is spelled.
   await page.goto(`/item/${firstId}/edit/`);
