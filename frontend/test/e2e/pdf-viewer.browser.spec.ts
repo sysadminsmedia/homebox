@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { setSessionCookies } from "./session";
 
 /** A minimal but well-formed PDF with one line of text on each page. */
 function makePdf(pageCount: number, { locked = false } = {}): Buffer {
@@ -110,35 +111,10 @@ async function seed(request: APIRequestContext): Promise<Fixture> {
   return { ...workerUser, locationId: location.id, itemId: item.id };
 }
 
-async function login(page: Page, fixture: Fixture) {
-  await page.goto("/home");
-  await expect(page).toHaveURL("/");
-  await page.fill("input[type='text']", EMAIL);
-  await page.fill("input[type='password']", PASSWORD);
-  await page.click("button[type='submit']");
-  await expect(page).toHaveURL("/home");
-
-  // WebKit rejects the backend's Domain=localhost cookies; see paste-image.browser.spec.ts.
-  const origin = new URL(page.url()).origin;
-  await page.goto("about:blank");
-  const cookie = (name: string, value: string, httpOnly: boolean) => ({
-    name,
-    value,
-    url: origin,
-    httpOnly,
-    sameSite: "Lax" as const,
-  });
-  await page
-    .context()
-    .addCookies([
-      cookie("hb.auth.token", fixture.token.replace(/^Bearer /, ""), true),
-      cookie("hb.auth.remember", "false", true),
-      cookie("hb.auth.session", "true", false),
-      cookie("hb.auth.attachment_token", fixture.attachmentToken, false),
-    ]);
-  await page.goto("/home");
-  await expect(page).toHaveURL("/home");
-  await page.waitForLoadState("networkidle");
+async function openAuthenticatedPage(page: Page, fixture: Fixture, route: string) {
+  await setSessionCookies(page, fixture);
+  await page.goto(route, { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(route);
 }
 
 /** True once something other than the blank page has been painted on the canvas. */
@@ -161,8 +137,7 @@ test.describe("PDF attachment viewer", () => {
       const id = view.startsWith("item") ? fixture.itemId : fixture.locationId;
       await upload(request, fixture.token, id, "manual.pdf", makePdf(3));
 
-      await login(page, fixture);
-      await page.goto(`/${view.split(" ")[0]}/${id}${view.endsWith("edit") ? "/edit" : ""}`);
+      await openAuthenticatedPage(page, fixture, `/${view.split(" ")[0]}/${id}${view.endsWith("edit") ? "/edit" : ""}`);
       await page.getByRole("button", { name: "View PDF" }).click();
 
       const dialog = page.getByRole("dialog", { name: "manual.pdf" });
@@ -192,8 +167,7 @@ test.describe("PDF attachment viewer", () => {
     const fixture = await seed(request);
     await upload(request, fixture.token, fixture.itemId, "manual.pdf", makePdf(3));
 
-    await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
+    await openAuthenticatedPage(page, fixture, `/item/${fixture.itemId}`);
     await page.evaluate(() => {
       const widths = new Set<string>();
       Object.assign(window, { widths });
@@ -214,8 +188,7 @@ test.describe("PDF attachment viewer", () => {
     const fixture = await seed(request);
     await upload(request, fixture.token, fixture.itemId, "manual.pdf", makePdf(3));
 
-    await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
+    await openAuthenticatedPage(page, fixture, `/item/${fixture.itemId}`);
     await page.getByRole("button", { name: "View PDF" }).click();
 
     // At half size the second page starts just below the fold.
@@ -229,8 +202,7 @@ test.describe("PDF attachment viewer", () => {
     const fixture = await seed(request);
     await upload(request, fixture.token, fixture.itemId, "old-receipt.pdf", makePdf(1));
 
-    await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
+    await openAuthenticatedPage(page, fixture, `/item/${fixture.itemId}`);
     await page.getByRole("button", { name: "View PDF" }).click();
     const dialog = page.getByRole("dialog", { name: "old-receipt.pdf" });
     await dialog.getByRole("button", { name: "Delete" }).click();
@@ -244,8 +216,7 @@ test.describe("PDF attachment viewer", () => {
     const fixture = await seed(request);
     await upload(request, fixture.token, fixture.itemId, "broken.pdf", Buffer.from("%PDF-1.4\nnot really"));
 
-    await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
+    await openAuthenticatedPage(page, fixture, `/item/${fixture.itemId}`);
     await page.getByRole("button", { name: "View PDF" }).click();
 
     const dialog = page.getByRole("dialog", { name: "broken.pdf" });
@@ -257,8 +228,7 @@ test.describe("PDF attachment viewer", () => {
     const fixture = await seed(request);
     await upload(request, fixture.token, fixture.itemId, "locked.pdf", makePdf(1, { locked: true }));
 
-    await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
+    await openAuthenticatedPage(page, fixture, `/item/${fixture.itemId}`);
     await page.getByRole("button", { name: "View PDF" }).click();
 
     const dialog = page.getByRole("dialog", { name: "locked.pdf" });
@@ -272,8 +242,7 @@ test("views a photo from the location edit page", async ({ page, request }) => {
   const fixture = await seed(request);
   await upload(request, fixture.token, fixture.locationId, "shelf.png", PNG, { mimeType: "image/png", type: "photo" });
 
-  await login(page, fixture);
-  await page.goto(`/location/${fixture.locationId}/edit`);
+  await openAuthenticatedPage(page, fixture, `/location/${fixture.locationId}/edit`);
   await page.locator("li", { hasText: "shelf.png" }).locator("button:not([aria-label])").click();
 
   await expect(page.getByRole("dialog").locator("img")).toBeVisible();

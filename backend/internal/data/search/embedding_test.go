@@ -24,6 +24,8 @@ import (
 	_ "github.com/sysadminsmedia/homebox/backend/pkgs/cgofreesqlite"
 )
 
+const fakeEmbedModel = "fake-v1"
+
 type fakeEmbedProvider struct {
 	mu           sync.Mutex
 	name         string
@@ -104,7 +106,7 @@ func TestEmbeddingEngine_ReindexHashCacheAndCascade(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -175,7 +177,7 @@ func TestEmbeddingEngine_TieredHybridRankingAndQueryCache(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -249,7 +251,7 @@ func TestEmbeddingEngine_CircuitBreakerFallback(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -296,7 +298,7 @@ func TestEmbeddingEngine_ConcurrentRankAndReindex(t *testing.T) {
 
 	prov := &fakeEmbedProvider{
 		name:     "fake",
-		model:    "fake-v1",
+		model:    fakeEmbedModel,
 		dims:     2,
 		maxBatch: 32,
 		minScore: 0.5,
@@ -333,4 +335,71 @@ func TestEmbeddingEngine_ConcurrentRankAndReindex(t *testing.T) {
 		}
 	}()
 	wg.Wait()
+}
+
+func TestEmbeddingEngine_IncludesFullLocationPath(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	grp, et := newTestFixture(t, db)
+	locType, err := db.EntityType.Create().SetName("Location").SetIsLocation(true).SetGroup(grp).Save(ctx)
+	require.NoError(t, err)
+
+	house, err := db.Entity.Create().SetName("House").SetGroup(grp).SetEntityType(locType).Save(ctx)
+	require.NoError(t, err)
+	garage, err := db.Entity.Create().SetName("Garage").SetParent(house).SetGroup(grp).SetEntityType(locType).Save(ctx)
+	require.NoError(t, err)
+	bench, err := db.Entity.Create().SetName("Workbench").SetParent(garage).SetGroup(grp).SetEntityType(locType).Save(ctx)
+	require.NoError(t, err)
+	closet, err := db.Entity.Create().SetName("Closet").SetParent(house).SetGroup(grp).SetEntityType(locType).Save(ctx)
+	require.NoError(t, err)
+
+	drill, err := db.Entity.Create().SetName("Cordless Drill").SetParent(bench).SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	// Item inside a non-location container whose Location edge overrides its parent.
+	box, err := db.Entity.Create().SetName("Red Toolbox").SetParent(closet).SetLocation(bench).SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+	wrench, err := db.Entity.Create().SetName("10mm Wrench").SetParent(box).SetGroup(grp).SetEntityType(et).Save(ctx)
+	require.NoError(t, err)
+
+	prov := &fakeEmbedProvider{
+		name:     "fake",
+		model:    fakeEmbedModel,
+		dims:     2,
+		maxBatch: 32,
+		minScore: 0.5,
+		vecFor:   func(string) []float32 { return []float32{1, 0} },
+	}
+	eng := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{
+		Hybrid:          true,
+		MinScore:        -1,
+		MaxHits:         100,
+		QueryTimeout:    time.Second,
+		IndexTimeout:    5 * time.Second,
+		CircuitCooldown: 30 * time.Second,
+	}, db, nil, false)
+	t.Cleanup(func() { _ = eng.Close() })
+
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+
+	docByName := map[string]string{}
+	for _, doc := range prov.docTexts {
+		first, _, _ := strings.Cut(doc, "\n")
+		docByName[first] = doc
+	}
+	assert.Contains(t, docByName["Name: "+drill.Name], "Location: House > Garage > Workbench")
+	assert.Contains(t, docByName["Name: "+wrench.Name], "Location: House > Garage > Workbench")
+
+	// Renaming a parent location invalidates content_hash and re-embeds descendants.
+	prov.docTexts = nil
+	_, err = db.Entity.UpdateOneID(garage.ID).SetName("Workshop").Save(ctx)
+	require.NoError(t, err)
+	require.NoError(t, eng.ReindexGroup(ctx, grp.ID))
+
+	reembedded := map[string]string{}
+	for _, doc := range prov.docTexts {
+		first, _, _ := strings.Cut(doc, "\n")
+		reembedded[first] = doc
+	}
+	assert.Contains(t, reembedded["Name: "+drill.Name], "Location: House > Workshop > Workbench")
+	assert.Contains(t, reembedded["Name: "+wrench.Name], "Location: House > Workshop > Workbench")
 }

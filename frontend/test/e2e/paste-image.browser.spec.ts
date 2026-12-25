@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { setSessionCookies } from "./session";
 
 // 1x1 transparent PNG.
 const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -7,8 +8,6 @@ const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 const PASSWORD = "ThisIsAStrongDemoPass";
 
 type Fixture = {
-  email: string;
-  password: string;
   token: string;
   attachmentToken: string;
   locationId: string;
@@ -26,7 +25,7 @@ async function api(request: APIRequestContext, token: string, method: "get" | "p
   return response.status() === 204 ? null : response.json();
 }
 
-type User = Pick<Fixture, "email" | "password" | "token" | "attachmentToken">;
+type User = Pick<Fixture, "token" | "attachmentToken">;
 
 // One throwaway user per worker: registration is rate limited (5/min per IP), so
 // registering for every test trips it once a few browsers run in parallel. Each test
@@ -48,7 +47,7 @@ async function user(request: APIRequestContext): Promise<User> {
     stayLoggedIn: false,
   });
 
-  workerUser = { email, password: PASSWORD, token, attachmentToken };
+  workerUser = { token, attachmentToken };
   return workerUser;
 }
 
@@ -57,7 +56,7 @@ async function user(request: APIRequestContext): Promise<User> {
  * its own group, so nothing already in the database is touched.
  */
 async function seed(request: APIRequestContext): Promise<Fixture> {
-  const { email, token, attachmentToken } = await user(request);
+  const { token, attachmentToken } = await user(request);
 
   const entityTypes = await api(request, token, "get", "/entity-types");
   const typeId = (isLocation: boolean) =>
@@ -80,45 +79,11 @@ async function seed(request: APIRequestContext): Promise<Fixture> {
     entityTypeId: typeId(false),
   });
 
-  return { email, password: PASSWORD, token, attachmentToken, locationId: location.id, itemId: item.id };
+  return { token, attachmentToken, locationId: location.id, itemId: item.id };
 }
 
 async function login(page: Page, fixture: Fixture) {
-  await page.goto("/home");
-  await expect(page).toHaveURL("/");
-  await page.fill("input[type='text']", fixture.email);
-  await page.fill("input[type='password']", fixture.password);
-  await page.click("button[type='submit']");
-  await expect(page).toHaveURL("/home");
-
-  // The backend sets its auth cookies with Domain=localhost when served from
-  // localhost, and WebKit silently rejects any cookie whose Domain attribute
-  // is a single-label host (https://bugs.webkit.org/show_bug.cgi?id=160368) -
-  // so on webkit the login above leaves no usable session and every API call
-  // 401s. Playwright's addCookies() writes straight into the jar, bypassing
-  // Set-Cookie parsing, so re-add the session here (values from seed()'s API
-  // login) and re-enter the app with it. Harmless on the other browsers.
-  //
-  // Tear the page down first: a straggler 401 from the dying page would run
-  // invalidateSession(), which deletes the client-writable cookies - including
-  // the ones injected below, if they were already in the jar.
-  const origin = new URL(page.url()).origin;
-  await page.goto("about:blank");
-  const cookie = (name: string, value: string, httpOnly: boolean) => ({
-    name,
-    value,
-    url: origin,
-    httpOnly,
-    sameSite: "Lax" as const,
-  });
-  await page
-    .context()
-    .addCookies([
-      cookie("hb.auth.token", fixture.token.replace(/^Bearer /, ""), true),
-      cookie("hb.auth.remember", "false", true),
-      cookie("hb.auth.session", "true", false),
-      cookie("hb.auth.attachment_token", fixture.attachmentToken, false),
-    ]);
+  await setSessionCookies(page, fixture);
   await page.goto("/home");
   await expect(page).toHaveURL("/home");
   // Let the home page finish loading: navigating away mid-load makes WebKit abort the

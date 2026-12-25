@@ -486,22 +486,20 @@ func renderLabelsPDF(w http.ResponseWriter, renderer *labelmaker.TemplateRendere
 
 // renderLabelsPNGSheet renders multiple labels to a PNG sheet
 func renderLabelsPNGSheet(w http.ResponseWriter, renderer *labelmaker.TemplateRenderer, templateData *labelmaker.TemplateData, items []*labelmaker.EntityData, sheetLayout *labelmaker.SheetLayout) error {
-	sheets, err := renderer.RenderToSheets(templateData, items, sheetLayout)
+	sheet, err := renderer.RenderToSheet(templateData, items, sheetLayout)
 	if err != nil {
 		return err
 	}
 
-	if len(sheets) == 0 {
-		return fmt.Errorf("no sheets generated")
-	}
-
-	// Return the first sheet (could be extended to return ZIP for multiple sheets)
+	// This endpoint returns one PNG, so do not render and retain pages it cannot return.
 	w.Header().Set("Content-Type", mimePNG)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=labels-sheet-%d.png", len(items)))
-	if len(sheets) > 1 {
-		w.Header().Set("X-Labels-Warning", fmt.Sprintf("Only returning first sheet of %d. Use PDF format for all sheets.", len(sheets)))
+	labelsPerSheet := sheetLayout.Columns * sheetLayout.Rows
+	if labelsPerSheet > 0 && len(items) > labelsPerSheet {
+		numSheets := (len(items)-1)/labelsPerSheet + 1
+		w.Header().Set("X-Labels-Warning", fmt.Sprintf("Only returning first sheet of %d. Use PDF format for all sheets.", numSheets))
 	}
-	_, err = w.Write(sheets[0])
+	_, err = w.Write(sheet)
 	return err
 }
 
