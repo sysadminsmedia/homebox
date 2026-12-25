@@ -82,6 +82,7 @@ All write bulk tools enforce `max_bulk_action_items`, support `dryRun`, and retu
 | `reporting_valuation_summary` | read | Aggregate purchase and market values by location hierarchy, tag hierarchy, and entity type with configurable exclusions and zero/null/stale coverage. Overall `totals` never double-counts multi-tag items. |
 | `items_create` / `items_update` | write | Extended with full lifecycle fields (purchase, warranty, sold, valuation, notes, `importRef`, `ifUpdatedAt`). |
 | `items_children_list` | read | List child accessories/components/packaging nested under an item. |
+| `items_get_path` | read | Get the logical parent containment path (`pathType: "parent"`, default) or the physical location path (`pathType: "location"`, honoring explicit location overrides). |
 | `items_split` | write | Split a multi-quantity item into two records (`dryRun`, explicit `copyAttachments` default `false`). |
 | `items_merge` | destructive | Merge source into target (`combineQuantity`, `attachmentMode`: `skip`\|`copy`\|`move`, `mergeCustomFields`, `moveChildren`, `sourceDisposition`: `keep`\|`archive`\|`delete` with explicit `confirmDeleteSource: true`). |
 
