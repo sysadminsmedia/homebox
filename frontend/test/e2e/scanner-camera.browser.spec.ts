@@ -341,6 +341,7 @@ async function login(page: Page) {
   // detaches the header buttons. Let it settle before the tests click them.
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Quick Statistics" })).toBeVisible();
+  return { Authorization: `Bearer ${String(token).replace(/^Bearer /, "")}` };
 }
 
 function scannerDialog(page: Page) {
@@ -426,9 +427,11 @@ test.describe("scanner camera", () => {
   test.describe.configure({ timeout: 120_000 });
   test.use({ viewport: { width: 1280, height: 800 } });
 
+  let authHeaders: Record<string, string> = {};
+
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(installCameraStub, CAMERAS);
-    await login(page);
+    authHeaders = await login(page);
     const installed = await page.evaluate(() => window.__hbCameraStub?.installed ?? "missing");
     expect(installed, "mediaDevices stub did not install").not.toBe("failed");
   });
@@ -563,12 +566,29 @@ test.describe("scanner camera", () => {
   });
 
   test("a Code 128 asset barcode navigates and releases the camera", async ({ page }) => {
-    await page.evaluate(b => window.__hbCameraStub?.setBarcode(b), await renderBarcode("000-042", "Code128"));
+    const locations = await (
+      await page.request.get("/api/v1/entities?isLocation=true", { headers: authHeaders })
+    ).json();
+    const types: Array<{ id: string; isLocation: boolean }> = await (
+      await page.request.get("/api/v1/entity-types", { headers: authHeaders })
+    ).json();
+    const created = await page.request.post("/api/v1/entities", {
+      headers: authHeaders,
+      data: {
+        name: `Code128 asset ${Date.now().toString(36)}`,
+        quantity: 1,
+        parentId: locations.items[0].id,
+        entityTypeId: types.find(t => !t.isLocation)!.id,
+      },
+    });
+    expect(created.ok()).toBe(true);
+    const { id } = await created.json();
+    const entity = await (await page.request.get(`/api/v1/entities/${id}`, { headers: authHeaders })).json();
+    expect(entity.assetId).toBeTruthy();
+
+    await page.evaluate(b => window.__hbCameraStub?.setBarcode(b), await renderBarcode(entity.assetId, "Code128"));
     await page.getByRole("button", { name: "Scanner", exact: true }).click();
-    // /assets/000-042 redirects to /item/<uuid> when demo item 000-042 exists.
-    await expect
-      .poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 })
-      .toMatch(/^\/(assets\/000-042|item\/[0-9a-f-]+)$/);
+    await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 }).toBe(`/item/${id}`);
     await expect(scannerDialog(page)).toBeHidden();
     await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
     await expect.poll(async () => (await stubState(page)).busyRejections).toBe(0);
