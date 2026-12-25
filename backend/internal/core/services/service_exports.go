@@ -2,8 +2,10 @@ package services
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +50,23 @@ const entitiesTable = "entities"
 const (
 	TopicCollectionExport = "collection_export"
 	TopicCollectionImport = "collection_import"
+)
+
+// Import limits are absolute process-safety boundaries, independent of the
+// configurable compressed request-body allowance. Table rows are streamed,
+// so these limits bound both archive expansion and the state retained while
+// replaying attacker-controlled JSON.
+const (
+	maxImportZipEntries            = 100_000
+	maxImportCentralDirectoryBytes = 16 << 20
+	maxImportUncompressedBytes     = uint64(2 << 30)
+	maxImportEntryBytes            = uint64(1 << 30)
+	maxImportManifestBytes         = uint64(1 << 20)
+	maxImportTableBytes            = uint64(128 << 20)
+	maxImportJSONRowBytes          = 4 << 20
+	maxImportRowsPerTable          = 100_000
+	maxImportRowsTotal             = 250_000
+	maxZipExpansionRatio           = uint64(100)
 )
 
 // ManifestFile is the name of the manifest entry inside the zip artifact.
@@ -264,7 +283,12 @@ func (s *ExportService) Enqueue(ctx context.Context, gid uuid.UUID) (repo.Export
 	}
 
 	if err := s.publishExportJob(ctx, gid, out.ID); err != nil {
-		_ = s.repos.Exports.SetFailed(ctx, gid, out.ID, "failed to enqueue: "+err.Error())
+		resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := s.repos.Exports.FailPendingCollectionExport(resultCtx, gid, out.ID); err != nil && !ent.IsNotFound(err) {
+			log.Err(err).Msg("export job: failed to record enqueue failure")
+		}
+		s.publishMutation(gid)
 		return out, err
 	}
 
@@ -373,6 +397,24 @@ func (s *ExportService) IsGroupReadyForImport(ctx context.Context, gid uuid.UUID
 	return true, nil
 }
 
+const (
+	exportPendingTimeout = 30 * time.Minute
+	exportRunTimeout     = time.Hour
+)
+
+// RecoverStaleExports marks abandoned jobs failed so users can delete them
+// and retry. A running job gets its full runtime plus a grace period.
+func (s *ExportService) RecoverStaleExports(ctx context.Context) error {
+	now := time.Now()
+	groups, err := s.repos.Exports.FailStaleCollectionExports(
+		ctx, now.Add(-exportPendingTimeout), now.Add(-exportRunTimeout-5*time.Minute),
+	)
+	for _, gid := range groups {
+		s.publishMutation(gid)
+	}
+	return err
+}
+
 // RunExport is invoked by the pubsub subscriber when an export job message is
 // received. It transitions the row through running → completed/failed and
 // uploads the artifact to blob storage.
@@ -380,34 +422,35 @@ func (s *ExportService) RunExport(ctx context.Context, exportID, gid uuid.UUID) 
 	ctx, span := otel.Tracer("services").Start(ctx, "ExportService.RunExport")
 	defer span.End()
 
-	exp, err := s.repos.Exports.Get(ctx, gid, exportID)
-	if err != nil {
-		log.Err(err).Stringer("export_id", exportID).Stringer("gid", gid).Msg("export job: row not found or wrong group")
-		return
-	}
-	if exp.Status != "pending" {
-		log.Warn().Stringer("export_id", exportID).Str("status", exp.Status).Msg("export job: not pending, skipping")
-		return
-	}
+	// Start the deadline before claiming the row so it always expires before
+	// the recovery task can make the running row deletable.
+	jobCtx, cancel := context.WithTimeout(ctx, exportRunTimeout)
+	defer cancel()
 
-	if err := s.repos.Exports.SetRunning(ctx, gid, exportID); err != nil {
-		log.Err(err).Msg("export job: failed to mark running")
+	if err := s.repos.Exports.ClaimCollectionExport(jobCtx, gid, exportID, collectionExportPath(gid, exportID)); err != nil {
+		if !ent.IsNotFound(err) {
+			log.Err(err).Stringer("export_id", exportID).Msg("export job: failed to claim")
+		}
 		return
 	}
 	s.publishMutation(gid)
 
-	artifactPath, sizeBytes, err := s.buildArtifact(ctx, exportID, gid)
+	artifactPath, sizeBytes, err := s.buildArtifact(jobCtx, exportID, gid)
+	resultCtx, cancelResult := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelResult()
 	if err != nil {
 		log.Err(err).Stringer("export_id", exportID).Msg("export job: failed")
-		_ = s.repos.Exports.SetFailed(ctx, gid, exportID, err.Error())
-		s.publishMutation(gid)
-		return
-	}
-
-	if err := s.repos.Exports.SetCompleted(ctx, gid, exportID, artifactPath, sizeBytes); err != nil {
+		if err := s.repos.Exports.SetFailed(resultCtx, gid, exportID, err.Error()); err != nil {
+			log.Err(err).Msg("export job: failed to mark failed")
+		}
+	} else if err := s.repos.Exports.SetCompleted(resultCtx, gid, exportID, artifactPath, sizeBytes); err != nil {
 		log.Err(err).Msg("export job: failed to mark completed")
 	}
 	s.publishMutation(gid)
+}
+
+func collectionExportPath(gid, exportID uuid.UUID) string {
+	return fmt.Sprintf("%s/exports/%s.zip", gid.String(), exportID.String())
 }
 
 // buildArtifact does the actual zip generation: dump every group-scoped
@@ -494,7 +537,7 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	}
 	size := stat.Size()
 
-	artifactPath := fmt.Sprintf("%s/exports/%s.zip", gid.String(), exportID.String())
+	artifactPath := collectionExportPath(gid, exportID)
 	bucket, err := blob.OpenBucket(ctx, s.repos.Attachments.GetConnString())
 	if err != nil {
 		return "", 0, fmt.Errorf("open bucket: %w", err)
@@ -856,6 +899,9 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 	if err != nil {
 		return fmt.Errorf("download upload: %w", err)
 	}
+	if err := enforceZipEntryLimit(tmp, size, maxImportZipEntries); err != nil {
+		return err
+	}
 
 	zr, err := zip.NewReader(tmp, size)
 	if err != nil {
@@ -865,8 +911,9 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 	if err := enforceZipUncompressedLimit(zr, size); err != nil {
 		return err
 	}
+	readBudget := newImportReadBudget(importUncompressedLimit(size))
 
-	mf, err := readManifest(zr)
+	mf, err := readManifest(zr, readBudget)
 	if err != nil {
 		return fmt.Errorf("read manifest: %w", err)
 	}
@@ -901,7 +948,7 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		return fmt.Errorf("wipe before import: %w", err)
 	}
 
-	idMap, kept, err := s.replayImportRows(ctx, tx, zr, gid, userID, mf.GroupID)
+	idMap, kept, err := s.replayImportRows(ctx, tx, zr, readBudget, gid, userID, mf.GroupID)
 	if err != nil {
 		return err
 	}
@@ -921,7 +968,7 @@ func (s *ExportService) runImport(ctx context.Context, gid, userID, importID uui
 		}
 		setProgress(80 + int(float64(done)/float64(total)*15))
 	}
-	if err := s.restoreAttachmentBlobs(ctx, zr, idMap["attachments"], blobProgress); err != nil {
+	if err := s.restoreAttachmentBlobs(ctx, zr, readBudget, idMap["attachments"], blobProgress); err != nil {
 		// The tx is already committed, so a partial blob restore leaves rows
 		// pointing at blobs that don't exist on disk and — because
 		// IsGroupReadyForImport rejects non-empty groups — blocks any retry.
@@ -962,7 +1009,7 @@ func (s *ExportService) undoImport(ctx context.Context, gid uuid.UUID, kept []ke
 // callback is invoked after each blob is written so the import row's
 // progress field stays current during what can be the slowest phase of a
 // restore.
-func (s *ExportService) restoreAttachmentBlobs(ctx context.Context, zr *zip.Reader, idMap map[string]string, onProgress func(done, total int)) error {
+func (s *ExportService) restoreAttachmentBlobs(ctx context.Context, zr *zip.Reader, readBudget *importReadBudget, idMap map[string]string, onProgress func(done, total int)) error {
 	bucket, err := blob.OpenBucket(ctx, s.repos.Attachments.GetConnString())
 	if err != nil {
 		return err
@@ -998,7 +1045,7 @@ func (s *ExportService) restoreAttachmentBlobs(ctx context.Context, zr *zip.Read
 			log.Warn().Err(err).Stringer("attachment_id", id).Msg("import: attachment row missing for blob")
 			continue
 		}
-		zf, err := f.Open()
+		zf, err := readBudget.open(f, maxImportEntryBytes)
 		if err != nil {
 			return err
 		}
@@ -1043,43 +1090,170 @@ func (s *ExportService) publishImportFinished(gid uuid.UUID) {
 	}
 }
 
-// readManifest pulls and parses manifest.json out of the zip.
-func readManifest(zr *zip.Reader) (Manifest, error) {
+// readManifest pulls and parses manifest.json out of the zip under the same
+// actual-byte budget used for tables and attachment blobs.
+func readManifest(zr *zip.Reader, readBudget *importReadBudget) (Manifest, error) {
 	var mf Manifest
 	for _, f := range zr.File {
 		if f.Name != manifestFile {
 			continue
 		}
-		r, err := f.Open()
+		r, err := readBudget.open(f, maxImportManifestBytes)
 		if err != nil {
 			return mf, err
 		}
 		defer func() { _ = r.Close() }()
-		return mf, json.NewDecoder(r).Decode(&mf)
+		dec := json.NewDecoder(r)
+		if err := dec.Decode(&mf); err != nil {
+			return mf, err
+		}
+		if err := requireJSONEOF(dec); err != nil {
+			return mf, err
+		}
+		return mf, nil
 	}
 	return mf, errors.New("manifest.json missing from zip")
 }
 
-// readTableJSON loads a single table file from the zip, tolerating its
-// absence (returns an empty slice — exports may legitimately omit a table
-// with zero rows in future versions).
-func readTableJSON(zr *zip.Reader, name string) ([]map[string]any, error) {
+// forEachTableJSON streams one table row at a time, tolerating an absent table
+// for forward compatibility. A row is captured as bounded raw JSON before it
+// is decoded, preventing nested structures from multiplying memory use.
+func forEachTableJSON(zr *zip.Reader, readBudget *importReadBudget, name string, fn func(map[string]any) error) (int, error) {
 	for _, f := range zr.File {
 		if f.Name != name {
 			continue
 		}
-		r, err := f.Open()
+		r, err := readBudget.open(f, maxImportTableBytes)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
 		defer func() { _ = r.Close() }()
-		var out []map[string]any
-		if err := json.NewDecoder(r).Decode(&out); err != nil {
-			return nil, err
+
+		rowReader := newBoundedJSONReader(r, maxImportJSONRowBytes)
+		dec := json.NewDecoder(rowReader)
+		start, err := dec.Token()
+		if err != nil {
+			return 0, err
 		}
-		return out, nil
+		if delim, ok := start.(json.Delim); !ok || delim != '[' {
+			return 0, errors.New("table JSON must be an array")
+		}
+
+		count := 0
+		for dec.More() {
+			if count >= maxImportRowsPerTable {
+				return count, fmt.Errorf("table row count exceeds limit %d", maxImportRowsPerTable)
+			}
+			var raw json.RawMessage
+			if err := dec.Decode(&raw); err != nil {
+				return count, err
+			}
+			if len(raw) > maxImportJSONRowBytes {
+				return count, fmt.Errorf("table row exceeds limit %d bytes", maxImportJSONRowBytes)
+			}
+			row, err := decodeImportRow(raw)
+			if err != nil {
+				return count, err
+			}
+			if err := fn(row); err != nil {
+				return count, err
+			}
+			count++
+			rowReader.reset()
+		}
+		end, err := dec.Token()
+		if err != nil {
+			return count, err
+		}
+		if delim, ok := end.(json.Delim); !ok || delim != ']' {
+			return count, errors.New("table JSON array is not closed")
+		}
+		if err := requireJSONEOF(dec); err != nil {
+			return count, err
+		}
+		return count, nil
 	}
-	return nil, nil
+	return 0, nil
+}
+
+// decodeImportRow accepts exactly the shape emitted by dumpTable: an object
+// whose column values are JSON scalars. JSON-valued database columns are
+// exported as strings, so nested arrays or objects are never needed and are
+// rejected before recursive decoding can amplify attacker-controlled input.
+func decodeImportRow(raw json.RawMessage) (map[string]any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, errors.New("table row must be an object")
+	}
+
+	encoded := make(map[string]json.RawMessage)
+	if err := json.Unmarshal(trimmed, &encoded); err != nil {
+		return nil, err
+	}
+	row := make(map[string]any, len(encoded))
+	for column, valueJSON := range encoded {
+		valueJSON = bytes.TrimSpace(valueJSON)
+		if len(valueJSON) == 0 {
+			return nil, fmt.Errorf("column %q has an empty JSON value", column)
+		}
+		if valueJSON[0] == '{' || valueJSON[0] == '[' {
+			return nil, fmt.Errorf("column %q contains nested JSON", column)
+		}
+		var value any
+		if err := json.Unmarshal(valueJSON, &value); err != nil {
+			return nil, fmt.Errorf("decode column %q: %w", column, err)
+		}
+		row[column] = value
+	}
+	return row, nil
+}
+
+func requireJSONEOF(dec *json.Decoder) error {
+	var trailing json.RawMessage
+	err := dec.Decode(&trailing)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return errors.New("unexpected data after JSON value")
+}
+
+const maxJSONDecoderReadChunk = 4 << 10
+
+// boundedJSONReader stops json.Decoder while it is still scanning an
+// oversized row. Decoder may read one small chunk ahead into the next row;
+// the explicit RawMessage length check remains the authoritative row limit.
+type boundedJSONReader struct {
+	r         io.Reader
+	limit     int
+	remaining int
+}
+
+func newBoundedJSONReader(r io.Reader, limit int) *boundedJSONReader {
+	b := &boundedJSONReader{r: r, limit: limit}
+	b.reset()
+	return b
+}
+
+func (r *boundedJSONReader) reset() {
+	r.remaining = r.limit + maxJSONDecoderReadChunk
+}
+
+func (r *boundedJSONReader) Read(p []byte) (int, error) {
+	if r.remaining == 0 {
+		return 0, fmt.Errorf("table row exceeds limit %d bytes", r.limit)
+	}
+	if len(p) > maxJSONDecoderReadChunk {
+		p = p[:maxJSONDecoderReadChunk]
+	}
+	if len(p) > r.remaining {
+		p = p[:r.remaining]
+	}
+	n, err := r.r.Read(p)
+	r.remaining -= n
+	return n, err
 }
 
 // sqlExecer is the minimal interface used by the import path so the same
@@ -1425,21 +1599,140 @@ func rewriteBlobPath(path string, srcGid, dstGid uuid.UUID) string {
 	return dstGid.String() + "/" + strings.TrimPrefix(path, prefix)
 }
 
+// enforceZipEntryLimit parses the central directory without constructing a
+// zip.File per record. This runs before zip.NewReader so an archive containing
+// hundreds of thousands of empty entries cannot exhaust memory during ZIP
+// metadata parsing. The directory itself is bounded for the same reason.
+func enforceZipEntryLimit(r io.ReaderAt, size int64, maxEntries int) error {
+	directoryOffset, directorySize, declaredEntries, err := zipCentralDirectory(r, size)
+	if err != nil {
+		return fmt.Errorf("open zip: %w", err)
+	}
+	if declaredEntries > uint64(maxEntries) {
+		return fmt.Errorf("import rejected: zip declares %d entries, exceeds limit %d", declaredEntries, maxEntries)
+	}
+	if directorySize > maxImportCentralDirectoryBytes {
+		return fmt.Errorf("import rejected: zip central directory size %d exceeds limit %d", directorySize, maxImportCentralDirectoryBytes)
+	}
+
+	const centralHeaderSize = uint64(46)
+	var consumed uint64
+	count := 0
+	header := make([]byte, centralHeaderSize)
+	for consumed < directorySize {
+		if directorySize-consumed < centralHeaderSize {
+			return errors.New("import rejected: malformed zip central directory")
+		}
+		if _, err := r.ReadAt(header, directoryOffset+int64(consumed)); err != nil {
+			return fmt.Errorf("open zip central directory: %w", err)
+		}
+		if binary.LittleEndian.Uint32(header[:4]) != 0x02014b50 {
+			return errors.New("import rejected: malformed zip central directory entry")
+		}
+		nameLen := uint64(binary.LittleEndian.Uint16(header[28:30]))
+		extraLen := uint64(binary.LittleEndian.Uint16(header[30:32]))
+		commentLen := uint64(binary.LittleEndian.Uint16(header[32:34]))
+		recordSize := centralHeaderSize + nameLen + extraLen + commentLen
+		if recordSize > directorySize-consumed {
+			return errors.New("import rejected: malformed zip central directory entry length")
+		}
+		consumed += recordSize
+		count++
+		if count > maxEntries {
+			return fmt.Errorf("import rejected: zip entry count exceeds limit %d", maxEntries)
+		}
+	}
+	return nil
+}
+
+// zipCentralDirectory returns the physical location of the central directory,
+// including ZIP64 archives. Its size is read before archive/zip allocates any
+// per-entry state; individual records are validated by enforceZipEntryLimit.
+func zipCentralDirectory(r io.ReaderAt, size int64) (int64, uint64, uint64, error) {
+	const (
+		directoryEndLen   = 22
+		directory64LocLen = 20
+		directory64EndLen = 56
+		maxDirectoryTail  = 65 * 1024
+	)
+	if size < directoryEndLen {
+		return 0, 0, 0, zip.ErrFormat
+	}
+
+	tailLen := int64(maxDirectoryTail)
+	if size < tailLen {
+		tailLen = size
+	}
+	tail := make([]byte, tailLen)
+	if _, err := r.ReadAt(tail, size-tailLen); err != nil && !errors.Is(err, io.EOF) {
+		return 0, 0, 0, err
+	}
+
+	endIndex := -1
+	for i := len(tail) - directoryEndLen; i >= 0; i-- {
+		if binary.LittleEndian.Uint32(tail[i:i+4]) != 0x06054b50 {
+			continue
+		}
+		commentLen := int(binary.LittleEndian.Uint16(tail[i+20 : i+22]))
+		if i+directoryEndLen+commentLen <= len(tail) {
+			endIndex = i
+			break
+		}
+	}
+	if endIndex < 0 {
+		return 0, 0, 0, zip.ErrFormat
+	}
+
+	endOffset := size - tailLen + int64(endIndex)
+	directorySize := uint64(binary.LittleEndian.Uint32(tail[endIndex+12 : endIndex+16]))
+	records := uint64(binary.LittleEndian.Uint16(tail[endIndex+10 : endIndex+12]))
+	directoryRelativeOffset := binary.LittleEndian.Uint32(tail[endIndex+16 : endIndex+20])
+	if records == 0xffff || directorySize == 0xffffffff || directoryRelativeOffset == 0xffffffff {
+		locatorOffset := endOffset - directory64LocLen
+		if locatorOffset < 0 {
+			return 0, 0, 0, zip.ErrFormat
+		}
+		locator := make([]byte, directory64LocLen)
+		if _, err := r.ReadAt(locator, locatorOffset); err != nil {
+			return 0, 0, 0, err
+		}
+		if binary.LittleEndian.Uint32(locator[:4]) != 0x07064b50 ||
+			binary.LittleEndian.Uint32(locator[4:8]) != 0 ||
+			binary.LittleEndian.Uint32(locator[16:20]) != 1 {
+			return 0, 0, 0, zip.ErrFormat
+		}
+		zip64Offset := binary.LittleEndian.Uint64(locator[8:16])
+		if size < directory64EndLen || zip64Offset > uint64(size-directory64EndLen) {
+			return 0, 0, 0, zip.ErrFormat
+		}
+		end64 := make([]byte, directory64EndLen)
+		if _, err := r.ReadAt(end64, int64(zip64Offset)); err != nil {
+			return 0, 0, 0, err
+		}
+		if binary.LittleEndian.Uint32(end64[:4]) != 0x06064b50 {
+			return 0, 0, 0, zip.ErrFormat
+		}
+		endOffset = int64(zip64Offset)
+		records = binary.LittleEndian.Uint64(end64[32:40])
+		directorySize = binary.LittleEndian.Uint64(end64[40:48])
+	}
+	if directorySize > uint64(endOffset) {
+		return 0, 0, 0, zip.ErrFormat
+	}
+	return endOffset - int64(directorySize), directorySize, records, nil
+}
+
 // enforceZipUncompressedLimit rejects zip bombs before any member is opened.
-// Legitimate exports compress ~3-10x (JSON tables compress well, attachment
-// binaries barely at all); 100x the compressed upload is a generous ceiling
-// that still flags any pathological expansion ratio. Both per-entry and
-// cumulative caps are checked since either alone is bypassable. The declared
-// uncompressed size in the central directory is what attackers control, but
-// typical bombs declare accurate-but-tiny per-entry sizes that sum to a huge
-// total — the cumulative check is what stops them.
+// The ratio remains useful for small uploads, while the absolute archive and
+// per-entry ceilings prevent a large configured request allowance from scaling
+// the expansion budget without bound. Actual output is independently counted
+// by importReadBudget as each accepted member is consumed.
 func enforceZipUncompressedLimit(zr *zip.Reader, uploadSize int64) error {
-	const maxZipExpansionRatio = 100
-	maxUncompressed := uint64(uploadSize) * maxZipExpansionRatio
+	maxUncompressed := importUncompressedLimit(uploadSize)
 	var total uint64
 	for _, f := range zr.File {
-		if f.UncompressedSize64 > maxUncompressed {
-			return fmt.Errorf("import rejected: zip entry %q declares uncompressed size %d, exceeds limit %d", f.Name, f.UncompressedSize64, maxUncompressed)
+		if f.UncompressedSize64 > maxImportEntryBytes {
+			return fmt.Errorf("import rejected: zip entry %q declares uncompressed size %d, exceeds per-entry limit %d", f.Name, f.UncompressedSize64, maxImportEntryBytes)
 		}
 		if f.UncompressedSize64 > maxUncompressed-total {
 			return fmt.Errorf("import rejected: zip cumulative uncompressed size exceeds limit %d", maxUncompressed)
@@ -1449,6 +1742,103 @@ func enforceZipUncompressedLimit(zr *zip.Reader, uploadSize int64) error {
 	return nil
 }
 
+func importUncompressedLimit(uploadSize int64) uint64 {
+	if uploadSize <= 0 {
+		return 0
+	}
+	uploadBytes := uint64(uploadSize)
+	if uploadBytes > maxImportUncompressedBytes/maxZipExpansionRatio {
+		return maxImportUncompressedBytes
+	}
+	ratioLimit := uploadBytes * maxZipExpansionRatio
+	if ratioLimit < maxImportUncompressedBytes {
+		return ratioLimit
+	}
+	return maxImportUncompressedBytes
+}
+
+// importReadBudget counts bytes produced by the decompressor rather than
+// trusting attacker-controlled central-directory sizes. Each opened member
+// gets an additional type-specific ceiling (manifest, table, or attachment).
+type importReadBudget struct {
+	remaining uint64
+}
+
+func newImportReadBudget(limit uint64) *importReadBudget {
+	return &importReadBudget{remaining: limit}
+}
+
+func (b *importReadBudget) open(f *zip.File, entryLimit uint64) (io.ReadCloser, error) {
+	if f.UncompressedSize64 > entryLimit {
+		return nil, fmt.Errorf("import rejected: zip entry %q declares uncompressed size %d, exceeds content limit %d", f.Name, f.UncompressedSize64, entryLimit)
+	}
+	r, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	return &budgetedZipReader{
+		ReadCloser:     r,
+		name:           f.Name,
+		entryRemaining: entryLimit,
+		budget:         b,
+	}, nil
+}
+
+type budgetedZipReader struct {
+	io.ReadCloser
+	name           string
+	entryRemaining uint64
+	budget         *importReadBudget
+}
+
+func (r *budgetedZipReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	allowed := uint64(len(p))
+	if allowed > r.entryRemaining {
+		allowed = r.entryRemaining
+	}
+	if allowed > r.budget.remaining {
+		allowed = r.budget.remaining
+	}
+	if allowed == 0 {
+		var probe [1]byte
+		n, err := r.ReadCloser.Read(probe[:])
+		if n == 0 {
+			return 0, err
+		}
+		if r.entryRemaining == 0 {
+			return 0, fmt.Errorf("import rejected: decompressed zip entry %q exceeds content limit", r.name)
+		}
+		return 0, errors.New("import rejected: actual cumulative uncompressed size exceeds limit")
+	}
+
+	n, err := r.ReadCloser.Read(p[:int(allowed)])
+	r.entryRemaining -= uint64(n)
+	r.budget.remaining -= uint64(n)
+	return n, err
+}
+
+// specFKCols returns the foreign key columns that the import spec remaps.
+// Rejecting other foreign key columns prevents references to another group's rows.
+func specFKCols(spec tableSpec) map[string]struct{} {
+	out := make(map[string]struct{})
+	for _, c := range spec.groupCols {
+		out[c] = struct{}{}
+	}
+	for _, c := range spec.userCols {
+		out[c] = struct{}{}
+	}
+	for c := range spec.fkCols {
+		out[c] = struct{}{}
+	}
+	for c := range spec.deferCols {
+		out[c] = struct{}{}
+	}
+	return out
+}
+
 // replayImportRows reads each table file from the zip, regenerates every PK,
 // remaps group/user/FK columns, rewrites attachment blob paths from the source
 // gid prefix to the destination, and inserts the row into tx. Self-referential
@@ -1456,7 +1846,7 @@ func enforceZipUncompressedLimit(zr *zip.Reader, uploadSize int64) error {
 // first INSERT can succeed before the referenced row exists. Returns
 // idMap[table][oldID]=newID so the post-commit blob restore can resolve
 // attachment file names back to the just-inserted rows.
-func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zip.Reader, gid, userID, srcGroupID uuid.UUID) (map[string]map[string]string, []keptRow, error) {
+func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zip.Reader, readBudget *importReadBudget, gid, userID, srcGroupID uuid.UUID) (map[string]map[string]string, []keptRow, error) {
 	idMap := make(map[string]map[string]string)
 	rememberID := func(table, oldID, newID string) {
 		if _, ok := idMap[table]; !ok {
@@ -1476,9 +1866,12 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 		if v == nil {
 			return nil, nil
 		}
-		s := fmt.Sprint(v)
-		if s == "" {
+		if fmt.Sprint(v) == "" {
 			return nil, nil
+		}
+		s, err := normalizeImportUUID(v)
+		if err != nil {
+			return nil, fmt.Errorf("foreign key is not a UUID: %w", err)
 		}
 		if mapping, ok := idMap[target]; ok {
 			if newID, found := mapping[s]; found {
@@ -1488,71 +1881,58 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 		return nil, fmt.Errorf("foreign key %q references a %s row that is not part of this export", s, target)
 	}
 
-	// specFKCols is the set of FK columns the spec knows how to remap for
-	// each table. Any other FK column found on the destination schema is
-	// rejected if a row carries it: without a remap entry its value would be
-	// inserted verbatim and could point at another group's row.
-	specFKCols := func(spec tableSpec) map[string]struct{} {
-		out := make(map[string]struct{})
-		for _, c := range spec.groupCols {
-			out[c] = struct{}{}
-		}
-		for _, c := range spec.userCols {
-			out[c] = struct{}{}
-		}
-		for c := range spec.fkCols {
-			out[c] = struct{}{}
-		}
-		for c := range spec.deferCols {
-			out[c] = struct{}{}
-		}
-		return out
-	}
-
 	type deferredUpdate struct {
 		table, col, newID, oldFKValue, targetTable string
 	}
 	var deferred []deferredUpdate
 	var kept []keptRow
+	totalRows := 0
 
 	for _, spec := range exportTables {
-		rows, err := readTableJSON(zr, spec.name+".json")
-		if err != nil {
-			return nil, nil, fmt.Errorf("read %s.json: %w", spec.name, err)
-		}
-		if len(rows) == 0 {
-			continue
-		}
-		// Introspected once per table, not per row: the shape is fixed for the
-		// whole file and an inventory can carry tens of thousands of entities.
-		boolCols, err := boolColumns(ctx, tx, s.dialect, spec.name)
-		if err != nil {
-			return nil, nil, err
-		}
-		dbFKCols, err := fkColumns(ctx, tx, s.dialect, spec.name)
-		if err != nil {
-			return nil, nil, err
-		}
-		knownFKCols := specFKCols(spec)
-		for _, row := range rows {
+		var boolCols, dbFKCols, knownFKCols map[string]struct{}
+		initialized := false
+		_, err := forEachTableJSON(zr, readBudget, spec.name+".json", func(row map[string]any) error {
+			if totalRows >= maxImportRowsTotal {
+				return fmt.Errorf("import row count exceeds limit %d", maxImportRowsTotal)
+			}
+			totalRows++
+			// Introspect lazily and once per non-empty table. The shape is fixed
+			// for the whole file even though rows are now decoded one at a time.
+			if !initialized {
+				var err error
+				boolCols, err = boolColumns(ctx, tx, s.dialect, spec.name)
+				if err != nil {
+					return err
+				}
+				dbFKCols, err = fkColumns(ctx, tx, s.dialect, spec.name)
+				if err != nil {
+					return err
+				}
+				knownFKCols = specFKCols(spec)
+				initialized = true
+			}
 			if err := rejectUnmappedFKColumns(row, spec.name, dbFKCols, knownFKCols); err != nil {
-				return nil, nil, err
+				return err
 			}
 			if err := coerceBoolColumns(row, boolCols); err != nil {
-				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				return fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 			newID, err := remapImportRow(row, spec, gid, userID, srcGroupID, remapFK, rememberID)
 			if err != nil {
-				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				return fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 			for col, target := range spec.deferCols {
 				if v, ok := row[col]; ok && v != nil && v != "" {
 					if newID != "" {
+						oldFKValue, err := normalizeImportUUID(v)
+						if err != nil {
+							return fmt.Errorf("insert %s: column %q is not a UUID: %w", spec.name, col, err)
+						}
 						deferred = append(deferred, deferredUpdate{
 							table:       spec.name,
 							col:         col,
 							newID:       newID,
-							oldFKValue:  fmt.Sprint(v),
+							oldFKValue:  oldFKValue,
 							targetTable: target,
 						})
 					}
@@ -1561,11 +1941,15 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 			}
 			inserted, err := insertImportRow(ctx, tx, s.dialect, spec, gid, row)
 			if err != nil {
-				return nil, nil, fmt.Errorf("insert %s: %w", spec.name, err)
+				return fmt.Errorf("insert %s: %w", spec.name, err)
 			}
 			if inserted && spec.keepOnWipe {
 				kept = append(kept, keptRow{table: spec.name, pkCol: spec.pkCol, id: newID})
 			}
+			return nil
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("read %s.json: %w", spec.name, err)
 		}
 	}
 
@@ -1600,7 +1984,10 @@ func remapImportRow(
 	var newID string
 	if spec.pkCol != "" {
 		if v, ok := row[spec.pkCol]; ok && v != nil {
-			old := fmt.Sprint(v)
+			old, err := normalizeImportUUID(v)
+			if err != nil {
+				return "", fmt.Errorf("column %q is not a UUID: %w", spec.pkCol, err)
+			}
 			newID = uuid.NewString()
 			row[spec.pkCol] = newID
 			rememberID(spec.name, old, newID)
@@ -1642,6 +2029,14 @@ func remapImportRow(
 		}
 	}
 	return newID, nil
+}
+
+func normalizeImportUUID(v any) (string, error) {
+	id, err := uuid.Parse(fmt.Sprint(v))
+	if err != nil {
+		return "", err
+	}
+	return id.String(), nil
 }
 
 // rewriteAttachmentPath validates the attachment row's path column, swaps
