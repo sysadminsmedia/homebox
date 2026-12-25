@@ -223,6 +223,22 @@ export function createBarcodeDecoderPool(
   let slotPromise: Promise<WorkerSlot> | null = null;
   let activeSlot: WorkerSlot | null = null;
   let forceImageData = false;
+  let queue: Promise<void> = Promise.resolve();
+
+  /** Serializes concurrent consumers before frame capture and worker submission. */
+  async function withTurn<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = queue;
+    let release!: () => void;
+    queue = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
 
   function ensureSlot(): Promise<WorkerSlot> {
     if (activeSlot && !activeSlot.dead) return Promise.resolve(activeSlot);
@@ -270,58 +286,61 @@ export function createBarcodeDecoderPool(
         await ensureSlot();
       },
 
-      async decode(video: HTMLVideoElement): Promise<DetectedBarcode[]> {
-        if (disposed) return [];
-        const slot = await ensureSlot();
-        if (disposed) return [];
+      decode(video: HTMLVideoElement): Promise<DetectedBarcode[]> {
+        if (disposed) return Promise.resolve([]);
+        return withTurn(async () => {
+          if (disposed) return [];
+          const slot = await ensureSlot();
+          if (disposed) return [];
 
-        // Wait for any previous detached session's in-flight frame (bounded by slot's own FRAME_TIMEOUT).
-        await slot.idle.catch(() => {});
-        if (disposed) return [];
-        if (slot.dead) {
-          clearSlot(slot);
-          throw new Error("barcode worker restarted");
-        }
+          // Wait for any previous detached session's in-flight frame (bounded by slot's own FRAME_TIMEOUT).
+          await slot.idle.catch(() => {});
+          if (disposed) return [];
+          if (slot.dead) {
+            clearSlot(slot);
+            throw new Error("barcode worker restarted");
+          }
 
-        let decodePromise: Promise<DetectedBarcode[]>;
-        if (slot.hasOffscreenCanvas && !forceImageData && typeof createImageBitmap === "function") {
-          let bitmap: ImageBitmap | null = null;
-          try {
-            bitmap = await createImageBitmap(video);
-          } catch {
-            // Fall back to main-thread canvas ImageData capture for the same WASM worker.
-            forceImageData = true;
-          }
-          if (disposed) {
-            bitmap?.close();
-            return [];
-          }
-          if (bitmap) {
-            decodePromise = slot.detectBitmap(bitmap);
+          let decodePromise: Promise<DetectedBarcode[]>;
+          if (slot.hasOffscreenCanvas && !forceImageData && typeof createImageBitmap === "function") {
+            let bitmap: ImageBitmap | null = null;
+            try {
+              bitmap = await createImageBitmap(video);
+            } catch {
+              // Fall back to main-thread canvas ImageData capture for the same WASM worker.
+              forceImageData = true;
+            }
+            if (disposed) {
+              bitmap?.close();
+              return [];
+            }
+            if (bitmap) {
+              decodePromise = slot.detectBitmap(bitmap);
+            } else {
+              const imageData = captureImageData(video);
+              if (!imageData) return [];
+              decodePromise = slot.detectImageData(imageData);
+            }
           } else {
             const imageData = captureImageData(video);
             if (!imageData) return [];
             decodePromise = slot.detectImageData(imageData);
           }
-        } else {
-          const imageData = captureImageData(video);
-          if (!imageData) return [];
-          decodePromise = slot.detectImageData(imageData);
-        }
 
-        try {
-          const barcodes = await decodePromise;
-          consecutiveFailures = 0;
-          return disposed ? [] : barcodes;
-        } catch (cause) {
-          if (slot.dead) clearSlot(slot);
-          if (disposed) return [];
-          consecutiveFailures++;
-          if (consecutiveFailures > maxRecoveries) {
-            throw new BarcodeDecoderFatalError(cause instanceof Error ? cause.message : String(cause), { cause });
+          try {
+            const barcodes = await decodePromise;
+            consecutiveFailures = 0;
+            return disposed ? [] : barcodes;
+          } catch (cause) {
+            if (slot.dead) clearSlot(slot);
+            if (disposed) return [];
+            consecutiveFailures++;
+            if (consecutiveFailures > maxRecoveries) {
+              throw new BarcodeDecoderFatalError(cause instanceof Error ? cause.message : String(cause), { cause });
+            }
+            throw cause;
           }
-          throw cause;
-        }
+        });
       },
 
       dispose() {

@@ -243,7 +243,7 @@
     let found = 0;
     let failed = false;
     try {
-      const result = await findBoxEntities(api.items, { raw, codes: target.codes }, mode.value);
+      const result = await findBoxEntities(api.items, { raw, codes: target.codes, format }, mode.value);
       found = result.entries.length;
     } catch (error) {
       console.error(error);

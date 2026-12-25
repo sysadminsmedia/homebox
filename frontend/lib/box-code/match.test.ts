@@ -92,25 +92,30 @@ describe("matching modes", () => {
     await expect(findBoxEntities(broken, scan, "strict")).rejects.toThrow();
   });
 
-  test("matches saved 12-digit UPC-A and 8-digit UPC-E box labels from expanded scans", async () => {
+  test("matches saved 12-digit UPC-A and 8-digit UPC-E box labels without confusing EAN-8 with UPC-A", async () => {
     const upcApi = fakeApi([
       { id: "upca-box", code: "042100005264", raw: "042100005264" },
       { id: "upce-box", code: "04252614", raw: "04252614" },
+      { id: "unrelated-upca", code: "123456000070", raw: "123456000070" },
     ]);
-    // Expanded 13-digit EAN-13/UPC-E read matches both 12-digit UPC-A and 8-digit UPC-E stored values.
-    expect(await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"] }, "strict"))).toEqual([
-      "upca-box",
-      "upce-box",
-    ]);
-    expect(await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"] }, "code"))).toEqual([
-      "upca-box",
-      "upce-box",
-    ]);
-    // Normalized 12-digit UPC-A read matches an 8-digit UPC-E label too.
-    expect(await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"] }, "compatible"))).toEqual([
-      "upca-box",
-      "upce-box",
-    ]);
+    // Expanded 13-digit UPCE read matches both 12-digit UPC-A and legacy 8-digit UPC-E stored values.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"], format: "UPCE" }, "strict"))
+    ).toEqual(["upca-box", "upce-box"]);
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"], format: "UPCE" }, "code"))
+    ).toEqual(["upca-box", "upce-box"]);
+    // UPC-A read matches saved 12-digit UPC-A without matching an 8-digit label.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"], format: "UPCA" }, "compatible"))
+    ).toEqual(["upca-box"]);
+    // An EAN-8 label starting with 0 or 1 never matches an unrelated UPC-A box.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "12345670", codes: ["12345670"], format: "EAN8" }, "strict"))
+    ).toEqual([]);
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "12345670", codes: ["12345670"], format: "EAN8" }, "compatible"))
+    ).toEqual([]);
   });
 });
 

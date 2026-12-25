@@ -34,8 +34,13 @@ async function byFields(api: BoxApi, fields: string[]) {
 }
 
 /** Entries whose box code is one of these, however it was capitalised, spaced, or GTIN-expanded. */
-export async function findByCodes(api: BoxApi, codes: string[]): Promise<EntitySummary[]> {
-  const wanted = new Set(codes.flatMap(gtinEquivalents).map(normalizeBoxCode).filter(Boolean));
+export async function findByCodes(api: BoxApi, codes: string[], format?: string): Promise<EntitySummary[]> {
+  const wanted = new Set(
+    codes
+      .flatMap(code => gtinEquivalents(code, format))
+      .map(normalizeBoxCode)
+      .filter(Boolean)
+  );
   if (!wanted.size) return [];
   const stored = await unwrap(api.fields.getAllValues(BOX_CODE_FIELD));
   const values = (stored ?? []).filter(v => wanted.has(normalizeBoxCode(v)));
@@ -74,12 +79,12 @@ async function storedCodes(api: BoxApi, entries: EntitySummary[], fallback: stri
  */
 export async function findBoxEntities(
   api: BoxApi,
-  { raw, codes }: { raw: string; codes: string[] },
+  { raw, codes, format }: { raw: string; codes: string[]; format?: string },
   mode: MatchingMode
 ): Promise<BoxMatch> {
-  const byCode = async () => ({ entries: await findByCodes(api, codes), codes });
+  const byCode = async () => ({ entries: await findByCodes(api, codes, format), codes });
   if (mode === "code") return byCode();
-  const rawFields = gtinEquivalents(raw).map(value => `${BOX_RAW_FIELD}=${value}`);
+  const rawFields = gtinEquivalents(raw, format).map(value => `${BOX_RAW_FIELD}=${value}`);
   const hits = await byFields(api, rawFields);
   if (!hits.length) return mode === "strict" ? { entries: hits, codes } : byCode();
 

@@ -73,14 +73,23 @@ describe("parseProductBarcode", () => {
     expect(parseProductBarcode("0042100005265", "UPCE")).toBeNull();
   });
 
-  it("round-trips UPC-E expansion/contraction and generates GTIN equivalents", () => {
+  it("round-trips UPC-E expansion/contraction and respects symbology in GTIN equivalents", () => {
     for (const upce of ["04252614", "01234538", "01234545", "01234569"]) {
       const expanded = expandUpcE(upce)!;
       expect(contractUpcE(expanded)).toBe(upce);
     }
-    expect(gtinEquivalents("0042100005264")).toEqual(
+    // UPCE format includes 13-digit, 12-digit, and 8-digit forms.
+    expect(gtinEquivalents("0042100005264", "UPCE")).toEqual(
       expect.arrayContaining(["0042100005264", "042100005264", "04252614"])
     );
+    expect(gtinEquivalents("04252614", "UPCE")).toEqual(
+      expect.arrayContaining(["04252614", "042100005264", "0042100005264"])
+    );
+    // EAN-8 or untyped 8-digit values are never expanded as UPC-E.
+    expect(gtinEquivalents("12345670", "EAN8")).toEqual(["12345670"]);
+    expect(gtinEquivalents("12345670")).toEqual(["12345670"]);
+    // UPC-A equates 12-digit and leading-zero 13-digit without contracting to an 8-digit EAN-8.
+    expect(gtinEquivalents("042100005264", "UPCA")).toEqual(["042100005264", "0042100005264"]);
     expect(gtinEquivalents("BOX-12")).toEqual(["BOX-12"]);
   });
 });

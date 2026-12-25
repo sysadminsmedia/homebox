@@ -221,6 +221,33 @@ describe("createBarcodeDecoderPool", () => {
     expect(attempt).toBe(2);
     pool.shutdown();
   });
+
+  test("serializes concurrent decode calls from multiple acquired handles without contention errors", async () => {
+    vi.stubGlobal("createImageBitmap", async () => ({ close: vi.fn() }));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const pool = createBarcodeDecoderPool(
+      () =>
+        makeFakeWorker({
+          onDetect: (msg, reply) => {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            setTimeout(() => {
+              inFlight--;
+              reply({ type: "result", id: msg.id, barcodes: [] });
+            }, 5);
+          },
+        }).worker
+    );
+
+    const a = pool.acquire();
+    const b = pool.acquire();
+    for (let i = 0; i < 4; i++) {
+      await expect(Promise.all([a.decode(video), b.decode(video)])).resolves.toEqual([[], []]);
+    }
+    expect(maxInFlight).toBe(1);
+    pool.shutdown();
+  });
 });
 
 /** Renders a barcode with zxing-wasm/writer into padded RGBA ImageData and decodes it with our reader options. */

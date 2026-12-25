@@ -66,25 +66,33 @@ export function contractUpcE(digits: string): string | null {
 
 /**
  * Equivalent string representations of a GTIN-like barcode (e.g., 12-digit
- * UPC-A, 13-digit leading-zero EAN-13, and 8-digit UPC-E when representable).
- * Always includes the original trimmed value first.
+ * UPC-A and 13-digit leading-zero EAN-13, plus 8-digit UPC-E when `format`
+ * explicitly identifies the symbol as UPC-E). Always includes `value` first.
  */
-export function gtinEquivalents(value: string): string[] {
+export function gtinEquivalents(value: string, format?: string): string[] {
   const code = value.trim();
   if (!/^(\d{8}|\d{12,14})$/.test(code)) return [value];
+  const symbology = format?.toLowerCase().replace(/[-_\s]/g, "");
+  const isUpcE = symbology === "upce";
+  const isUpcOrEan13 = !symbology || symbology === "upca" || symbology === "ean13" || isUpcE;
+
   const forms = new Set<string>([value, code]);
   const addUpcA = (upca: string) => {
     forms.add(upca);
     forms.add(`0${upca}`);
-    const upce = contractUpcE(upca);
-    if (upce) forms.add(upce);
+    if (isUpcE) {
+      const upce = contractUpcE(upca);
+      if (upce) forms.add(upce);
+    }
   };
   if (code.length === 8) {
-    const expanded = expandUpcE(code);
-    if (expanded) addUpcA(expanded);
-  } else if (code.length === 12) {
+    if (isUpcE) {
+      const expanded = expandUpcE(code);
+      if (expanded) addUpcA(expanded);
+    }
+  } else if (isUpcOrEan13 && code.length === 12) {
     addUpcA(code);
-  } else if (code.length === 13 && code.startsWith("0")) {
+  } else if (isUpcOrEan13 && code.length === 13 && code.startsWith("0")) {
     addUpcA(code.slice(1));
   }
   return [...forms];
