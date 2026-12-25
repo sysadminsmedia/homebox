@@ -1,4 +1,95 @@
 {
+    "box_code": {
+        "bulk": {
+            "menu": "Set Box Code",
+            "title": "Set Box Code",
+            "mixed": "Mixed codes: typing replaces them all",
+            "remove": "Remove Box Code",
+            "confirm_remove": "Tap again to remove from all",
+            "apply": "Apply to selected",
+            "load_failed": "Could not load the selected entries",
+            "result": "{updated} updated",
+            "failed": "Could not update: {names}",
+            "skipped": "Skipped, because saving would clear the own location of their contents: {names}"
+        },
+        "box": {
+            "title": "Box {code}",
+            "empty": "Nothing with this box code was found. Archived entries are not shown."
+        },
+        "error": {
+            "reserved_name": "Box Code and Box Code Raw Value are edited in the Box Code field, not as custom fields",
+            "too_long": "The Box Code or label value is longer than 500 bytes"
+        },
+        "label": "Box Code",
+        "labels": {
+            "title": "Box labels",
+            "description": "Teach this device how pre-printed QR labels carry a box code. Rules are stored in this browser only.",
+            "none": "No label rules yet.",
+            "add": "Add label rule",
+            "redo": "Set up again",
+            "delete": "Delete {name}",
+            "delete_confirm": "Delete the label rule {name}?",
+            "enabled": "Enable {name}",
+            "saved": "Saved {name}",
+            "matching_title": "Matching",
+            "matching_label": "How a scan finds its box"
+        },
+        "linked_label": "Label value: {raw}",
+        "mode": {
+            "code": {
+                "name": "Box Code only",
+                "description": "Match the Box Code, ignoring capitals and extra spaces. Label values are ignored."
+            },
+            "compatible": {
+                "name": "Compatible",
+                "description": "Match the exact label value first and show that whole box. If no entry has the label value, match the Box Code."
+            },
+            "strict": {
+                "name": "Strict",
+                "description": "Only entries with exactly this label value."
+            }
+        },
+        "pattern": {
+            "affix": "The code sits between fixed text",
+            "delimited": "The code is one of the separated parts",
+            "path": "The code is part of the web address path",
+            "query": "The code is a web address parameter"
+        },
+        "raw_label": "Box label value",
+        "scan": {
+            "lookup_failed": "Could not look up this box",
+            "no_match": "No box or entry matches this code"
+        },
+        "scan_button": "Scan box label",
+        "unknown_label": "No label rule reads this web address. Set one up under Box labels.",
+        "view_box": "View box",
+        "wizard": {
+            "title": "New label rule",
+            "redo_title": "Set up label rule again",
+            "step1": "1. Scan or paste a label",
+            "step2": "2. Pick the box code",
+            "step3": "3. Check with a second label",
+            "first_label": "First label",
+            "second_label": "A different label from the same roll",
+            "code": "The part that changes from label to label",
+            "paste": "Paste the label value",
+            "scan": "Scan",
+            "name": "Rule name",
+            "extracted": "Box code read from this label: {code}",
+            "error": {
+                "empty": "Enter the box code",
+                "not_found": "That text is not in the label",
+                "ambiguous": "That text appears more than once, so the position of the code is unclear",
+                "whole_value": "The whole label is the code. No rule is needed: scanning it already works.",
+                "too_broad": "A rule this loose would match unrelated codes",
+                "same_label": "Use a different label",
+                "no_match": "This label does not follow the same pattern",
+                "same_code": "This label gives the same box code",
+                "duplicate": "The rule {name} already reads these labels",
+                "conflict": "The rule {name} reads these labels differently"
+            }
+        }
+    },
     "collection": {
         "contact": {
             "description": "Shown on the login screen so that whoever finds a labelled item can return it. Anyone who can reach the login page can read this.",

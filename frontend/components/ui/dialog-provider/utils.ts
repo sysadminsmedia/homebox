@@ -80,6 +80,7 @@ export type DialogParamsMap = {
     changeLocation?: boolean;
     addTags?: boolean;
     removeTags?: boolean;
+    changeBoxCode?: boolean;
   };
   [DialogID.CreateCollection]?: { redirectTo?: string };
   [DialogID.JoinCollection]?: { redirectTo?: string; inviteCode?: string };

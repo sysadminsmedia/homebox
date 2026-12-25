@@ -35,6 +35,7 @@
   import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import { useEntityTypeStore } from "~/stores/entityTypes";
+  import BoxCodeInput from "~/components/Box/CodeInput.vue";
 
   const { t } = useI18n();
 
@@ -75,11 +76,14 @@
   });
 
   const item = ref<EntityOut & { tagIds: string[] }>(null as never);
+  const boxCode = useBoxCodeEditor();
+  const boxDraft = boxCode.draft;
 
   watchEffect(() => {
     if (nullableItem.value) {
       item.value = {
         ...nullableItem.value,
+        fields: boxCode.load(nullableItem.value.fields),
         tagIds: nullableItem.value.tags?.map(l => l.id) ?? [],
       };
     }
@@ -92,7 +96,11 @@
   const saving = ref(false);
   const parent = ref<any>({});
 
-  async function saveLocation(redirect: boolean) {
+  const saveLocation = (redirect: boolean) => boxCode.serially(() => putLocation(redirect));
+
+  async function putLocation(redirect: boolean) {
+    const fields = boxCode.fields(item.value.fields);
+    if (!fields) return;
     saving.value = true;
 
     const isConvertingToItem = !item.value.entityType?.isLocation;
@@ -108,6 +116,7 @@
       // Date-only fields stay as YYYY-MM-DD strings via the spread above.
       syncChildEntityLocations: item.value.syncChildEntityLocations,
       entityTypeId: item.value.entityType!.id,
+      fields,
     };
 
     const { error } = await api.items.update(locationId.value, payload);
@@ -464,6 +473,9 @@
                 />
               </div>
             </div>
+          </div>
+          <div class="border-t p-4 sm:px-6">
+            <BoxCodeInput v-model="boxDraft" />
           </div>
         </BaseCard>
 

@@ -575,6 +575,20 @@
       <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
+            <span> {{ $t("box_code.labels.title") }} </span>
+            <template #description>{{ $t("box_code.labels.description") }}</template>
+          </BaseSectionHeader>
+        </template>
+        <div class="px-4 pb-4">
+          <Button variant="secondary" size="sm" @click="navigateTo('/box/labels')">
+            {{ $t("box_code.labels.title") }}
+          </Button>
+        </div>
+      </BaseCard>
+
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
             <span> {{ $t("diagnostics.title") }} </span>
             <template #description> {{ $t("diagnostics.subtitle") }} </template>
           </BaseSectionHeader>
