@@ -18,6 +18,8 @@
     /** Whether selection can reach past the listed page. */
     canSelectAll: boolean;
     selectingAll: boolean;
+    /** Set while the listed entries are not on screen. Stays mounted, so a running action still reports. */
+    hidden?: boolean;
   }>();
 
   const emit = defineEmits<{
@@ -50,7 +52,7 @@
 </script>
 
 <template>
-  <div v-if="selected.length > 0">
+  <div v-if="!hidden && selected.length > 0">
     <!-- keeps the end of the list reachable above the fixed bar -->
     <div class="h-40" aria-hidden="true" />
     <div

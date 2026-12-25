@@ -216,12 +216,7 @@
       }
     }
 
-    // trigger search if no changes
-    if (!qTag && !qLoc) {
-      search();
-    }
-
-    loading.value = false;
+    await search();
     window.scroll({
       top: 0,
       left: 0,
@@ -387,11 +382,14 @@
     return result.data.items;
   }
 
+  let searchRequestId = 0;
+
   async function search() {
     if (searchLocked.value) {
       return;
     }
 
+    const requestId = ++searchRequestId;
     loading.value = true;
 
     const fields = [];
@@ -467,6 +465,10 @@
     const { data, error } = await fetchResults(searchOptions);
 
     const { page: _page, pageSize: _pageSize, ...allOptions } = searchOptions;
+
+    if (requestId !== searchRequestId) {
+      return;
+    }
 
     function resetItems() {
       page.value = Math.max(1, page.value - 1);
@@ -824,6 +826,7 @@
         :items="items"
         :location-flat-tree="locationFlatTree"
         :pagination="pagination"
+        :loading="loading"
         disable-sort
         @refresh="async () => search()"
       />

@@ -169,6 +169,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			"resource":              origin + resourcePath,
 			"authorization_servers": []string{origin},
 			"resource_name":         opts.ResourceName,
+			"scopes_supported":      SupportedScopes(),
 		})
 	}
 	r.Get("/.well-known/oauth-protected-resource", prmHandler)
@@ -186,6 +187,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 			"code_challenge_methods_supported":      []string{"S256"},
 			"token_endpoint_auth_methods_supported": []string{"client_secret_post", "none"},
+			"scopes_supported":                      SupportedScopes(),
 		})
 	})
 
@@ -218,6 +220,7 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			Request:         signedReq,
 			ClientName:      clientName,
 			RedirectHost:    redirectHost(pending.RedirectURI),
+			Scopes:          pending.Scopes,
 			Error:           errMsg,
 			LoginAction:     oauthPrefix + "/login",
 			ConsentAction:   oauthPrefix + "/consent",
@@ -270,12 +273,18 @@ func MountRoutes(r chi.Router, opts RouterOptions) { //nolint:gocyclo // declara
 			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_target", Description: "Unknown resource"})
 			return
 		}
+		scopes, err := ParseRequestedScopes(q.Get("scope"))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, OAuthError{Code: "invalid_scope", Description: err.Error()})
+			return
+		}
 
 		pending := PendingRequest{
 			ClientID:      client.ClientID,
 			RedirectURI:   redirectURI,
 			CodeChallenge: codeChallenge,
 			Resource:      expectedResource,
+			Scopes:        scopes,
 			State:         q.Get("state"),
 			Binding:       ensureBinding(w, req, opts.AppBase, secureCookies(req)),
 		}

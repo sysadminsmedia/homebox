@@ -247,8 +247,9 @@ func (ctrl *V1Controller) HandleForgotPassword() errchain.HandlerFunc {
 			return server.JSON(w, http.StatusNoContent, nil)
 		}
 
-		// SecureBaseURL refuses Referer-based fallback so an attacker can't
-		// poison the link in the victim's email by sending a forged Referer.
+		// SecureBaseURL requires the operator's configured hostname so an
+		// attacker can't poison the victim's email with a forged Referer,
+		// Host, or X-Forwarded-Host value.
 		baseURL := config.JoinAppBase(SecureBaseURL(r, &ctrl.config.Options), ctrl.config.Web.AppBase)
 		if baseURL == "" {
 			span.SetAttributes(attribute.String("forgot.outcome", "no_safe_base_url"))

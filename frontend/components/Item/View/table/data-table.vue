@@ -38,6 +38,7 @@
     view: "table" | "card";
     locationFlatTree?: FlatTreeItem[];
     externalPagination?: Pagination;
+    loading?: boolean;
   }>();
 
   const emit = defineEmits<{
@@ -101,7 +102,7 @@
     getRowId: row => row.id,
     meta: {
       allMatching: () => allMatching.value,
-      selectingAll: () => selectingAll.value,
+      selectionPending: () => selectingAll.value || !!props.loading,
     } satisfies ItemTableMeta,
 
     get data() {
@@ -312,7 +313,7 @@
       </DialogContent>
     </Dialog>
     <BaseCard v-if="props.view === 'table'">
-      <div v-if="!props.disableControls" class="border-b p-3">
+      <div v-if="!props.disableControls && !props.loading" class="border-b p-3">
         <DataTableControls
           position="top"
           :table="table"
@@ -322,9 +323,9 @@
         />
       </div>
       <div>
-        <TableView :table="table" :columns="columns" />
+        <TableView :table="table" :columns="columns" :loading="props.loading" />
       </div>
-      <div v-if="!props.disableControls" class="border-t p-3">
+      <div v-if="!props.disableControls && !props.loading" class="border-t p-3">
         <DataTableControls
           position="bottom"
           :table="table"
@@ -335,7 +336,7 @@
       </div>
     </BaseCard>
     <div v-else>
-      <div v-if="!props.disableControls" class="pb-2">
+      <div v-if="!props.disableControls && !props.loading" class="pb-2">
         <DataTableControls
           position="top"
           :table="table"
@@ -344,8 +345,13 @@
           :external-pagination="externalPagination"
         />
       </div>
-      <CardView :table="table" :location-flat-tree="locationFlatTree" @refresh="$emit('refresh')" />
-      <div v-if="!props.disableControls" class="pt-2">
+      <CardView
+        :table="table"
+        :location-flat-tree="locationFlatTree"
+        :loading="props.loading"
+        @refresh="$emit('refresh')"
+      />
+      <div v-if="!props.disableControls && !props.loading" class="pt-2">
         <DataTableControls
           position="bottom"
           :table="table"
@@ -358,6 +364,7 @@
     <BulkActionBar
       v-if="!props.disableControls"
       :table="table"
+      :hidden="props.loading"
       :total="externalPagination ? externalPagination.totalSize : data.length"
       :can-select-all="!externalPagination || !!externalPagination.fetchAllMatching"
       :selecting-all="selectingAll"

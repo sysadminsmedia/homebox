@@ -44,7 +44,14 @@ export type TreeQuery = {
 };
 
 export class AttachmentsAPI extends BaseAPI {
-  add(id: string, file: File | Blob, filename: string, type: AttachmentTypes | null = null, primary?: boolean) {
+  add(
+    id: string,
+    file: File | Blob,
+    filename: string,
+    type: AttachmentTypes | null = null,
+    primary?: boolean,
+    signal?: AbortSignal
+  ) {
     const formData = new FormData();
     formData.append("file", file);
     if (type) {
@@ -58,6 +65,7 @@ export class AttachmentsAPI extends BaseAPI {
     return this.http.post<FormData, EntityOut>({
       url: route(`/entities/${id}/attachments`),
       data: formData,
+      signal,
     });
   }
 
@@ -145,8 +153,8 @@ export class ItemsApi extends BaseAPI {
     });
   }
 
-  async create(item: EntityCreate) {
-    const payload = await this.http.post<EntityCreate, EntityOut>({ url: route("/entities"), body: item });
+  async create(item: EntityCreate, signal?: AbortSignal) {
+    const payload = await this.http.post<EntityCreate, EntityOut>({ url: route("/entities"), body: item, signal });
     return payload;
   }
 

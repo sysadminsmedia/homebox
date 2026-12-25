@@ -4158,6 +4158,10 @@ paths:
           description: Accepted
           schema:
             $ref: '#/definitions/repo.ExportOut'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/validate.ErrorResponse'
       security:
       - Bearer: []
       summary: Start a Collection Export
@@ -4175,6 +4179,10 @@ paths:
       responses:
         "204":
           description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/validate.ErrorResponse'
       security:
       - Bearer: []
       summary: Delete an Export

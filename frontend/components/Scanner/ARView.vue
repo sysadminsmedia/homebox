@@ -28,7 +28,14 @@
     />
 
     <!-- Controls -->
-    <ScannerARControls :is-scanning="isScanning" @back="handleBack" @switch-camera="switchCamera" />
+    <ScannerARControls
+      :is-scanning="isScanning"
+      :torch-available="torchAvailable"
+      :torch-on="torchOn"
+      @back="handleBack"
+      @switch-camera="switchCamera"
+      @toggle-torch="toggleTorch"
+    />
   </div>
 </template>
 
@@ -45,7 +52,8 @@
   const videoEl = ref<HTMLVideoElement>();
   const container = ref<HTMLDivElement>();
 
-  const { isScanning, error, detections, startCamera, stopCamera, switchCamera } = useBarcodeDetector(videoEl);
+  const { isScanning, error, detections, torchAvailable, torchOn, toggleTorch, startCamera, stopCamera, switchCamera } =
+    useBarcodeDetector(videoEl);
 
   let lastDetectionCount = 0;
   watch(detections, val => {

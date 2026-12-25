@@ -2,6 +2,7 @@
   import ItemCard from "@/components/Item/Card.vue";
   import type { EntitySummary } from "~/lib/api/types/data-contracts";
   import type { Table as TableType } from "@tanstack/vue-table";
+  import MdiLoading from "~icons/mdi/loading";
   import MdiSelectSearch from "~icons/mdi/select-search";
   import { Checkbox } from "@/components/ui/checkbox";
   import DropdownAction from "./data-table-dropdown.vue";
@@ -12,6 +13,7 @@
   const props = defineProps<{
     table: TableType<EntitySummary>;
     locationFlatTree?: FlatTreeItem[];
+    loading?: boolean;
   }>();
 
   defineEmits<{
@@ -51,7 +53,16 @@
       </span>
     </div>
   </Teleport>
-  <div v-if="table.getRowModel().rows?.length === 0" class="flex flex-col items-center gap-2">
+  <div
+    v-if="loading"
+    role="status"
+    aria-live="polite"
+    class="flex flex-col items-center gap-2 py-12 text-muted-foreground"
+  >
+    <MdiLoading class="size-8 animate-spin" aria-hidden="true" />
+    <p>{{ $t("components.item.selector.searching") }}</p>
+  </div>
+  <div v-else-if="table.getRowModel().rows?.length === 0" class="flex flex-col items-center gap-2">
     <MdiSelectSearch class="size-10" />
     <p>{{ $t("items.no_results") }}</p>
   </div>

@@ -821,6 +821,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/repo.ExportOut"
+        "409":
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/validate.ErrorResponse"
   "/v1/group/exports/{id}":
     get:
       security:
@@ -859,6 +865,12 @@ paths:
       responses:
         "204":
           description: No Content
+        "409":
+          description: Conflict
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/validate.ErrorResponse"
   "/v1/group/exports/{id}/download":
     get:
       security:

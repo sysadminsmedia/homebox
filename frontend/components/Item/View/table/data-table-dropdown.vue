@@ -16,7 +16,7 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import { formatValueAsCsvField } from "~/lib/utils";
-  import { getSelectedItems, isSelectingAll, needsArchiveChange, spansPages } from "~/lib/item-selection";
+  import { getSelectedItems, isSelectionPending, needsArchiveChange, spansPages } from "~/lib/item-selection";
 
   const { t } = useI18n();
   const confirm = useConfirm();
@@ -152,7 +152,7 @@
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
       <Button
-        :disabled="!!multi && isSelectingAll(table)"
+        :disabled="!!multi && isSelectionPending(table)"
         :variant="view === 'table' ? 'ghost' : 'outline'"
         class="size-8 p-0 hover:bg-primary hover:text-primary-foreground"
       >

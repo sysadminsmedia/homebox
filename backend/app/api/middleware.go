@@ -355,10 +355,11 @@ func (a *app) mwAuthToken(next errchain.Handler) errchain.Handler {
 }
 
 // mwDenyWorkloadIdentity refuses requests authenticated through workload
-// identity federation. Use it on routes that create or manage credentials or
-// sessions, change the account, or manage collection membership: a workload
-// acting as a user may work with inventory data, but must not be able to mint
-// itself a long-lived credential or take over the account.
+// identity federation. Use it on routes that read or change the account,
+// create or manage credentials or sessions, manage notifier credentials, or
+// manage collection membership: a workload acting as a user may work with
+// inventory data, but must not be able to recover reusable credentials or take
+// over the account.
 //
 // WARNING: This middleware _MUST_ be called after mwAuthToken.
 func (a *app) mwDenyWorkloadIdentity(next errchain.Handler) errchain.Handler {

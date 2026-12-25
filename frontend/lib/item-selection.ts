@@ -4,8 +4,8 @@ import type { EntitySummary } from "./api/types/data-contracts";
 export type ItemTableMeta = {
   /** Every item matching the current query, while the user has all of them selected, including unlisted pages. */
   allMatching: () => EntitySummary[] | null;
-  /** Whether every match is still being loaded, so the selection is not yet what was asked for. */
-  selectingAll?: () => boolean;
+  /** Whether results are still loading, so the selection is not what the user asked for or can see. */
+  selectionPending?: () => boolean;
 };
 
 export function allMatchingItems(table: Table<EntitySummary>): EntitySummary[] | null {
@@ -16,8 +16,8 @@ export function getSelectedItems(table: Table<EntitySummary>): EntitySummary[] {
   return allMatchingItems(table) ?? table.getSelectedRowModel().rows.map(row => row.original);
 }
 
-export function isSelectingAll(table: Table<EntitySummary>): boolean {
-  return (table.options.meta as ItemTableMeta | undefined)?.selectingAll?.() ?? false;
+export function isSelectionPending(table: Table<EntitySummary>): boolean {
+  return (table.options.meta as ItemTableMeta | undefined)?.selectionPending?.() ?? false;
 }
 
 /** Whether the selection reaches entries the user can't see on the listed page. */
