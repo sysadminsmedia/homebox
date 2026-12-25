@@ -22,6 +22,8 @@ const (
 	FieldUpdatedAt = "updated_at"
 	// FieldGroupID holds the string denoting the group_id field in the database.
 	FieldGroupID = "group_id"
+	// FieldCollectionSlot holds the string denoting the collection_slot field in the database.
+	FieldCollectionSlot = "collection_slot"
 	// FieldKind holds the string denoting the kind field in the database.
 	FieldKind = "kind"
 	// FieldStatus holds the string denoting the status field in the database.
@@ -53,6 +55,7 @@ var Columns = []string{
 	FieldCreatedAt,
 	FieldUpdatedAt,
 	FieldGroupID,
+	FieldCollectionSlot,
 	FieldKind,
 	FieldStatus,
 	FieldProgress,
@@ -163,6 +166,11 @@ func ByUpdatedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByGroupID orders the results by the group_id field.
 func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupID, opts...).ToFunc()
+}
+
+// ByCollectionSlot orders the results by the collection_slot field.
+func ByCollectionSlot(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCollectionSlot, opts...).ToFunc()
 }
 
 // ByKind orders the results by the kind field.

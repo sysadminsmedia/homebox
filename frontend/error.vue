@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import type { NuxtError } from "#app";
-  import { buttonVariants } from "@/components/ui/button";
+  import ErrorReport from "~/components/App/ErrorReport.vue";
+  import { describeCrash } from "~~/lib/diagnostics/errors";
 
   const props = defineProps({
     error: {
@@ -10,14 +11,19 @@
   });
 
   console.log(props.error);
+
+  const details = computed(() =>
+    describeCrash(props.error, { route: window.location.pathname + window.location.search })
+  );
+
+  // A full reload: whatever failed during startup only runs again that way.
+  const retry = () => window.location.reload();
+  // A plain link would change the URL and leave this error page showing.
+  const goHome = () => clearError({ redirect: "/" });
 </script>
 
 <template>
   <main class="grid min-h-screen w-full place-items-center">
-    <h1 class="flex flex-col gap-5 text-center font-extrabold">
-      <span class="text-7xl">{{ error.statusCode }}.</span>
-      <span class="text-5xl"> {{ error.message }} </span>
-      <NuxtLink to="/" :class="buttonVariants({ size: 'lg' })"> {{ $t("global.return_home") }} </NuxtLink>
-    </h1>
+    <ErrorReport :details="details" :heading="`${error.statusCode}`" @retry="retry" @home="goHome" />
   </main>
 </template>

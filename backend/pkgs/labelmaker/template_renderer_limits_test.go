@@ -70,6 +70,53 @@ func TestRenderTemplateRejectsOversizedOutput(t *testing.T) {
 	assert.Equal(t, mmToPixels(100, 600), cfg.Width)
 }
 
+func TestSheetRasterBudget(t *testing.T) {
+	r := newLimitsRenderer(t)
+	template := &TemplateData{Width: 10, Height: 10, DPI: 72}
+
+	t.Run("oversized page is rejected", func(t *testing.T) {
+		layout := &SheetLayout{PageWidth: 1000, PageHeight: 1000, Columns: 1, Rows: 1}
+		withinBudget(t, "oversized sheet", func() {
+			_, err := r.RenderToSheet(template, []*EntityData{{}}, layout)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "exceeds the renderer limit")
+		})
+	})
+
+	t.Run("oversized sheet label is rejected", func(t *testing.T) {
+		layout := &SheetLayout{PageWidth: 210, PageHeight: 297, Columns: 1, Rows: 1}
+		oversized := &TemplateData{Width: 1000, Height: 1000, DPI: 72}
+		withinBudget(t, "oversized sheet label", func() {
+			_, err := r.RenderToSheet(oversized, []*EntityData{{}}, layout)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "sheet label size")
+		})
+	})
+
+	t.Run("standard pages remain accepted", func(t *testing.T) {
+		pages := map[string]*SheetLayout{
+			"Letter": {PageWidth: 215.9, PageHeight: 279.4},
+			"A4":     {PageWidth: 210, PageHeight: 297},
+		}
+		for name, layout := range pages {
+			width, height, err := sheetImageDimensions(layout)
+			require.NoError(t, err, name)
+			assert.Equal(t, mmToPixels(layout.PageWidth, sheetDPI), width, name)
+			assert.Equal(t, mmToPixels(layout.PageHeight, sheetDPI), height, name)
+		}
+	})
+
+	t.Run("bounded custom page renders", func(t *testing.T) {
+		layout := &SheetLayout{PageWidth: 25.4, PageHeight: 25.4, Columns: 1, Rows: 1}
+		out, err := r.RenderToSheet(template, []*EntityData{{}}, layout)
+		require.NoError(t, err)
+		cfg, err := png.DecodeConfig(bytes.NewReader(out))
+		require.NoError(t, err)
+		assert.Equal(t, 300, cfg.Width)
+		assert.Equal(t, 300, cfg.Height)
+	})
+}
+
 func TestRenderElementsWithExtremeScaleAreBounded(t *testing.T) {
 	r := newLimitsRenderer(t)
 	item := &EntityData{ID: uuid.New(), Name: "x", ItemURL: "https://example.test/item/1"}

@@ -56,6 +56,20 @@ func (_c *ExportCreate) SetGroupID(v uuid.UUID) *ExportCreate {
 	return _c
 }
 
+// SetCollectionSlot sets the "collection_slot" field.
+func (_c *ExportCreate) SetCollectionSlot(v uuid.UUID) *ExportCreate {
+	_c.mutation.SetCollectionSlot(v)
+	return _c
+}
+
+// SetNillableCollectionSlot sets the "collection_slot" field if the given value is not nil.
+func (_c *ExportCreate) SetNillableCollectionSlot(v *uuid.UUID) *ExportCreate {
+	if v != nil {
+		_c.SetCollectionSlot(*v)
+	}
+	return _c
+}
+
 // SetKind sets the "kind" field.
 func (_c *ExportCreate) SetKind(v export.Kind) *ExportCreate {
 	_c.mutation.SetKind(v)
@@ -307,6 +321,10 @@ func (_c *ExportCreate) createSpec() (*Export, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(export.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.CollectionSlot(); ok {
+		_spec.SetField(export.FieldCollectionSlot, field.TypeUUID, value)
+		_node.CollectionSlot = value
 	}
 	if value, ok := _c.mutation.Kind(); ok {
 		_spec.SetField(export.FieldKind, field.TypeEnum, value)

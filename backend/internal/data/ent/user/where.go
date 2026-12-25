@@ -791,6 +791,52 @@ func HasFederatedCredentialsWith(preds ...predicate.FederatedCredential) predica
 	})
 }
 
+// HasPasskeyCredentials applies the HasEdge predicate on the "passkey_credentials" edge.
+func HasPasskeyCredentials() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, PasskeyCredentialsTable, PasskeyCredentialsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPasskeyCredentialsWith applies the HasEdge predicate on the "passkey_credentials" edge with a given conditions (other predicates).
+func HasPasskeyCredentialsWith(preds ...predicate.PasskeyCredential) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newPasskeyCredentialsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasPasskeyChallenges applies the HasEdge predicate on the "passkey_challenges" edge.
+func HasPasskeyChallenges() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, PasskeyChallengesTable, PasskeyChallengesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPasskeyChallengesWith applies the HasEdge predicate on the "passkey_challenges" edge with a given conditions (other predicates).
+func HasPasskeyChallengesWith(preds ...predicate.PasskeyChallenge) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newPasskeyChallengesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasNotifiers applies the HasEdge predicate on the "notifiers" edge.
 func HasNotifiers() predicate.User {
 	return predicate.User(func(s *sql.Selector) {

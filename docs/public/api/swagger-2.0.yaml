@@ -926,6 +926,109 @@ definitions:
         - $ref: '#/definitions/ent.User'
         description: User holds the value of the user edge.
     type: object
+  ent.PasskeyChallenge:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.PasskeyChallengeEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the PasskeyChallengeQuery when eager-loading is set.
+      expires_at:
+        description: ExpiresAt holds the value of the "expires_at" field.
+        type: string
+      id:
+        description: ID of the ent.
+        type: string
+      purpose:
+        allOf:
+        - $ref: '#/definitions/passkeychallenge.Purpose'
+        description: Purpose holds the value of the "purpose" field.
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+      user_id:
+        description: UserID holds the value of the "user_id" field.
+        type: string
+    type: object
+  ent.PasskeyChallengeEdges:
+    properties:
+      user:
+        allOf:
+        - $ref: '#/definitions/ent.User'
+        description: User holds the value of the user edge.
+    type: object
+  ent.PasskeyCredential:
+    properties:
+      aaguid:
+        description: Aaguid holds the value of the "aaguid" field.
+        items:
+          type: integer
+        type: array
+      attachment:
+        description: Attachment holds the value of the "attachment" field.
+        type: string
+      attestation_type:
+        description: AttestationType holds the value of the "attestation_type" field.
+        type: string
+      backup_eligible:
+        description: BackupEligible holds the value of the "backup_eligible" field.
+        type: boolean
+      backup_state:
+        description: BackupState holds the value of the "backup_state" field.
+        type: boolean
+      clone_warning:
+        description: CloneWarning holds the value of the "clone_warning" field.
+        type: boolean
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.PasskeyCredentialEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the PasskeyCredentialQuery when eager-loading is set.
+      id:
+        description: ID of the ent.
+        type: string
+      last_used_at:
+        description: LastUsedAt holds the value of the "last_used_at" field.
+        type: string
+      name:
+        description: Name holds the value of the "name" field.
+        type: string
+      sign_count:
+        description: SignCount holds the value of the "sign_count" field.
+        type: integer
+      transports:
+        description: Transports holds the value of the "transports" field.
+        items:
+          type: string
+        type: array
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+      user_id:
+        description: UserID holds the value of the "user_id" field.
+        type: string
+      user_present:
+        description: UserPresent holds the value of the "user_present" field.
+        type: boolean
+      user_verified:
+        description: UserVerified holds the value of the "user_verified" field.
+        type: boolean
+    type: object
+  ent.PasskeyCredentialEdges:
+    properties:
+      user:
+        allOf:
+        - $ref: '#/definitions/ent.User'
+        description: User holds the value of the user edge.
+    type: object
   ent.PasswordResetTokens:
     properties:
       created_at:
@@ -1144,6 +1247,17 @@ definitions:
         description: Notifiers holds the value of the notifiers edge.
         items:
           $ref: '#/definitions/ent.Notifier'
+        type: array
+      passkey_challenges:
+        description: PasskeyChallenges holds the value of the passkey_challenges edge.
+        items:
+          $ref: '#/definitions/ent.PasskeyChallenge'
+        type: array
+      passkey_credentials:
+        description: PasskeyCredentials holds the value of the passkey_credentials
+          edge.
+        items:
+          $ref: '#/definitions/ent.PasskeyCredential'
         type: array
       password_reset_tokens:
         description: PasswordResetTokens holds the value of the password_reset_tokens
@@ -1395,6 +1509,14 @@ definitions:
         minimum: 1
         type: integer
     type: object
+  passkeychallenge.Purpose:
+    enum:
+    - register
+    - login
+    type: string
+    x-enum-varnames:
+    - PurposeRegister
+    - PurposeLogin
   repo.APIKeyCreate:
     properties:
       expiresAt:
@@ -1569,7 +1691,7 @@ definitions:
       textValue:
         type: string
       timeValue:
-        $ref: '#/definitions/repo.FieldTime'
+        type: string
       type:
         type: string
     required:
@@ -2245,11 +2367,6 @@ definitions:
       userId:
         type: string
     type: object
-  repo.FieldTime:
-    properties:
-      time.Time:
-        type: string
-    type: object
   repo.Group:
     properties:
       contactDetails:
@@ -2652,6 +2769,28 @@ definitions:
       total:
         type: integer
     type: object
+  repo.PasskeyOut:
+    properties:
+      attachment:
+        type: string
+      backupEligible:
+        type: boolean
+      backupState:
+        type: boolean
+      cloneWarning:
+        type: boolean
+      createdAt:
+        type: string
+      id:
+        type: string
+      lastUsedAt:
+        type: string
+        x-nullable: true
+      name:
+        type: string
+      userId:
+        type: string
+    type: object
   repo.PublicContact:
     properties:
       details:
@@ -3050,6 +3189,8 @@ definitions:
         type: string
       oidc:
         $ref: '#/definitions/v1.OIDCStatus'
+      passkeys:
+        $ref: '#/definitions/v1.PasskeyStatus'
       telemetry:
         $ref: '#/definitions/v1.TelemetryStatus'
       title:
@@ -3330,6 +3471,37 @@ definitions:
         type: boolean
       buttonText:
         type: string
+      enabled:
+        type: boolean
+      initialized:
+        type: boolean
+    type: object
+  v1.PasskeyChallengeResponse:
+    properties:
+      challengeId:
+        type: string
+      options: {}
+    type: object
+  v1.PasskeyLoginFinishRequest:
+    properties:
+      challengeId:
+        type: string
+      credential:
+        type: object
+      stayLoggedIn:
+        type: boolean
+    type: object
+  v1.PasskeyRegisterFinishRequest:
+    properties:
+      challengeId:
+        type: string
+      credential:
+        type: object
+      name:
+        type: string
+    type: object
+  v1.PasskeyStatus:
+    properties:
       enabled:
         type: boolean
       initialized:
@@ -4198,6 +4370,10 @@ paths:
           description: Accepted
           schema:
             $ref: '#/definitions/repo.ExportOut'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/validate.ErrorResponse'
       security:
       - Bearer: []
       summary: Start a Collection Export
@@ -4215,6 +4391,10 @@ paths:
       responses:
         "204":
           description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/validate.ErrorResponse'
       security:
       - Bearer: []
       summary: Delete an Export
@@ -5512,6 +5692,39 @@ paths:
       summary: OIDC Callback Handler
       tags:
       - Authentication
+  /v1/users/login/passkey/begin:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.PasskeyChallengeResponse'
+      summary: Begin Passkey Login
+      tags:
+      - Authentication
+  /v1/users/login/passkey/finish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Passkey assertion
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.PasskeyLoginFinishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.TokenResponse'
+      summary: Finish Passkey Login
+      tags:
+      - Authentication
   /v1/users/logout:
     post:
       responses:
@@ -5823,6 +6036,75 @@ paths:
       security:
       - Bearer: []
       summary: Unlink the SSO identity
+      tags:
+      - User
+  /v1/users/self/passkeys:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.PasskeyOut'
+            type: array
+      security:
+      - Bearer: []
+      summary: List Passkeys
+      tags:
+      - User
+  /v1/users/self/passkeys/{id}:
+    delete:
+      parameters:
+      - description: Passkey ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete Passkey
+      tags:
+      - User
+  /v1/users/self/passkeys/register/begin:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.PasskeyChallengeResponse'
+      security:
+      - Bearer: []
+      summary: Begin Passkey Registration
+      tags:
+      - User
+  /v1/users/self/passkeys/register/finish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Passkey attestation
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.PasskeyRegisterFinishRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.PasskeyOut'
+      security:
+      - Bearer: []
+      summary: Finish Passkey Registration
       tags:
       - User
   /v1/users/self/settings:

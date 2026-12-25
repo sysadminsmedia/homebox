@@ -16,7 +16,7 @@ import (
 
 // Export is the model entity for the Export schema.
 type Export struct {
-	config `json:"-"`
+	config `json:"-" swaggerignore:"-"`
 	// ID of the ent.
 	ID uuid.UUID `json:"id,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -25,6 +25,8 @@ type Export struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// GroupID holds the value of the "group_id" field.
 	GroupID uuid.UUID `json:"group_id,omitempty"`
+	// CollectionSlot holds the value of the "collection_slot" field.
+	CollectionSlot uuid.UUID `json:"-" swaggerignore:"true"`
 	// Kind holds the value of the "kind" field.
 	Kind export.Kind `json:"kind,omitempty"`
 	// Status holds the value of the "status" field.
@@ -74,7 +76,7 @@ func (*Export) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case export.FieldCreatedAt, export.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
-		case export.FieldID, export.FieldGroupID:
+		case export.FieldID, export.FieldGroupID, export.FieldCollectionSlot:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -114,6 +116,12 @@ func (_m *Export) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field group_id", values[i])
 			} else if value != nil {
 				_m.GroupID = *value
+			}
+		case export.FieldCollectionSlot:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field collection_slot", values[i])
+			} else if value != nil {
+				_m.CollectionSlot = *value
 			}
 		case export.FieldKind:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -200,6 +208,9 @@ func (_m *Export) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("group_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GroupID))
+	builder.WriteString(", ")
+	builder.WriteString("collection_slot=")
+	builder.WriteString(fmt.Sprintf("%v", _m.CollectionSlot))
 	builder.WriteString(", ")
 	builder.WriteString("kind=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Kind))

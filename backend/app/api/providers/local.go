@@ -24,7 +24,7 @@ func (p *LocalProvider) Name() string {
 	return "local"
 }
 
-func (p *LocalProvider) Authenticate(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, error) {
+func (p *LocalProvider) Authenticate(w http.ResponseWriter, r *http.Request) (services.UserAuthTokenDetail, bool, error) {
 	ctx, span := otel.Tracer("provider").Start(r.Context(), "provider.LocalProvider.Authenticate",
 		trace.WithAttributes(
 			attribute.String("http.method", r.Method),
@@ -37,7 +37,7 @@ func (p *LocalProvider) Authenticate(w http.ResponseWriter, r *http.Request) (se
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		span.SetAttributes(attribute.String("login.outcome", "form_decode_failed"))
-		return services.UserAuthTokenDetail{}, err
+		return services.UserAuthTokenDetail{}, false, err
 	}
 	span.SetAttributes(
 		attribute.Int("login.username.length", len(loginForm.Username)),
@@ -50,8 +50,8 @@ func (p *LocalProvider) Authenticate(w http.ResponseWriter, r *http.Request) (se
 		span.SetAttributes(attribute.String("login.outcome", "service_login_failed"))
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
-		return out, err
+		return out, false, err
 	}
 	span.SetAttributes(attribute.String("login.outcome", "success"))
-	return out, nil
+	return out, loginForm.StayLoggedIn, nil
 }

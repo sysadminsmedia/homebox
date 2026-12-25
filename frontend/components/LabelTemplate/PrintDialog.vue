@@ -158,14 +158,24 @@
 
       <!-- Actions -->
       <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-        <Button variant="outline" :disabled="!selectedTemplateId || isBusy" @click="handleDownload">
-          <MdiDownload class="mr-2 size-4" />
-          {{
-            isSheet || totalLabels > 1
-              ? $t("components.label_template.print_dialog.download_pdf")
-              : $t("components.label_template.print_dialog.download_png")
-          }}
-        </Button>
+        <div class="flex flex-wrap gap-2">
+          <Button variant="outline" :disabled="!selectedTemplateId || isBusy" @click="handleDownload">
+            <MdiDownload class="mr-2 size-4" />
+            {{
+              isSheet || totalLabels > 1
+                ? $t("components.label_template.print_dialog.download_pdf")
+                : $t("components.label_template.print_dialog.download_png")
+            }}
+          </Button>
+          <Button v-if="canShare" variant="outline" :disabled="!selectedTemplateId || isBusy" @click="handleShare">
+            <MdiShareVariant class="mr-2 size-4" />
+            {{
+              preparedShare
+                ? $t("components.label_template.print_dialog.share_now")
+                : $t("components.label_template.print_dialog.share")
+            }}
+          </Button>
+        </div>
         <div class="flex flex-wrap gap-2">
           <Button v-if="tapeMm && ptouch.supported" variant="outline" :disabled="isBusy" @click="handleAddToQueue">
             <MdiPlaylistPlus class="mr-2 size-4" />
@@ -191,6 +201,7 @@
   import MdiDownload from "~icons/mdi/download";
   import MdiPlaylistPlus from "~icons/mdi/playlist-plus";
   import MdiPrinter from "~icons/mdi/printer";
+  import MdiShareVariant from "~icons/mdi/share-variant";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDesktopClassic from "~icons/mdi/desktop-classic";
   import MdiLabel from "~icons/mdi/label-outline";
@@ -201,6 +212,7 @@
   import BaseModal from "@/components/App/CreateModal.vue";
   import { PtouchError } from "~/lib/ptouch/driver";
   import { batchLabels } from "~/lib/ptouch/labels";
+  import { canShareFiles, downloadBlob, shareFile } from "~/lib/share";
 
   type PrintMode = "item" | "location";
   const BROWSER = "_browser";
@@ -227,14 +239,15 @@
   const selectedTemplateId = ref<string>("");
   const selectedDestination = ref<string>(BROWSER);
   const isRendering = ref(false);
-  const isBusy = computed(() => isRendering.value || ptouch.busy.value);
+  const isSharing = ref(false);
+  const isBusy = computed(() => isRendering.value || isSharing.value || ptouch.busy.value);
 
   const currentIds = computed(() => (mode.value === "item" ? itemIds.value : locationIds.value));
 
   const quantities = ref<Record<string, number>>({});
   const getQuantity = (id: string) => quantities.value[id] ?? 1;
   const setQuantity = (id: string, qty: number) => {
-    quantities.value[id] = Math.max(1, Math.min(100, Number.isFinite(qty) ? qty : 1));
+    quantities.value[id] = Math.max(1, Math.min(100, Number.isFinite(qty) ? Math.trunc(qty) : 1));
   };
   const totalLabels = computed(() => currentIds.value.reduce((sum, id) => sum + getQuantity(id), 0));
 
@@ -372,30 +385,85 @@
   watch([selectedTemplateId, currentIds], updatePreview);
 
   // --- actions ----------------------------------------------------------------
-  function triggerDownload(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  /** A single label as PNG, a sheet or several as PDF. */
+  async function renderFile(): Promise<File> {
+    const pdf = isSheet.value || totalLabels.value > 1;
+    const blob = await renderBlob(pdf ? "pdf" : "png", pdf ? expandedIds.value : currentIds.value);
+    return new File([blob], `labels-${Date.now()}.${pdf ? "pdf" : "png"}`, {
+      type: pdf ? "application/pdf" : "image/png",
+    });
   }
 
   async function handleDownload() {
     if (!selectedTemplateId.value || currentIds.value.length === 0) return;
     isRendering.value = true;
     try {
-      const pdf = isSheet.value || totalLabels.value > 1;
-      const blob = await renderBlob(pdf ? "pdf" : "png", pdf ? expandedIds.value : currentIds.value);
-      triggerDownload(blob, `labels-${Date.now()}.${pdf ? "pdf" : "png"}`);
+      const file = await renderFile();
+      downloadBlob(file, file.name);
       toast.success(t("components.label_template.toast.downloaded"));
       closeDialog(DialogID.PrintLabelTemplate);
     } catch {
       toast.error(t("components.label_template.toast.render_failed"));
     } finally {
       isRendering.value = false;
+    }
+  }
+
+  // --- OS share sheet ---------------------------------------------------------
+  const canShare = canShareFiles([
+    new File([""], "label.png", { type: "image/png" }),
+    new File([""], "labels.pdf", { type: "application/pdf" }),
+  ]);
+  /** A rendered file waiting for a second tap, because rendering outlasted the first. */
+  const preparedShare = shallowRef<File | null>(null);
+  let shareToken = 0;
+
+  /** Whatever was rendered, or is being rendered, no longer matches the dialog. */
+  function discardShare() {
+    shareToken++;
+    preparedShare.value = null;
+  }
+
+  watch(
+    [selectedTemplateId, mode, () => expandedIds.value.join(), () => activeDialog.value],
+    discardShare,
+    // at once, so a change is seen before an in-flight render resumes
+    { flush: "sync" }
+  );
+
+  async function handleShare() {
+    if (!selectedTemplateId.value || currentIds.value.length === 0) return;
+    const token = shareToken;
+    let file = preparedShare.value;
+    if (!file) {
+      isRendering.value = true;
+      try {
+        file = await renderFile();
+      } catch {
+        toast.error(t("components.label_template.toast.render_failed"));
+        return;
+      } finally {
+        isRendering.value = false;
+      }
+      if (token !== shareToken) return;
+    }
+
+    isSharing.value = true;
+    try {
+      const outcome = await shareFile(file, file.name);
+      if (token !== shareToken) return;
+      if (outcome === "blocked") {
+        preparedShare.value = file;
+        toast.info(t("components.label_template.print_dialog.share_ready"));
+      } else if (outcome !== "cancelled") {
+        if (outcome === "unsupported") {
+          downloadBlob(file, file.name);
+          toast.success(t("components.label_template.toast.downloaded"));
+        }
+        closeDialog(DialogID.PrintLabelTemplate);
+      }
+    } finally {
+      isSharing.value = false;
     }
   }
 
@@ -539,6 +607,7 @@
       }
 
       quantities.value = {};
+      discardShare();
       if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
         previewUrl.value = null;

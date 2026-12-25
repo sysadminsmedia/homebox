@@ -42,10 +42,23 @@ func registerPurgeTasks(app *app, runner *graceful.Runner) {
 		}
 	}))
 
+	runner.AddPlugin(NewTask("purge-passkey-challenges", time.Minute, func(ctx context.Context) {
+		_, err := app.repos.Passkeys.PurgeExpiredChallenges(ctx, 500, 20)
+		if err != nil {
+			log.Error().Err(err).Msg("failed to purge expired passkey challenges")
+		}
+	}))
+
 	runner.AddPlugin(NewTask("purge-invitations", 24*time.Hour, func(ctx context.Context) {
 		_, err := app.repos.Groups.InvitationPurge(ctx)
 		if err != nil {
 			log.Error().Err(err).Msg("failed to purge expired invitations")
+		}
+	}))
+
+	runner.AddPlugin(NewTask("recover-stale-exports", time.Minute, func(ctx context.Context) {
+		if err := app.services.Exports.RecoverStaleExports(ctx); err != nil {
+			log.Err(err).Msg("failed to recover stale exports")
 		}
 	}))
 

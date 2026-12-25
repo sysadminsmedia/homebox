@@ -95,6 +95,7 @@
                     :keys="btn.shortcut.replace('Shift', '⇧').split('+')"
                   />
                 </DropdownMenuItem>
+                <QuickAddMenuItem />
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarHeader>
@@ -275,6 +276,8 @@
   import { useEntityTypeStore } from "~~/stores/entityTypes";
 
   import MdiHome from "~icons/mdi/home";
+  import MdiCameraBurst from "~icons/mdi/camera-burst";
+  import QuickAddMenuItem from "~/components/QuickAdd/MenuItem.vue";
   import MdiFileTree from "~icons/mdi/file-tree";
   import MdiCashMultiple from "~icons/mdi/cash-multiple";
   import MdiTagMultiple from "~icons/mdi/tag-multiple";
@@ -431,6 +434,13 @@
       id: 0,
       name: computed(() => t("menu.home")),
       to: "/home",
+    },
+    {
+      icon: MdiCameraBurst,
+      id: 9,
+      active: computed(() => route.path === "/quick-add"),
+      name: computed(() => t("menu.quick_add")),
+      to: "/quick-add",
     },
     {
       icon: MdiCashMultiple,

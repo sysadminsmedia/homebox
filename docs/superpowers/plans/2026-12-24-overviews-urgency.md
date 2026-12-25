@@ -36,7 +36,7 @@
 
 ## Review Focus
 
-- Server unreachable while the PWA service worker holds a cached `/status`: card must say unreachable. (Task 6: unique `?ping=` URL excluded from runtime caching; verify regex in a test.)
+- Server unreachable while the PWA service worker holds a cached `/status`: card must say unreachable. (Task 6: the diagnostics probe bypasses the cache; checked by the offline step of the smoke test.)
 - Items with no price at all: counted, contribute 0, shown without a value. (Task 3 test.)
 - Date boundaries east/west of UTC and across DST: today is neither expired nor overdue. (Task 3 tests.)
 - Another collection's items never appear in coverage. (Task 1 test.)
@@ -108,13 +108,13 @@ Second fetch with status "both" (same item-scoped or global call) feeds three co
 
 ### Task 6: Home enhancements
 
-**Files:** `pages/home/index.vue`, `pages/home/table.ts` (`itemsTable(api, mode: Ref<RecentMode>)`, `watch: [mode]`, uses `recentQuery`), create `components/Home/QuickLinks.vue`, `components/Home/ServerStatus.vue`, `lib/overview/ping.ts` (+ test), `nuxt.config.ts` (runtime caching `urlPattern: API_CACHE_PATTERN`), `en.json` (`home.*`).
+**Files:** `pages/home/index.vue`, `pages/home/table.ts` (`itemsTable(api, mode: Ref<RecentMode>)`, `watch: [mode]`, uses `recentQuery`), create `components/Home/QuickLinks.vue`, `components/Home/ServerStatus.vue`, `en.json` (`home.*`).
 
-`ping.ts`: exports `API_CACHE_PATTERN = /\/api\/v\d+(?!\d|\/status\?ping)/` (imported by `nuxt.config.ts` and the test), `pingUrl(now: number): string` = `route("/status", { ping: now })` from `../api/base/urls`, and `ping(fetchFn, clock): Promise<{online: boolean, latencyMs: number|null}>`; online only for an OK JSON response with `health === true`; `cache: "no-store"`, 10 s timeout. Test with `overrideParts(..., "/homebox/")` that the URL carries the sub-path, that it is not matched by `API_CACHE_PATTERN` while `/api/v1/status` and `/api/v1/entities` are; rejection/500/non-JSON → offline.
+The status card reuses `runProbe(PROBES[0])` from `lib/diagnostics/probe.ts` (merged from main while this was in progress): it pings `/status` with a `_probe` parameter the service worker does not cache, so no separate ping module or config change is needed.
 
 ServerStatus shows name, online/unreachable dot+text, latency, refresh button, and a settings popover (hostname vs custom name) stored under `homebox/overview-server-name`.
 
-- [ ] Failing ping test → implement → pass; lint, typecheck; commit and push
+- [ ] Lint, typecheck; commit and push
 
 ### Task 7: Verification
 

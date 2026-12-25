@@ -4,6 +4,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/schema/mixins"
 )
@@ -27,6 +28,13 @@ func (Export) Mixin() []ent.Mixin {
 
 func (Export) Fields() []ent.Field {
 	return []ent.Field{
+		// New collection exports reserve their group's slot. Imports and
+		// export rows created before this constraint leave it unset.
+		field.UUID("collection_slot", uuid.UUID{}).
+			StructTag(`json:"-" swaggerignore:"true"`).
+			Optional().
+			Immutable().
+			Unique(),
 		// kind distinguishes server-produced export artifacts from
 		// user-uploaded import zips. The whole row lifecycle (status,
 		// progress, error) applies identically to both flavors — only the

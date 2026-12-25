@@ -1268,6 +1268,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/repo.ExportOut"
                         }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/validate.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -1327,6 +1333,12 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/validate.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -3399,6 +3411,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/users/login/passkey/begin": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Begin Passkey Login",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.PasskeyChallengeResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/login/passkey/finish": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Finish Passkey Login",
+                "parameters": [
+                    {
+                        "description": "Passkey assertion",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.PasskeyLoginFinishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.TokenResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/users/logout": {
             "post": {
                 "security": [
@@ -3898,6 +3962,122 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/v1.OIDCPasswordConfirm"
                         }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/v1/users/self/passkeys": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "List Passkeys",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.PasskeyOut"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/passkeys/register/begin": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Begin Passkey Registration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v1.PasskeyChallengeResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/passkeys/register/finish": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Finish Passkey Registration",
+                "parameters": [
+                    {
+                        "description": "Passkey attestation",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.PasskeyRegisterFinishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/repo.PasskeyOut"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/users/self/passkeys/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Delete Passkey",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Passkey ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -5469,6 +5649,156 @@ const docTemplate = `{
                 }
             }
         },
+        "ent.PasskeyChallenge": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the PasskeyChallengeQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.PasskeyChallengeEdges"
+                        }
+                    ]
+                },
+                "expires_at": {
+                    "description": "ExpiresAt holds the value of the \"expires_at\" field.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "purpose": {
+                    "description": "Purpose holds the value of the \"purpose\" field.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/passkeychallenge.Purpose"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.PasskeyChallengeEdges": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.PasskeyCredential": {
+            "type": "object",
+            "properties": {
+                "aaguid": {
+                    "description": "Aaguid holds the value of the \"aaguid\" field.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "attachment": {
+                    "description": "Attachment holds the value of the \"attachment\" field.",
+                    "type": "string"
+                },
+                "attestation_type": {
+                    "description": "AttestationType holds the value of the \"attestation_type\" field.",
+                    "type": "string"
+                },
+                "backup_eligible": {
+                    "description": "BackupEligible holds the value of the \"backup_eligible\" field.",
+                    "type": "boolean"
+                },
+                "backup_state": {
+                    "description": "BackupState holds the value of the \"backup_state\" field.",
+                    "type": "boolean"
+                },
+                "clone_warning": {
+                    "description": "CloneWarning holds the value of the \"clone_warning\" field.",
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the PasskeyCredentialQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.PasskeyCredentialEdges"
+                        }
+                    ]
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "description": "LastUsedAt holds the value of the \"last_used_at\" field.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "sign_count": {
+                    "description": "SignCount holds the value of the \"sign_count\" field.",
+                    "type": "integer"
+                },
+                "transports": {
+                    "description": "Transports holds the value of the \"transports\" field.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID holds the value of the \"user_id\" field.",
+                    "type": "string"
+                },
+                "user_present": {
+                    "description": "UserPresent holds the value of the \"user_present\" field.",
+                    "type": "boolean"
+                },
+                "user_verified": {
+                    "description": "UserVerified holds the value of the \"user_verified\" field.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "ent.PasskeyCredentialEdges": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "description": "User holds the value of the user edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.User"
+                        }
+                    ]
+                }
+            }
+        },
         "ent.PasswordResetTokens": {
             "type": "object",
             "properties": {
@@ -5781,6 +6111,20 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ent.Notifier"
+                    }
+                },
+                "passkey_challenges": {
+                    "description": "PasskeyChallenges holds the value of the passkey_challenges edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.PasskeyChallenge"
+                    }
+                },
+                "passkey_credentials": {
+                    "description": "PasskeyCredentials holds the value of the passkey_credentials edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.PasskeyCredential"
                     }
                 },
                 "password_reset_tokens": {
@@ -6125,6 +6469,17 @@ const docTemplate = `{
                 }
             }
         },
+        "passkeychallenge.Purpose": {
+            "type": "string",
+            "enum": [
+                "register",
+                "login"
+            ],
+            "x-enum-varnames": [
+                "PurposeRegister",
+                "PurposeLogin"
+            ]
+        },
         "repo.APIKeyCreate": {
             "type": "object",
             "required": [
@@ -6373,7 +6728,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "timeValue": {
-                    "$ref": "#/definitions/repo.FieldTime"
+                    "type": "string"
                 },
                 "type": {
                     "type": "string"
@@ -7317,14 +7672,6 @@ const docTemplate = `{
                 }
             }
         },
-        "repo.FieldTime": {
-            "type": "object",
-            "properties": {
-                "time.Time": {
-                    "type": "string"
-                }
-            }
-        },
         "repo.Group": {
             "type": "object",
             "properties": {
@@ -7906,6 +8253,39 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "repo.PasskeyOut": {
+            "type": "object",
+            "properties": {
+                "attachment": {
+                    "type": "string"
+                },
+                "backupEligible": {
+                    "type": "boolean"
+                },
+                "backupState": {
+                    "type": "boolean"
+                },
+                "cloneWarning": {
+                    "type": "boolean"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lastUsedAt": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
                 }
             }
         },
@@ -8496,6 +8876,9 @@ const docTemplate = `{
                 "oidc": {
                     "$ref": "#/definitions/v1.OIDCStatus"
                 },
+                "passkeys": {
+                    "$ref": "#/definitions/v1.PasskeyStatus"
+                },
                 "telemetry": {
                     "$ref": "#/definitions/v1.TelemetryStatus"
                 },
@@ -8900,6 +9283,54 @@ const docTemplate = `{
                 "buttonText": {
                     "type": "string"
                 },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "initialized": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.PasskeyChallengeResponse": {
+            "type": "object",
+            "properties": {
+                "challengeId": {
+                    "type": "string"
+                },
+                "options": {}
+            }
+        },
+        "v1.PasskeyLoginFinishRequest": {
+            "type": "object",
+            "properties": {
+                "challengeId": {
+                    "type": "string"
+                },
+                "credential": {
+                    "type": "object"
+                },
+                "stayLoggedIn": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "v1.PasskeyRegisterFinishRequest": {
+            "type": "object",
+            "properties": {
+                "challengeId": {
+                    "type": "string"
+                },
+                "credential": {
+                    "type": "object"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "v1.PasskeyStatus": {
+            "type": "object",
+            "properties": {
                 "enabled": {
                     "type": "boolean"
                 },

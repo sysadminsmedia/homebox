@@ -10,6 +10,8 @@
   import MdiArrowRight from "~icons/mdi/arrow-right";
   import MdiLock from "~icons/mdi/lock";
   import MdiMastodon from "~icons/mdi/mastodon";
+  import MdiFingerprint from "~icons/mdi/fingerprint";
+  import MdiLoading from "~icons/mdi/loading";
   import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
   import { Button } from "@/components/ui/button";
   import LanguageSelector from "~/components/App/LanguageSelector.vue";
@@ -19,9 +21,18 @@
   import FormPassword from "~/components/Form/Password.vue";
   import FormCheckbox from "~/components/Form/Checkbox.vue";
   import FoundItemCard from "~/components/App/FoundItemCard.vue";
+  import OAuthConsentCard from "~/components/App/OAuthConsentCard.vue";
   import PasswordScore from "~/components/global/PasswordScore.vue";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
   import { contactTarget } from "~/lib/contact-target";
+  import type { OAuthRequestMeta } from "~/lib/api/public";
+  import {
+    getPasskeyCredential,
+    isConditionalMediationAvailable,
+    isPasskeyCancelled,
+    isSafeOAuthRedirect,
+    isWebAuthnSupported,
+  } from "~/lib/webauthn";
 
   const { t } = useI18n();
 
@@ -32,17 +43,18 @@
   definePageMeta({
     layout: "empty",
     middleware: [
-      () => {
+      to => {
         const ctx = useAuthContext();
-        const route = useRoute();
+        // Keep users on / when handling an active MCP OAuth request or error.
+        if (to.query.oauth_request || to.query.oauth_error) {
+          return;
+        }
         if (ctx.isAuthorized()) {
-          // Preserve invitation token when redirecting authenticated users
-          if (route.query.token) {
-            return `/home?token=${encodeURIComponent(route.query.token as string)}`;
+          if (to.query.token) {
+            return `/home?token=${encodeURIComponent(to.query.token as string)}`;
           }
           return "/home";
         } else {
-          console.log("Logged out, clearing collectionId preference");
           const prefs = useViewPreferences();
           if (prefs.value.collectionId) {
             prefs.value.collectionId = null;
@@ -53,11 +65,40 @@
   });
 
   const ctx = useAuthContext();
-
   const api = usePublicApi();
-  // Use ref for OIDC error state management
-  const oidcError = ref<string | null>(null);
-  const shownErrorMessage = ref(false);
+  const route = useRoute();
+  const router = useRouter();
+
+  // Explicit state machine for OAuth + login screen transitions.
+  // Initialize synchronously from route.query so status resolving before
+  // onMounted cannot fire OIDC auto-redirect on oauth_request/oauth_error/oidc_error.
+  type PageMode = "loading" | "login" | "consent" | "switching" | "error";
+  const initialOAuthHandle = typeof route.query.oauth_request === "string" ? route.query.oauth_request : "";
+  const initialOAuthError = typeof route.query.oauth_error === "string" && route.query.oauth_error !== "";
+  const initialOidcError = typeof route.query.oidc_error === "string" && route.query.oidc_error.startsWith("oidc_");
+  const initialPageMode: PageMode = initialOAuthError ? "error" : initialOAuthHandle ? "loading" : "login";
+  const pageMode = ref<PageMode>(initialPageMode);
+  const oauthErrorMessage = ref("");
+  const oauthMeta = ref<OAuthRequestMeta | null>(null);
+  const oauthBusy = ref(false);
+  const oauthGeneration = ref(0);
+
+  // Persistent flag preventing OIDC auto-redirect after errors or deliberate
+  // account switching even after mode returns to "login".
+  const suppressOidcAutoRedirect = ref(initialOAuthError || initialOidcError);
+
+  // Serializes all session-producing submissions (password, explicit passkey,
+  // and Conditional UI finish) so competing Set-Cookie responses cannot race.
+  const authCommitInFlight = ref(false);
+  const passkeyLoading = ref(false);
+  const webAuthnSupported = ref(false);
+  const [registerForm, toggleLogin] = useToggle();
+
+  const oauthHandle = computed(() => (typeof route.query.oauth_request === "string" ? route.query.oauth_request : ""));
+  const hasOAuthContext = computed(() => Boolean(oauthHandle.value || route.query.oauth_error));
+
+  const oidcError = ref<string | null>(initialOidcError ? (route.query.oidc_error as string) : null);
+  const shownErrorMessage = ref(initialOAuthError || initialOidcError);
 
   const { data: status } = useAsyncData(async () => {
     const { data } = await api.status();
@@ -76,31 +117,275 @@
     }
   });
 
-  // Where the visitor was headed before being sent here, e.g. from a QR code on a label.
   const redirectTo = useState<string | null>("authRedirect");
 
-  // Contact details for whoever found a labelled item. Null if the lookup failed.
   const { data: contact, status: contactStatus } = useAsyncData(async () => {
+    if (hasOAuthContext.value) return null;
     const { data, error } = await api.contact(contactTarget(redirectTo.value));
     return error ? null : data;
   });
 
-  const hasContact = computed(() => Boolean(contact.value?.message || contact.value?.details));
+  const hasContact = computed(
+    () =>
+      pageMode.value === "login" && !hasOAuthContext.value && Boolean(contact.value?.message || contact.value?.details)
+  );
 
-  // Auto-redirect to OIDC if autoRedirect is enabled, but not if there's an OIDC initialization error,
-  // and not if there are contact details, which a finder would never see on the identity provider.
-  watch([status, contactStatus], ([status, contactStatus]) => {
-    const contactSettled = contactStatus === "success" || contactStatus === "error";
+  const canUsePasskeys = computed(() =>
+    Boolean(
+      status.value?.passkeys?.enabled &&
+      status.value?.passkeys?.initialized &&
+      status.value?.oidc?.allowLocal !== false &&
+      webAuthnSupported.value
+    )
+  );
+
+  // ---------------------------------------------------------------------------
+  // Conditional UI lifecycle (single AbortController + generation + retry cap)
+
+  let conditionalAbort: AbortController | null = null;
+  let conditionalGen = 0;
+  let conditionalRetries = 0;
+  const maxConditionalRetries = 2;
+
+  function stopConditionalUI() {
+    conditionalGen++;
+    if (conditionalAbort) {
+      conditionalAbort.abort();
+      conditionalAbort = null;
+    }
+  }
+
+  async function startConditionalUI() {
+    stopConditionalUI();
+    if (registerForm.value || pageMode.value !== "login" || authCommitInFlight.value || !canUsePasskeys.value) {
+      return;
+    }
+
+    const myGen = conditionalGen;
+    const available = await isConditionalMediationAvailable();
+    if (myGen !== conditionalGen || !available || authCommitInFlight.value || pageMode.value !== "login") {
+      return;
+    }
+
+    const controller = new AbortController();
+    conditionalAbort = controller;
+
+    try {
+      const beginRes = await api.passkeyLoginBegin(controller.signal);
+      if (myGen !== conditionalGen || controller.signal.aborted || beginRes.error || !beginRes.data) {
+        return;
+      }
+
+      const credential = await getPasskeyCredential(beginRes.data.options, {
+        mediation: "conditional",
+        signal: controller.signal,
+      });
+      if (myGen !== conditionalGen || controller.signal.aborted || authCommitInFlight.value) {
+        return;
+      }
+
+      // Claim commit lock before sending finish so no competing login runs.
+      authCommitInFlight.value = true;
+      passkeyLoading.value = true;
+      let finishRes: Awaited<ReturnType<typeof ctx.loginWithPasskey>>;
+      try {
+        finishRes = await ctx.loginWithPasskey(api, beginRes.data.challengeId, credential, remember.value);
+      } finally {
+        authCommitInFlight.value = false;
+        passkeyLoading.value = false;
+      }
+
+      if (finishRes.error) {
+        toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
+        void startConditionalUI();
+        return;
+      }
+
+      conditionalRetries = 0;
+      await handleLoginSuccess();
+    } catch (err) {
+      // Explicit abort / superseded generation: never restart.
+      if (myGen !== conditionalGen || controller.signal.aborted) {
+        return;
+      }
+      // User cancellation (AbortError) or un-aborted NotAllowedError (e.g. 5-min
+      // challenge timeout): only restart with bounded retry when un-aborted
+      // NotAllowedError fires while still on the login screen.
+      const errName = err && typeof err === "object" ? (err as { name?: string }).name : undefined;
+      if (errName === "AbortError") {
+        return;
+      }
+      if (isPasskeyCancelled(err) && pageMode.value !== "login") {
+        return;
+      }
+      if (conditionalRetries < maxConditionalRetries) {
+        conditionalRetries++;
+        setTimeout(() => {
+          if (myGen === conditionalGen && pageMode.value === "login" && !registerForm.value) {
+            void startConditionalUI();
+          }
+        }, 1000 * conditionalRetries);
+      }
+    } finally {
+      if (conditionalAbort === controller) {
+        conditionalAbort = null;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // OAuth request loading & actions
+
+  function mapOAuthError(code: string): string {
+    const key = `index.oauth.toast.${code}`;
+    const msg = t(key);
+    return msg === key ? t("index.oauth.invalid_body") : msg;
+  }
+
+  async function loadOAuthRequest(handle: string, preserveSuppression = false) {
+    const myGen = ++oauthGeneration.value;
+    if (!preserveSuppression) {
+      suppressOidcAutoRedirect.value = false;
+    }
+    pageMode.value = "loading";
+    oauthErrorMessage.value = "";
+
+    const { data, error } = await api.oauthRequest(handle);
+    if (myGen !== oauthGeneration.value) return;
+
+    if (error || !data) {
+      oauthMeta.value = null;
+      oauthErrorMessage.value = t("index.oauth.invalid_body");
+      suppressOidcAutoRedirect.value = true;
+      pageMode.value = "error";
+      stopConditionalUI();
+      return;
+    }
+
+    oauthMeta.value = data;
+    if (data.sessionEmail) {
+      pageMode.value = "consent";
+      stopConditionalUI();
+    } else {
+      pageMode.value = "login";
+      void startConditionalUI();
+    }
+  }
+
+  async function handleOAuthApprove(selectedScopes?: string[]) {
+    if (!oauthHandle.value || !oauthMeta.value?.consentNonce || oauthBusy.value) return;
+    oauthBusy.value = true;
+    try {
+      const { data, error, response } = await api.oauthConsent(
+        oauthHandle.value,
+        oauthMeta.value.consentNonce,
+        selectedScopes
+      );
+      if (error || !data?.redirectUrl) {
+        if (response?.status === 409) {
+          toast.error(t("index.oauth.toast.account_mismatch"));
+          await loadOAuthRequest(oauthHandle.value, true);
+        } else if (response?.status === 401) {
+          toast.error(t("index.oauth.toast.session_expired"));
+          await loadOAuthRequest(oauthHandle.value, true);
+        } else {
+          toast.error(t("index.oauth.toast.consent_failed"));
+        }
+        return;
+      }
+      if (!isSafeOAuthRedirect(data.redirectUrl)) {
+        toast.error(t("index.oauth.toast.consent_failed"));
+        return;
+      }
+      window.location.assign(data.redirectUrl);
+    } finally {
+      oauthBusy.value = false;
+    }
+  }
+
+  async function handleOAuthDeny() {
+    if (!oauthHandle.value || oauthBusy.value) return;
+    oauthBusy.value = true;
+    try {
+      const { data, error } = await api.oauthDeny(oauthHandle.value);
+      if (error || !data?.redirectUrl || !isSafeOAuthRedirect(data.redirectUrl)) {
+        toast.error(t("index.oauth.toast.deny_failed"));
+        return;
+      }
+      window.location.assign(data.redirectUrl);
+    } finally {
+      oauthBusy.value = false;
+    }
+  }
+
+  async function handleOAuthSwitchAccount() {
+    if (!oauthHandle.value || oauthBusy.value || authCommitInFlight.value) return;
+    oauthBusy.value = true;
+    suppressOidcAutoRedirect.value = true;
+    pageMode.value = "switching";
+    stopConditionalUI();
+    try {
+      await api.logout();
+      ctx.invalidateSession();
+      const prefs = useViewPreferences();
+      if (prefs.value.collectionId) {
+        prefs.value.collectionId = null;
+      }
+      await loadOAuthRequest(oauthHandle.value, true);
+    } finally {
+      oauthBusy.value = false;
+    }
+  }
+
+  function backToHome() {
+    oauthErrorMessage.value = "";
+    oauthMeta.value = null;
+    if (ctx.isAuthorized()) {
+      navigateTo("/home");
+      return;
+    }
+    router.replace({ query: {} });
+    pageMode.value = "login";
+    void startConditionalUI();
+  }
+
+  // Only auto-redirect to OIDC from a settled unauthenticated login state.
+  watch([status, contactStatus, pageMode, suppressOidcAutoRedirect], ([st, cStatus, mode, suppressed]) => {
+    const contactSettled = hasOAuthContext.value || cStatus === "success" || cStatus === "error";
     if (
-      status?.oidc?.enabled &&
-      status?.oidc?.initialized &&
-      status?.oidc?.autoRedirect &&
+      mode === "login" &&
+      !suppressed &&
+      !authCommitInFlight.value &&
+      st?.oidc?.enabled &&
+      st?.oidc?.initialized &&
+      st?.oidc?.autoRedirect &&
       contactSettled &&
       !hasContact.value &&
       !oidcError.value &&
       !shownErrorMessage.value
     ) {
       loginWithOIDC();
+    }
+  });
+
+  watch(
+    () => route.query.oauth_request,
+    newHandle => {
+      if (typeof newHandle === "string" && newHandle !== "") {
+        void loadOAuthRequest(newHandle);
+      } else if (!route.query.oauth_error) {
+        oauthMeta.value = null;
+        pageMode.value = "login";
+        void startConditionalUI();
+      }
+    }
+  );
+
+  watch([canUsePasskeys, registerForm], ([ok, isReg]) => {
+    if (ok && !isReg && pageMode.value === "login") {
+      void startConditionalUI();
+    } else {
+      stopConditionalUI();
     }
   });
 
@@ -115,12 +400,8 @@
     "autumn",
     "acid",
   ]);
-  // Themes whose foreground colour is unreadable on the primary-coloured header.
   const isEvilForegroundTheme = useIsThemeInList(["homebox", "light", "aqua", "fantasy", "autumn", "night"]);
   const isLofiTheme = useIsThemeInList(["lofi"]);
-
-  const route = useRoute();
-  const router = useRouter();
 
   const username = ref("");
   const email = ref("");
@@ -131,19 +412,10 @@
   const groupToken = computed<string>({
     get() {
       const params = route.query.token;
-
-      if (typeof params === "string") {
-        return params;
-      }
-
-      return "";
+      return typeof params === "string" ? params : "";
     },
     set(v) {
-      router.push({
-        query: {
-          token: v,
-        },
-      });
+      router.push({ query: { token: v } });
     },
   });
 
@@ -151,7 +423,6 @@
     loading.value = true;
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
     if (!emailRegex.test(email.value)) {
       toast.error(t("index.toast.invalid_email"));
       loading.value = false;
@@ -166,84 +437,150 @@
     });
 
     if (error) {
-      toast.error(t("index.toast.problem_registering"), {
-        classes: {
-          title: "login-error",
-        },
-      });
+      toast.error(t("index.toast.problem_registering"), { classes: { title: "login-error" } });
+      loading.value = false;
       return;
     }
 
     toast.success(t("index.toast.user_registered"));
-
     loading.value = false;
     registerForm.value = false;
   }
 
   onMounted(() => {
+    webAuthnSupported.value = isWebAuthnSupported();
+
     if (groupToken.value !== "") {
       registerForm.value = true;
     }
 
-    // Handle OIDC error notifications from URL parameters
+    const oauthErrParam = route.query.oauth_error;
+    if (typeof oauthErrParam === "string" && oauthErrParam !== "") {
+      suppressOidcAutoRedirect.value = true;
+      shownErrorMessage.value = true;
+      oauthErrorMessage.value = mapOAuthError(oauthErrParam);
+      pageMode.value = "error";
+      const newQuery = { ...route.query };
+      delete newQuery.oauth_error;
+      router.replace({ query: newQuery });
+      return;
+    }
+
+    if (oauthHandle.value) {
+      void loadOAuthRequest(oauthHandle.value);
+    }
+
     const oidcErrorParam = route.query.oidc_error;
     if (typeof oidcErrorParam === "string" && oidcErrorParam.startsWith("oidc_")) {
-      // Set the error state to prevent auto-redirect
       oidcError.value = oidcErrorParam;
       shownErrorMessage.value = true;
+      suppressOidcAutoRedirect.value = true;
 
       const translationKey = `index.toast.${oidcErrorParam}`;
       let errorMessage = t(translationKey);
-
-      // If there are additional details, append them
       const details = route.query.details;
       if (typeof details === "string" && details.trim() !== "") {
         errorMessage += `: ${details}`;
       }
-
       toast.error(errorMessage);
 
-      // Clean up the URL by removing the error parameters
       const newQuery = { ...route.query };
       delete newQuery.oidc_error;
       delete newQuery.details;
       router.replace({ query: newQuery });
-
-      // Clear the error state after showing the message
       oidcError.value = null;
     }
+  });
+
+  onBeforeUnmount(() => {
+    stopConditionalUI();
   });
 
   const loading = ref(false);
   const loginPassword = ref("");
 
-  async function login() {
-    loading.value = true;
-    const { error } = await ctx.login(api, email.value, loginPassword.value, remember.value);
-
-    if (error) {
-      toast.error(t("index.toast.invalid_email_password"), {
-        classes: {
-          title: "login-error",
-        },
-      });
-      loading.value = false;
+  async function handleLoginSuccess() {
+    toast.success(t("index.toast.login_success"));
+    if (oauthHandle.value) {
+      // Never auto-consent: refresh OAuth metadata to show harmonized consent card.
+      await loadOAuthRequest(oauthHandle.value, true);
       return;
     }
-
-    toast.success(t("index.toast.login_success"));
-
     navigateTo(redirectTo.value || "/home");
     redirectTo.value = null;
-    loading.value = false;
+  }
+
+  async function login() {
+    if (authCommitInFlight.value) return;
+    stopConditionalUI();
+    authCommitInFlight.value = true;
+    loading.value = true;
+    let succeeded = false;
+    try {
+      const { error } = await ctx.login(api, email.value, loginPassword.value, remember.value);
+      if (error) {
+        toast.error(t("index.toast.invalid_email_password"), { classes: { title: "login-error" } });
+        return;
+      }
+      succeeded = true;
+      await handleLoginSuccess();
+    } finally {
+      loading.value = false;
+      authCommitInFlight.value = false;
+      if (!succeeded && pageMode.value === "login" && !registerForm.value) {
+        void startConditionalUI();
+      }
+    }
+  }
+
+  async function loginWithPasskey() {
+    if (authCommitInFlight.value || !canUsePasskeys.value) return;
+    stopConditionalUI();
+    authCommitInFlight.value = true;
+    passkeyLoading.value = true;
+    let succeeded = false;
+    try {
+      const beginRes = await api.passkeyLoginBegin();
+      if (beginRes.error || !beginRes.data) {
+        toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
+        return;
+      }
+      const credential = await getPasskeyCredential(beginRes.data.options);
+      const finishRes = await ctx.loginWithPasskey(api, beginRes.data.challengeId, credential, remember.value);
+      if (finishRes.error) {
+        toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
+        return;
+      }
+      succeeded = true;
+      await handleLoginSuccess();
+    } catch (err) {
+      if (!isPasskeyCancelled(err)) {
+        toast.error(t("index.toast.passkey_failed"), { classes: { title: "login-error" } });
+      }
+    } finally {
+      passkeyLoading.value = false;
+      authCommitInFlight.value = false;
+      if (!succeeded && pageMode.value === "login" && !registerForm.value) {
+        void startConditionalUI();
+      }
+    }
   }
 
   function loginWithOIDC() {
+    if (authCommitInFlight.value) return;
+    stopConditionalUI();
+    suppressOidcAutoRedirect.value = false;
     const base = useAppBase();
+    if (oauthHandle.value) {
+      window.location.href = `${base}mcp/oauth/oidc?request=${encodeURIComponent(oauthHandle.value)}`;
+      return;
+    }
     window.location.href = base + "api/v1/users/login/oidc";
   }
 
-  const [registerForm, toggleLogin] = useToggle();
+  const hasAlternativeAuth = computed(
+    () => canUsePasskeys.value || Boolean(status.value?.oidc?.enabled && status.value?.oidc?.initialized)
+  );
 </script>
 
 <template>
@@ -354,7 +691,30 @@
       <div class="grid min-h-[50vh] p-6 sm:place-items-center">
         <div>
           <FoundItemCard v-if="contact && hasContact" :contact="contact" />
-          <Transition name="slide-fade">
+
+          <OAuthConsentCard v-if="pageMode === 'error'" :error-message="oauthErrorMessage" @back-home="backToHome" />
+
+          <OAuthConsentCard
+            v-else-if="pageMode === 'consent' && oauthMeta"
+            :client-name="oauthMeta.clientName"
+            :redirect-host="oauthMeta.redirectHost"
+            :scopes="oauthMeta.scopes"
+            :available-scopes="oauthMeta.availableScopes"
+            :session-email="oauthMeta.sessionEmail"
+            :busy="oauthBusy"
+            @approve="handleOAuthApprove"
+            @deny="handleOAuthDeny"
+            @switch-account="handleOAuthSwitchAccount"
+          />
+
+          <Card v-else-if="pageMode === 'loading' || pageMode === 'switching'" class="md:w-[500px]">
+            <CardContent class="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+              <MdiLoading class="size-5 animate-spin" />
+              <span>{{ $t("global.loading") }}</span>
+            </CardContent>
+          </Card>
+
+          <Transition v-else name="slide-fade">
             <form v-if="registerForm" id="register-form" name="register" method="post" @submit.prevent="registerUser">
               <Card class="md:w-[500px]">
                 <CardHeader>
@@ -423,42 +783,64 @@
                     {{ $t("index.login") }}
                   </CardTitle>
                 </CardHeader>
-                <CardContent v-if="status?.oidc?.allowLocal !== false" class="flex flex-col gap-2">
-                  <template v-if="status && status.demo">
-                    <p class="text-center text-xs italic">
-                      {{ $t("global.demo_instance") }}
+                <CardContent class="flex flex-col gap-2">
+                  <div
+                    v-if="oauthMeta"
+                    class="mb-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground"
+                    data-testid="oauth-login-banner"
+                  >
+                    <p>
+                      <bdi dir="auto" class="break-words font-semibold text-foreground">
+                        {{ oauthMeta.clientName || $t("index.oauth.unnamed_client") }}
+                      </bdi>
+                      {{ " " }}
+                      {{ $t("index.oauth.request_summary") }}
                     </p>
-                    <p class="text-center text-xs">
-                      <b>{{ $t("global.email") }}</b> demo@example.com
+                    <p class="mt-1">
+                      {{ $t("index.oauth.redirect_notice") }}
+                      <bdi dir="ltr" class="break-all font-mono font-semibold text-foreground">
+                        {{ oauthMeta.redirectHost }}
+                      </bdi>
                     </p>
-                    <p class="text-center text-xs">
-                      <b>{{ $t("global.password") }}</b> demodemo
-                    </p>
-                  </template>
-                  <FormTextField
-                    id="login-username"
-                    v-model="email"
-                    :label="$t('global.email')"
-                    name="username"
-                    autocomplete="username"
-                    :required="true"
-                  />
-                  <FormPassword
-                    id="login-password"
-                    v-model="loginPassword"
-                    :label="$t('global.password')"
-                    name="password"
-                    autocomplete="current-password"
-                    :required="true"
-                  />
-                  <div class="flex items-center justify-between">
-                    <div class="max-w-[140px]">
-                      <FormCheckbox v-model="remember" :label="$t('index.remember_me')" />
-                    </div>
-                    <NuxtLink to="/forgot-password" class="text-sm hover:underline">
-                      {{ $t("index.forgot_password") }}
-                    </NuxtLink>
                   </div>
+
+                  <template v-if="status?.oidc?.allowLocal !== false">
+                    <template v-if="status && status.demo">
+                      <p class="text-center text-xs italic">
+                        {{ $t("global.demo_instance") }}
+                      </p>
+                      <p class="text-center text-xs">
+                        <b>{{ $t("global.email") }}</b> demo@example.com
+                      </p>
+                      <p class="text-center text-xs">
+                        <b>{{ $t("global.password") }}</b> demodemo
+                      </p>
+                    </template>
+                    <FormTextField
+                      id="login-username"
+                      v-model="email"
+                      :label="$t('global.email')"
+                      name="username"
+                      autocomplete="username webauthn"
+                      :required="true"
+                    />
+                    <FormPassword
+                      id="login-password"
+                      v-model="loginPassword"
+                      :label="$t('global.password')"
+                      name="password"
+                      autocomplete="current-password"
+                      :required="true"
+                    />
+                    <div class="flex items-center justify-between">
+                      <div class="max-w-[140px]">
+                        <FormCheckbox v-model="remember" :label="$t('index.remember_me')" />
+                      </div>
+                      <NuxtLink to="/forgot-password" class="text-sm hover:underline">
+                        {{ $t("index.forgot_password") }}
+                      </NuxtLink>
+                    </div>
+                  </template>
                 </CardContent>
                 <CardFooter class="flex flex-col gap-2">
                   <Button
@@ -466,13 +848,13 @@
                     class="w-full"
                     type="submit"
                     :class="loading ? 'loading' : ''"
-                    :disabled="loading"
+                    :disabled="loading || authCommitInFlight"
                   >
                     {{ $t("index.login") }}
                   </Button>
 
                   <div
-                    v-if="status?.oidc?.enabled && status?.oidc?.initialized && status?.oidc?.allowLocal !== false"
+                    v-if="hasAlternativeAuth && status?.oidc?.allowLocal !== false"
                     class="flex w-full items-center gap-2"
                   >
                     <hr class="flex-1" />
@@ -481,10 +863,25 @@
                   </div>
 
                   <Button
+                    v-if="canUsePasskeys"
+                    type="button"
+                    variant="outline"
+                    class="w-full"
+                    :disabled="passkeyLoading || authCommitInFlight"
+                    data-testid="passkey-login-button"
+                    @click="loginWithPasskey"
+                  >
+                    <MdiLoading v-if="passkeyLoading" class="mr-2 size-4 animate-spin" />
+                    <MdiFingerprint v-else class="mr-2 size-4" aria-hidden="true" />
+                    {{ $t("index.login_with_passkey") }}
+                  </Button>
+
+                  <Button
                     v-if="status?.oidc?.enabled && status?.oidc?.initialized"
                     type="button"
                     variant="outline"
                     class="w-full"
+                    :disabled="authCommitInFlight"
                     @click="loginWithOIDC"
                   >
                     {{ status.oidc.buttonText || "Sign in with OIDC" }}
@@ -500,9 +897,9 @@
               </Card>
             </form>
           </Transition>
-          <div class="mt-6 text-center">
+          <div v-if="pageMode === 'login'" class="mt-6 text-center">
             <Button
-              v-if="status && status.allowRegistration && status?.oidc?.allowLocal !== false"
+              v-if="status && status.allowRegistration && status?.oidc?.allowLocal !== false && !oauthMeta"
               class="group"
               variant="link"
               data-testid="register-button"
@@ -519,7 +916,7 @@
               </div>
               {{ registerForm ? $t("index.login") : $t("index.register") }}
             </Button>
-            <p v-else class="inline-flex items-center gap-2 text-sm italic">
+            <p v-else-if="!oauthMeta" class="inline-flex items-center gap-2 text-sm italic">
               <MdiLock class="inline-block size-4" />
               {{ $t("index.disabled_registration") }}
             </p>
@@ -527,10 +924,12 @@
         </div>
       </div>
     </div>
-    <footer v-if="status" class="bottom-0 mt-auto w-full pb-4 text-center">
-      <p class="text-center text-sm">
+    <footer class="bottom-0 mt-auto w-full pb-4 text-center">
+      <p v-if="status" class="text-center text-sm">
         {{ $t("global.build", { build: status.build.commit }) }}
       </p>
+      <!-- Outside the status check: an unreachable server is when this is wanted. -->
+      <NuxtLink to="/diagnostics" class="text-sm underline">{{ $t("diagnostics.title") }}</NuxtLink>
     </footer>
   </div>
 </template>

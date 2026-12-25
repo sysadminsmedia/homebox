@@ -101,7 +101,7 @@
       <p v-if="failure" role="alert" class="p-6 text-center">
         {{ $t(`components.item.pdf_viewer.${failure}`) }}
       </p>
-      <div v-else-if="!pdf" role="status" class="flex justify-center p-6">
+      <div v-else-if="!pdf || pageWidth === 0" role="status" class="flex justify-center p-6">
         <MdiLoading class="size-8 animate-spin" aria-hidden="true" />
         <span class="sr-only">{{ $t("global.loading") }}</span>
       </div>

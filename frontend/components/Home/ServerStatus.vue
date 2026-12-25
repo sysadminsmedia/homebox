@@ -4,7 +4,7 @@
   import MdiCog from "~icons/mdi/cog";
   import { Button } from "@/components/ui/button";
   import { Input } from "@/components/ui/input";
-  import { type PingResult, ping } from "~~/lib/overview/ping";
+  import { PROBES, type ProbeResult, runProbe } from "~~/lib/diagnostics/probe";
   import { type ServerNamePreference, serverDisplayName } from "~~/lib/overview/server-name";
 
   // Kept on this device only: it is about what a screenshot of it shows.
@@ -16,17 +16,15 @@
   const name = computed(() => serverDisplayName(preference.value, window.location.hostname));
   const editing = ref(false);
 
-  const result = ref<PingResult | null>(null);
+  const result = ref<ProbeResult | null>(null);
   const checking = ref(false);
   let latest = 0;
 
   async function check() {
     const attempt = ++latest;
     checking.value = true;
-    const next = await ping(
-      (url, init) => fetch(url, init),
-      () => performance.now()
-    );
+    // The first diagnostics probe is the status endpoint, past the service worker.
+    const next = await runProbe(PROBES[0]!);
     // A slow earlier check must not overwrite a newer one.
     if (attempt !== latest) return;
     result.value = next;
@@ -47,11 +45,11 @@
         <p class="flex items-center gap-2 text-sm" aria-live="polite">
           <span
             class="size-2 shrink-0 rounded-full"
-            :class="!result || checking ? 'bg-muted-foreground' : result.online ? 'bg-green-600' : 'bg-destructive'"
+            :class="!result || checking ? 'bg-muted-foreground' : result.passed ? 'bg-green-600' : 'bg-destructive'"
             aria-hidden="true"
           />
           <template v-if="!result || checking">{{ $t("home.server.checking") }}</template>
-          <template v-else-if="result.online">
+          <template v-else-if="result.passed">
             {{ $t("home.server.online") }} · {{ $t("home.server.latency", { ms: result.latencyMs }) }}
           </template>
           <template v-else>{{ $t("home.server.unreachable") }}</template>

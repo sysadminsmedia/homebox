@@ -25,7 +25,9 @@
   import DetailsSection from "@/components/global/DetailsSection/DetailsSection.vue";
   import DateTime from "@/components/global/DateTime.vue";
   import ProfileWorkloadIdentity from "~/components/Profile/WorkloadIdentity.vue";
+  import ProfilePasskeys from "~/components/Profile/Passkeys.vue";
   import PasswordScore from "~/components/global/PasswordScore.vue";
+  import { apiLog } from "~~/lib/diagnostics/api-log";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
   import type { APIKeyOut } from "~~/lib/api/types/data-contracts";
 
@@ -129,6 +131,7 @@
     // the local session and send the user back to the login flow.
     toast.success(t("profile.toast.logout_all_success"));
     auth.invalidateSession();
+    apiLog.clear();
     navigateTo("/");
   }
 
@@ -568,7 +571,37 @@
         </div>
       </BaseCard>
 
+      <ProfilePasskeys />
+
       <ProfileWorkloadIdentity />
+
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
+            <span> {{ $t("box_code.labels.title") }} </span>
+            <template #description>{{ $t("box_code.labels.description") }}</template>
+          </BaseSectionHeader>
+        </template>
+        <div class="px-4 pb-4">
+          <Button variant="secondary" size="sm" @click="navigateTo('/box/labels')">
+            {{ $t("box_code.labels.title") }}
+          </Button>
+        </div>
+      </BaseCard>
+
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
+            <span> {{ $t("diagnostics.title") }} </span>
+            <template #description> {{ $t("diagnostics.subtitle") }} </template>
+          </BaseSectionHeader>
+        </template>
+        <div class="border-t-2 p-4 px-6">
+          <Button as-child size="sm" variant="secondary">
+            <NuxtLink to="/diagnostics">{{ $t("diagnostics.open") }}</NuxtLink>
+          </Button>
+        </div>
+      </BaseCard>
 
       <!-- TODO: Remove this notice once users are familiar with the collection-based settings. -->
       <BaseCard plain-title>

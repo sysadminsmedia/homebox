@@ -542,6 +542,160 @@ type AuthConfig struct {
 	// token from an external OIDC issuer (CI jobs, Kubernetes service
 	// accounts, other identity providers) for a short-lived Homebox token.
 	WorkloadIdentity WorkloadIdentityConf `yaml:"workload_identity"`
+	// Passkeys configures WebAuthn / passkey authentication.
+	Passkeys PasskeysConf `yaml:"passkeys"`
+}
+
+// PasskeysConf configures WebAuthn / passkey authentication. RP ID and allowed
+// origins are never derived from untrusted request headers; they come from
+// explicit fields here or fall back to Options.Hostname.
+type PasskeysConf struct {
+	Enabled       bool          `yaml:"enabled"         conf:"default:true"`
+	RPDisplayName string        `yaml:"rp_display_name" conf:"default:Homebox"`
+	RPID          string        `yaml:"rp_id"           conf:"env:AUTH_PASSKEYS_RP_ID"`
+	RPOrigins     []string      `yaml:"rp_origins"`
+	ChallengeTTL  time.Duration `yaml:"challenge_ttl"   conf:"default:5m"`
+}
+
+// Validate checks explicit PasskeysConf values. Resolved values (including
+// Options.Hostname fallbacks) are checked separately by ResolveRP.
+func (c *PasskeysConf) Validate() error {
+	if c.ChallengeTTL <= 0 {
+		return errors.New("auth.passkeys.challenge_ttl must be positive")
+	}
+	if strings.TrimSpace(c.RPDisplayName) == "" {
+		c.RPDisplayName = "Homebox"
+	}
+	if rawID := strings.TrimSpace(c.RPID); rawID != "" {
+		if err := validateRPID(rawID); err != nil {
+			return fmt.Errorf("auth.passkeys.rp_id: %w", err)
+		}
+		c.RPID = strings.ToLower(rawID)
+	}
+	cleaned := make([]string, 0, len(c.RPOrigins))
+	for _, raw := range c.RPOrigins {
+		origin := strings.TrimSpace(raw)
+		if origin == "" {
+			continue
+		}
+		norm, err := validatePasskeyOrigin(origin)
+		if err != nil {
+			return fmt.Errorf("auth.passkeys.rp_origins: %w", err)
+		}
+		cleaned = append(cleaned, norm)
+	}
+	c.RPOrigins = cleaned
+	return nil
+}
+
+// ResolveRP returns the validated relying party ID, display name, and allowed
+// origins derived solely from server configuration. ok is false when neither
+// RPID nor Options.Hostname is configured (or when the derived values fail
+// validation), allowing the server to boot cleanly with passkeys uninitialized.
+func (c PasskeysConf) ResolveRP(options Options) (id, displayName string, origins []string, ok bool) {
+	displayName = strings.TrimSpace(c.RPDisplayName)
+	if displayName == "" {
+		displayName = "Homebox"
+	}
+
+	rawHostname := strings.TrimSpace(options.Hostname)
+	var hostnameOrigin string
+	var hostnameHost string
+	if rawHostname != "" {
+		candidate := strings.TrimRight(rawHostname, "/")
+		if !strings.Contains(candidate, "://") {
+			candidate = httpsScheme + "://" + candidate
+		}
+		if u, err := url.Parse(candidate); err == nil && u.Hostname() != "" {
+			hostnameHost = strings.ToLower(u.Hostname())
+			hostnameOrigin = candidate
+		}
+	}
+
+	id = strings.ToLower(strings.TrimSpace(c.RPID))
+	if id == "" {
+		id = hostnameHost
+	}
+	if id == "" || validateRPID(id) != nil {
+		return "", displayName, nil, false
+	}
+
+	switch {
+	case len(c.RPOrigins) > 0:
+		for _, o := range c.RPOrigins {
+			norm, err := validatePasskeyOrigin(o)
+			if err != nil {
+				return "", displayName, nil, false
+			}
+			origins = append(origins, norm)
+		}
+	case hostnameOrigin != "":
+		norm, err := validatePasskeyOrigin(hostnameOrigin)
+		if err != nil {
+			return "", displayName, nil, false
+		}
+		origins = []string{norm}
+	default:
+		norm, err := validatePasskeyOrigin(httpsScheme + "://" + formatOriginHost(id))
+		if err != nil {
+			return "", displayName, nil, false
+		}
+		origins = []string{norm}
+	}
+
+	if len(origins) == 0 {
+		return "", displayName, nil, false
+	}
+	return id, displayName, origins, true
+}
+
+func formatOriginHost(host string) string {
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		return "[" + host + "]"
+	}
+	return host
+}
+
+func validateRPID(raw string) error {
+	if strings.ContainsAny(raw, "/?#@\\") || strings.Contains(raw, "://") {
+		return fmt.Errorf("must be a bare hostname without scheme, path, query, or fragment, got %q", raw)
+	}
+	// Reject host:port (unless bare IPv6 literal without port).
+	if strings.Count(raw, ":") == 1 {
+		return fmt.Errorf("must not include a port, got %q", raw)
+	}
+	u, err := url.Parse(httpsScheme + "://" + formatOriginHost(raw))
+	if err != nil || u.Hostname() == "" || u.Port() != "" || u.Path != "" || u.User != nil {
+		return fmt.Errorf("invalid hostname %q", raw)
+	}
+	return nil
+}
+
+func validatePasskeyOrigin(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return "", fmt.Errorf("invalid origin URL %q", raw)
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", fmt.Errorf("origin %q must not include userinfo, path, query, or fragment", raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	hostname := strings.ToLower(u.Hostname())
+	isLocalhost := hostname == "localhost" || hostname == "127.0.0.1" || hostname == "::1"
+	if scheme != httpsScheme && (scheme != "http" || !isLocalhost) {
+		return "", fmt.Errorf("origin %q must use https (or http only for localhost/127.0.0.1/::1)", raw)
+	}
+	port := u.Port()
+	if (scheme == httpsScheme && port == "443") || (scheme == "http" && port == "80") {
+		port = ""
+	}
+	var host string
+	if port != "" {
+		host = net.JoinHostPort(hostname, port)
+	} else {
+		host = formatOriginHost(hostname)
+	}
+	return scheme + "://" + host, nil
 }
 
 // WorkloadIdentityConf controls workload identity federation. The feature is
@@ -684,6 +838,10 @@ func New(buildstr string, description string) (*Config, error) {
 
 	if err := cfg.Auth.WorkloadIdentity.Validate(); err != nil {
 		return &cfg, fmt.Errorf("invalid workload identity config: %w", err)
+	}
+
+	if err := cfg.Auth.Passkeys.Validate(); err != nil {
+		return &cfg, fmt.Errorf("invalid passkeys config: %w", err)
 	}
 
 	if err := cfg.MCP.Validate(); err != nil {

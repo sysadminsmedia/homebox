@@ -20,7 +20,7 @@ func notifierTools(env *Env) []ToolDef {
 			Write:       false,
 			InputSchema: schemaObj(nil),
 			Handler: func(ctx context.Context, _ map[string]any) (any, error) {
-				sc, err := authContext(ctx)
+				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -37,7 +37,7 @@ func notifierTools(env *Env) []ToolDef {
 				"isActive": propBool(""),
 			}, "name", "url"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
-				sc, err := authContext(ctx)
+				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -63,7 +63,7 @@ func notifierTools(env *Env) []ToolDef {
 				"isActive": propBool(""),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
-				sc, err := authContext(ctx)
+				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -100,7 +100,7 @@ func notifierTools(env *Env) []ToolDef {
 				"id": propSafeID(""),
 			}, "id"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
-				sc, err := authContext(ctx)
+				sc, err := denyWorkloadIdentity(ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -122,7 +122,7 @@ func notifierTools(env *Env) []ToolDef {
 				"url": propStr("Shoutrrr notification URL"),
 			}, "url"),
 			Handler: func(ctx context.Context, args map[string]any) (any, error) {
-				if _, err := authContext(ctx); err != nil {
+				if _, err := denyWorkloadIdentity(ctx); err != nil {
 					return nil, err
 				}
 				rawURL, _ := getString(args, "url")

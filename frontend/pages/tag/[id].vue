@@ -309,7 +309,7 @@
             </div>
           </div>
           <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-3">
-            <PageQRCode />
+            <PageQRCode :name="tag.name" />
             <Button @click="openUpdate">
               <MdiPencil />
               {{ $t("global.edit") }}

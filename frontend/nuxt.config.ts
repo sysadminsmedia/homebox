@@ -1,7 +1,6 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { defineNuxtConfig } from "nuxt/config";
-import { API_CACHE_PATTERN } from "./lib/overview/api-cache.ts";
 
 // Data pdf.js fetches at runtime: fonts and character maps a PDF relies on without
 // embedding, and the decoders for the image formats scanners produce.
@@ -54,12 +53,13 @@ export default defineNuxtConfig({
     publicAssets: pdfjsAssets,
 
     // Dev proxy always runs at root — subpath is only relevant in production
-    // where the Go backend handles it.
+    // where the Go backend handles it. Preserve Host (changeOrigin: false) so
+    // the backend's same-origin CSRF check matches the browser's Origin header.
     devProxy: {
       "/api": {
         target: "http://localhost:7745/api",
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },
@@ -81,7 +81,8 @@ export default defineNuxtConfig({
       cleanupOutdatedCaches: true,
       runtimeCaching: [
         {
-          urlPattern: API_CACHE_PATTERN,
+          // Diagnostics probes carry `_probe` and must see the network, never the cache.
+          urlPattern: /\/api\/v\d+(?![^#]*[?&]_probe=)/,
           handler: "NetworkFirst",
           method: "GET",
           options: {

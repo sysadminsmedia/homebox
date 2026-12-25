@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -10,7 +11,6 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,22 +24,38 @@ import (
 )
 
 const (
-	keyPassword     = "password"
 	keyMethod       = "method"
 	keyJSONRPC      = "jsonrpc"
 	keyClientID     = "client_id"
+	keyRedirectURI  = "redirect_uri"
 	keyEmail        = "email"
+	keyPassword     = "password"
 	keyLocationID   = "locationId"
 	keyParentID     = "parentId"
 	mcpTestEmail    = "auth-test@example.com"
 	mcpTestPassword = "correct horse battery staple"
 	mcpTestRedirect = "http://127.0.0.1:4444/cb"
-	mcpTestVerifier = "pkce-verifier-value-for-testing-1234"
+	mcpTestVerifier = "pkce-verifier-value-for-testing-1234567890-abcdef"
 )
 
 func mcpForm(r http.Handler, target string, form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	return rec
+}
+
+func mcpJSON(r http.Handler, method, target string, payload any, origin string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(payload)
+	req := httptest.NewRequest(method, target, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
@@ -56,20 +72,12 @@ func sessionCookies(token string) []*http.Cookie {
 	}
 }
 
-func hiddenRequest(t *testing.T, body string) string {
-	t.Helper()
-	_, rest, ok := strings.Cut(body, `name="request" value="`)
-	require.True(t, ok, body)
-	value, _, ok := strings.Cut(rest, `"`)
-	require.True(t, ok)
-	return value
-}
-
 type mcpBrowser struct {
 	t       *testing.T
 	r       *chi.Mux
+	origin  string
 	client  oauth.ClientInfo
-	signed  string
+	handle  string
 	cookies []*http.Cookie
 }
 
@@ -79,41 +87,63 @@ func newMCPBrowser(t *testing.T, r *chi.Mux) *mcpBrowser {
 	r.ServeHTTP(reg, httptest.NewRequest(http.MethodPost, "/mcp/oauth/register",
 		strings.NewReader(`{"redirect_uris":["`+mcpTestRedirect+`"],"token_endpoint_auth_method":"none"}`)))
 	require.Equal(t, http.StatusCreated, reg.Code)
-	b := &mcpBrowser{t: t, r: r}
+	b := &mcpBrowser{t: t, r: r, origin: "https://hb.example"}
 	require.NoError(t, json.Unmarshal(reg.Body.Bytes(), &b.client))
 
 	sum := sha256.Sum256([]byte(mcpTestVerifier))
 	q := url.Values{
-		"response_type": {"code"}, keyClientID: {b.client.ClientID}, "redirect_uri": {mcpTestRedirect},
+		"response_type": {"code"}, keyClientID: {b.client.ClientID}, keyRedirectURI: {mcpTestRedirect},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 	}
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/oauth/authorize?"+q.Encode(), nil))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	b.signed = hiddenRequest(t, rec.Body.String())
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	u, err := url.Parse(rec.Header().Get("Location"))
+	require.NoError(t, err)
+	b.handle = u.Query().Get("oauth_request")
+	require.NotEmpty(t, b.handle)
 	b.cookies = rec.Result().Cookies()
 	return b
 }
 
-func (b *mcpBrowser) login(password string) *httptest.ResponseRecorder {
-	return mcpForm(b.r, "/mcp/oauth/login",
-		url.Values{"request": {b.signed}, keyEmail: {mcpTestEmail}, keyPassword: {password}}, b.cookies...)
+func (b *mcpBrowser) consentNonce(sessionToken string) string {
+	b.t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/mcp/oauth/request?request="+url.QueryEscape(b.handle), nil)
+	for _, c := range append(sessionCookies(sessionToken), b.cookies...) {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	b.r.ServeHTTP(rec, req)
+	require.Equal(b.t, http.StatusOK, rec.Code, rec.Body.String())
+	var meta struct {
+		ConsentNonce string `json:"consentNonce"`
+	}
+	require.NoError(b.t, json.Unmarshal(rec.Body.Bytes(), &meta))
+	return meta.ConsentNonce
 }
 
 func (b *mcpBrowser) consent(sessionToken string) *httptest.ResponseRecorder {
-	return mcpForm(b.r, "/mcp/oauth/consent", url.Values{"request": {b.signed}},
+	nonce := b.consentNonce(sessionToken)
+	return mcpJSON(b.r, http.MethodPost, "/mcp/oauth/consent",
+		map[string]any{"request": b.handle, "consentNonce": nonce},
+		b.origin,
 		append(sessionCookies(sessionToken), b.cookies...)...)
 }
 
-// tokens redeems the code in a successful login or consent redirect.
+// tokens redeems the code returned by a successful JSON consent response.
 func (b *mcpBrowser) tokens(rec *httptest.ResponseRecorder) oauth.TokenResponse {
 	b.t.Helper()
-	require.Equal(b.t, http.StatusFound, rec.Code, rec.Body.String())
-	u, err := url.Parse(rec.Header().Get("Location"))
+	require.Equal(b.t, http.StatusOK, rec.Code, rec.Body.String())
+	var redir struct {
+		RedirectURL string `json:"redirectUrl"`
+	}
+	require.NoError(b.t, json.Unmarshal(rec.Body.Bytes(), &redir))
+	u, err := url.Parse(redir.RedirectURL)
 	require.NoError(b.t, err)
 	res := mcpForm(b.r, "/mcp/oauth/token", url.Values{
 		"grant_type": {"authorization_code"}, "code": {u.Query().Get("code")},
 		"code_verifier": {mcpTestVerifier}, keyClientID: {b.client.ClientID},
+		keyRedirectURI: {mcpTestRedirect},
 	})
 	require.Equal(b.t, http.StatusOK, res.Code, res.Body.String())
 	var out oauth.TokenResponse
@@ -129,8 +159,6 @@ func (b *mcpBrowser) refresh(tok oauth.TokenResponse) *httptest.ResponseRecorder
 
 var mcpListTools = map[string]any{keyJSONRPC: "2.0", "id": 1, keyMethod: "tools/list"}
 
-// Attachment tokens leak through URLs and a script-readable cookie, so they must
-// not authenticate the MCP endpoint or grant consent.
 func TestMCPRejectsAttachmentTokens(t *testing.T) {
 	a, r, _, _ := newMCPTestRouter(t)
 	tokens, err := a.services.User.Login(context.Background(), mcpTestEmail, mcpTestPassword, false)
@@ -148,26 +176,21 @@ func TestMCPGrantHasItsOwnSession(t *testing.T) {
 	a, r, sessionTok, _ := newMCPTestRouter(t)
 	b := newMCPBrowser(t, r)
 	fromConsent := b.tokens(b.consent(sessionTok))
-	fromLogin := b.tokens(b.login(mcpTestPassword))
 
-	// Logging out of the web UI does not end the grants.
+	// Logging out of the web UI does not end the grant.
 	require.NoError(t, a.services.User.Logout(ctx, sessionTok))
-	for _, tok := range []oauth.TokenResponse{fromConsent, fromLogin} {
-		assert.Equal(t, http.StatusOK, mcpPost(r, tok.AccessToken, mcpListTools).Code)
-		assert.Equal(t, http.StatusOK, b.refresh(tok).Code)
-	}
+	assert.Equal(t, http.StatusOK, mcpPost(r, fromConsent.AccessToken, mcpListTools).Code)
+	assert.Equal(t, http.StatusOK, b.refresh(fromConsent).Code)
 
-	// Logging out everywhere does, for access and refresh alike.
+	// Logging out everywhere revokes access and refresh tokens alike.
 	usr, err := a.repos.Users.GetOneEmail(ctx, mcpTestEmail)
 	require.NoError(t, err)
 	_, err = a.services.User.LogoutAll(ctx, usr.ID)
 	require.NoError(t, err)
-	for _, tok := range []oauth.TokenResponse{fromConsent, fromLogin} {
-		assert.Equal(t, http.StatusUnauthorized, mcpPost(r, tok.AccessToken, mcpListTools).Code)
-		res := b.refresh(tok)
-		assert.Equal(t, http.StatusBadRequest, res.Code)
-		assert.Contains(t, res.Body.String(), "invalid_grant")
-	}
+	assert.Equal(t, http.StatusUnauthorized, mcpPost(r, fromConsent.AccessToken, mcpListTools).Code)
+	res := b.refresh(fromConsent)
+	assert.Equal(t, http.StatusBadRequest, res.Code)
+	assert.Contains(t, res.Body.String(), "invalid_grant")
 }
 
 func TestMCPPasswordChangeRevokesGrants(t *testing.T) {
@@ -196,11 +219,10 @@ func TestMCPRefreshRenewsTheSession(t *testing.T) {
 	require.NotEqual(t, sessionTok, info.HomeboxToken)
 	hash := hasher.HashToken(info.HomeboxToken)
 
-	// Nearly expired: a refresh pushes it past the refresh token's lifetime.
 	ok, err := a.repos.AuthTokens.ExtendToken(ctx, hash, time.Now().Add(time.Minute))
 	require.NoError(t, err)
 	require.True(t, ok)
-	// Refreshing with the same token concurrently (or retrying) keeps working.
+
 	var wg sync.WaitGroup
 	for range 5 {
 		wg.Add(1)
@@ -216,7 +238,6 @@ func TestMCPRefreshRenewsTheSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, alive)
 
-	// A revoked session is never brought back.
 	require.NoError(t, a.services.User.Logout(ctx, info.HomeboxToken))
 	ok, err = a.repos.AuthTokens.ExtendToken(ctx, hash, time.Now().Add(time.Hour))
 	require.NoError(t, err)
@@ -224,52 +245,22 @@ func TestMCPRefreshRenewsTheSession(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, b.refresh(tok).Code)
 }
 
-// The MCP login form shares the operator's login rate limit with the REST route,
-// including under concurrency.
-func TestMCPLoginUsesAuthRateLimit(t *testing.T) {
-	a, r, _, _ := newMCPTestRouter(t)
-	a.authLimiter = newAuthRateLimiter(config.AuthRateLimit{
-		Enabled: true, MaxAttempts: 3, Window: time.Minute, BaseBackoff: time.Minute, MaxBackoff: time.Minute,
-	})
-	t.Cleanup(a.authLimiter.Stop)
-	b := newMCPBrowser(t, r)
-
-	var checked atomic.Int32
-	var wg sync.WaitGroup
-	for range 12 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if b.login("wrong").Code == http.StatusUnauthorized {
-				checked.Add(1)
-			}
-		}()
-	}
-	wg.Wait()
-	// As on REST, the attempt that trips the limit is the one after MaxAttempts.
-	assert.EqualValues(t, 4, checked.Load())
-	assert.Equal(t, http.StatusTooManyRequests, b.login(mcpTestPassword).Code)
-
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
-	_, allowed := a.authLimiter.shouldAllow(a.authLimiter.keyForRequest(req, false), time.Now())
-	assert.False(t, allowed, "REST login shares the budget")
-}
-
-// Behind a proxy that only sends X-Forwarded-Proto, the authorization server
-// and the MCP endpoint must agree on the origin.
+// Behind a proxy that sends multi-hop X-Forwarded-Proto, the authorization
+// server and the MCP endpoint must agree on the origin.
 func TestMCPOriginBehindProxy(t *testing.T) {
 	_, r, sessionTok, _ := newMCPTestRouter(t, func(c *config.Config) {
 		c.Options.Hostname = ""
 		c.Options.TrustProxy = true
 	})
 	proxied := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-Proto", "https, http")
 		r.ServeHTTP(w, req)
 	})
 	mux := chi.NewMux()
 	mux.Handle("/*", proxied)
 
 	b := newMCPBrowser(t, mux)
+	b.origin = "https://example.com"
 	tok := b.tokens(b.consent(sessionTok))
 	assert.Equal(t, http.StatusOK, mcpPost(mux, tok.AccessToken, mcpListTools).Code)
 }

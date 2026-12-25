@@ -1,2 +1,2 @@
 export { BaseAPI } from "./base-api";
-export { overrideParts, route } from "./urls";
+export { baseRoute, overrideParts, route } from "./urls";

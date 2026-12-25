@@ -13,16 +13,18 @@ import (
 )
 
 type app struct {
-	conf                *config.Config
-	mailer              mailer.Mailer
-	db                  *ent.Client
-	repos               *repo.AllRepos
-	services            *services.AllServices
-	bus                 *eventbus.EventBus
-	authLimiter         *authRateLimiter
-	notifierTestLimiter *simpleRateLimiter
-	registerLimiter     *simpleRateLimiter
-	otel                *otel.Provider
+	conf                     *config.Config
+	mailer                   mailer.Mailer
+	db                       *ent.Client
+	repos                    *repo.AllRepos
+	services                 *services.AllServices
+	bus                      *eventbus.EventBus
+	authLimiter              *authRateLimiter
+	notifierTestLimiter      *simpleRateLimiter
+	registerLimiter          *simpleRateLimiter
+	passkeyLoginBeginLimiter *simpleRateLimiter
+	passkeyRegBeginLimiter   *simpleRateLimiter
+	otel                     *otel.Provider
 
 	publicContactLimiter *simpleRateLimiter
 }
@@ -45,6 +47,9 @@ func new(conf *config.Config) *app {
 	// Registration succeeds with a fresh email each time, so the failure-based
 	// authLimiter never trips on it; cap every attempt instead.
 	s.registerLimiter = newSimpleRateLimiter(5, time.Minute, s.conf.Options.TrustProxy) // 5 requests per minute
+	// Passkey begin endpoints write DB challenge rows on success, so cap every attempt.
+	s.passkeyLoginBeginLimiter = newSimpleRateLimiter(20, time.Minute, s.conf.Options.TrustProxy)
+	s.passkeyRegBeginLimiter = newSimpleRateLimiter(10, time.Minute, s.conf.Options.TrustProxy)
 
 	// Every visit to the login screen asks for contact details, so this is
 	// generous: it only has to stop someone sweeping asset IDs.
