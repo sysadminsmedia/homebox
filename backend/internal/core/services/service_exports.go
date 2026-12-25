@@ -1796,6 +1796,25 @@ func (r *budgetedZipReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// specFKCols returns the foreign key columns that the import spec remaps.
+// Rejecting other foreign key columns prevents references to another group's rows.
+func specFKCols(spec tableSpec) map[string]struct{} {
+	out := make(map[string]struct{})
+	for _, c := range spec.groupCols {
+		out[c] = struct{}{}
+	}
+	for _, c := range spec.userCols {
+		out[c] = struct{}{}
+	}
+	for c := range spec.fkCols {
+		out[c] = struct{}{}
+	}
+	for c := range spec.deferCols {
+		out[c] = struct{}{}
+	}
+	return out
+}
+
 // replayImportRows reads each table file from the zip, regenerates every PK,
 // remaps group/user/FK columns, rewrites attachment blob paths from the source
 // gid prefix to the destination, and inserts the row into tx. Self-referential
@@ -1836,27 +1855,6 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 			}
 		}
 		return nil, fmt.Errorf("foreign key %q references a %s row that is not part of this export", s, target)
-	}
-
-	// specFKCols is the set of FK columns the spec knows how to remap for
-	// each table. Any other FK column found on the destination schema is
-	// rejected if a row carries it: without a remap entry its value would be
-	// inserted verbatim and could point at another group's row.
-	specFKCols := func(spec tableSpec) map[string]struct{} {
-		out := make(map[string]struct{})
-		for _, c := range spec.groupCols {
-			out[c] = struct{}{}
-		}
-		for _, c := range spec.userCols {
-			out[c] = struct{}{}
-		}
-		for c := range spec.fkCols {
-			out[c] = struct{}{}
-		}
-		for c := range spec.deferCols {
-			out[c] = struct{}{}
-		}
-		return out
 	}
 
 	type deferredUpdate struct {

@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,7 +40,7 @@ func TestImportEntryLimitPrecedesZipReader(t *testing.T) {
 
 	require.NoError(t, enforceZipEntryLimit(bytes.NewReader(raw), int64(len(raw)), 2))
 	err := enforceZipEntryLimit(bytes.NewReader(raw), int64(len(raw)), 1)
-	require.ErrorContains(t, err, "zip entry count exceeds limit")
+	require.ErrorContains(t, err, "zip declares 2 entries, exceeds limit 1")
 }
 
 func TestImportDeclaredExpansionHasAbsoluteLimit(t *testing.T) {
@@ -71,7 +70,9 @@ func TestImportTableStreamsScalarRows(t *testing.T) {
 	require.Equal(t, 1, count)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "Desk", rows[0]["name"])
-	assert.Equal(t, `{"nested":"text"}`, rows[0]["metadata"])
+	metadata, ok := rows[0]["metadata"].(string)
+	require.True(t, ok, "metadata should remain a string")
+	assert.JSONEq(t, `{"nested":"text"}`, metadata)
 }
 
 func TestImportTableRejectsNestedValues(t *testing.T) {
@@ -93,6 +94,5 @@ func TestImportCountsActualDecompressedBytes(t *testing.T) {
 	_, err := forEachTableJSON(zr, newImportReadBudget(1), "entities.json", func(map[string]any) error {
 		return nil
 	})
-	require.Error(t, err)
-	assert.True(t, strings.Contains(err.Error(), "actual cumulative uncompressed size exceeds limit"), err)
+	require.ErrorContains(t, err, "actual cumulative uncompressed size exceeds limit")
 }
