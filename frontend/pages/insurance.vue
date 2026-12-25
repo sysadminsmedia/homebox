@@ -73,7 +73,7 @@
             class="flex min-w-0 flex-col items-center rounded-lg bg-secondary p-3 text-center text-secondary-foreground shadow last:col-span-2 md:last:col-span-1"
           >
             <h2 class="text-sm font-medium">{{ card.label }}</h2>
-            <span class="max-w-full break-words text-2xl font-bold tabular-nums">{{ card.text }}</span>
+            <span class="max-w-full break-words text-lg font-bold tabular-nums sm:text-2xl">{{ card.text }}</span>
             <span class="text-xs">{{ card.hint }}</span>
           </div>
         </section>
