@@ -11,10 +11,12 @@ export async function setSessionCookies(page: Page, session: { token: string; at
     httpOnly,
     sameSite: "Lax" as const,
   });
-  await page.context().addCookies([
-    cookie("hb.auth.token", session.token.replace(/^Bearer /, ""), true),
-    cookie("hb.auth.remember", "false", true),
-    cookie("hb.auth.session", "true", false),
-    cookie("hb.auth.attachment_token", session.attachmentToken, false),
-  ]);
+  await page
+    .context()
+    .addCookies([
+      cookie("hb.auth.token", session.token.replace(/^Bearer /, ""), true),
+      cookie("hb.auth.remember", "false", true),
+      cookie("hb.auth.session", "true", false),
+      cookie("hb.auth.attachment_token", session.attachmentToken, false),
+    ]);
 }
