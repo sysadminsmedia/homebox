@@ -52,9 +52,9 @@ func (a *app) debugRouter() *http.ServeMux {
 // raw X-Forwarded-Host therefore let any unauthenticated client mint a spec
 // pointing wherever they liked; behind a cache that does not key on that header,
 // the poisoned document would then be served to operators. Defer to
-// SecureBaseURL, which prefers the operator's configured hostname and accepts
-// X-Forwarded-Host only under TrustProxy, and only after validation. The
-// fallback is r.Host, which caches already key on.
+// SecureBaseURL, which accepts only the operator's configured hostname. The
+// fallback is r.Host, which caches already key on; X-Forwarded-Host never
+// selects a destination for the document.
 func (a *app) swaggerDocHandler(w http.ResponseWriter, r *http.Request) {
 	host := r.Host
 	if trusted := v1.SecureBaseURL(r, &a.conf.Options); trusted != "" {
