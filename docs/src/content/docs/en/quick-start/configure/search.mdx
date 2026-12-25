@@ -493,7 +493,15 @@ configured, the reranker automatically uses `https://openrouter.ai/api/v1/rerank
 and `cohere/rerank-5-fast`, reusing the embedding API key unless a dedicated
 reranker key is specified. The same service receives sanitized candidate
 documents with `provider.data_collection: "deny"` and `provider.zdr: true`.
-This adds paid inference per natural-language query. Set
+This adds paid inference for uncached natural-language queries. To bound
+cost and concurrency, each process permits one simultaneous rerank per
+collection, four globally, six new requests per minute per collection
+(burst four), and thirty per minute process-wide (burst eight).
+A 256-entry, five-minute collection-scoped cache keys the sanitized query,
+first-stage top candidates, and their current documents by hash; repeated
+requests reuse rankings without another provider call. Busy/limited or
+failed requests preserve first-stage ranking. Limits are per process;
+multi-replica operators should set provider-level spending controls too. Set
 `HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_DISABLE_AUTO=true` to opt out, or set
 `HBOX_SEARCH_EMBEDDING_ROBUST_RERANK_MODEL` to override the default model.
 Automatic configuration is not applied to a custom embedding base URL,

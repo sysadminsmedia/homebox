@@ -40,7 +40,11 @@ func TestWorkersAIGroundingRequest(t *testing.T) {
 		require.InDelta(t, 16, input["max_objects"], 1e-8)
 		require.True(t, strings.HasPrefix(input["image"].(string), "data:image/jpeg;base64,"))
 		rec := httptest.NewRecorder()
-		_, _ = rec.WriteString(`{"success":true,"result":{"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.7,"y_max":0.8},{"x_min":0.2,"y_min":0.1,"x_max":2,"y_max":0.9},{"y_min":0.1,"x_max":0.9,"y_max":0.9}]}}`)
+		body := `{"success":true,"result":{"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.7,"y_max":0.8},{"x_min":0.2,"y_min":0.1,"x_max":2,"y_max":0.9},{"y_min":0.1,"x_max":0.9,"y_max":0.9}]}}`
+		if calls == 2 {
+			body = `{"success":true,"result":{"objects":[{"x_min":0.1,"y_min":0.2,"x_max":0.11,"y_max":0.8}]}}`
+		}
+		_, _ = rec.WriteString(body)
 		return rec.Result(), nil
 	})
 	data := fixtureImage(t, color.RGBA{B: 255, A: 255})
@@ -56,6 +60,10 @@ func TestWorkersAIGroundingRequest(t *testing.T) {
 	_, err = p.RegionsForIdentity(context.Background(), []byte("invalid image"), "blue mug")
 	require.Error(t, err)
 	require.Equal(t, 1, calls)
+	regions, err = p.RegionsForIdentity(context.Background(), data, "blue mug")
+	require.NoError(t, err, "valid tiny detection permits geometry fallback instead of retrying forever")
+	require.Empty(t, regions)
+	require.Equal(t, 2, calls)
 	cfg.ImageAllowRemote = false
 	require.Nil(t, NewWorkersAIRegionProvider(cfg))
 	require.Nil(t, NewWorkersAIImageProvider(cfg))

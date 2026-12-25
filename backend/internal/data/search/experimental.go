@@ -553,7 +553,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		ids := robustRerank(intent, rows, documents, allowed, semanticScores, jointScores, photoScores, vecIDs, jointIDs, photoIDs, lexIDs, e.minScore, e.imageTextMinScore)
 		if e.robustReranker != nil && len(ids) > 0 {
 			rerankCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
-			if reranked, err := e.robustReranker.rank(rerankCtx, semanticText(queryText), ids, documents); err == nil {
+			if reranked, err := e.robustReranker.rankForGroup(rerankCtx, gid, semanticText(queryText), ids, documents); err == nil {
 				ids = reranked
 			}
 			cancel()

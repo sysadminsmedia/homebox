@@ -161,6 +161,7 @@ func (p *WorkersAIRegionProvider) RegionsForIdentity(ctx context.Context, data [
 		return nil, fmt.Errorf("invalid Workers AI detection response")
 	}
 	regions := []Region{}
+	validCoordinates := 0
 	for _, b := range *response.Objects {
 		if b.XMin == nil || b.YMin == nil || b.XMax == nil || b.YMax == nil || *b.XMax > 1 || *b.YMax > 1 {
 			continue
@@ -168,14 +169,29 @@ func (p *WorkersAIRegionProvider) RegionsForIdentity(ctx context.Context, data [
 		// Moondream supplies no confidence. Give detected boxes the same
 		// prior, ahead of geometry; learned identity similarity selects crops.
 		r := Region{X: *b.XMin, Y: *b.YMin, Width: *b.XMax - *b.XMin, Height: *b.YMax - *b.YMin, Score: 2}
+		if !validMoondreamCoordinates(r) {
+			continue
+		}
+		validCoordinates++
 		if r.Valid() {
 			regions = append(regions, r)
 		}
 	}
-	if len(*response.Objects) > 0 && len(regions) == 0 {
+	// A successful detection smaller than the minimum crop size isn't a
+	// provider error. Allow geometry/whole-photo fallback and cache completion.
+	if len(*response.Objects) > 0 && validCoordinates == 0 {
 		return nil, fmt.Errorf("invalid workers AI boxes")
 	}
 	return regions, nil
+}
+
+func validMoondreamCoordinates(r Region) bool {
+	for _, v := range []float64{r.X, r.Y, r.Width, r.Height} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	return r.X >= 0 && r.Y >= 0 && r.Width > 0 && r.Height > 0 && r.X+r.Width <= 1.000001 && r.Y+r.Height <= 1.000001
 }
 
 // WorkersAIImageProvider uses one EmbeddingGemma 2 space for identity text,

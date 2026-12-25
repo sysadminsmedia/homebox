@@ -26,6 +26,7 @@ type rerankClient struct {
 	openRouter      bool
 	client          *http.Client
 	workersAI       workersAIInference
+	guard           rerankGuard
 }
 
 type workersAIInference interface {
