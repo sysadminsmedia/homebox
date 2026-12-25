@@ -3,7 +3,7 @@ import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-c
 import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
 import { draftFrom } from "./fields";
 import { findBoxEntities, type BoxApi, type BoxMatch } from "./match";
-import { afterLookup, createScanGuard, resolveScan, RETRY_AFTER_MS, scannedDraft } from "./scan";
+import { afterLookup, createScanGuard, FORGET_AFTER_MS, resolveScan, RETRY_AFTER_MS, scannedDraft } from "./scan";
 
 type Entry = { id: string; code?: string; raw?: string; location?: boolean };
 
@@ -91,6 +91,26 @@ describe("matching modes", () => {
     const broken = { ...api, getAll: async () => ({ data: { items: [] }, error: true }) };
     await expect(findBoxEntities(broken, scan, "strict")).rejects.toThrow();
   });
+
+  test("matches saved 12-digit UPC-A and 8-digit UPC-E box labels from expanded scans", async () => {
+    const upcApi = fakeApi([
+      { id: "upca-box", code: "042100005264", raw: "042100005264" },
+      { id: "upce-box", code: "04252614", raw: "04252614" },
+    ]);
+    // Expanded 13-digit EAN-13/UPC-E read matches both 12-digit UPC-A and 8-digit UPC-E stored values.
+    expect(await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"] }, "strict"))).toEqual([
+      "upca-box",
+      "upce-box",
+    ]);
+    expect(await ids(findBoxEntities(upcApi, { raw: "0042100005264", codes: ["0042100005264"] }, "code"))).toEqual([
+      "upca-box",
+      "upce-box",
+    ]);
+    // Normalized 12-digit UPC-A read matches an 8-digit UPC-E label too.
+    expect(
+      await ids(findBoxEntities(upcApi, { raw: "042100005264", codes: ["042100005264"] }, "compatible"))
+    ).toEqual(["upca-box", "upce-box"]);
+  });
 });
 
 describe("scan resolution", () => {
@@ -163,16 +183,38 @@ describe("scan resolution", () => {
     expect(guard.shouldProcess("x")).toBe(true);
   });
 
-  test("the guard asks again about a label whose lookup failed, after a while", () => {
+  test("the guard keeps multiple labels in view suppressed without evicting each other, and forgets once out of view", () => {
+    let time = 1000;
+    const guard = createScanGuard(() => time);
+    guard.markMissed("A");
+    guard.markMissed("B");
+    // Both A and B stay in frame: neither evicts the other even past FORGET_AFTER_MS.
+    for (let i = 0; i < 5; i++) {
+      time += 500;
+      guard.observe(["A", "B"]);
+      expect(guard.shouldProcess("A")).toBe(false);
+      expect(guard.shouldProcess("B")).toBe(false);
+    }
+    // Pan to B only (A leaves the frame): B stays suppressed, A is forgotten after FORGET_AFTER_MS.
+    time += FORGET_AFTER_MS;
+    guard.observe(["B"]);
+    expect(guard.shouldProcess("B")).toBe(false);
+    expect(guard.shouldProcess("A")).toBe(true);
+  });
+
+  test("the guard asks again about a label whose lookup failed, after a while, per payload", () => {
     let time = 1000;
     const guard = createScanGuard(() => time);
     guard.markFailed("x");
+    time += 1000;
+    guard.markFailed("y");
     expect(guard.shouldProcess("x")).toBe(false);
-    expect(guard.shouldProcess("y")).toBe(true);
-    time += RETRY_AFTER_MS - 1;
-    expect(guard.shouldProcess("x")).toBe(false);
-    time += 1;
+    expect(guard.shouldProcess("y")).toBe(false);
+    time += RETRY_AFTER_MS - 1000;
     expect(guard.shouldProcess("x")).toBe(true);
+    expect(guard.shouldProcess("y")).toBe(false);
+    time += 1000;
+    expect(guard.shouldProcess("y")).toBe(true);
     guard.markFailed("x");
     guard.reset();
     expect(guard.shouldProcess("x")).toBe(true);

@@ -10,26 +10,94 @@ const ENTITY_TYPES: Record<string, ScanTarget["entityType"]> = {
   tag: "tag",
 };
 
-/** zxing says "DATA_MATRIX", the BarcodeDetector says "data_matrix". */
-const normalizeFormat = (format: string) => format.toLowerCase().replace(/[-_]/g, "");
+/** Normalizes format names across engines ("DATA_MATRIX", "data_matrix", "DataMatrix", "Code 128"). */
+export const normalizeFormat = (format: string) => format.toLowerCase().replace(/[-_\s]/g, "");
 
-const PRODUCT_FORMATS = new Set(["ean13", "ean8", "upca", "upce", "upceanextension"]);
+const PRODUCT_FORMATS = new Set(["ean13", "ean8", "upca", "upce", "upceanextension", "isbn"]);
+
+const LINEAR_FORMATS = new Set([
+  "codabar",
+  "code39",
+  "code39std",
+  "code39ext",
+  "code32",
+  "pzn",
+  "code93",
+  "code128",
+  "itf",
+  "itf14",
+  "databar",
+  "databaromni",
+  "databarstk",
+  "databarstkomni",
+  "databarltd",
+  "databarexp",
+  "databarexpstk",
+  "databarexpanded",
+  "databarlimited",
+  "eanupc",
+  "ean13",
+  "ean8",
+  "ean5",
+  "ean2",
+  "isbn",
+  "upca",
+  "upce",
+  "upceanextension",
+  "telepen",
+  "telepenalpha",
+  "telepennumeric",
+  "dxfilmedge",
+  "rss14",
+  "rssexpanded",
+]);
+
+/** Symbologies without a mandatory check digit that can return partial reads when cropped. */
+const UNCHECKED_LINEAR_FORMATS = new Set(["itf", "itf14", "codabar", "code39", "code39std", "code39ext", "dxfilmedge"]);
+
+/** Symbologies with strong error correction or mandatory check digits trusted for bare numeric asset IDs. */
+const CHECKED_ASSET_FORMATS = new Set([
+  "qrcode",
+  "qrcodemodel1",
+  "qrcodemodel2",
+  "microqrcode",
+  "rmqrcode",
+  "datamatrix",
+  "aztec",
+  "azteccode",
+  "aztecrune",
+  "pdf417",
+  "compactpdf417",
+  "micropdf417",
+  "maxicode",
+  "code128",
+]);
+
+const DASHED_ASSET_FORMATS = new Set(["code39", "code39std", "code39ext"]);
 
 export function isProductFormat(format: string): boolean {
   return PRODUCT_FORMATS.has(normalizeFormat(format));
 }
 
+export function isLinearFormat(format: string): boolean {
+  return LINEAR_FORMATS.has(normalizeFormat(format));
+}
+
+export function needsConfirmation(format: string): boolean {
+  return UNCHECKED_LINEAR_FORMATS.has(normalizeFormat(format));
+}
+
 /**
- * A code holding nothing but an asset ID. zxing runs its 1D readers on every
- * frame and a partial read (ITF especially) is just digits, so bare digits are
- * trusted only from symbologies that check their contents, and the dashed form
- * also from Code 39, which label templates can print.
+ * A code holding nothing but an asset ID. Linear readers without mandatory
+ * check digits (ITF especially) can produce partial numeric reads, so bare
+ * digits are trusted only from symbologies that check their contents, and the
+ * dashed form also from Code 39, which label templates can print.
  */
 export function parseAssetId(raw: string, format: string): string | null {
   const text = raw.trim();
   const symbology = normalizeFormat(format);
-  const checked = symbology === "qrcode" || symbology === "datamatrix" || symbology === "code128";
-  const dashed = /^\d{3}-\d{3,}$/.test(text) && (checked || symbology === "code39");
+  const checked = CHECKED_ASSET_FORMATS.has(symbology);
+  const dashed = /^\d{3}-\d{3,}$/.test(text) && (checked || DASHED_ASSET_FORMATS.has(symbology));
   const bare = /^\d{1,6}$/.test(text) && checked;
   return (dashed || bare) && /[1-9]/.test(text) ? text : null;
 }

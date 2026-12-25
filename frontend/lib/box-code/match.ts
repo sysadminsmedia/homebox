@@ -1,6 +1,7 @@
 /** Finds the entries that belong to a box, according to the chosen matching mode. */
 import type { ItemsQuery } from "../api/classes/items";
 import type { EntityFieldData, EntitySummary } from "../api/types/data-contracts";
+import { gtinEquivalents } from "../product-barcode";
 import { BOX_CODE_FIELD, BOX_RAW_FIELD, normalizeBoxCode, readBoxCode } from "./fields";
 
 export const MATCHING_MODES = ["compatible", "strict", "code"] as const;
@@ -32,9 +33,9 @@ async function byFields(api: BoxApi, fields: string[]) {
   return unique(results.flatMap(r => r.items ?? []));
 }
 
-/** Entries whose box code is one of these, however it was capitalised or spaced. */
+/** Entries whose box code is one of these, however it was capitalised, spaced, or GTIN-expanded. */
 export async function findByCodes(api: BoxApi, codes: string[]): Promise<EntitySummary[]> {
-  const wanted = new Set(codes.map(normalizeBoxCode).filter(Boolean));
+  const wanted = new Set(codes.flatMap(gtinEquivalents).map(normalizeBoxCode).filter(Boolean));
   if (!wanted.size) return [];
   const stored = await unwrap(api.fields.getAllValues(BOX_CODE_FIELD));
   const values = (stored ?? []).filter(v => wanted.has(normalizeBoxCode(v)));
@@ -78,7 +79,8 @@ export async function findBoxEntities(
 ): Promise<BoxMatch> {
   const byCode = async () => ({ entries: await findByCodes(api, codes), codes });
   if (mode === "code") return byCode();
-  const hits = await byFields(api, [`${BOX_RAW_FIELD}=${raw}`]);
+  const rawFields = gtinEquivalents(raw).map(value => `${BOX_RAW_FIELD}=${value}`);
+  const hits = await byFields(api, rawFields);
   if (!hits.length) return mode === "strict" ? { entries: hits, codes } : byCode();
 
   const stored = await storedCodes(api, hits, codes);

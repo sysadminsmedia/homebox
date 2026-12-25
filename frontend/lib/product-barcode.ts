@@ -23,7 +23,7 @@ function hasValidCheckDigit(digits: string): boolean {
 }
 
 /** The 12-digit UPC-A an 8-digit UPC-E abbreviates, or null. */
-function expandUpcE(digits: string): string | null {
+export function expandUpcE(digits: string): string | null {
   if (digits.length !== 8 || (digits[0] !== "0" && digits[0] !== "1")) return null;
   const system = digits[0];
   const [a, b, c, d, e, last] = digits.slice(1, 7);
@@ -34,18 +34,82 @@ function expandUpcE(digits: string): string | null {
   return `${system}${a}${b}${c}${d}${e}0000${last}${check}`;
 }
 
+/** The 8-digit UPC-E form of a 12-digit UPC-A when representable, or null. */
+export function contractUpcE(digits: string): string | null {
+  if (digits.length !== 12 || (digits[0] !== "0" && digits[0] !== "1")) return null;
+  const system = digits[0];
+  const m1 = digits[1]!;
+  const m2 = digits[2]!;
+  const m3 = digits[3]!;
+  const m4 = digits[4]!;
+  const m5 = digits[5]!;
+  const p1 = digits[6]!;
+  const p2 = digits[7]!;
+  const p3 = digits[8]!;
+  const p4 = digits[9]!;
+  const p5 = digits[10]!;
+  const check = digits[11]!;
+  if ((m3 === "0" || m3 === "1" || m3 === "2") && m4 === "0" && m5 === "0" && p1 === "0" && p2 === "0") {
+    return `${system}${m1}${m2}${p3}${p4}${p5}${m3}${check}`;
+  }
+  if (m4 === "0" && m5 === "0" && p1 === "0" && p2 === "0" && p3 === "0") {
+    return `${system}${m1}${m2}${m3}${p4}${p5}3${check}`;
+  }
+  if (m5 === "0" && p1 === "0" && p2 === "0" && p3 === "0" && p4 === "0") {
+    return `${system}${m1}${m2}${m3}${m4}${p5}4${check}`;
+  }
+  if (p1 === "0" && p2 === "0" && p3 === "0" && p4 === "0" && p5 >= "5" && p5 <= "9") {
+    return `${system}${m1}${m2}${m3}${m4}${m5}${p5}${check}`;
+  }
+  return null;
+}
+
 /**
- * Validates a UPC-A, EAN-13 or EAN-8 code, check digit included. `format` is the
- * scanner's symbology name; it is what tells an 8-digit UPC-E from an EAN-8.
+ * Equivalent string representations of a GTIN-like barcode (e.g., 12-digit
+ * UPC-A, 13-digit leading-zero EAN-13, and 8-digit UPC-E when representable).
+ * Always includes the original trimmed value first.
+ */
+export function gtinEquivalents(value: string): string[] {
+  const code = value.trim();
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return [value];
+  const forms = new Set<string>([value, code]);
+  const addUpcA = (upca: string) => {
+    forms.add(upca);
+    forms.add(`0${upca}`);
+    const upce = contractUpcE(upca);
+    if (upce) forms.add(upce);
+  };
+  if (code.length === 8) {
+    const expanded = expandUpcE(code);
+    if (expanded) addUpcA(expanded);
+  } else if (code.length === 12) {
+    addUpcA(code);
+  } else if (code.length === 13 && code.startsWith("0")) {
+    addUpcA(code.slice(1));
+  }
+  return [...forms];
+}
+
+/**
+ * Validates a UPC-A, EAN-13, EAN-8 or UPC-E code, check digit included. `format`
+ * is the scanner's symbology name; it tells an 8-digit UPC-E from an EAN-8 and
+ * recognizes UPC-E values already expanded to 12/13 digits by ZXing-C++.
  */
 export function parseProductBarcode(input: string, format?: string): ProductBarcode | null {
   const raw = input.trim();
   const digits = raw.replace(/[\s-]/g, "");
   if (!/^\d+$/.test(digits)) return null;
 
-  if (format?.toUpperCase().replace("_", "-") === "UPC-E") {
-    const code = expandUpcE(digits);
-    return code && hasValidCheckDigit(code) ? { raw, code, symbology: "UPC-E" } : null;
+  if (format?.toLowerCase().replace(/[-_\s]/g, "") === "upce") {
+    if (digits.length === 8) {
+      const code = expandUpcE(digits);
+      return code && hasValidCheckDigit(code) ? { raw, code, symbology: "UPC-E" } : null;
+    }
+    if ((digits.length === 12 || (digits.length === 13 && digits.startsWith("0"))) && hasValidCheckDigit(digits)) {
+      const code = digits.length === 13 ? digits.slice(1) : digits;
+      return { raw, code, symbology: "UPC-E" };
+    }
+    return null;
   }
 
   if (![8, 12, 13].includes(digits.length) || !hasValidCheckDigit(digits)) return null;

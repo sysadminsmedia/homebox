@@ -1,25 +1,53 @@
 import { describe, expect, test } from "vitest";
-import { isProductFormat, parseAssetId, parseHomeboxTarget, scanDestination, stripBase } from "./classify";
+import {
+  isLinearFormat,
+  isProductFormat,
+  needsConfirmation,
+  parseAssetId,
+  parseHomeboxTarget,
+  scanDestination,
+  stripBase,
+} from "./classify";
 
 const uuid = "0b6e4a4e-2f0e-4b0a-9a55-2f4f4a1d9c11";
 const origin = "https://h.example";
 
 describe("parseAssetId", () => {
-  test.each(["QR_CODE", "DATA_MATRIX", "data_matrix", "CODE_128"])("accepts asset IDs from %s", format => {
+  test.each([
+    "QR_CODE",
+    "QRCode",
+    "MicroQRCode",
+    "RMQRCode",
+    "DATA_MATRIX",
+    "data_matrix",
+    "DataMatrix",
+    "CODE_128",
+    "Code128",
+    "Code 128",
+    "Aztec",
+    "AztecCode",
+    "PDF417",
+    "CompactPDF417",
+    "MicroPDF417",
+    "MaxiCode",
+  ])("accepts asset IDs from %s", format => {
     expect(parseAssetId("000-042", format)).toBe("000-042");
     expect(parseAssetId(" 42 ", format)).toBe("42");
     expect(parseAssetId("000042", format)).toBe("000042");
   });
 
-  test("takes only the dashed form from Code 39", () => {
-    expect(parseAssetId("000-042", "CODE_39")).toBe("000-042");
-    expect(parseAssetId("42", "CODE_39")).toBeNull();
+  test.each(["CODE_39", "Code39", "Code39Std", "Code39Ext"])("takes only the dashed form from %s", format => {
+    expect(parseAssetId("000-042", format)).toBe("000-042");
+    expect(parseAssetId("42", format)).toBeNull();
   });
 
-  test.each(["ITF", "CODE_93", "CODABAR", "RSS_14", "EAN_8"])("never reads an asset ID from %s", format => {
-    expect(parseAssetId("123456", format)).toBeNull();
-    expect(parseAssetId("000-042", format)).toBeNull();
-  });
+  test.each(["ITF", "CODE_93", "Code93", "CODABAR", "Codabar", "RSS_14", "DataBarOmni", "EAN_8", "EAN8"])(
+    "never reads an asset ID from %s",
+    format => {
+      expect(parseAssetId("123456", format)).toBeNull();
+      expect(parseAssetId("000-042", format)).toBeNull();
+    }
+  );
 
   test.each(["000-000", "0", "12345678", "abc", "", "1-2", "000-042x"])("rejects %j", raw => {
     expect(parseAssetId(raw, "QR_CODE")).toBeNull();
@@ -27,11 +55,42 @@ describe("parseAssetId", () => {
 });
 
 describe("isProductFormat", () => {
-  test.each(["EAN_13", "EAN_8", "UPC_A", "UPC_E", "UPC_EAN_EXTENSION", "ean_8", "EAN-13"])("%s", format => {
-    expect(isProductFormat(format)).toBe(true);
-  });
-  test.each(["QR_CODE", "DATA_MATRIX", "CODE_128"])("not %s", format => {
-    expect(isProductFormat(format)).toBe(false);
+  test.each(["EAN_13", "EAN13", "EAN_8", "EAN8", "UPC_A", "UPCA", "UPC_E", "UPCE", "UPC_EAN_EXTENSION", "ean_8", "EAN-13", "ISBN"])(
+    "%s",
+    format => {
+      expect(isProductFormat(format)).toBe(true);
+    }
+  );
+  test.each(["QR_CODE", "QRCode", "DATA_MATRIX", "DataMatrix", "CODE_128", "Code128", "Aztec", "PDF417"])(
+    "not %s",
+    format => {
+      expect(isProductFormat(format)).toBe(false);
+    }
+  );
+});
+
+describe("isLinearFormat and needsConfirmation", () => {
+  test.each(["Code128", "Code39", "Code39Ext", "Code93", "Codabar", "ITF", "EAN13", "UPCA", "DataBarOmni", "Telepen"])(
+    "%s is linear",
+    format => {
+      expect(isLinearFormat(format)).toBe(true);
+    }
+  );
+
+  test.each(["QRCode", "MicroQRCode", "RMQRCode", "DataMatrix", "Aztec", "PDF417", "MaxiCode"])(
+    "%s is 2D",
+    format => {
+      expect(isLinearFormat(format)).toBe(false);
+    }
+  );
+
+  test("only unchecked linear formats need confirmation", () => {
+    expect(needsConfirmation("ITF")).toBe(true);
+    expect(needsConfirmation("Codabar")).toBe(true);
+    expect(needsConfirmation("Code39")).toBe(true);
+    expect(needsConfirmation("Code128")).toBe(false);
+    expect(needsConfirmation("QRCode")).toBe(false);
+    expect(needsConfirmation("EAN13")).toBe(false);
   });
 });
 

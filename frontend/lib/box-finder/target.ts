@@ -2,6 +2,7 @@ import { parseScanResult } from "../../composables/utils";
 import { normalizeBoxCode } from "../box-code/fields";
 import type { MatchingMode } from "../box-code/match";
 import { matchRules, type LabelRule } from "../box-code/rules";
+import { expandUpcE } from "../product-barcode";
 
 /** Everything that identifies the container being looked for. */
 export interface BoxTarget {
@@ -43,20 +44,6 @@ export function assetIdFromLabel(value: string): string | null {
 export function assetIdFromInput(value: string): string | null {
   const text = value.trim();
   return /^\d{6}$/.test(text) ? normalizeAssetId(text) : assetIdFromLabel(text);
-}
-
-function expandUpcE(code: string): string | null {
-  const match = code.match(/^([01])(\d{6})(\d)$/);
-  if (!match) return null;
-  const [, system, body, check] = match as unknown as [string, string, string, string];
-  const d = body.split("") as [string, string, string, string, string, string];
-  const last = d[5];
-  let middle: string;
-  if (last === "0" || last === "1" || last === "2") middle = `${d[0]}${d[1]}${last}0000${d[2]}${d[3]}${d[4]}`;
-  else if (last === "3") middle = `${d[0]}${d[1]}${d[2]}00000${d[3]}${d[4]}`;
-  else if (last === "4") middle = `${d[0]}${d[1]}${d[2]}${d[3]}00000${d[4]}`;
-  else middle = `${d[0]}${d[1]}${d[2]}${d[3]}${d[4]}0000${last}`;
-  return `${system}${middle}${check}`;
 }
 
 /**
