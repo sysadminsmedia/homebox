@@ -4,4 +4,9 @@
   <main>
     <slot />
   </main>
+  <OfflineBanner />
 </template>
+
+<script lang="ts" setup>
+  import OfflineBanner from "~/components/App/OfflineBanner.vue";
+</script>

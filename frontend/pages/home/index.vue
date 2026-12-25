@@ -70,7 +70,8 @@
           </Button>
         </div>
 
-        <p v-if="itemTable.items.length === 0" class="ml-2 text-sm">{{ $t("items.no_results") }}</p>
+        <p v-if="itemTable.unavailable" class="ml-2 text-sm">{{ $t("offline.not_cached") }}</p>
+        <p v-else-if="itemTable.items.length === 0" class="ml-2 text-sm">{{ $t("items.no_results") }}</p>
         <BaseCard v-else-if="breakpoints.lg">
           <Table :items="itemTable.items" />
         </BaseCard>

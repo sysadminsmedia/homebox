@@ -234,6 +234,16 @@ describe("bulk assignment", () => {
     expect(plannedPair({ code: "A1", raw: "old" }, { draft })).toEqual({ code: "A1", raw: "scan" });
   });
 
+  test("decides nothing from offline copies", async () => {
+    const draft = draftFrom({ code: "B", raw: "" });
+    const { api, saved } = bulkApi([entity("a", "one", { syncChildEntityLocations: true })]);
+    const cachedEntity: BulkApi = { ...api, get: async id => ({ ...(await api.get(id)), fromCache: true }) };
+    expect(await applyBoxCode(cachedEntity, [{ id: "a", name: "a" }], { draft })).toMatchObject({ failed: ["a"] });
+    const cachedChildren: BulkApi = { ...api, getAll: async q => ({ ...(await api.getAll(q)), fromCache: true }) };
+    expect(await applyBoxCode(cachedChildren, [{ id: "a", name: "a" }], { draft })).toMatchObject({ failed: ["a"] });
+    expect(saved).toHaveLength(0);
+  });
+
   test("removal keeps unrelated fields", async () => {
     const { api, saved } = bulkApi([entity("a", "one")]);
     await applyBoxCode(api, [{ id: "a", name: "a" }], { remove: true });

@@ -7,10 +7,17 @@
   <form v-else class="flex flex-col gap-4" @submit.prevent="apply({ draft })">
     <BoxCodeInput v-model="draft" :placeholder="mixed ? $t('box_code.bulk.mixed') : undefined" />
     <div class="flex flex-wrap justify-end gap-2">
-      <Button v-if="anyCode" type="button" variant="destructive" :disabled="saving || busy" @click="remove">
+      <Button
+        v-if="anyCode"
+        v-write-guard
+        type="button"
+        variant="destructive"
+        :disabled="saving || busy"
+        @click="remove"
+      >
         {{ confirmingRemove ? $t("box_code.bulk.confirm_remove") : $t("box_code.bulk.remove") }}
       </Button>
-      <Button type="submit" :disabled="saving || busy || !draft.code.trim()">
+      <Button v-write-guard type="submit" :disabled="saving || busy || !draft.code.trim()">
         <MdiLoading v-if="saving" class="animate-spin" />
         <span v-else>{{ $t("box_code.bulk.apply") }}</span>
       </Button>

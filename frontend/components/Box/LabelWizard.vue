@@ -54,7 +54,9 @@
 
       <div class="flex justify-end gap-2">
         <Button type="button" variant="outline" @click="emit('cancel')">{{ $t("global.cancel") }}</Button>
-        <Button type="submit" :disabled="!candidate || !!conflict || !name.trim()">{{ $t("global.save") }}</Button>
+        <Button v-write-guard type="submit" :disabled="!candidate || !!conflict || !name.trim()">{{
+          $t("global.save")
+        }}</Button>
       </div>
     </form>
   </BaseCard>

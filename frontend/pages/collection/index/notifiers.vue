@@ -28,8 +28,8 @@
   const { openDialog, closeDialog } = useDialog();
 
   const notifiers = useAsyncData(async () => {
-    const { data } = await api.notifiers.getAll();
-    return data;
+    const { data, error } = await api.notifiers.getAll();
+    return error ? [] : data;
   });
 
   const targetID = ref("");
@@ -144,11 +144,17 @@
           </template>
           <div class="mt-4 flex justify-between gap-2">
             <DialogFooter class="flex w-full">
-              <Button variant="secondary" :disabled="!(notifier && notifier.url)" type="button" @click="testNotifier">
+              <Button
+                v-write-guard
+                variant="secondary"
+                :disabled="!(notifier && notifier.url)"
+                type="button"
+                @click="testNotifier"
+              >
                 {{ $t("profile.test") }}
               </Button>
               <div class="grow" />
-              <Button type="submit">{{ $t("global.submit") }}</Button>
+              <Button v-write-guard type="submit">{{ $t("global.submit") }}</Button>
             </DialogFooter>
           </div>
         </form>
@@ -175,6 +181,7 @@
               <Tooltip>
                 <TooltipTrigger as-child>
                   <Button
+                    v-write-guard
                     variant="destructive"
                     size="icon"
                     :aria-label="$t('global.delete')"
@@ -187,7 +194,13 @@
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button variant="outline" size="icon" :aria-label="$t('global.edit')" @click="openNotifierDialog(n)">
+                  <Button
+                    v-write-guard
+                    variant="outline"
+                    size="icon"
+                    :aria-label="$t('global.edit')"
+                    @click="openNotifierDialog(n)"
+                  >
                     <MdiPencil />
                   </Button>
                 </TooltipTrigger>
@@ -209,7 +222,7 @@
       </div>
 
       <div class="mt-4">
-        <Button variant="secondary" size="sm" @click="openNotifierDialog(null)">
+        <Button v-write-guard variant="secondary" size="sm" @click="openNotifierDialog(null)">
           {{ $t("global.create") }}
         </Button>
       </div>

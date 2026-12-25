@@ -131,7 +131,7 @@
         <Button type="button" variant="outline" @click="closeDialog(DialogID.CreateLabelTemplate)">
           {{ $t("global.cancel") }}
         </Button>
-        <Button type="submit" :disabled="isSubmitting">
+        <Button v-write-guard type="submit" :disabled="isSubmitting">
           {{ $t("global.create") }}
         </Button>
       </div>
@@ -185,8 +185,8 @@
   // Fetch label presets on mount
   onMounted(async () => {
     try {
-      const { data } = await api.labelTemplates.getPresets();
-      if (data) {
+      const { data, error } = await api.labelTemplates.getPresets();
+      if (!error && data) {
         labelPresets.value = data;
       }
     } catch {

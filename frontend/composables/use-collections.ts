@@ -31,12 +31,18 @@ export const useCollections = () => {
       const prefs = useViewPreferences();
 
       console.debug("[useCollections] Fetching current user");
-      const { data: userResp } = await api.user.self();
+      const { data: userResp, error: userError } = await api.user.self();
       const user = userResp?.item;
       console.debug("[useCollections] User loaded", { userId: user?.id, defaultGroupId: user?.defaultGroupId });
 
       console.debug("[useCollections] Fetching all groups");
-      const { data: allGroups } = await api.group.getAll();
+      const { data: allGroups, error: groupsError } = await api.group.getAll();
+
+      // A failed load says nothing about which collections exist. Acting on it
+      // would drop the selected one.
+      if (userError || groupsError) {
+        return;
+      }
       const available = Array.isArray(allGroups)
         ? (allGroups as Array<{ id: string; name: string }>).map(g => ({ id: g.id, name: g.name }))
         : [];

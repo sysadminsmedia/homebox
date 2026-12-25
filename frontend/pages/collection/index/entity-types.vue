@@ -171,7 +171,7 @@
           <TemplateSelector v-if="!createForm.isLocation" v-model="createTemplate" />
 
           <DialogFooter>
-            <Button type="submit">{{ t("components.entityTypes.create_dialog.button") }}</Button>
+            <Button v-write-guard type="submit">{{ t("components.entityTypes.create_dialog.button") }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -198,7 +198,7 @@
           <TemplateSelector v-if="!updateForm.isLocation" v-model="updateTemplate" />
 
           <DialogFooter>
-            <Button type="submit">{{ t("components.entityTypes.update_dialog.button") }}</Button>
+            <Button v-write-guard type="submit">{{ t("components.entityTypes.update_dialog.button") }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -207,7 +207,7 @@
     <!-- Page Content -->
     <div class="mb-4 flex items-center justify-between">
       <h2 class="text-lg font-medium">{{ t("components.entityTypes.page.title") }}</h2>
-      <Button size="sm" @click="openDialog(DialogID.CreateEntityType)">
+      <Button v-write-guard size="sm" @click="openDialog(DialogID.CreateEntityType)">
         <MdiPlus class="mr-1 size-4" />
         {{ t("components.entityTypes.page.create") }}
       </Button>
@@ -240,6 +240,7 @@
               <Tooltip>
                 <TooltipTrigger as-child>
                   <Button
+                    v-write-guard
                     variant="ghost"
                     size="icon"
                     class="size-8"
@@ -254,6 +255,7 @@
               <Tooltip>
                 <TooltipTrigger as-child>
                   <Button
+                    v-write-guard
                     variant="ghost"
                     size="icon"
                     class="size-8 text-destructive"
@@ -273,7 +275,7 @@
 
     <div v-else class="flex flex-col items-center justify-center py-12 text-center">
       <p class="mb-4 text-muted-foreground">{{ t("components.entityTypes.page.empty_title") }}</p>
-      <Button @click="openDialog(DialogID.CreateEntityType)">
+      <Button v-write-guard @click="openDialog(DialogID.CreateEntityType)">
         <MdiPlus class="mr-2" />
         {{ t("components.entityTypes.page.empty_button") }}
       </Button>

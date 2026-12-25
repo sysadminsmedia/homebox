@@ -64,7 +64,7 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
-          <DetailAction @action="openDialog(DialogID.Import)">
+          <DetailAction v-write-guard @action="openDialog(DialogID.Import)">
             <template #title> {{ $t("tools.import_export_set.import") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div v-html="DOMPurify.sanitize($t('tools.import_export_set.import_sub'))" />
@@ -86,7 +86,7 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
-          <DetailAction @action="startBackup">
+          <DetailAction v-write-guard @action="startBackup">
             <template #title>{{ $t("tools.backups_set.create") }}</template>
             {{ $t("tools.backups_set.create_sub") }}
             <template #button> {{ $t("tools.backups_set.create_button") }} </template>
@@ -125,7 +125,7 @@
                     >
                       {{ $t("tools.backups_set.download") }}
                     </a>
-                    <button class="text-destructive underline" @click="deleteBackup(b.id)">
+                    <button v-write-guard class="text-destructive underline" @click="deleteBackup(b.id)">
                       {{ $t("global.delete") }}
                     </button>
                   </td>
@@ -149,7 +149,7 @@
                 aria-hidden="true"
                 @change="onRestoreFile"
               />
-              <Button class="min-w-52 grow" size="lg" @click="restoreInput?.click()">
+              <Button v-write-guard class="min-w-52 grow" size="lg" @click="restoreInput?.click()">
                 {{ $t("tools.backups_set.restore_button") }}
               </Button>
             </template>
@@ -168,35 +168,35 @@
           </BaseSectionHeader>
         </template>
         <div class="divide-y border-t px-6 pb-3">
-          <DetailAction @action="ensureAssetIDs">
+          <DetailAction v-write-guard @action="ensureAssetIDs">
             <template #title>{{ $t("tools.actions_set.ensure_ids") }}</template>
             {{ $t("tools.actions_set.ensure_ids_sub") }}
             <template #button> {{ $t("tools.actions_set.ensure_ids_button") }} </template>
           </DetailAction>
-          <DetailAction @action="ensureImportRefs">
+          <DetailAction v-write-guard @action="ensureImportRefs">
             <template #title>{{ $t("tools.actions_set.ensure_import_refs") }}</template>
             {{ $t("tools.actions_set.ensure_import_refs_sub") }}
             <template #button> {{ $t("tools.actions_set.ensure_import_refs_button") }} </template>
           </DetailAction>
-          <DetailAction @action="resetItemDateTimes">
+          <DetailAction v-write-guard @action="resetItemDateTimes">
             <template #title> {{ $t("tools.actions_set.zero_datetimes") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div v-html="DOMPurify.sanitize($t('tools.actions_set.zero_datetimes_sub'))" />
             <template #button> {{ $t("tools.actions_set.zero_datetimes_button") }} </template>
           </DetailAction>
-          <DetailAction @action="setPrimaryPhotos">
+          <DetailAction v-write-guard @action="setPrimaryPhotos">
             <template #title> {{ $t("tools.actions_set.set_primary_photo") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div v-html="DOMPurify.sanitize($t('tools.actions_set.set_primary_photo_sub'))" />
             <template #button> {{ $t("tools.actions_set.set_primary_photo_button") }} </template>
           </DetailAction>
-          <DetailAction @action="createMissingThumbnails">
+          <DetailAction v-write-guard @action="createMissingThumbnails">
             <template #title> {{ $t("tools.actions_set.create_missing_thumbnails") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div v-html="DOMPurify.sanitize($t('tools.actions_set.create_missing_thumbnails_sub'))" />
             <template #button> {{ $t("tools.actions_set.create_missing_thumbnails_button") }} </template>
           </DetailAction>
-          <DetailAction @action="wipeInventory">
+          <DetailAction v-write-guard @action="wipeInventory">
             <template #title> {{ $t("tools.actions_set.wipe_inventory") }} </template>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div v-html="DOMPurify.sanitize($t('tools.actions_set.wipe_inventory_sub'))" />
@@ -245,8 +245,8 @@
   const confirm = useConfirm();
   const pubApi = usePublicApi();
   const { data: status } = useAsyncData(async () => {
-    const { data } = await pubApi.status();
-    return data;
+    const { data, error } = await pubApi.status();
+    return error ? null : data;
   });
 
   const getBillOfMaterials = () => {

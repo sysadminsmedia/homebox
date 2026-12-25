@@ -53,8 +53,11 @@
 
   const locationId = computed<string>(() => route.params.id as string);
 
-  const { data: location } = useAsyncData(locationId.value, async () => {
-    const { data, error } = await api.items.getLocation(locationId.value);
+  const unavailable = useUnavailableOffline(() => refreshLocation());
+  const { data: location, refresh: refreshLocation } = useAsyncData(locationId.value, async () => {
+    const result = await api.items.getLocation(locationId.value);
+    if (unavailable(result)) return;
+    const { data, error } = result;
     if (error) {
       toast.error(t("locations.toast.failed_load_location"));
       navigateTo("/home");
@@ -312,19 +315,25 @@
                   <span class="hidden md:inline">{{ $t("box_finder.action") }}</span>
                 </NuxtLink>
               </Button>
-              <Button class="w-9 md:w-auto" :aria-label="$t('components.location.create_item')" @click="openCreateItem">
+              <Button
+                v-write-guard
+                class="w-9 md:w-auto"
+                :aria-label="$t('components.location.create_item')"
+                @click="openCreateItem"
+              >
                 <MdiPlus name="mdi-plus" />
                 <span class="hidden md:inline">
                   {{ $t("components.location.create_item") }}
                 </span>
               </Button>
-              <Button class="w-9 md:w-auto" :aria-label="$t('global.edit')" @click="goToEdit">
+              <Button v-write-guard class="w-9 md:w-auto" :aria-label="$t('global.edit')" @click="goToEdit">
                 <MdiPencil name="mdi-pencil" />
                 <span class="hidden md:inline">
                   {{ $t("global.edit") }}
                 </span>
               </Button>
               <Button
+                v-write-guard
                 variant="destructive"
                 class="w-9 md:w-auto"
                 :aria-label="$t('global.delete')"

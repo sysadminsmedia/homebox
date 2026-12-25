@@ -44,8 +44,11 @@
 
   const tagId = computed<string>(() => route.params.id as string);
 
-  const { data: tag } = useAsyncData(tagId.value, async () => {
-    const { data, error } = await api.tags.get(tagId.value);
+  const unavailable = useUnavailableOffline(() => refreshTag());
+  const { data: tag, refresh: refreshTag } = useAsyncData(tagId.value, async () => {
+    const result = await api.tags.get(tagId.value);
+    if (unavailable(result)) return;
+    const { data, error } = result;
     if (error) {
       toast.error(t("tags.toast.failed_load_tag"));
       navigateTo("/home");
@@ -264,7 +267,7 @@
           </div>
         </div>
         <DialogFooter>
-          <Button type="submit" :loading="updating"> {{ $t("global.update") }} </Button>
+          <Button v-write-guard type="submit" :loading="updating"> {{ $t("global.update") }} </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -310,11 +313,11 @@
           </div>
           <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-3">
             <PageQRCode :name="tag.name" />
-            <Button @click="openUpdate">
+            <Button v-write-guard @click="openUpdate">
               <MdiPencil />
               {{ $t("global.edit") }}
             </Button>
-            <Button variant="destructive" @click="confirmDelete()">
+            <Button v-write-guard variant="destructive" @click="confirmDelete()">
               <MdiDelete />
               {{ $t("global.delete") }}
             </Button>

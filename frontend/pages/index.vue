@@ -25,6 +25,7 @@
   import PasswordScore from "~/components/global/PasswordScore.vue";
   import { PASSWORD_MIN_LENGTH, PASSWORD_RULES } from "~/lib/passwords";
   import { contactTarget } from "~/lib/contact-target";
+  import { endOfflineSession } from "~/composables/use-connectivity";
   import type { OAuthRequestMeta } from "~/lib/api/public";
   import {
     getPasskeyCredential,
@@ -55,6 +56,9 @@
           }
           return "/home";
         } else {
+          console.log("Logged out, clearing collectionId preference");
+          // The session cookie may simply have expired; drop what it cached.
+          void endOfflineSession();
           const prefs = useViewPreferences();
           if (prefs.value.collectionId) {
             prefs.value.collectionId = null;
@@ -101,7 +105,8 @@
   const shownErrorMessage = ref(initialOAuthError || initialOidcError);
 
   const { data: status } = useAsyncData(async () => {
-    const { data } = await api.status();
+    const { data, error } = await api.status();
+    if (error) return null;
 
     if (data.demo) {
       username.value = "demo@example.com";
@@ -321,11 +326,19 @@
   async function handleOAuthSwitchAccount() {
     if (!oauthHandle.value || oauthBusy.value || authCommitInFlight.value) return;
     oauthBusy.value = true;
+    const previousMode = pageMode.value;
     suppressOidcAutoRedirect.value = true;
     pageMode.value = "switching";
     stopConditionalUI();
     try {
-      await api.logout();
+      // The server session outlives a logout that never reached it, so keep this one.
+      // A 401 means there is none left to end.
+      const { error, status } = await api.logout();
+      if (error && status !== 401) {
+        pageMode.value = previousMode;
+        toast.error(t("index.oauth.toast.switch_failed"), { id: "oauth-switch" });
+        return;
+      }
       ctx.invalidateSession();
       const prefs = useViewPreferences();
       if (prefs.value.collectionId) {
@@ -429,7 +442,7 @@
       return;
     }
 
-    const { error } = await api.register({
+    const { error, networkError } = await api.register({
       name: username.value,
       email: email.value,
       password: password.value,
@@ -437,7 +450,9 @@
     });
 
     if (error) {
-      toast.error(t("index.toast.problem_registering"), { classes: { title: "login-error" } });
+      if (!networkError) {
+        toast.error(t("index.toast.problem_registering"), { classes: { title: "login-error" } });
+      }
       loading.value = false;
       return;
     }
@@ -517,9 +532,11 @@
     loading.value = true;
     let succeeded = false;
     try {
-      const { error } = await ctx.login(api, email.value, loginPassword.value, remember.value);
+      const { error, networkError } = await ctx.login(api, email.value, loginPassword.value, remember.value);
       if (error) {
-        toast.error(t("index.toast.invalid_email_password"), { classes: { title: "login-error" } });
+        if (!networkError) {
+          toast.error(t("index.toast.invalid_email_password"), { classes: { title: "login-error" } });
+        }
         return;
       }
       succeeded = true;

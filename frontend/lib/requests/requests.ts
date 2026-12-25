@@ -25,6 +25,54 @@ export interface TResponse<T> {
   error: boolean;
   data: T;
   response: Response;
+  /** The server could not be reached; status is 0 or a gateway's. */
+  networkError: boolean;
+  /** Answered by the service worker from its cache. */
+  fromCache: boolean;
+  /** A write turned away while read-only. It was never sent. */
+  refused?: boolean;
+}
+
+/** Connection awareness, supplied by the app so this stays free of it. */
+export type RequestHooks = {
+  /** Writes that are never refused. */
+  isExempt(url: string): boolean;
+  /** Resolves true, having told the user why, if the write must not be sent. */
+  refuseWrite(method: Method, url: string): Promise<boolean>;
+  /** Changes when a session ends, so that its late answers can be ignored. */
+  session?(): string | number;
+  /** Extra headers for a GET. */
+  getHeaders(): Record<string, string>;
+  uploadStarted(): void;
+  uploadFinished(): void;
+  networkError(method: Method, url: string): void;
+  response(info: {
+    method: Method;
+    url: string;
+    response: Response;
+    data: unknown;
+    fromCache: boolean;
+  }): Promise<void> | void;
+};
+
+let hooks: RequestHooks | null = null;
+
+export function configureRequestHooks(next: RequestHooks | null) {
+  hooks = next;
+}
+
+const GATEWAY_STATUSES = [502, 504, 521, 522, 523, 524, 530];
+
+/** The result of a request that got no answer. Callers see an ordinary error. */
+function noResponse<T>(networkError: boolean): TResponse<T> {
+  return {
+    status: 0,
+    error: true,
+    data: {} as T,
+    response: Response.error(),
+    networkError,
+    fromCache: false,
+  };
 }
 
 export type RequestArgs<T> = {
@@ -126,16 +174,40 @@ export class Requests {
     }
 
     const url = this.url(rargs.url);
+    const isRead = method === Method.GET;
+
+    if (!isRead && hooks && !hooks.isExempt(url) && (await hooks.refuseWrite(method, url))) {
+      // Refused, not queued: nothing is sent later.
+      return { ...noResponse<T>(false), refused: true };
+    }
+
+    if (isRead && hooks) {
+      payload.headers = { ...(payload.headers as Record<string, string>), ...hooks.getHeaders() };
+    }
+
+    const session = hooks?.session?.();
+    const upload = !isRead && !!rargs.data;
     const started = performance.now();
     let response: Response;
     try {
+      if (upload) hooks?.uploadStarted();
       response = await fetch(url, payload);
     } catch (error) {
+      if (upload) hooks?.uploadFinished();
       this.callExchangeListeners({ method, url, durationMs: performance.now() - started, error });
-      throw error;
+      // Cancelling is the caller's own doing and keeps rejecting.
+      if (rargs.signal?.aborted || (error as Error)?.name === "AbortError") {
+        throw error;
+      }
+      hooks?.networkError(method, url);
+      return noResponse<T>(true);
     }
+    if (upload) hooks?.uploadFinished();
     this.callExchangeListeners({ method, url, durationMs: performance.now() - started, response });
-    this.callResponseInterceptors(response, payload);
+    // An answer to an ended session says nothing about the current one: a late
+    // 401 must not sign the next person out.
+    const current = () => hooks?.session?.() === session;
+    if (current()) this.callResponseInterceptors(response, payload);
 
     const data: T = await (async () => {
       if (response.status === 204) {
@@ -153,11 +225,21 @@ export class Requests {
       return response.body as unknown as T;
     })();
 
+    const fromCache = response.headers.get("X-HB-Cache") === "hit";
+    const networkError = GATEWAY_STATUSES.includes(response.status);
+    if (networkError) {
+      hooks?.networkError(method, url);
+    } else if (current()) {
+      await hooks?.response({ method, url, response, data, fromCache });
+    }
+
     return {
       status: response.status,
       error: !response.ok,
       data,
       response,
+      networkError,
+      fromCache,
     };
   }
 }

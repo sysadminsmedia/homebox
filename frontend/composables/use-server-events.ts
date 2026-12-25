@@ -123,6 +123,11 @@ function connect(onmessage: (m: EventMessage) => void) {
   socket = ws;
 }
 
+/** Tell listeners about a change as if the server had announced it. */
+export function emitServerEvent(event: ServerEvent) {
+  listeners.get(event)?.forEach(callback => callback());
+}
+
 export function onServerEvent(event: ServerEvent, callback: () => void) {
   const prefs = useViewPreferences();
   currentTenantId = prefs.value.collectionId || null;

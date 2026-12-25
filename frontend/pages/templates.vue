@@ -41,7 +41,7 @@
   <BaseContainer>
     <div class="mb-4 flex justify-between">
       <BaseSectionHeader as="h1">{{ $t("pages.templates.title") }}</BaseSectionHeader>
-      <Button @click="openDialog(DialogID.CreateTemplate)">
+      <Button v-write-guard @click="openDialog(DialogID.CreateTemplate)">
         <MdiPlus class="mr-2" />
         {{ $t("global.create") }}
       </Button>
@@ -61,7 +61,7 @@
 
     <div v-else class="flex flex-col items-center justify-center py-12 text-center">
       <p class="mb-4 text-muted-foreground">{{ $t("pages.templates.no_templates") }}</p>
-      <Button @click="openDialog(DialogID.CreateTemplate)">
+      <Button v-write-guard @click="openDialog(DialogID.CreateTemplate)">
         <MdiPlus class="mr-2" />
         {{ $t("components.template.create_modal.title") }}
       </Button>

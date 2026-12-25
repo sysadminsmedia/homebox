@@ -1078,3 +1078,8 @@ h6 {
   word-break: normal;
   hyphens: auto;
 }
+/* Controls that would change data, while HomeBox is read-only (v-write-guard). */
+[data-read-only] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

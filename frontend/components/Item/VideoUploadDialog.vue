@@ -225,7 +225,12 @@
         <Button type="button" variant="outline" @click="discardOrClose">
           {{ file && !busy ? $t("components.item.video_upload.discard") : $t("global.close") }}
         </Button>
-        <Button type="button" :disabled="!file || busy || metadataPending || tooLong || tooLarge" @click="upload">
+        <Button
+          v-write-guard
+          type="button"
+          :disabled="!file || busy || metadataPending || tooLong || tooLarge"
+          @click="upload"
+        >
           <MdiLoading v-if="busy" class="animate-spin" aria-hidden="true" />
           {{ $t("global.upload") }}
         </Button>

@@ -2,9 +2,11 @@
   import { ref, reactive, computed } from 'vue';
   import {
     provideDialogContext,
-    type DialogID,
+    DialogID,
     type DialogParamsMap,
   } from './utils';
+  import { toast } from '@/components/ui/sonner';
+  import { useConnectivity } from '~~/composables/use-connectivity';
 
   const activeDialog = ref<DialogID | null>(null);
   const activeAlerts = reactive<string[]>([]);
@@ -23,8 +25,47 @@
     };
   };
 
+  const { readOnly } = useConnectivity();
+  const { $i18nGlobal } = useNuxtApp();
+
+  // Dialogs whose only purpose is to change something. Refusing them here covers
+  // every way in: menus, the quick menu and keyboard shortcuts.
+  const writeDialogs = new Set<DialogID>([
+    DialogID.AttachmentEdit,
+    DialogID.ChangePassword,
+    DialogID.CreateApiKey,
+    DialogID.CreateEntity,
+    DialogID.CreateEntityType,
+    DialogID.CreateFederatedCredential,
+    DialogID.CreateLabelTemplate,
+    DialogID.CreateTag,
+    DialogID.CreateCollection,
+    DialogID.CreateGroupInvite,
+    DialogID.JoinCollection,
+    DialogID.OIDCConfirm,
+    DialogID.CreateNotifier,
+    DialogID.CreateTemplate,
+    DialogID.EditMaintenance,
+    DialogID.Import,
+    DialogID.ProductImport,
+    DialogID.UpdateTag,
+    DialogID.UpdateLabelTemplate,
+    DialogID.UpdateLocation,
+    DialogID.UpdateTemplate,
+    DialogID.ItemChangeDetails,
+    DialogID.ItemVideoUpload,
+    DialogID.UpdateEntityType,
+    DialogID.WipeInventory,
+  ]);
+
   const openDialog = <T extends DialogID>(dialogId: T, options?: any) => {
     if (activeAlerts.length > 0) return;
+    if (readOnly.value && writeDialogs.has(dialogId)) {
+      toast.error(($i18nGlobal as { t: (key: string) => string }).t('offline.write_blocked'), {
+        id: 'offline-read-only',
+      });
+      return;
+    }
 
     activeDialog.value = dialogId;
     activeOnCloseCallback = options?.onClose;

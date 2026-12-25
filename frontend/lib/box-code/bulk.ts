@@ -3,7 +3,8 @@ import type { ItemsQuery } from "../api/classes/items";
 import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-contracts";
 import { normalizeBoxCode, readBoxCode, resolveDraft, writeBoxCode, type BoxCodePair, type BoxDraft } from "./fields";
 
-type Result<T> = Promise<{ data: T; error: unknown }>;
+/** `fromCache` marks an offline copy, which is not safe to decide a write by. */
+type Result<T> = Promise<{ data: T; error: unknown; fromCache?: boolean }>;
 
 export interface BulkApi {
   get(id: string): Result<EntityOut>;
@@ -47,6 +48,7 @@ async function wouldMoveChildren(api: BulkApi, item: EntityOut): Promise<boolean
   if (!item.syncChildEntityLocations) return false;
   const query = { parentItemIds: [item.id], includeArchived: true };
   const results = await Promise.all([api.getAll(query), api.getAll({ ...query, isLocation: true })]);
+  if (results.some(r => r.fromCache)) throw new Error("children are only known from the cache");
   return results.some(r => r.error || (r.data.items ?? []).some(child => !!child.location));
 }
 
@@ -65,8 +67,8 @@ export async function applyBoxCode(
   // One at a time: concurrent writes contend for the database.
   for (const { id, name } of entries) {
     try {
-      const { data, error } = await api.get(id);
-      if (error) {
+      const { data, error, fromCache } = await api.get(id);
+      if (error || fromCache) {
         result.failed.push(name);
         continue;
       }

@@ -46,11 +46,11 @@
 <template>
   <div class="flex w-full flex-col gap-3">
     <div class="grid grid-cols-2 gap-2">
-      <Button type="button" variant="outline" class="h-12" :disabled="busy" @click="photoInput?.click()">
+      <Button v-write-guard type="button" variant="outline" class="h-12" :disabled="busy" @click="photoInput?.click()">
         <MdiCamera class="size-5" aria-hidden="true" />
         {{ $t("components.item.upload_controls.add_photo") }}
       </Button>
-      <Button type="button" variant="outline" class="h-12" :disabled="busy" @click="recordVideo">
+      <Button v-write-guard type="button" variant="outline" class="h-12" :disabled="busy" @click="recordVideo">
         <MdiVideo class="size-5" aria-hidden="true" />
         {{ $t("components.item.upload_controls.record_video") }}
       </Button>
@@ -81,6 +81,7 @@
 
     <button
       v-if="dropzone"
+      v-write-guard
       type="button"
       data-link-type="attachment"
       class="grid min-h-24 w-full place-content-center border-2 border-dashed border-primary p-2 disabled:opacity-50"
@@ -89,7 +90,7 @@
     >
       {{ $t("items.drag_and_drop_or_paste") }}
     </button>
-    <Button v-else type="button" class="h-12" :disabled="busy" @click="fileInput?.click()">
+    <Button v-else v-write-guard type="button" class="h-12" :disabled="busy" @click="fileInput?.click()">
       <MdiPaperclip class="size-5" aria-hidden="true" />
       {{ $t("components.item.upload_controls.attach_file") }}
     </Button>

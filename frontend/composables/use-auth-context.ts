@@ -3,6 +3,7 @@ import { apiLog } from "~~/lib/diagnostics/api-log";
 import type { PublicApi } from "~~/lib/api/public";
 import type { UserOut } from "~~/lib/api/types/data-contracts";
 import type { UserClient } from "~~/lib/api/user";
+import { endOfflineSession, startOfflineSession } from "./use-connectivity";
 import type { SerializedAuthenticationCredential } from "~~/lib/webauthn";
 
 export interface IAuthContext {
@@ -20,9 +21,10 @@ export interface IAuthContext {
   isAuthorized(): boolean;
 
   /**
-   * Invalidates the session by removing the token and the expiresAt.
+   * Invalidates the session by removing the token and the expiresAt. Resolves
+   * once the cached data is gone too.
    */
-  invalidateSession(): void;
+  invalidateSession(): Promise<void>;
 
   /**
    * Logs out the user and calls the invalidateSession method.
@@ -96,7 +98,10 @@ class AuthContext implements IAuthContext {
     this._attachmentToken = useCookie(AuthContext.cookieAttachmentTokenKey, { path });
     this._token.value = null;
     this._attachmentToken.value = null;
+    // Nobody else using this device may read what was cached.
+    const cleared = endOfflineSession();
     console.log("Session invalidated");
+    return cleared;
   }
 
   private refreshCookiesFromServer() {
@@ -112,6 +117,7 @@ class AuthContext implements IAuthContext {
 
     if (!r.error) {
       this.refreshCookiesFromServer();
+      startOfflineSession();
     }
 
     return r;
@@ -128,6 +134,7 @@ class AuthContext implements IAuthContext {
 
     if (!r.error) {
       this.refreshCookiesFromServer();
+      startOfflineSession();
     }
 
     return r;
@@ -137,7 +144,7 @@ class AuthContext implements IAuthContext {
     const r = await api.user.logout();
 
     if (!r.error) {
-      this.invalidateSession();
+      await this.invalidateSession();
       // The next person to sign in here should not see this session's requests. An expired
       // session keeps them: they explain why it ended.
       apiLog.clear();

@@ -136,7 +136,12 @@
           />
 
           <DialogFooter>
-            <Button :disabled="form.submitting || !canAddPasskey" type="submit" data-testid="passkey-submit-button">
+            <Button
+              v-write-guard
+              :disabled="form.submitting || !canAddPasskey"
+              type="submit"
+              data-testid="passkey-submit-button"
+            >
               <MdiLoading v-if="form.submitting" class="animate-spin" />
               {{ $t("profile.passkeys.create") }}
             </Button>
@@ -168,6 +173,7 @@
               </p>
               <Button
                 v-if="!isDemo"
+                v-write-guard
                 variant="destructive"
                 size="icon"
                 :aria-label="$t('global.delete')"
@@ -202,6 +208,7 @@
 
         <div class="mt-4">
           <Button
+            v-write-guard
             variant="secondary"
             size="sm"
             :disabled="!canAddPasskey"

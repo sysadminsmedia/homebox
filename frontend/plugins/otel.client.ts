@@ -16,6 +16,11 @@ const STATUS_API_TIMEOUT_MS = 3000;
  * Fetch backend status with a timeout to prevent blocking app startup.
  */
 async function fetchBackendTelemetryStatus(debug: boolean): Promise<boolean> {
+  // With no server to ask, waiting would only delay opening cached data.
+  if (!navigator.onLine || sessionStorage.getItem("hb.offline.unreachable") === "1") {
+    return false;
+  }
+
   const api = usePublicApi();
 
   // Create a promise that rejects after timeout

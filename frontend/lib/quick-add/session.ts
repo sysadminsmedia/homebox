@@ -102,6 +102,7 @@ export function buildItemPayload(config: SessionConfig, entityTypeId: string, ta
 }
 
 interface Reply {
+  refused?: boolean;
   status: number;
   error: boolean;
   data: unknown;
@@ -151,6 +152,8 @@ export async function createItem(
     return { kind: "uncertain" };
   }
 
+  // Never sent, so there is nothing to go and check.
+  if (reply.refused) return { kind: "rejected" };
   if (reply.status >= 400 && reply.status < 500 && reply.status !== 408) return { kind: "rejected" };
 
   const id = (reply.data as { id?: unknown } | null)?.id;

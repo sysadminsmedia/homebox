@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { BarcodeFormat, EncodeHintType, QRCodeWriter } from "@zxing/library";
 import { setSessionCookies } from "./session";
 
+// Requests the service worker makes are out of reach of page.route.
+test.use({ serviceWorkers: "block" });
+
 /** Modules of a QR code, one cell per module. */
 function qrModules(text: string): boolean[][] {
   // ZXing 0.21 cannot read back its own level-H QR output, so M.

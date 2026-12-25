@@ -21,9 +21,10 @@ export async function useFormatCurrency() {
   if (cache.currency === "") {
     const client = useUserApi();
 
-    const { data: group } = await client.group.get();
+    const { data: group, error } = await client.group.get();
 
-    if (group && cache.currency === "") {
+    // Leave it unset on failure, so it is asked for again.
+    if (!error && group && cache.currency === "") {
       cache.currency = group.currency;
     }
   }

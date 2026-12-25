@@ -13,7 +13,12 @@ export default defineNuxtRouteMiddleware(async () => {
 
   if (!ctx.user) {
     console.log("Fetching user data");
-    const { data, error } = await api.user.self();
+    const { data, error, networkError } = await api.user.self();
+    // Out of reach and not cached: that says nothing about the session, and
+    // sending a signed-in user to "/" would only bounce them back here.
+    if (networkError) {
+      return;
+    }
     if (error) {
       if (window.location.pathname !== "/") {
         console.debug("[middleware/user] user is null and fetch failed, redirecting to /");

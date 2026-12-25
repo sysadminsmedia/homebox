@@ -10,6 +10,7 @@ import { draftFrom, editorFields, isManagedName, splitManaged, type BoxDraft } f
  */
 export function useBoxCodeEditor() {
   const { t } = useI18n();
+  const { readOnly } = useConnectivity();
   const draft = ref<BoxDraft>(draftFrom({ code: "", raw: "" }));
   let duplicateIds = new Set<string>();
   let queue: Promise<unknown> = Promise.resolve();
@@ -33,7 +34,13 @@ export function useBoxCodeEditor() {
   }
 
   // Saves replace the whole entry and are not transactional, so never two at once.
-  function serially<T>(save: () => Promise<T>): Promise<T> {
+  function serially<T>(save: () => Promise<T>): Promise<T | undefined> {
+    // Refused here, not when its turn comes: by then the server may be back, and
+    // a change made offline must never be sent later.
+    if (readOnly.value) {
+      toast.error(t("offline.write_blocked"), { id: "offline-read-only" });
+      return Promise.resolve(undefined);
+    }
     const next = queue.then(save, save);
     queue = next.catch(() => {});
     return next;

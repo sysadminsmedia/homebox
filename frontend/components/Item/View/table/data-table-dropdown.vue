@@ -176,21 +176,22 @@
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <!-- change location -->
-      <DropdownMenuItem @click="changeLocation(targets(), resetSelection)">
+      <DropdownMenuItem v-write-guard @click="changeLocation(targets(), resetSelection)">
         {{ t("components.item.view.table.dropdown.change_location") }}
       </DropdownMenuItem>
       <!-- change tags -->
-      <DropdownMenuItem @click="changeTags(targets(), resetSelection)">
+      <DropdownMenuItem v-write-guard @click="changeTags(targets(), resetSelection)">
         {{ t("components.item.view.table.dropdown.change_tags") }}
       </DropdownMenuItem>
       <!-- box code -->
-      <DropdownMenuItem @click="changeBoxCode(targets(), resetSelection)">
+      <DropdownMenuItem v-write-guard @click="changeBoxCode(targets(), resetSelection)">
         {{ t("box_code.bulk.menu") }}
       </DropdownMenuItem>
       <!-- maintenance -->
       <!-- one unthrottled request per entry, so not offered beyond the listed page -->
       <DropdownMenuItem
         v-if="!isMultiPage()"
+        v-write-guard
         @click="
           openDialog(DialogID.EditMaintenance, {
             params: { type: 'create', itemId: multi ? targetIds() : item!.id },
@@ -209,7 +210,7 @@
         }}
       </DropdownMenuItem>
       <!-- duplicate -->
-      <DropdownMenuItem @click="run(duplicateItems(targets(), { confirmFirst: isMultiPage() }))">
+      <DropdownMenuItem v-write-guard @click="run(duplicateItems(targets(), { confirmFirst: isMultiPage() }))">
         {{
           multi
             ? t("components.item.view.table.dropdown.duplicate_selected")
@@ -244,14 +245,14 @@
         }}
       </DropdownMenuItem>
       <!-- archive / restore -->
-      <DropdownMenuItem v-if="canSetArchived(true)" @click="run(setArchived(targets(), true))">
+      <DropdownMenuItem v-if="canSetArchived(true)" v-write-guard @click="run(setArchived(targets(), true))">
         {{
           multi
             ? t("components.item.view.table.dropdown.archive_selected")
             : t("components.item.view.table.dropdown.archive_item")
         }}
       </DropdownMenuItem>
-      <DropdownMenuItem v-if="canSetArchived(false)" @click="run(setArchived(targets(), false))">
+      <DropdownMenuItem v-if="canSetArchived(false)" v-write-guard @click="run(setArchived(targets(), false))">
         {{
           multi
             ? t("components.item.view.table.dropdown.restore_selected")
@@ -259,7 +260,7 @@
         }}
       </DropdownMenuItem>
       <!-- delete -->
-      <DropdownMenuItem @click="run(deleteItems(targets()))">
+      <DropdownMenuItem v-write-guard @click="run(deleteItems(targets()))">
         {{
           multi
             ? t("components.item.view.table.dropdown.delete_selected")

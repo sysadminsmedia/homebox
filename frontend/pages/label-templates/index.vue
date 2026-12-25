@@ -129,12 +129,12 @@
             {{ $t("pages.label_templates.batch.title") }}
           </NuxtLink>
         </Button>
-        <Button variant="outline" :disabled="importing" @click="importInput?.click()">
+        <Button v-write-guard variant="outline" :disabled="importing" @click="importInput?.click()">
           <MdiUpload class="mr-2" />
           {{ $t("pages.label_templates.import_json") }}
         </Button>
         <input ref="importInput" type="file" accept="application/json,.json" class="hidden" @change="handleImport" />
-        <Button @click="openDialog(DialogID.CreateLabelTemplate)">
+        <Button v-write-guard @click="openDialog(DialogID.CreateLabelTemplate)">
           <MdiPlus class="mr-2" />
           {{ $t("pages.label_templates.new_template") }}
         </Button>
@@ -160,7 +160,7 @@
     <div v-else class="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center">
       <p class="mb-1 font-medium">{{ $t("pages.label_templates.no_templates") }}</p>
       <p class="mb-4 max-w-md text-sm text-muted-foreground">{{ $t("pages.label_templates.empty_hint") }}</p>
-      <Button @click="openDialog(DialogID.CreateLabelTemplate)">
+      <Button v-write-guard @click="openDialog(DialogID.CreateLabelTemplate)">
         <MdiPlus class="mr-2" />
         {{ $t("components.label_template.create_modal.title") }}
       </Button>

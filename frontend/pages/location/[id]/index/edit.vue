@@ -57,13 +57,17 @@
   const tagStore = useTagStore();
   const tags = computed(() => tagStore.tags);
 
+  const { readOnly } = useConnectivity();
+  const unavailable = useUnavailableOffline(() => refresh());
   const {
     data: nullableItem,
     refresh,
     pending: requestPending,
   } = useAsyncData(async () => {
     await itemWrites.idle();
-    const { data, error } = await api.items.get(locationId.value);
+    const result = await api.items.get(locationId.value);
+    if (unavailable(result)) return;
+    const { data, error } = result;
     if (error) {
       toast.error(t("locations.toast.failed_load_location"));
       navigateTo("/home");
@@ -234,6 +238,12 @@
       return;
     }
 
+    // Dropped and pasted files arrive without a button to disable.
+    if (readOnly.value) {
+      toast.error(t("offline.write_blocked"), { id: "offline-read-only" });
+      return;
+    }
+
     const { data, error, status } = await api.items.attachments.add(locationId.value, files[0], files[0].name, type);
 
     if (error) {
@@ -382,7 +392,7 @@
         </div>
 
         <DialogFooter>
-          <Button :disabled="editState.loading" @click="updateAttachment">
+          <Button v-write-guard :disabled="editState.loading" @click="updateAttachment">
             <MdiLoading v-if="editState.loading" class="animate-spin" />
             {{ $t("global.update") }}
           </Button>
@@ -410,7 +420,7 @@
             <TooltipContent>{{ $t("items.show_advanced_view_options") }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <Button size="sm" :disabled="saving" @click="saveLocation(true)">
+        <Button v-write-guard size="sm" :disabled="saving" @click="saveLocation(true)">
           <MdiLoading v-if="saving" class="animate-spin" />
           <MdiContentSaveOutline v-else />
           {{ $t("global.save") }}
@@ -526,13 +536,16 @@
             </div>
             <div v-else class="flex flex-col items-center gap-2">
               <button
+                v-write-guard
                 class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
                 @click="clickUpload"
               >
                 <input ref="refAttachmentInput" hidden type="file" @change="uploadImage" />
                 <p>{{ $t("items.drag_and_drop_or_paste") }}</p>
               </button>
-              <PasteImageButton @paste="pastePhotos" />
+              <div v-write-guard class="contents">
+                <PasteImageButton @paste="pastePhotos" />
+              </div>
             </div>
           </div>
 
@@ -602,6 +615,7 @@
                   <Tooltip>
                     <TooltipTrigger as-child>
                       <Button
+                        v-write-guard
                         variant="destructive"
                         size="icon"
                         :aria-label="$t('global.delete')"
@@ -614,7 +628,12 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button size="icon" :aria-label="$t('global.edit')" @click="openAttachmentEditDialog(attachment)">
+                      <Button
+                        v-write-guard
+                        size="icon"
+                        :aria-label="$t('global.edit')"
+                        @click="openAttachmentEditDialog(attachment)"
+                      >
                         <MdiPencil />
                       </Button>
                     </TooltipTrigger>

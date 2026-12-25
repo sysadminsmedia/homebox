@@ -206,6 +206,7 @@
           {{ $t("index.oauth.cancel") }}
         </Button>
         <Button
+          v-write-guard
           type="button"
           variant="link"
           size="sm"

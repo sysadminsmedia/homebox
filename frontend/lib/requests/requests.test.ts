@@ -29,7 +29,7 @@ describe("exchange listeners", () => {
     expect(Object.keys(seen[0]!).sort()).toEqual(["durationMs", "method", "response", "url"]);
   });
 
-  test("see a request that never got a response, and the caller still gets the error", async () => {
+  test("see a request that never got a response, and the caller gets an error result", async () => {
     const failure = new TypeError("Failed to fetch");
     vi.stubGlobal(
       "fetch",
@@ -37,7 +37,7 @@ describe("exchange listeners", () => {
     );
     const { requests, seen } = listening();
 
-    await expect(requests.get({ url: "/x" })).rejects.toBe(failure);
+    await expect(requests.get({ url: "/x" })).resolves.toMatchObject({ status: 0, error: true, networkError: true });
     expect(seen[0]?.error).toBe(failure);
     expect(seen[0]?.response).toBeUndefined();
   });

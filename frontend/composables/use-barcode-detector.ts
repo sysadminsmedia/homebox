@@ -369,13 +369,14 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
       try {
         if (entityType === "asset") {
           const { data } = await api.assets.get(id);
-          if (data && data.items.length > 0) {
+          if (data?.items && data.items.length > 0) {
             if (data.items.length === 1) {
               const [itemRes, childRes] = await Promise.all([
                 api.items.get(data.items[0]!.id),
                 api.items.getAll({ parentItemIds: [data.items[0]!.id] }),
               ]);
-              const result: EntityData = { item: itemRes.data ?? undefined, childItems: childRes.data?.items ?? [] };
+              if (itemRes.error) return null;
+              const result: EntityData = { item: itemRes.data, childItems: childRes.data?.items ?? [] };
               entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
               return result;
             }
@@ -388,7 +389,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
 
         if (entityType === "item") {
           const [itemRes, childRes] = await Promise.all([api.items.get(id), api.items.getAll({ parentItemIds: [id] })]);
-          if (itemRes.data) {
+          if (!itemRes.error && itemRes.data) {
             const result: EntityData = { item: itemRes.data, childItems: childRes.data?.items ?? [] };
             entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
             return result;
@@ -409,7 +410,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
         }
 
         const [locRes, itemsRes] = await Promise.all([api.locations.get(id), api.items.getAll({ parentIds: [id] })]);
-        if (locRes.data) {
+        if (!locRes.error && locRes.data) {
           const result: EntityData = { location: locRes.data, childItems: itemsRes.data?.items ?? [] };
           entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
           return result;

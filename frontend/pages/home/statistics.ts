@@ -13,8 +13,8 @@ export function statCardData(api: UserClient) {
   const { data: statistics } = useAsyncData(
     "statistics",
     async () => {
-      const { data } = await api.stats.group();
-      return data;
+      const { data, error } = await api.stats.group();
+      return error ? null : data;
     },
     {
       deep: true,

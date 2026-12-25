@@ -470,7 +470,7 @@
             <MdiPrinterPos v-else class="mr-2 size-4" />
             {{ $t("components.label_template.editor.header.test_print") }}
           </Button>
-          <Button :disabled="isSaving" class="h-9" @click="handleSave">
+          <Button v-write-guard :disabled="isSaving" class="h-9" @click="handleSave">
             <MdiContentSave class="mr-2 size-4" />
             {{ $t("global.save") }}
           </Button>

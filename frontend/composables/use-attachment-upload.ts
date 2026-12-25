@@ -33,6 +33,7 @@ export function useAttachmentUploader(itemId: Ref<string>) {
   const { t } = useI18n();
   const api = useUserApi();
   const publicApi = usePublicApi();
+  const { readOnly } = useConnectivity();
 
   const busy = ref(false);
   const progress = reactive({ current: 0, total: 0 });
@@ -60,6 +61,11 @@ export function useAttachmentUploader(itemId: Ref<string>) {
     { form }: { form?: symbol } = {}
   ): Promise<UploadBatchResult | "busy" | null> {
     if (!files || files.length === 0) {
+      return null;
+    }
+    // Every way in ends here, including dropped and pasted files, which have no button to disable.
+    if (readOnly.value) {
+      toast.error(t("offline.write_blocked"), { id: "offline-read-only" });
       return null;
     }
     if (busy.value) {

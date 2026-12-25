@@ -121,8 +121,8 @@
       if (adding || removing) {
         // The patch replaces the whole set and the listed tags can be out of date, so start from the server's.
         const current = await api.items.get(item.id);
-        if (current.error) {
-          return current;
+        if (current.error || current.fromCache) {
+          return { error: true };
         }
 
         let tagIds = current.data.tags.map(l => l.id);

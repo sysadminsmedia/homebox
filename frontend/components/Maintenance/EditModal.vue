@@ -15,7 +15,7 @@
         <FormTextField v-model="entry.cost" autofocus :label="$t('maintenance.modal.cost')" />
 
         <DialogFooter>
-          <Button type="submit">
+          <Button v-write-guard type="submit">
             <MdiPost />
             {{ entry.id ? $t("maintenance.modal.edit_action") : $t("maintenance.modal.new_action") }}
           </Button>

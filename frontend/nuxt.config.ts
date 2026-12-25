@@ -1,6 +1,19 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { defineNuxtConfig } from "nuxt/config";
+import { API_CACHE, IMAGE_CACHE } from "./lib/offline/cache.ts";
+import {
+  apiCacheKey,
+  fromCache,
+  gatewayIsOffline,
+  imageCacheKey,
+  isApiRequest,
+  isImageRequest,
+  jsonOnly,
+  noteStart,
+  skipNetworkWhenOffline,
+  smallImagesOnly,
+} from "./lib/offline/sw-plugins.ts";
 
 // Data pdf.js fetches at runtime: fonts and character maps a PDF relies on without
 // embedding, and the decoders for the image formats scanners produce.
@@ -77,41 +90,65 @@ export default defineNuxtConfig({
 
   pwa: {
     workbox: {
-      navigateFallbackDenylist: [/\/api\/v\d+/],
+      // The app shell. Per-route copies of index.html are not needed, and the
+      // pdf.js data is too large to fetch before anyone opens a PDF.
+      globPatterns: ["index.html", "_nuxt/**/*.{js,mjs,css,json,wasm,woff2}", "*.{png,svg,ico,jpg,js,webmanifest}"],
+      globIgnores: ["sw.js", "workbox-*.js"],
+      maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+      // The module's default rewrites index.html to "/", which is the wrong
+      // page when HomeBox is served under a sub-path.
+      manifestTransforms: [entries => ({ manifest: entries, warnings: [] })],
+      navigateFallback: "index.html",
+      // Pages the server renders itself.
+      navigateFallbackDenylist: [/\/(api|swagger|mcp|\.well-known)(\/|$)/],
       cleanupOutdatedCaches: true,
+      skipWaiting: true,
+      clientsClaim: true,
+      // Only GETs are cached; writes and anything unmatched go to the network.
       runtimeCaching: [
         {
-          // Diagnostics probes carry `_probe` and must see the network, never the cache.
-          // Nor is the coverage report cached: the cache is keyed by URL alone, so it
-          // would show one collection's totals under another.
-          // Product lookups and the "do I already own this?" reads (`live=1`, stored
-          // barcodes) stay out too: a cached inventory would pass for a complete search.
-          urlPattern:
-            /\/api\/v\d+(?!\d|\/coverage|\/products\/|\/entities\/fields\/values\?field=Product|\/entities[^#]*[?&]live=1|[^#]*[?&]_probe=)/,
+          urlPattern: isImageRequest,
+          handler: "StaleWhileRevalidate",
+          method: "GET",
+          options: {
+            cacheName: IMAGE_CACHE,
+            expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true },
+            plugins: [
+              {
+                cacheKeyWillBeUsed: imageCacheKey,
+                requestWillFetch: noteStart,
+                cacheWillUpdate: smallImagesOnly,
+                cachedResponseWillBeUsed: fromCache,
+              },
+            ],
+          },
+        },
+        {
+          urlPattern: isApiRequest,
           handler: "NetworkFirst",
           method: "GET",
           options: {
-            cacheName: "api-cache",
-            cacheableResponse: { statuses: [0, 200] },
-            // Videos are too large to keep, and a cached full response would be
-            // handed to a player asking for a byte range, which Safari refuses.
-            // The plugin is copied into sw.js as source: keep it self-contained.
+            cacheName: API_CACHE,
+            networkTimeoutSeconds: 5,
+            expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true },
             plugins: [
               {
-                cacheWillUpdate: async ({ response }: { response: Response }) => {
-                  return response.headers.get("Content-Type")?.startsWith("video/") ? null : response;
-                },
+                cacheKeyWillBeUsed: apiCacheKey,
+                cacheWillUpdate: jsonOnly,
+                requestWillFetch: skipNetworkWhenOffline,
+                fetchDidSucceed: gatewayIsOffline,
+                cachedResponseWillBeUsed: fromCache,
               },
             ],
-            expiration: { maxAgeSeconds: 60 * 60 * 24 },
           },
         },
       ],
     },
     registerType: "autoUpdate",
-    injectRegister: "script",
-    injectManifest: {
-      swSrc: "sw.js",
+    // Registered by plugins/connectivity.client.ts, which knows the sub-path.
+    injectRegister: false,
+    client: {
+      registerPlugin: false,
     },
     devOptions: {
       // Enable to troubleshoot during development

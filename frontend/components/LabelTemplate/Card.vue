@@ -184,7 +184,7 @@
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-52">
-            <DropdownMenuItem @click="handleDuplicate">
+            <DropdownMenuItem v-write-guard @click="handleDuplicate">
               {{ $t("components.label_template.card.duplicate") }}
             </DropdownMenuItem>
             <DropdownMenuItem @click="handleExport">
@@ -199,7 +199,7 @@
             </DropdownMenuItem>
             <template v-if="template.isOwner">
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="text-destructive focus:text-destructive" @click="handleDelete">
+              <DropdownMenuItem v-write-guard class="text-destructive focus:text-destructive" @click="handleDelete">
                 {{ $t("components.label_template.card.delete") }}
               </DropdownMenuItem>
             </template>

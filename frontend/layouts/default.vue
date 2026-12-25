@@ -17,6 +17,7 @@
     -->
     <ModalConfirm />
     <OutdatedModal v-if="status" :status="status" />
+    <OfflineBanner />
     <EntityCreateModal />
     <WipeInventoryDialog />
     <TagCreateModal />
@@ -57,18 +58,20 @@
             <CollectionSelector />
 
             <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <SidebarMenuButton
-                  class="flex justify-center bg-primary text-primary-foreground drop-shadow-md hover:bg-primary/90 active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:justify-start"
-                  :tooltip="$t('global.create')"
-                  hotkey="Shortcut: Ctrl+`"
-                >
-                  <MdiPlus />
-                  <span>
-                    {{ $t("global.create") }}
-                  </span>
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
+              <div v-write-guard>
+                <DropdownMenuTrigger as-child>
+                  <SidebarMenuButton
+                    class="flex justify-center bg-primary text-primary-foreground drop-shadow-md hover:bg-primary/90 active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:justify-start"
+                    :tooltip="$t('global.create')"
+                    hotkey="Shortcut: Ctrl+`"
+                  >
+                    <MdiPlus />
+                    <span>
+                      {{ $t("global.create") }}
+                    </span>
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+              </div>
               <DropdownMenuContent class="z-40 min-w-[var(--reka-dropdown-menu-trigger-width)]">
                 <DropdownMenuItem
                   v-for="btn in dropdown"
@@ -186,17 +189,20 @@
           </SidebarContent>
 
           <SidebarFooter class="mt-auto">
-            <SidebarMenuButton
-              class="flex justify-center group-data-[collapsible=icon]:justify-start group-data-[collapsible=icon]:bg-destructive group-data-[collapsible=icon]:text-destructive-foreground group-data-[collapsible=icon]:shadow-sm group-data-[collapsible=icon]:hover:bg-destructive/90"
-              :tooltip="$t('global.sign_out')"
-              data-testid="logout-button"
-              @click="logout"
-            >
-              <MdiLogout />
-              <span>
-                {{ $t("global.sign_out") }}
-              </span>
-            </SidebarMenuButton>
+            <!-- Signing out has to reach the server, or the session would live on. -->
+            <div v-write-guard>
+              <SidebarMenuButton
+                class="flex justify-center group-data-[collapsible=icon]:justify-start group-data-[collapsible=icon]:bg-destructive group-data-[collapsible=icon]:text-destructive-foreground group-data-[collapsible=icon]:shadow-sm group-data-[collapsible=icon]:hover:bg-destructive/90"
+                :tooltip="$t('global.sign_out')"
+                data-testid="logout-button"
+                @click="logout"
+              >
+                <MdiLogout />
+                <span>
+                  {{ $t("global.sign_out") }}
+                </span>
+              </SidebarMenuButton>
+            </div>
           </SidebarFooter>
         </nav>
 
@@ -327,6 +333,8 @@
   import { DialogID, type NoParamDialogIDs } from "~/components/ui/dialog-provider/utils";
   import ModalConfirm from "~/components/ModalConfirm.vue";
   import OutdatedModal from "~/components/App/OutdatedModal.vue";
+  import OfflineBanner from "~/components/App/OfflineBanner.vue";
+  import { onReconnect, useConnectivity } from "~~/composables/use-connectivity";
   import EntityCreateModal from "~/components/Entity/CreateModal.vue";
   import WipeInventoryDialog from "~/components/WipeInventoryDialog.vue";
   import TagCreateModal from "~/components/Tag/CreateModal.vue";
@@ -352,6 +360,7 @@
   const username = computed(() => authCtx.user?.name || "User");
 
   const { openDialog } = useDialog();
+  const { readOnly } = useConnectivity();
 
   const preferences = useViewPreferences();
 
@@ -363,9 +372,9 @@
 
   const pubApi = usePublicApi();
   const { data: status } = useAsyncData(async () => {
-    const { data } = await pubApi.status();
+    const { data, error } = await pubApi.status();
 
-    return data;
+    return error ? null : data;
   });
 
   const search = ref("");
@@ -607,7 +616,8 @@
 
     // Auto-open JoinModal when invitation token is in URL
     const token = route.query.token;
-    if (typeof token === "string" && token.length > 0) {
+    const joinFromToken = () => {
+      if (typeof token !== "string" || token.length === 0) return;
       // Remove token from browser URL
       const url = new URL(window.location.href);
       url.searchParams.delete("token");
@@ -620,6 +630,16 @@
       openDialog(DialogID.JoinCollection, {
         params: { inviteCode: token },
       });
+    };
+    // Offline the invitation stays in the URL until the server is back.
+    if (readOnly.value) {
+      const stop = onReconnect(() => {
+        stop();
+        joinFromToken();
+      });
+      onScopeDispose(stop);
+    } else {
+      joinFromToken();
     }
   });
 

@@ -59,7 +59,13 @@
       <div class="flex items-center gap-2">
         <DialogTitle class="min-w-0 flex-1 truncate">{{ pdf.title }}</DialogTitle>
         <DialogDescription class="sr-only">{{ $t("components.item.pdf_viewer.description") }}</DialogDescription>
-        <Button variant="destructive" size="icon" :aria-label="$t('global.delete')" @click="deleteAttachment">
+        <Button
+          v-write-guard
+          variant="destructive"
+          size="icon"
+          :aria-label="$t('global.delete')"
+          @click="deleteAttachment"
+        >
           <MdiDelete aria-hidden="true" />
         </Button>
         <a

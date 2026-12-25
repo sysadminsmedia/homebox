@@ -1,4 +1,15 @@
 import type { Ref } from "vue";
+import { onReconnect, useConnectivity } from "./use-connectivity";
+import {
+  addUnsynced,
+  clearUnsynced,
+  getPreferenceChange,
+  hasUnsynced,
+  loadUnsynced,
+  mergeChanges,
+  mergeSyncedValue,
+  type PreferenceChanges,
+} from "~~/lib/offline/preference-sync";
 import type { EntitySummary } from "~/lib/api/types/data-contracts";
 import type { DaisyTheme } from "~~/lib/data/themes";
 import type { CardSubtitleMode } from "~~/lib/card-subtitle";
@@ -50,13 +61,6 @@ export type LocationViewPreferences = {
   alphabetRailThreshold: number;
 };
 export type PreferenceSyncConfig = Partial<Record<keyof LocationViewPreferences, boolean>>;
-// An interface breaks the self-reference that a type alias cannot express.
-interface PreferenceChangeTree {
-  [key: string]: PreferenceChange;
-}
-type PreferenceChange = true | PreferenceChangeTree;
-type PreferenceChanges = Partial<Record<keyof LocationViewPreferences, PreferenceChange>>;
-
 const DEFAULT_PREFERENCES: LocationViewPreferences = {
   showDetails: true,
   showEmpty: true,
@@ -112,47 +116,6 @@ function buildSyncedSettings(preferences: LocationViewPreferences): Record<strin
   return payload;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isPrototypeKey(key: string): boolean {
-  return key === "__proto__" || key === "constructor" || key === "prototype";
-}
-
-function mergeSyncedValue(serverValue: unknown, localValue: unknown, localChange?: PreferenceChange): unknown {
-  if (localChange === undefined) {
-    return serverValue;
-  }
-
-  if (localChange === true || !isPlainObject(serverValue) || !isPlainObject(localValue)) {
-    return localValue;
-  }
-
-  const mergedValue: Record<string, unknown> = {};
-  const keys = new Set([...Object.keys(serverValue), ...Object.keys(localValue)]);
-
-  for (const key of keys) {
-    if (isPrototypeKey(key)) {
-      continue;
-    }
-
-    const nestedChange = localChange[key];
-    if (nestedChange !== undefined) {
-      mergedValue[key] = mergeSyncedValue(serverValue[key], localValue[key], nestedChange);
-      continue;
-    }
-
-    if (Object.hasOwn(serverValue, key)) {
-      mergedValue[key] = serverValue[key];
-    } else {
-      mergedValue[key] = localValue[key];
-    }
-  }
-
-  return mergedValue;
-}
-
 function mergeSyncedSettings(
   settings: Record<string, unknown>,
   preferences: LocationViewPreferences,
@@ -171,34 +134,6 @@ function mergeSyncedSettings(
 
 function cloneSyncedSettings(settings: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(settings)) as Record<string, unknown>;
-}
-
-function getPreferenceChange(previousValue: unknown, nextValue: unknown): PreferenceChange | null {
-  if (JSON.stringify(previousValue) === JSON.stringify(nextValue)) {
-    return null;
-  }
-
-  if (isPlainObject(previousValue) && isPlainObject(nextValue)) {
-    const changedFields: Record<string, PreferenceChange> = {};
-    const keys = new Set([...Object.keys(previousValue), ...Object.keys(nextValue)]);
-
-    for (const key of keys) {
-      if (isPrototypeKey(key)) {
-        continue;
-      }
-
-      const nestedChange = getPreferenceChange(previousValue[key], nextValue[key]);
-      if (nestedChange !== null) {
-        changedFields[key] = nestedChange;
-      }
-    }
-
-    if (Object.keys(changedFields).length > 0) {
-      return changedFields;
-    }
-  }
-
-  return true;
 }
 
 function getChangedPreferences(
@@ -247,17 +182,24 @@ export function useViewPreferencesSync() {
 
   const auth = useAuthContext();
   const preferences = results as unknown as Ref<LocationViewPreferences>;
+  const { readOnly } = useConnectivity();
+  // What the preferences held when last looked at, to tell which ones change.
+  let lastSeen = cloneSyncedSettings(buildSyncedSettings(preferences.value));
+  // Whether the server's copy was read since it was last out of reach.
+  let haveServerCopy = false;
   let pauseServerSaves = true;
   let applyingServerSnapshot = false;
   let saveInFlight = false;
   let refreshInFlight = false;
   let refreshRequested = false;
-  let localRevision = 0;
+  // Changes left over from before a reload still need saving.
+  let localRevision = hasUnsynced() ? 1 : 0;
   let syncedRevision = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const scheduleRetry = () => {
-    if (retryTimer !== null) {
+    // Offline, the reconnect listener takes over from retrying.
+    if (retryTimer !== null || readOnly.value) {
       return;
     }
 
@@ -269,11 +211,27 @@ export function useViewPreferencesSync() {
 
   const markDirty = () => {
     localRevision += 1;
+    const next = cloneSyncedSettings(buildSyncedSettings(preferences.value));
+    // Signed out, the server's copy wins at the next sign-in.
+    if (auth.isAuthorized()) {
+      addUnsynced(getChangedPreferences(lastSeen, preferences.value));
+    }
+    lastSeen = next;
     queueSaveToServer();
   };
 
   const saveToServer = async () => {
-    if (saveInFlight || retryTimer !== null || pauseServerSaves || !auth.isAuthorized()) {
+    if (saveInFlight || retryTimer !== null || pauseServerSaves || readOnly.value || !auth.isAuthorized()) {
+      return;
+    }
+
+    // Sending everything without having read the server's copy would undo
+    // changes made elsewhere in the meantime.
+    if (!haveServerCopy && hasUnsynced()) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void refreshFromServer();
+      }, 10_000);
       return;
     }
 
@@ -297,6 +255,9 @@ export function useViewPreferencesSync() {
         }
 
         syncedRevision = targetRevision;
+        if (localRevision === targetRevision) {
+          clearUnsynced();
+        }
       }
     } finally {
       saveInFlight = false;
@@ -328,10 +289,14 @@ export function useViewPreferencesSync() {
         try {
           const settings = await fetchViewPreferencesFromServer();
           if (settings) {
-            const localChanges =
-              localRevision === refreshRevision ? {} : getChangedPreferences(refreshSettings, preferences.value);
+            haveServerCopy = true;
+            const localChanges = mergeChanges(
+              loadUnsynced(),
+              localRevision === refreshRevision ? {} : getChangedPreferences(refreshSettings, preferences.value)
+            );
             applyingServerSnapshot = true;
             preferences.value = mergeSyncedSettings(settings, preferences.value, localChanges);
+            lastSeen = cloneSyncedSettings(buildSyncedSettings(preferences.value));
           }
         } finally {
           applyingServerSnapshot = false;
@@ -365,6 +330,7 @@ export function useViewPreferencesSync() {
       if (!token) {
         pauseServerSaves = true;
         syncedRevision = localRevision;
+        clearUnsynced();
         return;
       }
 
@@ -372,6 +338,13 @@ export function useViewPreferencesSync() {
     },
     { immediate: true }
   );
+
+  watch(readOnly, value => {
+    if (value) haveServerCopy = false;
+  });
+  onReconnect(() => {
+    if (auth.isAuthorized()) void refreshFromServer();
+  });
 
   onServerEvent(ServerEvent.UserMutation, () => {
     void refreshFromServer();

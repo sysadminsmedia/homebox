@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
+// Requests the service worker makes are out of reach of page.route.
+test.use({ serviceWorkers: "block" });
+
 function base64url(buf: Buffer): string {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }

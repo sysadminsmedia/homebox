@@ -97,6 +97,7 @@
       {{ blockedReason }}
     </p>
     <Button
+      v-write-guard
       type="button"
       size="lg"
       :disabled="!!blockedReason"

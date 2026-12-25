@@ -181,7 +181,7 @@
         </div>
 
         <div class="mt-4">
-          <Button variant="secondary" size="sm" :disabled="saving" @click="save">
+          <Button v-write-guard variant="secondary" size="sm" :disabled="saving" @click="save">
             <MdiLoading v-if="saving" class="mr-2 inline-block animate-spin" />
             <span>{{ $t("profile.update_group") }}</span>
           </Button>

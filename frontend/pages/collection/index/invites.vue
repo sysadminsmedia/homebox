@@ -128,6 +128,7 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
+              v-write-guard
               class="size-8"
               variant="outline"
               size="icon"
@@ -198,6 +199,7 @@
                     <Tooltip>
                       <TooltipTrigger as-child>
                         <Button
+                          v-write-guard
                           variant="destructive"
                           size="icon"
                           :aria-label="$t('global.delete')"

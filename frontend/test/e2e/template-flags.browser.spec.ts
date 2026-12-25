@@ -1,24 +1,22 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { setSessionCookies } from "./session";
 
 const EMAIL = "demo@example.com";
 const PASSWORD = process.env.E2E_PASSWORD || "demodemo";
 
-async function login(page: Page) {
-  await page.goto("/home");
-  await expect(page).toHaveURL("/");
-  await page.fill("input[type='text']", EMAIL);
-  await page.fill("input[type='password']", PASSWORD);
-  await page.click("button[type='submit']");
-  await expect(page).toHaveURL("/home");
-}
-
-async function apiToken(page: Page): Promise<string> {
+/**
+ * Signs in through the API and writes the session into the cookie jar. WebKit on
+ * Linux rejects the form login's `Domain=localhost` cookies, which left the session
+ * to a race with the signed-out answers the home page was still waiting for.
+ */
+async function login(page: Page): Promise<string> {
   const res = await page.request.post("/api/v1/users/login", {
     data: { username: EMAIL, password: PASSWORD, stayLoggedIn: false },
   });
   expect(res.ok()).toBeTruthy();
-  const { token } = (await res.json()) as { token: string };
+  const { token, attachmentToken } = (await res.json()) as { token: string; attachmentToken: string };
+  await setSessionCookies(page, { token, attachmentToken });
   return token.startsWith("Bearer") ? token : `Bearer ${token}`;
 }
 
@@ -31,8 +29,7 @@ test.describe("template default boolean flags", () => {
   let templateId: string | undefined;
 
   test.beforeEach(async ({ page }) => {
-    await login(page);
-    token = await apiToken(page);
+    token = await login(page);
     templateId = undefined;
   });
 

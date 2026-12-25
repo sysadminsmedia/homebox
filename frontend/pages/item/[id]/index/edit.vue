@@ -84,7 +84,7 @@
   const formToken = Symbol("edit-form");
   // The last upload finished before each fetch of the item began.
   const uploadSeqAtFetch = new WeakMap<EntityOut, number>();
-
+  const unavailable = useUnavailableOffline(() => refresh());
   const {
     data: nullableItem,
     refresh,
@@ -92,7 +92,9 @@
   } = useAsyncData(async () => {
     await itemWrites.idle();
     const uploadSeq = uploader.stored.value?.seq ?? 0;
-    const { data, error } = await api.items.get(itemId.value);
+    const result = await api.items.get(itemId.value);
+    if (unavailable(result)) return;
+    const { data, error } = result;
     if (error) {
       toast.error(t("items.toast.failed_load_item"));
       navigateTo("/home");
@@ -860,7 +862,7 @@
         </div>
 
         <DialogFooter>
-          <Button :disabled="editState.loading" @click="updateAttachment">
+          <Button v-write-guard :disabled="editState.loading" @click="updateAttachment">
             <MdiLoading v-if="editState.loading" class="animate-spin" />
             {{ $t("global.update") }}
           </Button>
@@ -888,7 +890,7 @@
             <TooltipContent>{{ $t("items.show_advanced_view_options") }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <Button size="sm" :disabled="saving" @click="saveItem(true)">
+        <Button v-write-guard size="sm" :disabled="saving" @click="saveItem(true)">
           <MdiLoading v-if="saving" class="animate-spin" />
           <MdiContentSaveOutline v-else />
           {{ $t("global.save") }}
@@ -921,6 +923,7 @@
               <Switch
                 id="sync-child-locations"
                 v-model="item.syncChildEntityLocations"
+                v-write-guard
                 @update:model-value="syncChildEntityLocations()"
               />
             </div>
@@ -943,7 +946,13 @@
                 :label="$t('components.item.product_lookup.product_barcode')"
                 inline
               />
-              <Button type="button" variant="outline" class="w-full sm:w-auto sm:self-end" @click="lookupBarcode">
+              <Button
+                v-write-guard
+                type="button"
+                variant="outline"
+                class="w-full sm:w-auto sm:self-end"
+                @click="lookupBarcode"
+              >
                 <MdiBarcodeScan class="mr-2 size-5" aria-hidden="true" />
                 {{ $t("items.edit.lookup_barcode") }}
               </Button>
@@ -1074,7 +1083,9 @@
             <!-- v-show: dragging over the card must not destroy the chosen category -->
             <div v-show="!attDropZoneActive" class="flex flex-col items-center gap-2">
               <ItemAttachmentUploadControls dropzone :form="formToken" />
-              <PasteImageButton @paste="pastePhotos" />
+              <div v-write-guard class="contents">
+                <PasteImageButton @paste="pastePhotos" />
+              </div>
             </div>
           </div>
 
@@ -1191,6 +1202,7 @@
                   <Tooltip>
                     <TooltipTrigger as-child>
                       <Button
+                        v-write-guard
                         variant="destructive"
                         size="icon"
                         :aria-label="$t('global.delete')"
@@ -1203,7 +1215,12 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button size="icon" :aria-label="$t('global.edit')" @click="openAttachmentEditDialog(attachment)">
+                      <Button
+                        v-write-guard
+                        size="icon"
+                        :aria-label="$t('global.edit')"
+                        @click="openAttachmentEditDialog(attachment)"
+                      >
                         <MdiPencil />
                       </Button>
                     </TooltipTrigger>

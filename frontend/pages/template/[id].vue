@@ -38,8 +38,11 @@
 
   const { t } = useI18n();
 
+  const unavailable = useUnavailableOffline(() => refresh());
   const { data: template, refresh } = useAsyncData(templateId.value, async () => {
-    const { data, error } = await api.templates.get(templateId.value);
+    const result = await api.templates.get(templateId.value);
+    if (unavailable(result)) return;
+    const { data, error } = result;
     if (error) {
       toast.error(t("components.template.toast.load_failed"));
       navigateTo("/templates");
@@ -246,7 +249,7 @@
         </div>
 
         <DialogFooter>
-          <Button type="submit" :loading="updating">{{ $t("global.update") }}</Button>
+          <Button v-write-guard type="submit" :loading="updating">{{ $t("global.update") }}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -267,11 +270,11 @@
             </div>
           </div>
           <div class="ml-auto flex gap-2">
-            <Button @click="openUpdate">
+            <Button v-write-guard @click="openUpdate">
               <MdiPencil class="mr-1" />
               {{ $t("global.edit") }}
             </Button>
-            <Button variant="destructive" @click="confirmDelete">
+            <Button v-write-guard variant="destructive" @click="confirmDelete">
               <MdiDelete class="mr-1" />
               {{ $t("global.delete") }}
             </Button>

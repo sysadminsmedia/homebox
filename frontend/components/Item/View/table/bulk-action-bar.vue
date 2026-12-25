@@ -95,16 +95,29 @@
           </Button>
         </div>
         <div class="mt-1 flex gap-1">
-          <Button variant="outline" :class="actionClass" :disabled="blocked" @click="changeLocation(selected, done)">
+          <Button
+            v-write-guard
+            variant="outline"
+            :class="actionClass"
+            :disabled="blocked"
+            @click="changeLocation(selected, done)"
+          >
             <MdiMapMarkerOutline class="size-4" />
             {{ t("components.item.view.bulk_bar.move") }}
           </Button>
-          <Button variant="outline" :class="actionClass" :disabled="blocked" @click="changeTags(selected, done)">
+          <Button
+            v-write-guard
+            variant="outline"
+            :class="actionClass"
+            :disabled="blocked"
+            @click="changeTags(selected, done)"
+          >
             <MdiTagOutline class="size-4" />
             {{ t("components.item.view.bulk_bar.tag") }}
           </Button>
           <Button
             v-if="canArchive"
+            v-write-guard
             variant="outline"
             :class="actionClass"
             :disabled="blocked"
@@ -115,6 +128,7 @@
           </Button>
           <Button
             v-if="canRestore"
+            v-write-guard
             variant="outline"
             :class="actionClass"
             :disabled="blocked"
@@ -123,7 +137,13 @@
             <MdiArchiveArrowUp class="size-4" />
             {{ t("components.item.view.bulk_bar.restore") }}
           </Button>
-          <Button variant="destructive" :class="actionClass" :disabled="blocked" @click="run(deleteItems(selected))">
+          <Button
+            v-write-guard
+            variant="destructive"
+            :class="actionClass"
+            :disabled="blocked"
+            @click="run(deleteItems(selected))"
+          >
             <MdiDelete class="size-4" />
             {{ t("global.delete") }}
           </Button>

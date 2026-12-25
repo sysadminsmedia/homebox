@@ -241,7 +241,7 @@
           </div>
 
           <DialogFooter>
-            <Button :disabled="!canSubmit" type="submit">
+            <Button v-write-guard :disabled="!canSubmit" type="submit">
               <MdiLoading v-if="form.submitting" class="animate-spin" />
               {{ $t("global.create") }}
             </Button>
@@ -267,7 +267,13 @@
           <article v-for="c in credentials" :key="c.id" class="p-2">
             <div class="flex flex-wrap items-center gap-2">
               <p class="mr-auto text-lg">{{ c.name }}</p>
-              <Button variant="destructive" size="icon" :aria-label="$t('global.delete')" @click="remove(c)">
+              <Button
+                v-write-guard
+                variant="destructive"
+                size="icon"
+                :aria-label="$t('global.delete')"
+                @click="remove(c)"
+              >
                 <MdiDelete />
               </Button>
             </div>
@@ -327,7 +333,7 @@
         </div>
 
         <div class="mt-4">
-          <Button variant="secondary" size="sm" @click="openCreate">
+          <Button v-write-guard variant="secondary" size="sm" @click="openCreate">
             {{ $t("profile.workload_identity.create") }}
           </Button>
         </div>

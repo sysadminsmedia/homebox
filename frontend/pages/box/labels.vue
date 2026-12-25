@@ -103,8 +103,11 @@
               {{ t(`box_code.pattern.${rule.pattern.type}`) }} · {{ rule.samples[0] }}
             </p>
             <div class="flex justify-end gap-2">
-              <Button variant="outline" size="sm" @click="wizard = { rule }">{{ t("box_code.labels.redo") }}</Button>
+              <Button v-write-guard variant="outline" size="sm" @click="wizard = { rule }">{{
+                t("box_code.labels.redo")
+              }}</Button>
               <Button
+                v-write-guard
                 variant="destructive"
                 size="icon"
                 :aria-label="t('box_code.labels.delete', { name: rule.name })"
@@ -116,7 +119,7 @@
           </li>
         </ul>
         <p v-else class="text-sm">{{ t("box_code.labels.none") }}</p>
-        <Button v-if="!wizard" @click="wizard = {}">{{ t("box_code.labels.add") }}</Button>
+        <Button v-if="!wizard" v-write-guard @click="wizard = {}">{{ t("box_code.labels.add") }}</Button>
       </div>
     </BaseCard>
 

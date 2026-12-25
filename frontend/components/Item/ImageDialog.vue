@@ -86,6 +86,7 @@
         />
       </picture>
       <Button
+        v-write-guard
         variant="destructive"
         size="icon"
         class="absolute right-[84px] top-1"

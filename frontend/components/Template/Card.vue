@@ -97,6 +97,7 @@
         </NuxtLink>
       </Button>
       <Button
+        v-write-guard
         size="icon"
         variant="outline"
         class="size-8"
@@ -106,6 +107,7 @@
         <MdiContentCopy class="size-4" />
       </Button>
       <Button
+        v-write-guard
         size="icon"
         variant="destructive"
         class="size-8"
