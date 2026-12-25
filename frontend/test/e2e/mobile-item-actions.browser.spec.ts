@@ -1,0 +1,118 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+// A phone: no hover, coarse pointer. Firefox has no mobile emulation.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: "block" });
+test.skip(({ browserName }) => browserName === "firefox", "Firefox cannot emulate a mobile device");
+test.use({ isMobile: async ({ browserName }, use) => use(browserName !== "firefox") });
+
+// Signs in through the API: WebKit on Linux rejects the form's Domain=localhost cookies.
+async function registerAndLogin(page: Page) {
+  const email = `bulk-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
+  const password = "correct horse battery staple";
+
+  // Sign-up is rate limited per address.
+  await expect(async () => {
+    const registered = await page.request.post("/api/v1/users/register", {
+      data: { name: "Bulk Test", email, password, token: "" },
+    });
+    expect(registered.status()).toBe(204);
+  }).toPass({ intervals: [5_000], timeout: 60_000 });
+
+  const response = await page.request.post("/api/v1/users/login", {
+    data: { username: email, password, stayLoggedIn: false },
+  });
+  expect(response.ok()).toBeTruthy();
+  const { token, attachmentToken } = await response.json();
+  const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3000").origin;
+  const cookie = (name: string, value: string, httpOnly: boolean) => ({
+    name,
+    value,
+    url: origin,
+    httpOnly,
+    sameSite: "Lax" as const,
+  });
+  await page
+    .context()
+    .addCookies([
+      cookie("hb.auth.token", String(token).replace(/^Bearer /, ""), true),
+      cookie("hb.auth.remember", "false", true),
+      cookie("hb.auth.session", "true", false),
+      cookie("hb.auth.attachment_token", attachmentToken, false),
+    ]);
+}
+
+test("item actions and bulk operations on a phone", async ({ page }) => {
+  test.slow();
+  await registerAndLogin(page);
+
+  // One more than a page of search results.
+  const total = 13;
+  let firstId = "";
+  for (let i = 0; i < total; i++) {
+    const created = await page.request.post("/api/v1/entities", {
+      data: { name: `Widget ${i}`, description: "", quantity: 1 },
+    });
+    expect(created.ok()).toBeTruthy();
+    firstId ||= (await created.json()).id;
+  }
+
+  await page.goto(`/item/${firstId}`);
+  const increase = page.getByRole("button", { name: "Increase quantity" });
+  await expect(increase.locator("..")).toHaveCSS("opacity", "1");
+  expect((await increase.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+
+  const banner = page.getByRole("status").filter({ hasText: "This item is archived." });
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: "Restore from Archive" }).click();
+  await expect(banner).toBeHidden();
+
+  const bar = page.getByRole("region", { name: "Selected items" });
+  const confirmDialog = page.getByRole("alertdialog");
+  const selectAll = async () => {
+    await page.getByRole("checkbox", { name: "Select Card" }).first().click();
+    await expect(bar).toContainText("1 selected");
+    await bar.getByRole("button", { name: `Select all ${total} matching` }).click();
+    await expect(bar).toContainText(`${total} selected`);
+  };
+  const archivedCount = async () => {
+    const response = await page.request.get("/api/v1/entities?q=Widget&includeArchived=true");
+    const { items } = await response.json();
+    return (items as { archived: boolean }[]).filter(i => i.archived).length;
+  };
+
+  await page.goto("/search?q=Widget");
+  await selectAll();
+
+  // Cancelling leaves everything alone.
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(confirmDialog).toContainText(`Delete ${total} entries?`);
+  await confirmDialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(bar).toContainText(`${total} selected`);
+
+  await bar.getByRole("button", { name: "Move" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: /Garage/ }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Location Changed")).toBeVisible();
+  await expect(bar).toBeHidden();
+  const moved = await (await page.request.get("/api/v1/entities?q=Widget")).json();
+  expect(moved.items.map((i: { parent?: { name: string } }) => i.parent?.name)).toEqual(Array(total).fill("Garage"));
+
+  await selectAll();
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await confirmDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(`Archived ${total} entries`)).toBeVisible();
+  await expect(bar).toBeHidden();
+  expect(await archivedCount()).toBe(total);
+
+  await page.goto("/search?q=Widget&archived=true");
+  await selectAll();
+  await bar.getByRole("button", { name: "Restore" }).click();
+  await confirmDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(`Restored ${total} entries`)).toBeVisible();
+  expect(await archivedCount()).toBe(0);
+});
