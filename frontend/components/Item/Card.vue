@@ -1,5 +1,5 @@
 <template>
-  <Card class="relative overflow-hidden">
+  <Card class="relative overflow-hidden" data-list-row>
     <div v-if="tableRow" class="absolute left-1 top-1 z-10">
       <Checkbox
         class="size-6 bg-accent hover:bg-background-accent"
@@ -28,6 +28,9 @@
       </div>
       <div class="col-span-4 flex grow flex-col gap-y-1 p-4 pt-2">
         <h2 class="line-clamp-2 text-ellipsis text-wrap text-lg font-bold">{{ item.name }}</h2>
+        <p v-if="subtitle !== null" class="truncate text-sm text-muted-foreground" data-testid="card-subtitle">
+          <span class="sr-only">{{ subtitleLabel }}: </span>{{ subtitle }}
+        </p>
         <Separator class="mb-1" />
         <TooltipProvider :delay-duration="0">
           <div class="flex items-center gap-2">
@@ -105,9 +108,12 @@
   import TagChip from "@/components/Tag/Chip.vue";
   import type { Row } from "@tanstack/vue-table";
   import { Checkbox } from "@/components/ui/checkbox";
+  import { useI18n } from "vue-i18n";
+  import { cardSubtitle } from "~/lib/card-subtitle";
 
   const api = useUserApi();
   const preferences = useViewPreferences();
+  const { t } = useI18n();
 
   const imageUrl = computed(() => {
     if (!props.item.imageId) {
@@ -140,6 +146,13 @@
       default: () => null,
     },
   });
+
+  const subtitle = computed(() =>
+    cardSubtitle(props.item, preferences.value.itemCardSubtitle, preferences.value.hideBlankCardSubtitle)
+  );
+  const subtitleLabel = computed(() =>
+    t(preferences.value.itemCardSubtitle === "boxCode" ? "profile.lists.subtitle_box_code" : "items.asset_id")
+  );
 
   const objectContain = computed(() => imageUrl.value !== "./no-image.jpg" && !preferences.value.legacyImageFit);
 

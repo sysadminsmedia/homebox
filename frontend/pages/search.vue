@@ -21,6 +21,11 @@
   import SearchFilter from "~/components/Search/Filter.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import type { LocationQueryRaw } from "vue-router";
+  import AlphabetJumpRail from "@/components/global/AlphabetJumpRail.vue";
+  import SearchActiveFilters from "~/components/Search/ActiveFilters.vue";
+  import { pagePosition, scrollBelowHeader, serverJumpOffset } from "~/lib/alphabet";
+  import { showAlphabetRail } from "~/lib/list-settings";
+  import { filterChips, insuredParam, parseFieldParams, type FilterChip } from "~/lib/search-filters";
   import type { ItemsQuery } from "~~/lib/api/classes/items";
 
   const { t } = useI18n();
@@ -172,6 +177,7 @@
   const fieldSelector = useOptionalRouteQuery("fieldSelector", false);
   const negateTags = useOptionalRouteQuery("negateTags", false);
   const matchAllTags = useOptionalRouteQuery("matchAllTags", false);
+  const insured = useOptionalRouteQuery("insured", "all");
   const onlyWithoutPhoto = useOptionalRouteQuery("onlyWithoutPhoto", false);
   const onlyWithPhoto = useOptionalRouteQuery("onlyWithPhoto", false);
   const orderBy = useOptionalRouteQuery("orderBy", "relevance");
@@ -186,14 +192,30 @@
   const route = useRoute();
   const router = useRouter();
 
-  onMounted(async () => {
-    loading.value = true;
-    searchLocked.value = true;
-    await Promise.all([
+  // Settles once the filters named in the URL are in place. Changes made through
+  // chips or a reset wait for it, so restoring them cannot undo the change.
+  let finishRestoring = () => {};
+  const restored = new Promise<void>(resolve => (finishRestoring = resolve));
+  // Set when they could not be. A search would then drop them from the URL, so
+  // none runs until the user clears or resets the filters.
+  let restoreFailed = false;
+
+  async function restoreFilters() {
+    await Promise.allSettled([
       locationsStore.ensureLocationsFetched(),
       tagStore.ensureAllTagsFetched(),
       entityTypeStore.ensureFetched(),
     ]);
+    // A store that failed to load only matters if the URL filters by it. An
+    // absent parameter reads as [undefined].
+    const lost = (ids: string[], loaded: unknown) => loaded === null && ids.some(Boolean);
+    if (
+      lost(qLoc.value, locationsStore.Locations) ||
+      lost(qTag.value, tagStore.allTags) ||
+      lost(qEntityType.value, entityTypeStore.types)
+    ) {
+      throw new Error("filters could not be restored");
+    }
     if (qLoc) {
       selectedLocations.value = locations.value.filter(l => qLoc.value.includes(l.id));
     }
@@ -207,17 +229,33 @@
     }
 
     queryParamsInitialized.value = true;
-    searchLocked.value = false;
 
-    const qFields = route.query.fields as string[];
-    if (qFields) {
-      fieldTuples.value = qFields.map(f => f.split("=") as [string, string]);
+    if (route.query.fields) {
+      fieldTuples.value = parseFieldParams(route.query.fields);
 
       for (const t of fieldTuples.value) {
         if (t[0] && t[1]) {
           await fetchValues(t[0]);
         }
       }
+      // Let the field watcher run while searching is still locked.
+      await nextTick();
+    }
+  }
+
+  onMounted(async () => {
+    loading.value = true;
+    searchLocked.value = true;
+    try {
+      await restoreFilters();
+    } catch {
+      restoreFailed = true;
+      loading.value = false;
+      toast.error(t("items.toast.failed_search_items"));
+      return;
+    } finally {
+      searchLocked.value = false;
+      finishRestoring();
     }
 
     await search();
@@ -347,6 +385,23 @@
     }
   });
 
+  // The chips list the complete field filters, so the results have to follow them.
+  watch(
+    () => JSON.stringify(completeFields()),
+    () => {
+      if (searchLocked.value) return;
+      page.value = 1;
+      search();
+    }
+  );
+
+  watch(insured, (newV, oldV) => {
+    if (newV !== oldV) {
+      page.value = 1;
+      search();
+    }
+  });
+
   watch(
     () => useRoute().query.q,
     (newV, oldV) => {
@@ -361,15 +416,48 @@
       return fieldValuesCache.value[field];
     }
 
-    const { data, error } = await api.items.fields.getAllValues(field);
+    // A dropped connection rejects rather than returning an error.
+    const { data, error } = await api.items.fields.getAllValues(field).catch(() => ({ data: null, error: true }));
 
-    if (error) {
+    if (error || !data) {
       return [];
     }
 
     fieldValuesCache.value[field] = data;
 
     return data;
+  }
+
+  /** The value chosen for the row's previous field does not apply to the new one. */
+  function chooseField(index: number) {
+    const tuple = fieldTuples.value[index]!;
+    tuple[1] = "";
+    void fetchValues(tuple[0]);
+  }
+
+  function completeFields() {
+    return fieldTuples.value.filter(t => t[0] && t[1]).map(t => `${t[0]}=${t[1]}`);
+  }
+
+  function searchOptions(forPage = page.value): ItemsQuery {
+    return {
+      q: query.value || "",
+      parentIds: locIDs.value,
+      entityTypeIds: effectiveEntityTypeIDs.value,
+      tags: tagIDs.value,
+      negateTags: negateTags.value,
+      matchAllTags: matchAllTags.value,
+      onlyWithoutPhoto: onlyWithoutPhoto.value,
+      onlyWithPhoto: onlyWithPhoto.value,
+      includeArchived: includeArchived.value,
+      page: forPage,
+      pageSize: pageSize.value,
+      orderBy: orderBy.value,
+      orderDirection: orderDirection.value,
+      fields: completeFields(),
+      // Added only when set: the URL builder would send "undefined" otherwise.
+      ...(insuredParam(insured.value) !== undefined && { insured: insuredParam(insured.value) }),
+    };
   }
 
   let fetchListedQuery: (() => ReturnType<typeof api.items.getAll>) | null = null;
@@ -386,23 +474,26 @@
     return result.data.items;
   }
 
-  let searchRequestId = 0;
+  // Only the latest search may write its results; an older, slower one is dropped.
+  let searchSequence = 0;
+  // The options of the latest search started.
+  let requestedKey = "";
 
   async function search() {
     if (searchLocked.value) {
       return;
     }
+    if (restoreFailed) {
+      toast.error(t("items.toast.failed_search_items"));
+      return;
+    }
 
-    const requestId = ++searchRequestId;
+    const sequence = ++searchSequence;
     loading.value = true;
 
-    const fields = [];
-
-    for (const t of fieldTuples.value) {
-      if (t[0] && t[1]) {
-        fields.push(`${t[0]}=${t[1]}`);
-      }
-    }
+    const options = searchOptions();
+    const key = JSON.stringify(options);
+    requestedKey = key;
 
     const push_query: Record<string, string | string[] | number | boolean | undefined> = {
       archived: includeArchived.value,
@@ -411,6 +502,7 @@
       matchAllTags: matchAllTags.value,
       onlyWithoutPhoto: onlyWithoutPhoto.value,
       onlyWithPhoto: onlyWithPhoto.value,
+      insured: insured.value,
       orderBy: orderBy.value,
       orderDirection: orderDirection.value,
       page: page.value,
@@ -418,7 +510,7 @@
       loc: locIDs.value,
       tag: tagIDs.value,
       entityTypeIds: entityTypeIDs.value,
-      fields: fields,
+      fields: completeFields(),
     };
 
     for (const key in push_query) {
@@ -442,23 +534,10 @@
     }
 
     await router.push({ query: push_query as LocationQueryRaw });
+    if (sequence !== searchSequence) {
+      return;
+    }
 
-    const searchOptions = {
-      q: query.value || "",
-      parentIds: locIDs.value,
-      entityTypeIds: effectiveEntityTypeIDs.value,
-      tags: tagIDs.value,
-      negateTags: negateTags.value,
-      matchAllTags: matchAllTags.value,
-      onlyWithoutPhoto: onlyWithoutPhoto.value,
-      onlyWithPhoto: onlyWithPhoto.value,
-      includeArchived: includeArchived.value,
-      page: page.value,
-      pageSize: pageSize.value,
-      orderBy: orderBy.value,
-      orderDirection: orderDirection.value,
-      fields,
-    };
     const image = queryImage.value;
     const roi = queryROI.value
       ? [queryROI.value.x, queryROI.value.y, queryROI.value.width, queryROI.value.height].join(",")
@@ -466,11 +545,12 @@
     // Without page and pageSize the server returns every match.
     const fetchResults = (options: ItemsQuery) =>
       image ? api.items.searchImage(image, { ...options, q: undefined }, roi) : api.items.getAll(options);
-    const { data, error } = await fetchResults(searchOptions);
+    // A dropped connection rejects rather than returning an error.
+    const { data, error } = await fetchResults(options).catch(() => ({ data: null, error: true }));
 
-    const { page: _page, pageSize: _pageSize, ...allOptions } = searchOptions;
+    const { page: _page, pageSize: _pageSize, ...allOptions } = options;
 
-    if (requestId !== searchRequestId) {
+    if (sequence !== searchSequence) {
       return;
     }
 
@@ -479,9 +559,12 @@
       loading.value = false;
       total.value = 0;
       items.value = [];
+      if (pendingJump?.key === key) pendingJump = null;
     }
 
-    if (error) {
+    if (error || !data) {
+      // Let the same search be tried again.
+      requestedKey = "";
       resetItems();
       toast.error(t("items.toast.failed_search_items"));
       return;
@@ -499,21 +582,100 @@
 
     loading.value = false;
     initialSearch.value = false;
+
+    if (pendingJump?.key === key) {
+      const { index } = pendingJump;
+      pendingJump = null;
+      await scrollToResult(index);
+    }
   }
 
-  watchDebounced([page, pageSize, query, selectedTags, selectedLocations, selectedEntityTypes], search, {
-    debounce: 250,
-    maxWait: 1000,
-  });
+  // A-Z jump rail. The results are paged by the server, so a letter is found by
+  // asking how many names sort before it.
+  const results = ref<HTMLElement | null>(null);
+  let jumpSequence = 0;
+  let pendingJump: { key: string; index: number } | null = null;
+
+  const showRail = computed(
+    () =>
+      !queryImage.value &&
+      !byAssetId.value &&
+      // Relevance without a search term is name order.
+      (orderBy.value === "name" || (orderBy.value === "relevance" && !query.value)) &&
+      showAlphabetRail(total.value, preferences.value.alphabetRailThreshold)
+  );
+
+  function cancelJump() {
+    jumpSequence++;
+    pendingJump = null;
+  }
+  // A count that returns after leaving must not push a search onto the next page.
+  onUnmounted(cancelJump);
+
+  // Everything that changes which results there are, or their order.
+  const filterKey = computed(() => JSON.stringify(searchOptions(0)));
+  watch([filterKey, queryImage, queryROI], cancelJump);
+
+  async function scrollToResult(index: number) {
+    // The results are hidden until the loading indicator's minimum time is up.
+    const sequence = searchSequence;
+    await until(loading).toBe(false);
+    await nextTick();
+    if (sequence !== searchSequence) return;
+    const row = results.value?.querySelectorAll<HTMLElement>("[data-list-row]")[index];
+    if (row) scrollBelowHeader(row);
+  }
+
+  async function jumpToLetter(letter: string) {
+    cancelJump();
+    const sequence = jumpSequence;
+    const filters = filterKey.value;
+
+    /** How many results match now, or sort before `nameBefore`. */
+    async function count(nameBefore?: string) {
+      const { data, error } = await api.items.getAll({
+        ...searchOptions(1),
+        pageSize: 1,
+        ...(nameBefore !== undefined && { nameBefore }),
+      });
+      if (error) throw new Error("count failed");
+      return data.total;
+    }
+
+    let offset: number;
+    try {
+      // Not the total on screen: that may belong to filters since changed.
+      offset = await serverJumpOffset(letter, orderDirection.value === "desc" ? "desc" : "asc", await count(), count);
+    } catch {
+      if (sequence === jumpSequence) toast.error(t("items.toast.failed_search_items"));
+      return;
+    }
+
+    if (sequence !== jumpSequence || filters !== filterKey.value) {
+      return;
+    }
+
+    // Always reload, even for the page on screen: its rows may be out of date.
+    const target = pagePosition(offset, pageSize.value);
+    pendingJump = { key: JSON.stringify(searchOptions(target.page)), index: target.index };
+    page.value = target.page;
+    await search();
+  }
+
+  watchDebounced(
+    [page, pageSize, query, selectedTags, selectedLocations, selectedEntityTypes],
+    () => {
+      // A change that was already searched for directly would only reload, and
+      // so hide, the same results again.
+      if (JSON.stringify(searchOptions()) !== requestedKey) {
+        search();
+      }
+    },
+    { debounce: 250, maxWait: 1000 }
+  );
 
   async function submit() {
-    // Set URL Params
-    const fields = [];
-    for (const t of fieldTuples.value) {
-      if (t[0] && t[1]) {
-        fields.push(`${t[0]}=${t[1]}`);
-      }
-    }
+    cancelJump();
 
     // Reset Pagination
     page.value = 1;
@@ -522,16 +684,106 @@
     await search();
   }
 
-  async function reset() {
-    // Set URL Params
-    const fields = [];
-    for (const t of fieldTuples.value) {
-      if (t[0] && t[1]) {
-        fields.push(`${t[0]}=${t[1]}`);
-      }
-    }
-
+  /** Changes several filters at once and searches from the first page. */
+  async function applyFilterChange(change: () => void) {
+    await restored;
+    cancelJump();
+    searchLocked.value = true;
+    change();
+    page.value = 1;
+    // Let the filters' watchers run while searching is locked.
+    await nextTick();
+    searchLocked.value = false;
     await search();
+  }
+
+  function dropImage() {
+    queryImage.value = null;
+    queryROI.value = null;
+    revokePreview();
+  }
+
+  function clearFilters() {
+    dropImage();
+    query.value = "";
+    selectedLocations.value = [];
+    selectedTags.value = [];
+    selectedEntityTypes.value = [];
+    fieldTuples.value = [];
+    fieldSelector.value = false;
+    includeArchived.value = false;
+    insured.value = "all";
+    onlyWithPhoto.value = false;
+    onlyWithoutPhoto.value = false;
+    negateTags.value = false;
+    matchAllTags.value = false;
+  }
+
+  /** Drops every filter, which also gives up on any that could not be restored. */
+  async function clearAll(then?: () => void) {
+    await applyFilterChange(() => {
+      restoreFailed = false;
+      clearFilters();
+      then?.();
+    });
+  }
+
+  async function reset() {
+    await clearAll(() => {
+      orderBy.value = "relevance";
+      orderDirection.value = "asc";
+    });
+  }
+
+  const chips = computed(() =>
+    filterChips({
+      query: query.value,
+      image: !!queryImage.value,
+      locations: selectedLocations.value,
+      tags: selectedTags.value,
+      entityTypes: selectedEntityTypes.value,
+      includeArchived: includeArchived.value,
+      insured: insured.value,
+      onlyWithPhoto: onlyWithPhoto.value,
+      onlyWithoutPhoto: onlyWithoutPhoto.value,
+      negateTags: negateTags.value,
+      matchAllTags: matchAllTags.value,
+      fields: fieldTuples.value,
+    })
+  );
+
+  const toggleRefs = { includeArchived, onlyWithPhoto, onlyWithoutPhoto, negateTags, matchAllTags };
+
+  async function removeFilter(chip: FilterChip) {
+    await applyFilterChange(() => {
+      switch (chip.type) {
+        case "query":
+          query.value = "";
+          break;
+        case "image":
+          dropImage();
+          break;
+        // Replaced, not spliced: the search watches the arrays themselves.
+        case "location":
+          selectedLocations.value = selectedLocations.value.filter(l => l.id !== chip.id);
+          break;
+        case "tag":
+          selectedTags.value = selectedTags.value.filter(t => t.id !== chip.id);
+          break;
+        case "entityType":
+          selectedEntityTypes.value = selectedEntityTypes.value.filter(t => t.id !== chip.id);
+          break;
+        case "insured":
+          insured.value = "all";
+          break;
+        case "toggle":
+          toggleRefs[chip.toggle].value = false;
+          break;
+        case "field":
+          fieldTuples.value.splice(chip.index, 1);
+          break;
+      }
+    });
   }
 
   const pagination = proxyRefs({
@@ -539,6 +791,7 @@
     pageSize,
     totalSize: total,
     setPage: (newPage: number) => {
+      cancelJump();
       page.value = newPage;
     },
     fetchAllMatching,
@@ -584,7 +837,7 @@
 </script>
 
 <template>
-  <BaseContainer>
+  <BaseContainer :class="showRail ? 'pr-7 md:pr-4' : ''">
     <h1 class="sr-only">{{ $t("menu.search") }}</h1>
     <div v-if="locations && tags">
       <div class="flex flex-wrap items-end gap-4 md:flex-nowrap">
@@ -687,6 +940,19 @@
               <span class="text-right">
                 {{ $t("items.only_with_photo") }}
               </span>
+            </Label>
+            <Label class="flex flex-col gap-2">
+              <span class="text-right"> {{ $t("items.insured_filter") }} </span>
+              <Select v-model="insured">
+                <SelectTrigger :aria-label="$t('items.insured_filter')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all"> {{ $t("items.insured_all") }} </SelectItem>
+                  <SelectItem value="yes"> {{ $t("items.filters.insured_only") }} </SelectItem>
+                  <SelectItem value="no"> {{ $t("items.filters.uninsured_only") }} </SelectItem>
+                </SelectContent>
+              </Select>
             </Label>
             <Label class="flex cursor-pointer flex-col gap-2">
               <span class="text-right">
@@ -817,7 +1083,7 @@
         <div v-for="(f, idx) in fieldTuples" :key="idx" class="flex flex-wrap gap-2">
           <div class="flex w-full flex-col gap-1 md:w-auto md:grow">
             <Label> {{ $t("items.field") }} </Label>
-            <Select v-model="fieldTuples[idx]![0]" @update:model-value="fetchValues(f[0])">
+            <Select v-model="fieldTuples[idx]![0]" @update:model-value="chooseField(idx)">
               <SelectTrigger :aria-label="$t('items.field')">
                 <SelectValue :placeholder="$t('items.select_field')" />
               </SelectTrigger>
@@ -858,7 +1124,9 @@
       </div>
     </div>
 
-    <section>
+    <SearchActiveFilters :chips="chips" @remove="removeFilter" @clear="clearAll()" />
+
+    <section ref="results">
       <ItemViewSelectable
         :title="$t('global.results')"
         :items="items"
@@ -869,5 +1137,7 @@
         @refresh="async () => search()"
       />
     </section>
+
+    <AlphabetJumpRail v-if="showRail" @jump="jumpToLetter" />
   </BaseContainer>
 </template>

@@ -30,3 +30,12 @@ func queryBool(s string) bool {
 	}
 	return b
 }
+
+// queryOptionalBool returns nil when the parameter is absent or not a boolean.
+func queryOptionalBool(s string) *bool {
+	b, err := strconv.ParseBool(s)
+	if err != nil {
+		return nil
+	}
+	return &b
+}

@@ -37,6 +37,9 @@ export type ItemsQuery = {
   /** Ignored by the server; keeps the service worker from answering from its cache. */
   live?: 1;
   isLocation?: boolean;
+  insured?: boolean;
+  /** Only names sorting before this, ignoring case. */
+  nameBefore?: string;
 };
 
 export type LocationsQuery = {

@@ -216,6 +216,16 @@ paths:
             type: array
             items:
               type: string
+        - description: only insured (true) or only uninsured (false) entities; omit for both
+          name: insured
+          in: query
+          schema:
+            type: boolean
+        - description: only entities whose lower-cased name sorts before this value
+          name: nameBefore
+          in: query
+          schema:
+            type: string
         - description: only archived entities
           name: onlyArchived
           in: query
@@ -4540,6 +4550,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/repo.ItemAttachment"
+        boxCode:
+          description: BoxCode is the value of the "Box Code" custom field, for list cards.
+          type: string
+          x-omitempty: true
+          nullable: true
         children:
           description: Container-specific fields (for entities whose
             entity_type.is_location = true)
@@ -4711,6 +4726,11 @@ components:
         assetId:
           type: string
           example: "0"
+        boxCode:
+          description: BoxCode is the value of the "Box Code" custom field, for list cards.
+          type: string
+          x-omitempty: true
+          nullable: true
         createdAt:
           type: string
         description:
@@ -5673,6 +5693,13 @@ components:
           type: string
         isVehicle:
           type: boolean
+        itemCount:
+          description: |-
+            ItemCount is the number of unarchived items with this tag or a tag
+            under it. Only filled in by the tag list.
+          type: integer
+          x-omitempty: true
+          nullable: true
         name:
           type: string
         parent:
@@ -5699,6 +5726,13 @@ components:
           type: string
         isVehicle:
           type: boolean
+        itemCount:
+          description: |-
+            ItemCount is the number of unarchived items with this tag or a tag
+            under it. Only filled in by the tag list.
+          type: integer
+          x-omitempty: true
+          nullable: true
         name:
           type: string
         parentId:

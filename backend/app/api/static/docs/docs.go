@@ -336,6 +336,18 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
+                        "description": "only insured (true) or only uninsured (false) entities; omit for both",
+                        "name": "insured",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "only entities whose lower-cased name sorts before this value",
+                        "name": "nameBefore",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
                         "description": "only archived entities",
                         "name": "onlyArchived",
                         "in": "query"
@@ -6787,6 +6799,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/repo.ItemAttachment"
                     }
                 },
+                "boxCode": {
+                    "description": "BoxCode is the value of the \"Box Code\" custom field, for list cards.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "children": {
                     "description": "Container-specific fields (for entities whose entity_type.is_location = true)",
                     "type": "array",
@@ -7019,6 +7037,12 @@ const docTemplate = `{
                 "assetId": {
                     "type": "string",
                     "example": "0"
+                },
+                "boxCode": {
+                    "description": "BoxCode is the value of the \"Box Code\" custom field, for list cards.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "createdAt": {
                     "type": "string"
@@ -8380,6 +8404,12 @@ const docTemplate = `{
                 "isVehicle": {
                     "type": "boolean"
                 },
+                "itemCount": {
+                    "description": "ItemCount is the number of unarchived items with this tag or a tag\nunder it. Only filled in by the tag list.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "name": {
                     "type": "string"
                 },
@@ -8420,6 +8450,12 @@ const docTemplate = `{
                 },
                 "isVehicle": {
                     "type": "boolean"
+                },
+                "itemCount": {
+                    "description": "ItemCount is the number of unarchived items with this tag or a tag\nunder it. Only filled in by the tag list.",
+                    "type": "integer",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "name": {
                     "type": "string"

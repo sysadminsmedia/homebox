@@ -29,6 +29,7 @@
   import { toast } from "~/components/ui/sonner";
   import { useI18n } from "vue-i18n";
   import type { Pagination } from "../pagination";
+  import { PAGE_SIZES } from "~/lib/list-settings";
   import Switch from "~/components/ui/switch/Switch.vue";
 
   const props = defineProps<{
@@ -297,10 +298,7 @@
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem :value="12">12</SelectItem>
-                <SelectItem :value="24">24</SelectItem>
-                <SelectItem :value="48">48</SelectItem>
-                <SelectItem :value="96">96</SelectItem>
+                <SelectItem v-for="size in PAGE_SIZES" :key="size" :value="size">{{ size }}</SelectItem>
               </SelectContent>
             </Select>
           </div>

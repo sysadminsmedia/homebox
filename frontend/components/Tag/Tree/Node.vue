@@ -4,11 +4,12 @@
   import { getIconComponent } from "~/lib/icons";
   import { useTreeState } from "./tree-state";
   import type { TagTreeItem } from "./types";
+  import type { PreparedNode } from "~/lib/list-controls";
   import TagTreeNode from "./Node.vue";
 
   type Props = {
     treeId: string;
-    item: TagTreeItem;
+    item: PreparedNode<TagTreeItem>;
   };
 
   const props = defineProps<Props>();
@@ -17,13 +18,7 @@
 
   const state = useTreeState(props.treeId);
 
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-  const sortedChildren = computed(() => {
-    return [...(props.item.children ?? [])].sort((a, b) => collator.compare(a.name, b.name));
-  });
-
-  const hasChildren = computed(() => sortedChildren.value.length > 0);
+  const hasChildren = computed(() => (props.item.children ?? []).length > 0);
 
   const nodeHash = computed(() => {
     return props.item.id.replace(/-/g, "").substring(0, 8);
@@ -31,10 +26,13 @@
 
   const openRef = computed({
     get() {
-      return state.value[nodeHash.value] ?? false;
+      return props.item.open || (state.value[nodeHash.value] ?? false);
     },
     set(value: boolean) {
-      state.value[nodeHash.value] = value;
+      // A search holds the way to its matches open.
+      if (!props.item.open) {
+        state.value[nodeHash.value] = value;
+      }
     },
   });
 </script>
@@ -42,6 +40,7 @@
 <template>
   <div>
     <div
+      :data-rail-item="item.id"
       class="flex items-center gap-1 rounded p-1"
       :class="{
         'cursor-pointer hover:bg-accent hover:text-accent-foreground': hasChildren,
@@ -76,10 +75,11 @@
       </div>
 
       <NuxtLink class="text-lg hover:underline" :to="`/tag/${item.id}`" @click.stop>{{ item.name }}</NuxtLink>
+      <span class="ml-1 text-sm text-muted-foreground">{{ item.itemCount ?? 0 }}</span>
     </div>
 
     <div v-if="openRef" class="ml-4">
-      <TagTreeNode v-for="child in sortedChildren" :key="child.id" :item="child" :tree-id="treeId" />
+      <TagTreeNode v-for="child in item.children" :key="child.id" :item="child" :tree-id="treeId" />
     </div>
   </div>
 </template>

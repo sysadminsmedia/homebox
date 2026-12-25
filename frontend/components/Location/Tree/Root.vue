@@ -9,46 +9,45 @@
     locs: TreeItem[];
     treeId: string;
     showItems?: boolean;
+    /** The list was narrowed by a search or filter. */
+    filtered?: boolean;
+    counts?: Map<string, number>;
   };
 
   const { openDialog } = useDialog();
 
   const props = defineProps<Props>();
-
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-  const sortedLocs = computed(() => {
-    const list = props.locs ?? [];
-    return [...list].sort((a, b) => collator.compare(a.name, b.name));
-  });
 </script>
 
 <template>
   <div>
     <div
-      v-if="sortedLocs.length === 0"
+      v-if="locs.length === 0"
       class="py-6 text-center text-sm text-muted-foreground"
       role="status"
       aria-live="polite"
     >
-      <p class="mx-auto max-w-xs">
-        {{ $t("components.location.tree.no_locations") }}
-      </p>
-      <Button
-        class="mt-3"
-        variant="outline"
-        size="sm"
-        type="button"
-        :aria-label="$t('global.create')"
-        @click="openDialog(DialogID.CreateEntity, { params: { baseType: 'location' } })"
-      >
-        {{ $t("global.create") }}
-      </Button>
+      <p v-if="filtered" class="mx-auto max-w-xs">{{ $t("locations.no_matches") }}</p>
+      <template v-else>
+        <p class="mx-auto max-w-xs">
+          {{ $t("components.location.tree.no_locations") }}
+        </p>
+        <Button
+          class="mt-3"
+          variant="outline"
+          size="sm"
+          type="button"
+          :aria-label="$t('global.create')"
+          @click="openDialog(DialogID.CreateEntity, { params: { baseType: 'location' } })"
+        >
+          {{ $t("global.create") }}
+        </Button>
+      </template>
     </div>
 
     <ul role="tree" :aria-labelledby="treeId" class="space-y-1">
-      <li v-for="item in sortedLocs" :key="item.id" role="treeitem">
-        <LocationTreeNode :item="item" :tree-id="treeId" :show-items="props.showItems ?? true" />
+      <li v-for="item in locs" :key="item.id" role="treeitem">
+        <LocationTreeNode :item="item" :tree-id="treeId" :show-items="props.showItems ?? true" :counts="counts" />
       </li>
     </ul>
   </div>

@@ -60,6 +60,9 @@ type (
 		IsVehicle   bool      `json:"isVehicle"`
 		CreatedAt   time.Time `json:"createdAt"`
 		UpdatedAt   time.Time `json:"updatedAt"`
+		// ItemCount is the number of unarchived items with this tag or a tag
+		// under it. Only filled in by the tag list.
+		ItemCount int `json:"itemCount,omitempty" extensions:"x-nullable,x-omitempty"`
 	}
 
 	// TagOut represents a complete tag with its parent and children relationships.
@@ -153,15 +156,79 @@ func (r *TagRepository) GetOneByGroup(ctx context.Context, gid, id uuid.UUID) (T
 
 // GetAll retrieves all tags belonging to the specified group, ordered by name.
 // Tags are returned as summaries (without parent/children relationships loaded).
-// Parent edges are loaded to populate ParentID fields in the summaries.
+// Parent edges are loaded to populate ParentID fields in the summaries, and
+// ItemCount is filled in.
 func (r *TagRepository) GetAll(ctx context.Context, groupID uuid.UUID) ([]TagSummary, error) {
-	return mapTagsOut(r.db.Tag.Query().
+	tags, err := mapTagsOut(r.db.Tag.Query().
 		Where(tag.HasGroupWith(group.ID(groupID))).
 		Order(ent.Asc(tag.FieldName)).
 		WithGroup().
 		WithParent().
 		All(ctx),
 	)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := r.countItems(ctx, groupID, tags); err != nil {
+		return nil, err
+	}
+
+	return tags, nil
+}
+
+// countItems sets ItemCount on tags, which must be all the tags of the group.
+// An item counts once for each tag it has and for each ancestor of those tags,
+// matching what filtering by a tag returns. Archived items are left out.
+func (r *TagRepository) countItems(ctx context.Context, gid uuid.UUID, tags []TagSummary) error {
+	query := fmt.Sprintf(`
+		SELECT te.%s, e.id
+		FROM %s te
+		JOIN entities e ON e.id = te.%s
+		LEFT JOIN entity_types et ON et.id = e.entity_type_entities
+		WHERE e.group_entities = $1
+			AND e.archived = false
+			AND (et.id IS NULL OR et.is_location = false)
+	`, tag.EntitiesPrimaryKey[0], tag.EntitiesTable, tag.EntitiesPrimaryKey[1])
+
+	rows, err := r.db.Sql().QueryContext(ctx, query, gid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+
+	parents := make(map[uuid.UUID]uuid.UUID, len(tags))
+	for _, t := range tags {
+		parents[t.ID] = t.ParentID
+	}
+
+	items := make(map[uuid.UUID]map[uuid.UUID]struct{}, len(tags))
+	for rows.Next() {
+		var tagID, itemID uuid.UUID
+		if err := rows.Scan(&tagID, &itemID); err != nil {
+			return err
+		}
+
+		// Walk up the hierarchy. Stopping at a tag that already has the item
+		// also ends the walk if the parents ever form a cycle.
+		for id := tagID; id != uuid.Nil; id = parents[id] {
+			if _, ok := items[id][itemID]; ok {
+				break
+			}
+			if items[id] == nil {
+				items[id] = make(map[uuid.UUID]struct{})
+			}
+			items[id][itemID] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for i := range tags {
+		tags[i].ItemCount = len(items[tags[i].ID])
+	}
+	return nil
 }
 
 // GetDescendantTagIDs retrieves all descendant tag IDs for the given parent tag IDs.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useTreeState } from "./tree-state";
   import type { TreeItem } from "~~/lib/api/types/data-contracts";
+  import type { PreparedNode } from "~/lib/list-controls";
   import MdiChevronRight from "~icons/mdi/chevron-right";
   import MdiMapMarker from "~icons/mdi/map-marker";
   import MdiPackageVariant from "~icons/mdi/package-variant";
@@ -8,11 +9,13 @@
 
   type Props = {
     treeId: string;
-    item: TreeItem;
+    item: PreparedNode<TreeItem>;
     showItems?: boolean;
+    counts?: Map<string, number>;
   };
   const props = withDefaults(defineProps<Props>(), {
     showItems: true,
+    counts: undefined,
   });
 
   const link = computed(() => {
@@ -20,8 +23,6 @@
   });
 
   const state = useTreeState(props.treeId);
-
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   const filteredChildren = computed(() => {
     const children = props.item.children ?? [];
@@ -33,18 +34,17 @@
     return children.filter(child => child.type === "location");
   });
 
-  const sortedChildren = computed(() => {
-    return [...filteredChildren.value].sort((a, b) => collator.compare(a.name, b.name));
-  });
-
   const hasChildren = computed(() => filteredChildren.value.length > 0);
 
   const openRef = computed({
     get() {
-      return state.value[nodeHash.value] ?? false;
+      return props.item.open || (state.value[nodeHash.value] ?? false);
     },
     set(value: boolean) {
-      state.value[nodeHash.value] = value;
+      // A search holds the way to its matches open.
+      if (!props.item.open) {
+        state.value[nodeHash.value] = value;
+      }
     },
   });
 
@@ -57,6 +57,7 @@
 <template>
   <div>
     <div
+      :data-rail-item="item.id"
       class="flex items-center gap-1 rounded p-1"
       :class="{
         'cursor-pointer hover:bg-accent hover:text-accent-foreground': hasChildren,
@@ -81,14 +82,18 @@
       <MdiMapMarker v-if="item.type === 'location'" class="size-4" />
       <MdiPackageVariant v-else class="size-4" />
       <NuxtLink class="text-lg hover:underline" :to="link" @click.stop>{{ item.name }} </NuxtLink>
+      <span v-if="item.type === 'location' && counts" class="ml-1 text-sm text-muted-foreground">
+        {{ counts.get(item.id) ?? 0 }}
+      </span>
     </div>
     <div v-if="openRef" class="ml-4">
       <LocationTreeNode
-        v-for="child in sortedChildren"
+        v-for="child in filteredChildren"
         :key="child.id"
         :item="child"
         :tree-id="treeId"
         :show-items="showItems"
+        :counts="counts"
       />
     </div>
   </div>
