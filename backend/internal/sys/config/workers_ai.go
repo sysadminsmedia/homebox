@@ -11,8 +11,8 @@ const (
 	WorkersAIProvider       = "cloudflare"
 	WorkersAIGroundingModel = "@cf/moondream/moondream3.1-9B-A2B"
 	WorkersAIImageModel     = "@cf/google/embeddinggemma-2"
-	WorkersAIRerankModel    = "@cf/baai/bge-reranker-base-v2"
-	workersAIRerankLegacy   = "@cf/baai/bge-reranker-base"
+	WorkersAIRerankModel    = "@cf/baai/bge-reranker-base"
+	workersAIRerankV2       = "@cf/baai/bge-reranker-base-v2"
 )
 
 var workersAIAccountPattern = regexp.MustCompile(`^[a-fA-F0-9]{32}$`)
@@ -46,7 +46,7 @@ func (c EmbeddingConf) WorkersAIEndpoint(model string) (endpoint, key string, er
 		return "", "", errors.New("workers AI requires a valid 32-character account ID and API token")
 	}
 	switch model {
-	case WorkersAIGroundingModel, WorkersAIImageModel, WorkersAIRerankModel, workersAIRerankLegacy:
+	case WorkersAIGroundingModel, WorkersAIImageModel, WorkersAIRerankModel, workersAIRerankV2:
 		return fmt.Sprintf("https://api.cloudflare.com/client/v4/accounts/%s/ai/run/%s", account, model), key, nil
 	default:
 		return "", "", errors.New("unsupported native Workers AI model")
@@ -106,7 +106,7 @@ func (c EmbeddingConf) validateWorkersAIRerank() error {
 	}
 	model := c.WorkersAIRerankerModel()
 	if c.RobustRerankProvider != WorkersAIProvider || !c.RobustSearch() || !c.RobustRerankAllowRemote || c.RobustRerankEndpoint != "" ||
-		(model != WorkersAIRerankModel && model != workersAIRerankLegacy) {
+		(model != WorkersAIRerankModel && model != workersAIRerankV2) {
 		return errors.New("workers AI reranker requires current experimental mode, remote consent, BGE reranker, and no custom endpoint")
 	}
 	_, _, err := c.WorkersAIEndpoint(model)
