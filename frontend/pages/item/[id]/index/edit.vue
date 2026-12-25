@@ -40,6 +40,19 @@
   import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import { useEntityTypeStore } from "~/stores/entityTypes";
+  import MdiBarcodeScan from "~icons/mdi/barcode-scan";
+  import { dataURLtoFile } from "~/components/Form/photo-uploader";
+  import {
+    fieldValue,
+    hasAddedDuplicate,
+    normalizeProductBarcodeFields,
+    PRODUCT_BARCODE_FIELD,
+    reconcileSavedBarcode,
+    snapshotProductBarcode,
+    upsertTextField,
+    type ProductBarcode,
+  } from "~~/lib/product-barcode";
+  import { applyDiff, type DiffRow } from "~~/lib/product-merge";
   import { itemWrites } from "~~/lib/serial-queue";
   import BoxCodeInput from "~/components/Box/CodeInput.vue";
 
@@ -58,6 +71,10 @@
   const entityTypeStore = useEntityTypeStore();
 
   const itemId = computed<string>(() => route.params.id as string);
+
+  // The stored barcode as last loaded or saved, and the last one a lookup put in.
+  let savedBarcode = snapshotProductBarcode([]);
+  let appliedBarcode: ProductBarcode | null = null;
 
   const tagStore = useTagStore();
   const tags = computed(() => tagStore.tags);
@@ -94,6 +111,7 @@
     // locationId is only set when the item has its own location, so it tells us
     // whether to keep sending it back or let the item follow its parent (#1688).
     locationExplicit.value = !!data.locationId;
+    savedBarcode = snapshotProductBarcode(data.fields);
 
     uploadSeqAtFetch.set(data, uploadSeq);
     return data;
@@ -150,6 +168,27 @@
 
   const saving = ref(false);
 
+  /** The fields to send, or null when the product barcode was changed to an invalid one. */
+  function fieldsToSave() {
+    const fields = normalizeProductBarcodeFields(item.value.fields, savedBarcode, appliedBarcode);
+    if (!fields) {
+      toast.error(
+        hasAddedDuplicate(item.value.fields, savedBarcode)
+          ? t("components.item.product_lookup.duplicate_field")
+          : t("components.item.product_import.error_invalid_barcode")
+      );
+      return null;
+    }
+    return { fields, entered: snapshotProductBarcode(item.value.fields), applied: appliedBarcode };
+  }
+
+  function fieldsSaved(sent: NonNullable<ReturnType<typeof fieldsToSave>>, stored: EntityOut["fields"]) {
+    // The form may have been edited while the save was on its way.
+    item.value.fields = reconcileSavedBarcode(item.value.fields, sent.entered, stored);
+    savedBarcode = snapshotProductBarcode(stored);
+    if (appliedBarcode === sent.applied) appliedBarcode = null;
+  }
+
   const saveItem = (redirect: boolean) => boxCode.serially(() => putItem(redirect));
 
   async function putItem(redirect: boolean) {
@@ -157,6 +196,8 @@
       toast.error(t("items.toast.failed_save_no_location"));
       return;
     }
+    const barcode = fieldsToSave();
+    if (!barcode) return;
 
     saving.value = true;
     const isConvertingToLocation = item.value.entityType?.isLocation;
@@ -203,7 +244,7 @@
       entityTypeId: item.value.entityType!.id,
     };
 
-    const fields = boxCode.fields(item.value.fields);
+    const fields = boxCode.fields(barcode.fields);
     if (!fields) {
       saving.value = false;
       return;
@@ -219,6 +260,7 @@
       toast.error(t("items.toast.failed_save"));
       return;
     }
+    fieldsSaved(barcode, response.data.fields);
 
     toast.success(t("items.toast.item_saved"));
     if (isConvertingToLocation) {
@@ -539,6 +581,58 @@
     item.value.attachments = item.value.attachments.filter(a => a.id !== attachmentId);
   }
 
+  // - Product barcode
+  const productBarcode = computed({
+    get: () => fieldValue(item.value?.fields ?? [], PRODUCT_BARCODE_FIELD),
+    set: value => (item.value.fields = upsertTextField(item.value.fields, PRODUCT_BARCODE_FIELD, value)),
+  });
+
+  function lookupBarcode() {
+    // A result that arrives after moving to another item is dropped.
+    const id = item.value.id;
+    openDialog(DialogID.ProductImport, {
+      params: {
+        input: productBarcode.value,
+        edit: {
+          current: {
+            name: item.value.name,
+            description: item.value.description,
+            manufacturer: item.value.manufacturer,
+            modelNumber: item.value.modelNumber,
+            barcode: productBarcode.value,
+            fields: item.value.fields,
+          },
+          onApply: result => {
+            if (item.value?.id === id) void applyLookup(result);
+          },
+        },
+      },
+    });
+  }
+
+  async function applyLookup(result: { rows: DiffRow[]; barcode: ProductBarcode; image?: string }) {
+    item.value = applyDiff(item.value, result.rows, result.barcode);
+    if (result.rows.some(r => r.kind === "barcode" && r.selected)) appliedBarcode = result.barcode;
+    if (result.rows.some(r => r.selected)) toast.info(t("items.edit.lookup_applied"));
+    if (!result.image) return;
+
+    // Added directly: uploadAttachment would also save the unreviewed form.
+    const hasPhoto = item.value.attachments.some(a => a.type === "photo");
+    const { data, error } = await api.items.attachments.add(
+      item.value.id,
+      dataURLtoFile(result.image, "product_view.jpg"),
+      "product_view.jpg",
+      AttachmentTypes.Photo,
+      !hasPhoto
+    );
+    if (error) {
+      toast.error(t("items.toast.failed_upload_attachment"));
+      return;
+    }
+    item.value.attachments = data.attachments;
+    toast.success(t("items.toast.attachment_uploaded"));
+  }
+
   const editState = reactive({
     loading: false,
 
@@ -602,7 +696,9 @@
     } as unknown as EntityFieldData);
   }
 
-  const { query, results, isLoading, triggerSearch } = useItemSearch(api, { immediate: false });
+  const { query, results, isLoading, triggerSearch } = useItemSearch(api, {
+    immediate: false,
+  });
   const parent = ref();
   // Resolved location shown in the "Location" selector. Kept separate from
   // `parent` (the "Parent Item" selector): when a parent item is chosen it
@@ -661,7 +757,11 @@
         const previousId = location.value?.id;
         location.value = parentLocation;
         if (previousId && parentLocation && previousId !== parentLocation.id) {
-          toast.info(t("items.toast.location_follows_parent", { location: parentLocation.name }));
+          toast.info(
+            t("items.toast.location_follows_parent", {
+              location: parentLocation.name,
+            })
+          );
         }
       }
     }
@@ -681,6 +781,9 @@
       return;
     }
 
+    const barcode = fieldsToSave();
+    if (!barcode) return;
+
     const payload: EntityUpdate = {
       ...item.value,
       parentId: parent.value?.id || location.value?.id || null,
@@ -690,16 +793,19 @@
       syncChildEntityLocations: item.value.syncChildEntityLocations,
     };
 
-    const fields = boxCode.fields(item.value.fields);
-    if (!fields) return;
+    const fields = boxCode.fields(barcode.fields);
+    if (!fields) {
+      return;
+    }
     payload.fields = fields;
 
-    const { error } = await api.items.update(itemId.value, payload);
+    const { data: stored, error } = await api.items.update(itemId.value, payload);
 
     if (error) {
       toast.error(t("items.toast.failed_save"));
       return;
     }
+    fieldsSaved(barcode, stored.fields);
 
     if (!item.value.syncChildEntityLocations) {
       toast.success(t("items.toast.child_items_location_no_longer_synced"));
@@ -727,7 +833,9 @@
 
         <FormTextField v-model="editState.title" :label="$t('items.edit.edit_attachment_dialog.attachment_title')" />
         <div>
-          <Label for="attachment-type"> {{ $t("items.edit.edit_attachment_dialog.attachment_type") }} </Label>
+          <Label for="attachment-type">
+            {{ $t("items.edit.edit_attachment_dialog.attachment_type") }}
+          </Label>
           <Select v-model:model-value="editState.type">
             <SelectTrigger id="attachment-type">
               <SelectValue :placeholder="$t('items.edit.edit_attachment_dialog.select_type')" />
@@ -828,6 +936,18 @@
           </div>
 
           <div class="border-t sm:p-0">
+            <div class="flex flex-col gap-2 border-b px-4 pb-4 pt-2 sm:px-6">
+              <FormTextField
+                v-model="productBarcode"
+                inputmode="numeric"
+                :label="$t('components.item.product_lookup.product_barcode')"
+                inline
+              />
+              <Button type="button" variant="outline" class="w-full sm:w-auto sm:self-end" @click="lookupBarcode">
+                <MdiBarcodeScan class="mr-2 size-5" aria-hidden="true" />
+                {{ $t("items.edit.lookup_barcode") }}
+              </Button>
+            </div>
             <div v-for="field in mainFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
               <div class="border-b px-4 pb-4 pt-2 sm:px-6">
                 <FormTextArea
@@ -913,7 +1033,9 @@
             </div>
           </div>
           <div class="mt-4 flex justify-end px-5 pb-4">
-            <Button size="sm" @click="addField"> {{ $t("global.add") }} </Button>
+            <Button size="sm" @click="addField">
+              {{ $t("global.add") }}
+            </Button>
           </div>
         </BaseCard>
 
@@ -924,16 +1046,30 @@
           @drop.prevent="handleAttachmentCardDrop"
         >
           <div class="px-4 py-5 sm:px-6">
-            <h3 class="text-lg font-medium leading-6">{{ $t("items.attachments") }}</h3>
-            <p class="text-xs">{{ $t("items.changes_persisted_immediately") }}</p>
+            <h3 class="text-lg font-medium leading-6">
+              {{ $t("items.attachments") }}
+            </h3>
+            <p class="text-xs">
+              {{ $t("items.changes_persisted_immediately") }}
+            </p>
           </div>
           <div class="border-t p-4">
             <div v-if="attDropZoneActive" class="grid grid-cols-4 gap-4">
-              <DropZone data-link-type="photo" @drop="dropPhoto"> {{ $t("items.photos") }} </DropZone>
-              <DropZone data-link-type="warranty" @drop="dropWarranty"> {{ $t("items.warranty") }} </DropZone>
-              <DropZone data-link-type="manual" @drop="dropManual"> {{ $t("items.manuals") }} </DropZone>
-              <DropZone data-link-type="attachment" @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
-              <DropZone data-link-type="receipt" @drop="dropReceipt"> {{ $t("items.receipts") }} </DropZone>
+              <DropZone data-link-type="photo" @drop="dropPhoto">
+                {{ $t("items.photos") }}
+              </DropZone>
+              <DropZone data-link-type="warranty" @drop="dropWarranty">
+                {{ $t("items.warranty") }}
+              </DropZone>
+              <DropZone data-link-type="manual" @drop="dropManual">
+                {{ $t("items.manuals") }}
+              </DropZone>
+              <DropZone data-link-type="attachment" @drop="dropAttachment">
+                {{ $t("items.attachments") }}
+              </DropZone>
+              <DropZone data-link-type="receipt" @drop="dropReceipt">
+                {{ $t("items.receipts") }}
+              </DropZone>
             </div>
             <!-- v-show: dragging over the card must not destroy the chosen category -->
             <div v-show="!attDropZoneActive" class="flex flex-col items-center gap-2">
@@ -965,7 +1101,11 @@
                         :aria-label="$t('items.edit.view_pdf')"
                         @click="
                           openDialog(DialogID.ItemPdf, {
-                            params: { itemId: item.id, attachmentId: attachment.id, title: attachment.title },
+                            params: {
+                              itemId: item.id,
+                              attachmentId: attachment.id,
+                              title: attachment.title,
+                            },
                             onClose: result => {
                               if (result?.action === 'delete') {
                                 item.attachments = item.attachments.filter(a => a.id !== result.id);
@@ -1077,7 +1217,9 @@
 
         <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
-            <h3 class="text-lg font-medium leading-6">{{ $t("items.purchase_details") }}</h3>
+            <h3 class="text-lg font-medium leading-6">
+              {{ $t("items.purchase_details") }}
+            </h3>
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in purchaseFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
@@ -1126,7 +1268,9 @@
 
         <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
-            <h3 class="text-lg font-medium leading-6">{{ $t("items.estimated_market_value_details") }}</h3>
+            <h3 class="text-lg font-medium leading-6">
+              {{ $t("items.estimated_market_value_details") }}
+            </h3>
           </div>
           <div class="border-t sm:p-0">
             <div class="grid grid-cols-1 sm:divide-y">
@@ -1186,7 +1330,9 @@
 
         <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
-            <h3 class="text-lg font-medium leading-6">{{ $t("items.warranty_details") }}</h3>
+            <h3 class="text-lg font-medium leading-6">
+              {{ $t("items.warranty_details") }}
+            </h3>
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in warrantyFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
@@ -1238,7 +1384,9 @@
 
         <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
-            <h3 class="text-lg font-medium leading-6">{{ $t("items.sold_details") }}</h3>
+            <h3 class="text-lg font-medium leading-6">
+              {{ $t("items.sold_details") }}
+            </h3>
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in soldFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">

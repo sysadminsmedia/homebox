@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +19,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
+
+const upcHost = "api.upcitemdb.com"
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -33,7 +38,7 @@ func TestBarcodeSearchReturnsAvailableProviderResults(t *testing.T) {
 
 		status := http.StatusNotFound
 		body := ""
-		if r.URL.Host == "api.upcitemdb.com" {
+		if r.URL.Host == upcHost {
 			status = http.StatusOK
 			body = `{"code":"OK","items":[{"ean":"1234567890123","title":"Available product"}]}`
 		}
@@ -649,5 +654,149 @@ func TestEnrichBarcodeImagesSharesDeadlineAndKeepsProductMetadata(t *testing.T) 
 	}
 	if products[2].Barcode != "remaining" || products[2].ImageURL == "" {
 		t.Fatal("expected product metadata to survive cancellation")
+	}
+}
+
+// runProductSearch drives the handler against stubbed providers and returns the
+// response plus the hosts that were contacted.
+func runProductSearch(
+	t *testing.T,
+	conf config.BarcodeAPIConf,
+	target string,
+	respond func(host string) (int, string),
+) (*httptest.ResponseRecorder, []string) {
+	t.Helper()
+
+	var mu sync.Mutex
+	hosts := []string{}
+	originalClient, originalImageClient := barcodeHTTPClient, barcodeImageHTTPClient
+	barcodeHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		hosts = append(hosts, r.URL.Host)
+		mu.Unlock()
+		status, body := respond(r.URL.Host)
+		return &http.Response{
+			StatusCode: status,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    r,
+		}, nil
+	})}
+	barcodeImageHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		hosts = append(hosts, r.URL.Host)
+		mu.Unlock()
+		return nil, errors.New("image host unreachable")
+	})}
+	t.Cleanup(func() { barcodeHTTPClient, barcodeImageHTTPClient = originalClient, originalImageClient })
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, target, nil)
+	if err := (&V1Controller{}).HandleProductSearchFromBarcode(conf)(recorder, request); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	slices.Sort(hosts)
+	return recorder, hosts
+}
+
+func stubProductResponses(host string) (int, string) {
+	switch host {
+	case upcHost:
+		return http.StatusOK, `{"items":[{"title":"UPC product","images":["https://images.example.com/a.jpg"]}]}`
+	case "world.openfoodfacts.org":
+		return http.StatusOK, `{"status":1,"product":{"product_name":"Food product"}}`
+	}
+	return http.StatusNotFound, ""
+}
+
+func TestBarcodeSearchProviderSelection(t *testing.T) {
+	const base = "/?productEAN=036000291452"
+	allHosts := []string{
+		upcHost, "images.example.com", "world.openbeautyfacts.org",
+		"world.openfoodfacts.org", "world.openproductsfacts.org",
+	}
+
+	cases := []struct {
+		name   string
+		query  string
+		hosts  []string
+		names  []string
+		status string
+	}{
+		{name: "absent parameters keep every provider", hosts: allHosts, names: []string{"UPC product", "Food product"}},
+		{
+			name:  "selection and order",
+			query: "&providers=openfoodfacts.org,upcitemdb.com,openfoodfacts.org&includeImages=false",
+			hosts: []string{upcHost, "world.openfoodfacts.org"},
+			names: []string{"Food product", "UPC product"},
+		},
+		{name: "empty list contacts nobody", query: "&providers=", hosts: []string{}},
+		{name: "unknown names contact nobody", query: "&providers=example.com", hosts: []string{}},
+		{
+			name:   "a token provider without a token is reported",
+			query:  "&providers=discogs.com",
+			hosts:  []string{},
+			status: "not-configured",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder, hosts := runProductSearch(t, config.BarcodeAPIConf{}, base+tc.query, stubProductResponses)
+			if !slices.Equal(hosts, tc.hosts) {
+				t.Fatalf("hosts = %v, want %v", hosts, tc.hosts)
+			}
+			if got := recorder.Header().Get(productLookupStatusHeader); got != tc.status {
+				t.Fatalf("status header = %q, want %q", got, tc.status)
+			}
+			if len(tc.names) == 0 {
+				if recorder.Code != http.StatusNoContent {
+					t.Fatalf("status = %d, want 204", recorder.Code)
+				}
+				return
+			}
+			var products []repo.BarcodeProduct
+			if err := json.Unmarshal(recorder.Body.Bytes(), &products); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			names := make([]string, len(products))
+			for i, p := range products {
+				names[i] = p.Item.Name
+			}
+			if !slices.Equal(names, tc.names) {
+				t.Fatalf("names = %v, want %v", names, tc.names)
+			}
+		})
+	}
+}
+
+func TestBarcodeSearchReportsProviderFailures(t *testing.T) {
+	recorder, _ := runProductSearch(t, config.BarcodeAPIConf{}, "/?productEAN=036000291452",
+		func(host string) (int, string) {
+			switch host {
+			case upcHost:
+				return http.StatusTooManyRequests, ""
+			case "world.openfoodfacts.org":
+				return http.StatusInternalServerError, "secret upstream detail"
+			case "world.openbeautyfacts.org":
+				return http.StatusGatewayTimeout, ""
+			}
+			return http.StatusNotFound, ""
+		})
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", recorder.Code)
+	}
+	want := "rate-limited,timeout,unavailable"
+	if got := recorder.Header().Get(productLookupStatusHeader); got != want {
+		t.Fatalf("status header = %q, want %q", got, want)
+	}
+}
+
+func TestClassifyLookupError(t *testing.T) {
+	if got := classifyLookupError(&providerStatusError{provider: "x", status: http.StatusNotFound}); got != "" {
+		t.Fatalf("404 = %q, want no failure", got)
+	}
+	if got := classifyLookupError(fmt.Errorf("get: %w", context.DeadlineExceeded)); got != lookupTimeout {
+		t.Fatalf("deadline = %q, want timeout", got)
 	}
 }

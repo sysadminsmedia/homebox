@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -37,6 +38,50 @@ const (
 	discogsEntityStringMaxBytes = 255
 	discogsTextValueMaxBytes    = 500
 )
+
+// productLookupStatusHeader carries coarse failure codes for the providers that
+// could not answer, so a client can tell "no such product" from "lookup
+// incomplete". It never names a provider or repeats an upstream error.
+const productLookupStatusHeader = "X-Product-Lookup-Status"
+
+const (
+	lookupRateLimited   = "rate-limited"
+	lookupTimeout       = "timeout"
+	lookupUnavailable   = "unavailable"
+	lookupNotConfigured = "not-configured"
+)
+
+// providerStatusError is a provider's non-success HTTP status.
+type providerStatusError struct {
+	provider string
+	status   int
+}
+
+func (e *providerStatusError) Error() string {
+	return fmt.Sprintf("%s API returned status code: %d", e.provider, e.status)
+}
+
+// classifyLookupError returns the status code to report for a provider error,
+// or "" when the error only means the provider does not know the product.
+func classifyLookupError(err error) string {
+	var statusErr *providerStatusError
+	if errors.As(err, &statusErr) {
+		switch statusErr.status {
+		case http.StatusNotFound:
+			return ""
+		case http.StatusTooManyRequests:
+			return lookupRateLimited
+		case http.StatusRequestTimeout, http.StatusGatewayTimeout:
+			return lookupTimeout
+		}
+		return lookupUnavailable
+	}
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
+		return lookupTimeout
+	}
+	return lookupUnavailable
+}
 
 // barcodeHTTPClient is shared by every barcode lookup so outbound requests reuse a
 // single connection pool instead of allocating a client per call.
@@ -307,7 +352,7 @@ func lookupUPCItemDB(iEan string) ([]repo.BarcodeProduct, error) {
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API returned status code: %d", resp.StatusCode)
+		return nil, &providerStatusError{provider: "upcitemdb", status: resp.StatusCode}
 	}
 
 	var result UPCITEMDBResponse
@@ -362,7 +407,7 @@ func lookupBarcodespider(tokenAPI string, iEan string) ([]repo.BarcodeProduct, e
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("barcodespider API returned status code: %d", resp.StatusCode)
+		return nil, &providerStatusError{provider: "barcodespider", status: resp.StatusCode}
 	}
 
 	var result BARCODESPIDER_COMResponse
@@ -403,7 +448,7 @@ func lookupDiscogs(ctx context.Context, tokenAPI string, iEan string) ([]repo.Ba
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("discogs API returned status code: %d", resp.StatusCode)
+		return nil, &providerStatusError{provider: "discogs", status: resp.StatusCode}
 	}
 
 	var result DiscogsSearchResponse
@@ -728,7 +773,7 @@ func lookupOpenFacts(contact string, source openFactsSource, iEan string) ([]rep
 		return nil, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s API returned status code: %d", source.Name, resp.StatusCode)
+		return nil, &providerStatusError{provider: source.Name, status: resp.StatusCode}
 	}
 
 	var result OpenFactsResponse
@@ -831,19 +876,49 @@ func enrichBarcodeImages(ctx context.Context, products []repo.BarcodeProduct) {
 	}
 }
 
+// parseProviderList splits the providers parameter, dropping blanks and repeats.
+func parseProviderList(raw string) []string {
+	names := []string{}
+	for _, name := range strings.Split(raw, ",") {
+		name = strings.TrimSpace(name)
+		if name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// selectLookups returns the lookups named in requested, in that order.
+func selectLookups[T any](lookups []T, requested []string, name func(T) string) []T {
+	selected := make([]T, 0, len(requested))
+	for _, want := range requested {
+		if i := slices.IndexFunc(lookups, func(l T) bool { return name(l) == want }); i >= 0 {
+			selected = append(selected, lookups[i])
+		}
+	}
+	return selected
+}
+
 // HandleProductSearchFromBarcode godoc
 //
 //	@Summary	Search EAN from Barcode
 //	@Tags		Items
 //	@Produce	json
-//	@Param		data	query		string	false	"barcode to be searched"
-//	@Success	200		{object}	[]repo.BarcodeProduct
+//	@Param		productEAN		query		string	true	"barcode to be searched"
+//	@Param		providers		query		string	false	"comma-separated ordered subset of providers to query; omit for all configured providers"
+//	@Param		includeImages	query		string	false	"set to false to skip downloading product images"
+//	@Success	200				{object}	[]repo.BarcodeProduct
 //	@Router		/v1/products/search-from-barcode [GET]
 //	@Security	Bearer
 func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIConf) errchain.HandlerFunc {
 	type query struct {
 		// 80 characters is the longest non-2D barcode length (GS1-128)
 		EAN string `schema:"productEAN" validate:"required,max=80"`
+		// Providers is a comma-separated, ordered subset of provider names. When
+		// the parameter is absent every configured provider is queried.
+		Providers string `schema:"providers" validate:"max=500"`
+		// IncludeImages set to "false" skips downloading product images.
+		IncludeImages string `schema:"includeImages"`
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) error {
@@ -896,7 +971,22 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 			})
 		}
 
+		failures := []string{}
+		if r.URL.Query().Has("providers") {
+			requested := parseProviderList(q.Providers)
+			if slices.ContainsFunc(requested, func(name string) bool {
+				return (name == "barcodespider.com" && conf.TokenBarcodespider == "") ||
+					(name == "discogs.com" && conf.TokenDiscogs == "")
+			}) {
+				failures = append(failures, lookupNotConfigured)
+			}
+			// Only ever narrow to what was asked for: an empty or unknown list
+			// contacts nobody rather than falling back to every provider.
+			lookups = selectLookups(lookups, requested, func(l lookup) string { return l.name })
+		}
+
 		results := make([][]repo.BarcodeProduct, len(lookups))
+		errs := make([]error, len(lookups))
 		var wg sync.WaitGroup
 		for i, lookup := range lookups {
 			wg.Add(1)
@@ -905,6 +995,7 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 				ps, err := lookup.run()
 				if err != nil {
 					log.Error().Msg("Can not retrieve product from " + lookup.name + ": " + err.Error())
+					errs[i] = err
 				}
 				results[i] = ps
 			}()
@@ -916,7 +1007,21 @@ func (ctrl *V1Controller) HandleProductSearchFromBarcode(conf config.BarcodeAPIC
 			products = append(products, result...)
 		}
 
-		enrichBarcodeImages(r.Context(), products)
+		if q.IncludeImages != "false" {
+			enrichBarcodeImages(r.Context(), products)
+		}
+
+		for _, err := range errs {
+			if err != nil {
+				if code := classifyLookupError(err); code != "" {
+					failures = append(failures, code)
+				}
+			}
+		}
+		if len(failures) != 0 {
+			slices.Sort(failures)
+			w.Header().Set(productLookupStatusHeader, strings.Join(slices.Compact(failures), ","))
+		}
 
 		if len(products) != 0 {
 			return server.JSON(w, http.StatusOK, products)

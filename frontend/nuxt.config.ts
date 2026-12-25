@@ -84,7 +84,10 @@ export default defineNuxtConfig({
           // Diagnostics probes carry `_probe` and must see the network, never the cache.
           // Nor is the coverage report cached: the cache is keyed by URL alone, so it
           // would show one collection's totals under another.
-          urlPattern: /\/api\/v\d+(?!\d|\/coverage|[^#]*[?&]_probe=)/,
+          // Product lookups and the "do I already own this?" reads (`live=1`, stored
+          // barcodes) stay out too: a cached inventory would pass for a complete search.
+          urlPattern:
+            /\/api\/v\d+(?!\d|\/coverage|\/products\/|\/entities\/fields\/values\?field=Product|\/entities[^#]*[?&]live=1|[^#]*[?&]_probe=)/,
           handler: "NetworkFirst",
           method: "GET",
           options: {

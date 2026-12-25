@@ -22,6 +22,7 @@
     <TagCreateModal />
     <LabelTemplatePrintDialog />
     <ItemBarcodeModal />
+    <ItemProductFindModal />
     <AppQuickMenuModal :actions="quickMenuActions" />
     <AppScannerModal />
     <CollectionCreateModal />
@@ -331,6 +332,7 @@
   import TagCreateModal from "~/components/Tag/CreateModal.vue";
   import LabelTemplatePrintDialog from "~/components/LabelTemplate/PrintDialog.vue";
   import ItemBarcodeModal from "~/components/Item/BarcodeModal.vue";
+  import ItemProductFindModal from "~/components/Item/ProductFindModal.vue";
   import AppQuickMenuModal from "~/components/App/QuickMenuModal.vue";
   import AppScannerModal from "~/components/App/ScannerModal.vue";
   import AppLogo from "~/components/App/Logo.vue";

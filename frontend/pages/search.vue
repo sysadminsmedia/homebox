@@ -7,6 +7,9 @@
   import { useLocationStore } from "~~/stores/locations";
   import MdiLoading from "~icons/mdi/loading";
   import MdiMagnify from "~icons/mdi/magnify";
+  import MdiBarcodeScan from "~icons/mdi/barcode-scan";
+  import { useDialog } from "~/components/ui/dialog-provider";
+  import { DialogID } from "~/components/ui/dialog-provider/utils";
   import MdiDelete from "~icons/mdi/delete";
   import { Button } from "@/components/ui/button";
   import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -21,6 +24,7 @@
   import type { ItemsQuery } from "~~/lib/api/classes/items";
 
   const { t } = useI18n();
+  const { openDialog } = useDialog();
 
   definePageMeta({
     middleware: ["auth"],
@@ -633,6 +637,10 @@
           <MdiMagnify v-else />
           {{ $t("global.search") }}
         </Button>
+        <Button variant="outline" class="mb-auto h-12 w-full md:w-auto" @click="openDialog(DialogID.ProductFind)">
+          <MdiBarcodeScan class="mr-2" />
+          {{ $t("components.item.product_find.open") }}
+        </Button>
       </div>
 
       <div class="flex w-full flex-wrap gap-2 py-2 md:flex-nowrap">
@@ -647,7 +655,9 @@
             <Label class="flex cursor-pointer items-center">
               <Switch v-model="includeArchived" class="ml-auto" />
               <div class="grow" />
-              <span class="text-right"> {{ $t("items.include_archive") }} </span>
+              <span class="text-right">
+                {{ $t("items.include_archive") }}
+              </span>
             </Label>
             <Label class="flex cursor-pointer items-center">
               <Switch v-model="fieldSelector" class="ml-auto" />
@@ -667,12 +677,16 @@
             <Label class="flex cursor-pointer items-center">
               <Switch v-model="onlyWithoutPhoto" class="ml-auto" />
               <div class="grow" />
-              <span class="text-right"> {{ $t("items.only_without_photo") }} </span>
+              <span class="text-right">
+                {{ $t("items.only_without_photo") }}
+              </span>
             </Label>
             <Label class="flex cursor-pointer items-center">
               <Switch v-model="onlyWithPhoto" class="ml-auto" />
               <div class="grow" />
-              <span class="text-right"> {{ $t("items.only_with_photo") }} </span>
+              <span class="text-right">
+                {{ $t("items.only_with_photo") }}
+              </span>
             </Label>
             <Label class="flex cursor-pointer flex-col gap-2">
               <span class="text-right">
@@ -684,17 +698,37 @@
                   <SelectValue :placeholder="$t('items.order_by')" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="relevance"> {{ $t("items.relevance") }} </SelectItem>
+                  <SelectItem value="relevance">
+                    {{ $t("items.relevance") }}
+                  </SelectItem>
                   <SelectItem value="name"> {{ $t("items.name") }} </SelectItem>
-                  <SelectItem value="createdAt"> {{ $t("items.created_at") }} </SelectItem>
-                  <SelectItem value="updatedAt"> {{ $t("items.updated_at") }} </SelectItem>
-                  <SelectItem value="assetId"> {{ $t("items.asset_id") }} </SelectItem>
-                  <SelectItem value="purchasePrice"> {{ $t("items.purchase_price") }} </SelectItem>
-                  <SelectItem value="estimatedMarketValue"> {{ $t("items.estimated_market_value") }} </SelectItem>
-                  <SelectItem value="location"> {{ $t("items.location") }} </SelectItem>
-                  <SelectItem value="quantity"> {{ $t("items.quantity") }} </SelectItem>
-                  <SelectItem value="insured"> {{ $t("items.insured") }} </SelectItem>
-                  <SelectItem value="archived"> {{ $t("items.archived") }} </SelectItem>
+                  <SelectItem value="createdAt">
+                    {{ $t("items.created_at") }}
+                  </SelectItem>
+                  <SelectItem value="updatedAt">
+                    {{ $t("items.updated_at") }}
+                  </SelectItem>
+                  <SelectItem value="assetId">
+                    {{ $t("items.asset_id") }}
+                  </SelectItem>
+                  <SelectItem value="purchasePrice">
+                    {{ $t("items.purchase_price") }}
+                  </SelectItem>
+                  <SelectItem value="estimatedMarketValue">
+                    {{ $t("items.estimated_market_value") }}
+                  </SelectItem>
+                  <SelectItem value="location">
+                    {{ $t("items.location") }}
+                  </SelectItem>
+                  <SelectItem value="quantity">
+                    {{ $t("items.quantity") }}
+                  </SelectItem>
+                  <SelectItem value="insured">
+                    {{ $t("items.insured") }}
+                  </SelectItem>
+                  <SelectItem value="archived">
+                    {{ $t("items.archived") }}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </Label>
@@ -749,7 +783,9 @@
                 :placeholder="$t('items.saved_search_name')"
                 @keydown.enter="saveCurrentSearch"
               />
-              <Button class="h-10" @click="saveCurrentSearch"> {{ $t("global.save") }} </Button>
+              <Button class="h-10" @click="saveCurrentSearch">
+                {{ $t("global.save") }}
+              </Button>
             </div>
           </PopoverContent>
         </Popover>
@@ -786,7 +822,9 @@
                 <SelectValue :placeholder="$t('items.select_field')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="field in allFields" :key="field" :value="field"> {{ field }} </SelectItem>
+                <SelectItem v-for="field in allFields" :key="field" :value="field">
+                  {{ field }}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>

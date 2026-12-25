@@ -548,6 +548,17 @@ test.describe("scanner camera", () => {
     expect(state.maxLiveStreams).toBe(1);
   });
 
+  test("scanning for a new item's barcode never navigates away", async ({ page }) => {
+    const start = new URL(page.url()).pathname;
+    const target = `${new URL(page.url()).origin}/locations`;
+    await page.evaluate(modules => window.__hbCameraStub?.setQr(modules), qrModules(target));
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("dialog").locator('button[data-pos="start"]').click();
+    await expect(scannerDialog(page).getByRole("alert")).toContainText("Invalid barcode", { timeout: 20_000 });
+    expect(new URL(page.url()).pathname).toBe(start);
+  });
+
   test("a QR payload navigates and releases the camera", async ({ page }) => {
     // Use a route that doesn't redirect: /items forwards to /search, so polling for it only
     // passed when the poll happened to land before the redirect finished.

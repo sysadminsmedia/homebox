@@ -1924,6 +1924,13 @@ definitions:
           it is not resolved, which would cost an ancestor walk per row.
         x-nullable: true
         x-omitempty: true
+      manufacturer:
+        description: |-
+          Identifications, so clients can match a looked-up product against a
+          whole inventory without fetching every entity.
+        type: string
+      modelNumber:
+        type: string
       name:
         type: string
       parent:
@@ -5287,7 +5294,17 @@ paths:
       parameters:
       - description: barcode to be searched
         in: query
-        name: data
+        name: productEAN
+        required: true
+        type: string
+      - description: comma-separated ordered subset of providers to query; omit for
+          all configured providers
+        in: query
+        name: providers
+        type: string
+      - description: set to false to skip downloading product images
+        in: query
+        name: includeImages
         type: string
       produces:
       - application/json

@@ -8,6 +8,8 @@ import type {
   MaintenanceEntry,
   MaintenanceEntryWithDetails,
 } from "~~/lib/api/types/data-contracts";
+import type { ProductBarcode } from "~~/lib/product-barcode";
+import type { DiffCurrent, DiffRow } from "~~/lib/product-merge";
 import type { AttachmentTypes } from "~~/lib/api/types/non-generated";
 
 export enum DialogID {
@@ -36,6 +38,7 @@ export enum DialogID {
   ItemVideoUpload = "item-video-upload",
   ItemTableSettings = "item-table-settings",
   PrintLabelTemplate = "print-label-template",
+  ProductFind = "product-find",
   ProductImport = "product-import",
   QuickMenu = "quick-menu",
   Scanner = "scanner",
@@ -49,6 +52,15 @@ export enum DialogID {
   UpdateEntityType = "update-entity-type",
   WipeInventory = "wipe-inventory",
 }
+
+export type ProductEditRequest = {
+  current: DiffCurrent;
+  onApply: (result: {
+    rows: DiffRow[];
+    barcode: ProductBarcode;
+    image?: string;
+  }) => void;
+};
 
 /**
  * - Keys present without ? => params required
@@ -75,12 +87,44 @@ export type DialogParamsMap = {
   [DialogID.ItemPdf]: { itemId: string; attachmentId: string; title: string };
   [DialogID.ItemVideo]: { itemId: string; attachmentId: string; title: string };
   [DialogID.ItemVideoUpload]: { category: AttachmentTypes; form?: symbol };
-  [DialogID.CreateEntity]: { baseType: "item"; product?: BarcodeProduct; subItem?: true } | { baseType: "location" };
-  [DialogID.ProductImport]?: { barcode?: string };
+  [DialogID.CreateEntity]:
+    | {
+        baseType: "item";
+        product?: BarcodeProduct;
+        subItem?: true;
+        barcode?: ProductBarcode;
+        /** The user ticked "attach product image" for `product`. */
+        attachImage?: boolean;
+        /** The lookup started from the create form, whose contents must be kept. */
+        draft?: boolean;
+      }
+    | { baseType: "location" };
+  [DialogID.ProductImport]?: {
+    barcode?: ProductBarcode;
+    /** Text to prefill when there is no validated barcode. */
+    input?: string;
+    draft?: boolean;
+    /** Compare with an existing item instead of creating one. */
+    edit?: ProductEditRequest;
+  };
+  [DialogID.ProductFind]?: { barcode?: ProductBarcode };
+  [DialogID.Scanner]?: {
+    /** "inventory" searches for the scanned product; "select" only hands it back. */
+    purpose?: "inventory" | "select";
+    draft?: boolean;
+    onSelect?: (barcode: ProductBarcode) => void;
+  };
   [DialogID.EditMaintenance]:
     | { type: "create"; itemId: string | string[] }
-    | { type: "update"; maintenanceEntry: MaintenanceEntry | MaintenanceEntryWithDetails }
-    | { type: "duplicate"; maintenanceEntry: MaintenanceEntry | MaintenanceEntryWithDetails; itemId: string };
+    | {
+        type: "update";
+        maintenanceEntry: MaintenanceEntry | MaintenanceEntryWithDetails;
+      }
+    | {
+        type: "duplicate";
+        maintenanceEntry: MaintenanceEntry | MaintenanceEntryWithDetails;
+        itemId: string;
+      };
   [DialogID.ItemChangeDetails]: {
     items: EntitySummary[];
     changeLocation?: boolean;
@@ -109,7 +153,11 @@ export type DialogResultMap = {
   [DialogID.ItemPdf]?: { action: "delete"; id: string };
   [DialogID.EditMaintenance]?: boolean;
   [DialogID.ItemChangeDetails]?: boolean;
-  [DialogID.WipeInventory]?: { wipeTags: boolean; wipeLocations: boolean; wipeMaintenance: boolean };
+  [DialogID.WipeInventory]?: {
+    wipeTags: boolean;
+    wipeLocations: boolean;
+    wipeMaintenance: boolean;
+  };
   [DialogID.CreateGroupInvite]?: GroupInvitation;
 };
 
@@ -126,25 +174,32 @@ export type NoParamDialogIDs = Exclude<DialogID, SpecifiedDialogIDs>;
 export type RequiredDialogIDs = RequiredKeys<DialogParamsMap>;
 export type OptionalDialogIDs = OptionalKeys<DialogParamsMap>;
 
-type ParamsOf<T extends DialogID> = T extends SpecifiedDialogIDs ? DialogParamsMap[T] : never;
+type ParamsOf<T extends DialogID> = T extends SpecifiedDialogIDs
+  ? DialogParamsMap[T]
+  : never;
 
-type ResultOf<T extends DialogID> = T extends keyof DialogResultMap ? DialogResultMap[T] : void;
+type ResultOf<T extends DialogID> = T extends keyof DialogResultMap
+  ? DialogResultMap[T]
+  : void;
 
 type OpenDialog = {
   // Dialogs with no parameters
   <T extends NoParamDialogIDs>(
     dialogId: T,
-    options?: { onClose?: (result?: ResultOf<T>) => void; params?: never }
+    options?: { onClose?: (result?: ResultOf<T>) => void; params?: never },
   ): void;
   // Dialogs with required parameters
   <T extends RequiredDialogIDs>(
     dialogId: T,
-    options: { params: ParamsOf<T>; onClose?: (result?: ResultOf<T>) => void }
+    options: { params: ParamsOf<T>; onClose?: (result?: ResultOf<T>) => void },
   ): void;
   // Dialogs with optional parameters
   <T extends OptionalDialogIDs>(
     dialogId: T,
-    options?: { params?: ParamsOf<T>; onClose?: (result?: ResultOf<T>) => void }
+    options?: {
+      params?: ParamsOf<T>;
+      onClose?: (result?: ResultOf<T>) => void;
+    },
   ): void;
 };
 
@@ -154,14 +209,23 @@ type CloseDialog = {
   // Close a specific dialog that has a defined result type.
   <T extends keyof DialogResultMap>(dialogId: T, result?: ResultOf<T>): void;
   // Close a specific dialog that has NO defined result type.
-  <T extends Exclude<DialogID, keyof DialogResultMap>>(dialogId: T, result?: never): void;
+  <T extends Exclude<DialogID, keyof DialogResultMap>>(
+    dialogId: T,
+    result?: never,
+  ): void;
   <T extends DialogID>(dialogId: T): void;
 };
 
 type OpenCallback = {
   <T extends NoParamDialogIDs>(dialogId: T, cb: () => void): () => void;
-  <T extends RequiredDialogIDs>(dialogId: T, cb: (params: ParamsOf<T>) => void): () => void;
-  <T extends OptionalDialogIDs>(dialogId: T, cb: (params?: ParamsOf<T>) => void): () => void;
+  <T extends RequiredDialogIDs>(
+    dialogId: T,
+    cb: (params: ParamsOf<T>) => void,
+  ): () => void;
+  <T extends OptionalDialogIDs>(
+    dialogId: T,
+    cb: (params?: ParamsOf<T>) => void,
+  ): () => void;
 };
 
 export const [useDialog, provideDialogContext] = createContext<{
@@ -185,24 +249,33 @@ type HotkeyKey = {
   code: string;
 };
 
-export function useDialogHotkey<T extends NoParamDialogIDs | OptionalDialogIDs>(dialogId: T, key: HotkeyKey): void;
+export function useDialogHotkey<T extends NoParamDialogIDs | OptionalDialogIDs>(
+  dialogId: T,
+  key: HotkeyKey,
+): void;
 export function useDialogHotkey<T extends RequiredDialogIDs>(
   dialogId: T,
   key: HotkeyKey,
-  getParams: () => ParamsOf<T>
+  getParams: () => ParamsOf<T>,
 ): void;
-export function useDialogHotkey(dialogId: DialogID, key: HotkeyKey, getParams?: () => unknown) {
+export function useDialogHotkey(
+  dialogId: DialogID,
+  key: HotkeyKey,
+  getParams?: () => unknown,
+) {
   const { openDialog } = useDialog();
 
   const activeElement = useActiveElement();
 
   const notUsingInput = computed(
-    () => activeElement.value?.tagName !== "INPUT" && activeElement.value?.tagName !== "TEXTAREA"
+    () =>
+      activeElement.value?.tagName !== "INPUT" &&
+      activeElement.value?.tagName !== "TEXTAREA",
   );
 
   useMagicKeys({
     passive: false,
-    onEventFired: event => {
+    onEventFired: (event) => {
       if (
         notUsingInput.value &&
         event.type === "keydown" &&

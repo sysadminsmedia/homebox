@@ -1240,6 +1240,12 @@ export interface EntitySummary {
    * it is not resolved, which would cost an ancestor walk per row.
    */
   location?: EntitySummary | null;
+  /**
+   * Identifications, so clients can match a looked-up product against a
+   * whole inventory without fetching every entity.
+   */
+  manufacturer: string;
+  modelNumber: string;
   name: string;
   /** Edges */
   parent?: EntitySummary | null;

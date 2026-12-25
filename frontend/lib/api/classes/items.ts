@@ -34,6 +34,8 @@ export type ItemsQuery = {
   onlyWithPhoto?: boolean;
   q?: string;
   fields?: string[];
+  /** Ignored by the server; keeps the service worker from answering from its cache. */
+  live?: 1;
   isLocation?: boolean;
 };
 
@@ -162,6 +164,11 @@ export class ItemsApi extends BaseAPI {
 
   async get(id: string) {
     return this.http.get<EntityOut>({ url: route(`/entities/${id}`) });
+  }
+
+  /** `get` that is never answered from the service worker's cache. */
+  getLive(id: string) {
+    return this.http.get<EntityOut>({ url: route(`/entities/${id}`, { live: 1 }) });
   }
 
   delete(id: string) {

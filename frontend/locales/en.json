@@ -309,10 +309,12 @@
                     "some_photos_failed": "{count, plural, =0 {No photos to upload.} =1 {1 photo failed to upload.} other {Some photos failed to upload.}}",
                     "upload_failed": "Failed to upload photo: { photoName }",
                     "upload_success": "{count, plural, =0 {No photos uploaded.} =1 {Photo uploaded successfully.} other {All photos uploaded successfully.}}",
-                    "uploading_photos": "{count, plural, =0 {No photos to upload} =1 {Uploading 1 photo…} other {Uploading {count} photos…}}"
+                    "uploading_photos": "{count, plural, =0 {No photos to upload} =1 {Uploading 1 photo…} other {Uploading {count} photos…}}",
+                    "kept_barcode": "The barcode you entered was kept; the looked-up product has a different one."
                 },
                 "upload_photos": "Upload Photos",
-                "uploaded": "Uploaded Photo"
+                "uploaded": "Uploaded Photo",
+                "product_barcode": "Product barcode (optional)"
             },
             "selector": {
                 "placeholder": "Select a type…"
@@ -562,6 +564,51 @@
                     "table_settings": "Table Settings",
                     "view_item": "View Item"
                 }
+            },
+            "product_lookup": {
+                "duplicate_field": "An item can hold only one Product Barcode field and one raw value field.",
+                "apply": "Apply selected",
+                "attach_image": "Attach product image",
+                "attach_image_now": "Attach product image (uploads immediately)",
+                "choose": "Choose what to apply. Nothing is saved until you save the item.",
+                "compare": "Compare with item",
+                "consent": "Product lookups send the barcode from your server to outside product databases. Nothing is sent until you turn this on.",
+                "current": "Current",
+                "empty": "(empty)",
+                "enable": "Enable product lookups",
+                "images_off": "Product images are off. You can turn them on in your",
+                "incomplete": "The lookup was incomplete ({reasons}). Try again later.",
+                "new": "New",
+                "no_providers": "Every product database is turned off in your profile.",
+                "partial": "Some product databases did not answer ({reasons}).",
+                "problem": {
+                    "not-configured": "a database is not set up on this server",
+                    "rate-limited": "rate limit reached",
+                    "timeout": "timed out",
+                    "unavailable": "service unavailable"
+                },
+                "product_barcode": "Product barcode",
+                "same": "The item already has these values.",
+                "scan": "Scan",
+                "use_barcode_only": "Use barcode only"
+            },
+            "product_find": {
+                "check": "Check inventory",
+                "confidence": {
+                    "exact": "Exact",
+                    "likely": "Likely",
+                    "possible": "Possible"
+                },
+                "create": "Create new item from this barcode",
+                "external_disabled": "No item has this barcode. Turn on product lookups to also search by product name.",
+                "local_error": "Your inventory could not be searched completely. Check your connection and try again.",
+                "location": "Location",
+                "none": "No matching item found.",
+                "open": "Product UPC",
+                "searching_local": "Searching your inventory…",
+                "searching_providers": "Looking the product up…",
+                "title": "Do I already own this?",
+                "unknown_location": "Unknown"
             }
         },
         "location": {
@@ -1188,7 +1235,10 @@
         "value": "Value",
         "version": "Version: { version }",
         "welcome": "Welcome, { username }",
-        "yes": "Yes"
+        "yes": "Yes",
+        "default": "Default",
+        "remove": "Remove",
+        "back": "Back"
     },
     "home": {
         "quick_statistics": "Quick Statistics",
@@ -1369,6 +1419,8 @@
             "open_link": "Open link in a new tab",
             "view_image": "View Image",
             "view_pdf": "View PDF",
+            "lookup_barcode": "Scan / Lookup Product Barcode",
+            "lookup_applied": "Applied. Save the item to keep the changes.",
             "view_video": "View video"
         },
         "edit_details": "Edit Details",
@@ -1931,7 +1983,17 @@
         "update_language": "Update Language",
         "url": "URL",
         "user_profile": "User Profile",
-        "user_profile_sub": "Invite users, and manage your account."
+        "user_profile_sub": "Invite users, and manage your account.",
+        "product_lookup": {
+            "external": "Look products up in outside databases",
+            "images": "Download product images",
+            "move_down": "Move {provider} down",
+            "move_up": "Move {provider} up",
+            "providers": "Product databases",
+            "providers_sub": "Results are listed in this order. Barcodespider and Discogs also need a token on the server.",
+            "sub": "Kept for your account on this device.",
+            "title": "Product lookup"
+        }
     },
     "reports": {
         "label_generator": {
@@ -1968,7 +2030,8 @@
         "title": "Scanner",
         "torch_off": "Turn flashlight off",
         "torch_on": "Turn flashlight on",
-        "unsupported": "Media Stream API is not supported without HTTPS"
+        "unsupported": "Media Stream API is not supported without HTTPS",
+        "barcode_find_owned": "Do I already own this?"
     },
     "scanner_ar": {
         "ar_mode": "AR Mode",

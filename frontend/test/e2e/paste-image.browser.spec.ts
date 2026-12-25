@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { setSessionCookies } from "./session";
 
@@ -251,7 +251,7 @@ test.describe("barcode product images", () => {
   // The lookup fixture must reach Playwright rather than the app service worker.
   test.use({ serviceWorkers: "block" });
 
-  const barcode = "602508888073";
+  const barcode = "602508888076";
   const recordName = "Imported Discogs record";
   const releaseID = "28577464";
 
@@ -268,12 +268,254 @@ test.describe("barcode product images", () => {
     };
   }
 
+  const card = (dialog: Locator, name: string) => dialog.getByRole("listitem").filter({ hasText: name });
+  const select = (dialog: Locator, name: string) => card(dialog, name).getByRole("button");
+
   async function searchBarcode(page: Page, value = barcode) {
     const dialog = page.getByRole("dialog", { name: "Import product" });
+    const enable = dialog.getByRole("button", { name: "Enable product lookups" });
+    await expect(dialog.getByLabel("Product's barcode")).toBeVisible();
+    // External lookups are opt-in per device, and every test starts on a fresh one.
+    if (await enable.isVisible()) await enable.click();
     await dialog.getByLabel("Product's barcode").fill(value);
     await dialog.getByRole("button", { name: "Search product" }).click();
     return dialog;
   }
+
+  test("nothing is looked up before the user opts in", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const lookups: URL[] = [];
+    await page.route("**/api/v1/products/search-from-barcode?*", route => {
+      lookups.push(new URL(route.request().url()));
+      return route.fulfill({ json: [product(recordName)] });
+    });
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("dialog").locator('button[data-pos="end"]').click();
+
+    const dialog = page.getByRole("dialog", { name: "Import product" });
+    await dialog.getByLabel("Product's barcode").fill(barcode);
+    await dialog.getByRole("button", { name: "Search product" }).click();
+    await expect(dialog.getByRole("button", { name: "Enable product lookups" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(lookups).toHaveLength(0);
+
+    await dialog.getByRole("button", { name: "Enable product lookups" }).click();
+    await expect(card(dialog, recordName)).toBeVisible();
+    expect(lookups).toHaveLength(1);
+    // Images stay off until they are turned on in the profile.
+    expect(lookups[0]!.searchParams.get("includeImages")).toBe("false");
+  });
+
+  test("a barcode can be kept without any lookup", async ({ page, request }) => {
+    const fixture = await seed(request);
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const createDialog = page.getByRole("dialog");
+    await createDialog.getByLabel(/ Name/).fill("Kept draft name");
+    await createDialog.locator('button[data-pos="end"]').click();
+
+    const dialog = page.getByRole("dialog", { name: "Import product" });
+    await dialog.getByLabel("Product's barcode").fill(barcode);
+    await dialog.getByRole("button", { name: "Use barcode only" }).click();
+
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue(barcode);
+    await expect(createDialog.getByLabel(/ Name/)).toHaveValue("Kept draft name");
+  });
+
+  test("a second import replaces the first one's barcode, and edits drop stale results", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const secondBarcode = "036000291452";
+    await page.route("**/api/v1/products/search-from-barcode?*", route => {
+      const code = new URL(route.request().url()).searchParams.get("productEAN");
+      return route.fulfill({ json: [product(code === barcode ? "First record" : "Second record")] });
+    });
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const createDialog = page.getByRole("dialog");
+    const openLookup = createDialog.locator('button[data-pos="end"]');
+
+    await openLookup.click();
+    let lookup = await searchBarcode(page);
+    await select(lookup, "First record").click();
+    await lookup.getByRole("button", { name: "Import selected" }).click();
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue(barcode);
+
+    await openLookup.click();
+    lookup = await searchBarcode(page);
+    await select(lookup, "First record").click();
+    await lookup.getByLabel("Product's barcode").fill(secondBarcode);
+    await expect(card(lookup, "First record")).toHaveCount(0);
+    await expect(lookup.getByRole("button", { name: "Import selected" })).toBeDisabled();
+
+    await lookup.getByRole("button", { name: "Search product" }).click();
+    await select(lookup, "Second record").click();
+    await lookup.getByRole("button", { name: "Import selected" }).click();
+    await expect(createDialog.getByLabel(/ Name/)).toHaveValue("Second record");
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue(secondBarcode);
+
+    // The next item starts clean: a barcode typed for it is the user's own.
+    await createDialog.getByRole("button", { name: "Create and Add Another" }).click();
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue("");
+    await createDialog.getByLabel("Product barcode (optional)").fill(secondBarcode);
+    await openLookup.click();
+    lookup = await searchBarcode(page, barcode);
+    await select(lookup, "First record").click();
+    await lookup.getByRole("button", { name: "Import selected" }).click();
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue(secondBarcode);
+  });
+
+  test("keeping only another barcode drops the earlier import's details", async ({ page, request }) => {
+    const fixture = await seed(request);
+    await page.route("**/api/v1/products/search-from-barcode?*", route =>
+      route.fulfill({ json: [product(recordName)] })
+    );
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const createDialog = page.getByRole("dialog");
+    const openLookup = createDialog.locator('button[data-pos="end"]');
+
+    await openLookup.click();
+    let lookup = await searchBarcode(page);
+    await select(lookup, recordName).click();
+    await lookup.getByRole("button", { name: "Import selected" }).click();
+    await expect(createDialog.getByLabel(/ Name/)).toHaveValue(recordName);
+
+    await openLookup.click();
+    lookup = page.getByRole("dialog", { name: "Import product" });
+    await lookup.getByLabel("Product's barcode").fill("036000291452");
+    await lookup.getByRole("button", { name: "Use barcode only" }).click();
+    await expect(createDialog.getByLabel("Product barcode (optional)")).toHaveValue("036000291452");
+    await expect(createDialog.getByLabel(/ Name/)).toHaveValue("");
+    await expect(createDialog.getByLabel(/ Description/)).toHaveValue("");
+  });
+
+  test("a template's barcode is shown and can be cleared", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const template = await api(request, fixture.token, "post", "/templates", {
+      name: "Barcoded template",
+      fields: [{ type: "text", name: "Product Barcode", textValue: barcode }],
+    });
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const dialog = page.getByRole("dialog");
+    // Let the form settle first: a re-render closes an early picker.
+    await expect(dialog.getByRole("combobox").filter({ hasText: "Paste Test Location" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // The list re-renders as templates arrive, so retry until the pick lands.
+    const option = page.getByRole("option", { name: template.name });
+    await expect(async () => {
+      if (!(await option.isVisible())) await dialog.getByRole("combobox", { name: "Apply a template" }).click();
+      await option.click({ timeout: 2000 });
+    }).toPass();
+    const input = dialog.getByLabel("Product barcode (optional)");
+    await expect(input).toHaveValue(barcode);
+
+    await input.fill("");
+    await dialog.getByLabel(/ Name/).fill("No barcode here");
+    const created = page.waitForResponse(
+      response => response.request().method() === "POST" && response.url().endsWith("/create-item")
+    );
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    const item = await (await created).json();
+    expect(item.fields.filter((f: { textValue: string }) => f.textValue === barcode)).toEqual([]);
+  });
+
+  test("an entity type's default template brings its barcode", async ({ page, request }) => {
+    const fixture = await seed(request);
+    const template = await api(request, fixture.token, "post", "/templates", {
+      name: "Default barcoded template",
+      fields: [{ type: "text", name: "Product Barcode", textValue: barcode }],
+    });
+    await api(request, fixture.token, "post", "/entity-types", {
+      name: "Barcoded kind",
+      icon: "",
+      isLocation: false,
+      defaultTemplateId: template.id,
+    });
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("combobox").filter({ hasText: "Paste Test Location" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await dialog.getByRole("combobox", { name: "Entity Type" }).click();
+    await page.getByRole("option", { name: "Barcoded kind" }).click();
+    await expect(dialog.getByLabel("Product barcode (optional)")).toHaveValue(barcode);
+  });
+
+  for (const importing of [false, true]) {
+    const how = importing ? "importing a product" : "keeping only the barcode";
+    test(`a subitem keeps its chosen parent after ${how}`, async ({ page, request }) => {
+      const fixture = await seed(request);
+      const original = await api(request, fixture.token, "get", `/entities/${fixture.itemId}`);
+      const chosen = await api(request, fixture.token, "post", "/entities", {
+        name: `Chosen parent ${how}`,
+        entityTypeId: original.entityType.id,
+        parentId: fixture.locationId,
+        quantity: 1,
+      });
+      await page.route("**/api/v1/products/search-from-barcode?*", route =>
+        route.fulfill({ json: [product(recordName)] })
+      );
+      await login(page, fixture);
+      await page.goto(`/item/${fixture.itemId}`);
+      await page.getByRole("button", { name: "Create Subitem" }).click();
+      const dialog = page.getByRole("dialog");
+      const parent = dialog.getByRole("combobox", { name: "Parent Item" });
+      await expect(parent).toContainText("Paste Test Item");
+      await parent.click();
+      await page.getByPlaceholder("Type to search…").fill(chosen.name);
+      await page.getByRole("option", { name: chosen.name, exact: true }).click();
+      await expect(parent).toContainText(chosen.name);
+      await dialog.getByLabel(/ Name/).fill("Draft subitem");
+
+      await dialog.locator('button[data-pos="end"]').click();
+      if (importing) {
+        const lookup = await searchBarcode(page);
+        await select(lookup, recordName).click();
+        await lookup.getByRole("button", { name: "Import selected" }).click();
+      } else {
+        const lookup = page.getByRole("dialog", { name: "Import product" });
+        await lookup.getByLabel("Product's barcode").fill(barcode);
+        await lookup.getByRole("button", { name: "Use barcode only" }).click();
+      }
+
+      await expect(dialog.getByLabel("Product barcode (optional)")).toHaveValue(barcode);
+      await expect(parent).toContainText(chosen.name);
+      const created = page.waitForResponse(
+        response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/entities"
+      );
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      expect(response.request().postDataJSON()).toMatchObject({ parentId: chosen.id });
+    });
+  }
+
+  test("a location offers no product barcode", async ({ page, request }) => {
+    const fixture = await seed(request);
+    await login(page, fixture);
+    await page.goto(`/location/${fixture.locationId}`);
+    await page.getByRole("button", { name: "Create", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Location", exact: true }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeVisible();
+    await expect(dialog.locator('button[data-pos="end"]')).toHaveCount(0);
+    await expect(dialog.getByLabel("Product barcode (optional)")).toHaveCount(0);
+  });
 
   test("an earlier subitem dialog cannot overwrite an imported record", async ({ page, request }) => {
     const fixture = await seed(request);
@@ -312,7 +554,7 @@ test.describe("barcode product images", () => {
 
     try {
       const lookup = await searchBarcode(page);
-      await lookup.getByRole("row", { name: new RegExp(recordName) }).click();
+      await select(lookup, recordName).click();
       await lookup.getByRole("button", { name: "Import selected" }).click();
       const createDialog = page.getByRole("dialog");
       const name = createDialog.getByLabel(/ Name/);
@@ -324,7 +566,7 @@ test.describe("barcode product images", () => {
       await page.waitForLoadState("networkidle");
       await expect(name).toHaveValue(recordName);
 
-      // The cancelled subitem flow must not supply a location to this new item.
+      // The stale parent response must not disturb the location picked here.
       const location = createDialog.getByRole("combobox", { name: /Parent Location/ });
       await location.click();
       await page.getByPlaceholder("Search Locations").fill("Paste Test Location");
@@ -339,6 +581,8 @@ test.describe("barcode product images", () => {
       await createDialog.getByRole("button", { name: "Create", exact: true }).click();
       const response = await created;
       expect(response.status()).toBe(201);
+      // The lookup interrupted loading the parent; it is still a subitem of it.
+      expect(response.request().postDataJSON()).toMatchObject({ parentId: fixture.itemId });
       const item = await response.json();
       expect(item.name).toBe(recordName);
       expect(item.manufacturer).toBe("Example Label");
@@ -353,7 +597,7 @@ test.describe("barcode product images", () => {
 
   test("a cancelled barcode lookup cannot replace the next result", async ({ page, request }) => {
     const fixture = await seed(request);
-    const secondBarcode = "602508888074";
+    const secondBarcode = "036000291452";
     const oldLookupStarted = Promise.withResolvers<void>();
     const releaseOldLookup = Promise.withResolvers<void>();
     await page.route("**/api/v1/products/search-from-barcode?*", async route => {
@@ -379,10 +623,10 @@ test.describe("barcode product images", () => {
       await expect(lookup.getByLabel("Product's barcode")).toBeEnabled({ timeout: 5000 });
 
       await searchBarcode(page, secondBarcode);
-      await expect(lookup.getByRole("row", { name: new RegExp(recordName) })).toBeVisible();
+      await expect(card(lookup, recordName)).toBeVisible();
       releaseOldLookup.resolve();
       await page.waitForLoadState("networkidle");
-      await expect(lookup.getByRole("row", { name: new RegExp(recordName) })).toBeVisible();
+      await expect(card(lookup, recordName)).toBeVisible();
     } finally {
       releaseOldLookup.resolve();
     }
@@ -411,12 +655,11 @@ test.describe("barcode product images", () => {
     await page.getByRole("dialog").locator('button[data-pos="end"]').click();
 
     const lookup = await searchBarcode(page);
-    const row = lookup.getByRole("row", { name: new RegExp(recordName) });
-    await expect(row.getByRole("link", { name: "Data provided by Discogs." })).toHaveAttribute(
+    await expect(card(lookup, recordName).getByRole("link", { name: "Data provided by Discogs." })).toHaveAttribute(
       "href",
       `https://www.discogs.com/release/${releaseID}`
     );
-    await row.click();
+    await select(lookup, recordName).click();
     await lookup.getByRole("button", { name: "Import selected" }).click();
 
     const createDialog = page.getByRole("dialog");
@@ -455,7 +698,7 @@ test.describe("barcode product images", () => {
       route.fulfill({
         json: [
           {
-            barcode: "602508888073",
+            barcode,
             imageURL: "https://example.com/cover.jpg",
             imageBase64: "",
             item: { name: "Record without a downloaded cover", description: "Imported from Discogs" },
@@ -477,12 +720,10 @@ test.describe("barcode product images", () => {
     await initialDialog.getByRole("button", { name: "Clear Location Selection" }).click();
     await initialDialog.locator('button[data-pos="end"]').click();
 
-    const barcodeDialog = page.getByRole("dialog", { name: "Import product" });
-    await barcodeDialog.getByLabel("Product's barcode").fill("602508888073");
     const lookup = page.waitForResponse(response => response.url().includes("/api/v1/products/search-from-barcode?"));
-    await barcodeDialog.getByRole("button", { name: "Search product" }).click();
+    const barcodeDialog = await searchBarcode(page);
     expect((await lookup).status()).toBe(200);
-    await barcodeDialog.getByRole("row", { name: /Record without a downloaded cover/ }).click();
+    await select(barcodeDialog, "Record without a downloaded cover").click();
     await barcodeDialog.getByRole("button", { name: "Import selected" }).click();
 
     const createDialog = page.getByRole("dialog");

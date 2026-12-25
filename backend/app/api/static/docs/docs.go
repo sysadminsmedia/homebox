@@ -2758,7 +2758,20 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "description": "barcode to be searched",
-                        "name": "data",
+                        "name": "productEAN",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma-separated ordered subset of providers to query; omit for all configured providers",
+                        "name": "providers",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "set to false to skip downloading product images",
+                        "name": "includeImages",
                         "in": "query"
                     }
                 ],
@@ -7051,6 +7064,13 @@ const docTemplate = `{
                     ],
                     "x-nullable": true,
                     "x-omitempty": true
+                },
+                "manufacturer": {
+                    "description": "Identifications, so clients can match a looked-up product against a\nwhole inventory without fetching every entity.",
+                    "type": "string"
+                },
+                "modelNumber": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"

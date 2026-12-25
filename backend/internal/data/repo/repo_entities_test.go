@@ -1281,6 +1281,40 @@ func TestEntityRepository_QueryByGroup_TimestampOrderDefaultsDesc(t *testing.T) 
 	assert.Equal(t, []uuid.UUID{second.ID, third.ID, first.ID}, order("updatedAt", "asc"))
 }
 
+// The product-barcode inventory check finds stored codes by custom field and
+// fuzzy-matches manufacturer/model from the same list response.
+func TestEntityRepository_QueryByGroup_ProductBarcodeMatching(t *testing.T) {
+	itemType := useItemEntityType(t)
+	created, err := tRepos.Entities.Create(context.Background(), tGroup.ID, EntityCreate{
+		Name:         "Cordless drill",
+		EntityTypeID: itemType.ID,
+		Manufacturer: "DeWalt",
+		ModelNumber:  "DCD771",
+		Fields: []EntityFieldData{
+			{Type: "text", Name: "Product Barcode", TextValue: "036000291452"},
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tRepos.Entities.Delete(context.Background(), created.ID) })
+
+	result, err := tRepos.Entities.QueryByGroup(context.Background(), tGroup.ID, EntityQuery{
+		Page:     -1,
+		PageSize: -1,
+		Fields: []FieldQuery{
+			{Name: "Product Barcode", Value: "036000291452"},
+			{Name: "Product Barcode", Value: "0036000291452"},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, created.ID, result.Items[0].ID)
+	assert.Equal(t, "DeWalt", result.Items[0].Manufacturer)
+	assert.Equal(t, "DCD771", result.Items[0].ModelNumber)
+	// EntityOut's own fields shadow the embedded summary ones; both must agree.
+	assert.Equal(t, "DeWalt", created.Manufacturer)
+	assert.Equal(t, "DCD771", created.ModelNumber)
+}
+
 func TestEntityRepository_PatchArchived(t *testing.T) {
 	item := useEntities(t, 1)[0]
 	tags := useTags(t, 1)
