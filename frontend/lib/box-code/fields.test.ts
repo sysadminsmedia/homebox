@@ -53,14 +53,19 @@ describe("box code fields", () => {
     expect("id" in retyped[0]!).toBe(false);
   });
 
-  test("drops exact repeats but keeps a second field with another value", () => {
+  test("drops exact repeats and renames a second field with another value", () => {
     const fields = [field("Box Code", "A1"), field("Box Code", "A1", { id: "2" }), field("Box Code", "Z9")];
     const { pair, others } = splitManaged(fields);
     expect(pair.code).toBe("A1");
     expect(others.map(f => f.textValue)).toEqual(["Z9"]);
     const merged = mergeManaged(others, pair);
-    expect(merged.map(f => f.textValue)).toEqual(["A1", "Z9"]);
+    expect(merged.map(f => [f.name, f.textValue])).toEqual([
+      ["Box Code", "A1"],
+      ["Box Code (other)", "Z9"],
+    ]);
     expect(merged.some(f => "id" in f)).toBe(false);
+    // Removing the code must not let the second value take its place.
+    expect(readBoxCode(writeBoxCode(fields, { code: "", raw: "" })).code).toBe("");
   });
 
   test("a repeat renamed after a save is still recreated, not updated", () => {

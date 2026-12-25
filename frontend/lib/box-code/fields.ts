@@ -51,7 +51,8 @@ function fieldText(field: EntityFieldData & { timeValue?: unknown }): string {
 
 /**
  * Takes the pair out of a field list. Exact repeats of it are dropped; a second
- * field of the same name with another value is someone's data and stays in `others`.
+ * field of the same name with another value is someone's data and stays in
+ * `others`, to be renamed by the next save.
  */
 export function splitManaged(fields: EntityFieldData[] | null | undefined) {
   const first = new Map<string, EntityFieldData>();
@@ -84,8 +85,10 @@ const textField = (name: string, textValue: string) =>
   ({ name, type: "text", textValue, numberValue: 0, booleanValue: false }) as EntityFieldData;
 
 /**
- * The full field list for a save: the pair first, then everything else. `recreate`
- * names further rows to send without an id, because an earlier save replaced them.
+ * The full field list for a save: the pair first, then everything else. A second
+ * field under a managed name is renamed, so that it cannot become the box code
+ * when the first is removed or the server returns it first. `recreate` names
+ * further rows to send without an id, because an earlier save replaced them.
  */
 export function mergeManaged(
   others: EntityFieldData[],
@@ -96,7 +99,11 @@ export function mergeManaged(
     ...(pair.code ? [textField(BOX_CODE_FIELD, pair.code)] : []),
     ...(pair.raw ? [textField(BOX_RAW_FIELD, pair.raw)] : []),
   ];
-  return [...managed, ...others.map(f => (isManagedName(f.name) || recreate.has(f.id) ? withoutId(f) : f))];
+  const rest = others.map(f => {
+    if (isManagedName(f.name)) return withoutId({ ...f, name: `${f.name} (other)` });
+    return recreate.has(f.id) ? withoutId(f) : f;
+  });
+  return [...managed, ...rest];
 }
 
 export const writeBoxCode = (fields: EntityFieldData[] | null | undefined, pair: BoxCodePair) =>
@@ -114,11 +121,12 @@ export function pairError(pair: BoxCodePair): "too_long" | null {
 export function overrideTemplate(
   fields: EntityFieldData[],
   pair: BoxCodePair,
-  templateFields: { name: string; type: string }[] | null | undefined
+  templateFields: { name: string }[] | null | undefined
 ): EntityFieldData[] {
-  const inherited = templateFields?.find(f => f.name === BOX_RAW_FIELD);
+  // The server matches these two by name, so an empty value displaces the template's.
+  const inherited = templateFields?.some(f => f.name === BOX_RAW_FIELD);
   if (!pair.code || pair.raw || !inherited) return fields;
-  return [...fields, { ...textField(BOX_RAW_FIELD, ""), type: inherited.type }];
+  return [...fields, textField(BOX_RAW_FIELD, "")];
 }
 
 /**
