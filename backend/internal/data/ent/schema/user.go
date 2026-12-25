@@ -86,6 +86,14 @@ func (User) Edges() []ent.Edge {
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,
 			}),
+		edge.To("passkey_credentials", PasskeyCredential.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
+		edge.To("passkey_challenges", PasskeyChallenge.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
 		edge.To("notifiers", Notifier.Type).
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,
