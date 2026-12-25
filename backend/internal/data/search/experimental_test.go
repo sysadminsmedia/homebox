@@ -48,7 +48,7 @@ func TestExperimentalHybridScopePrivacyAndFallback(t *testing.T) {
 		}
 		return []float32{0, 1}
 	}}
-	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, Hybrid: true, MinScore: -1, MaxHits: 1, IdentityWeight: .6, LexicalWeight: 1.2, SemanticWeight: 1}, db, nil, false)
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, ExperimentalStrategy: "legacy", Hybrid: true, MinScore: -1, MaxHits: 1, IdentityWeight: .6, LexicalWeight: 1.2, SemanticWeight: 1}, db, nil, false)
 	t.Cleanup(func() { _ = e.Close() })
 	require.NoError(t, e.ReindexGroup(ctx, g.ID))
 	docs := strings.Join(prov.docTexts, "\n")
@@ -134,7 +134,7 @@ func TestRecommendedRichRanking(t *testing.T) {
 	require.Contains(t, e.storageModel(), "homebox-rich-v3")
 	before := prov.queryCalls
 	photo := func(context.Context, string, map[uuid.UUID]string) (PhotoRankings, error) {
-		return PhotoRankings{Joint: []uuid.UUID{b.ID}}, nil
+		return PhotoRankings{Joint: []uuid.UUID{b.ID}, JointScores: map[uuid.UUID]float64{b.ID: .9}}, nil
 	}
 	_, ids, err := e.RankEligibleWithImages(ctx, g.ID, "Silver Camera", nil, photo)
 	require.NoError(t, err)

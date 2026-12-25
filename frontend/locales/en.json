@@ -2162,6 +2162,31 @@
         "no_matches": "No matching tags",
         "search": "Search tags"
     },
+    "search_index": {
+        "title": "Vector embedding progress",
+        "subtitle": "Current collection search index",
+        "description": "Inspect text and grounded photo indexing progress.",
+        "open": "View progress",
+        "back": "Back to tools",
+        "refresh": "Refresh",
+        "loading": "Loading index progress…",
+        "failed": "Could not refresh index progress. Retry to see the latest counts.",
+        "disabled": "Vector search is not enabled on this server.",
+        "text": "Text embeddings",
+        "text_note": "Includes all inventory entities, including locations and archived entities. Only current documents for the configured model count as indexed.",
+        "photo": "Grounded photo embeddings",
+        "photo_note": "Includes up to three eligible photos per active item. Photos are prepared by background warm-up after visual searches; incomplete coverage does not imply that a job is running.",
+        "photo_disabled": "Persistent grounded photo search is not enabled. No photo coverage is available.",
+        "ready": "Ready",
+        "pending": "Incomplete",
+        "indexed": "{indexed} / {total} processed",
+        "vectors": "{count} with vectors",
+        "stale": "{count} stale",
+        "remaining": "{count} not yet indexed",
+        "no_signal": "{count} completed without visual signal",
+        "last_checked": "Last checked: {time}",
+        "auto_refresh": "Automatically refreshes every five seconds while open."
+    },
     "tools": {
         "actions": "Inventory Actions",
         "actions_set": {

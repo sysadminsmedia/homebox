@@ -65,6 +65,9 @@ type EmbeddingEngine struct {
 	hybrid              bool
 	experimental        bool
 	recommended         bool
+	robust              bool
+	groundedFingerprint string
+	robustReranker      *rerankClient
 	lexicalWeight       float64
 	semanticWeight      float64
 	identityWeight      float64
@@ -155,22 +158,25 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &EmbeddingEngine{
-		provider:        prov,
-		db:              db,
-		dialect:         db.Dialect(),
-		fallback:        NewDatabaseEngine(db),
-		maxHits:         maxHits,
-		minScore:        minScore,
-		hybrid:          cfg.Hybrid,
-		experimental:    cfg.Experimental,
-		recommended:     cfg.RecommendedSearch(),
-		lexicalWeight:   cfg.LexicalWeight,
-		semanticWeight:  cfg.SemanticWeight,
-		identityWeight:  cfg.IdentityWeight,
-		rerankWeight:    cfg.RerankWeight,
-		imageSearch:     cfg.ImageSearch,
-		imageCrossModal: cfg.ImageCrossModal,
-		imageJoint:      cfg.ImageJoint, imageJointWeight: cfg.ImageJointWeight,
+		provider:            prov,
+		db:                  db,
+		dialect:             db.Dialect(),
+		fallback:            NewDatabaseEngine(db),
+		maxHits:             maxHits,
+		minScore:            minScore,
+		hybrid:              cfg.Hybrid,
+		experimental:        cfg.Experimental,
+		recommended:         cfg.RecommendedSearch(),
+		robust:              cfg.RobustSearch(),
+		groundedFingerprint: groundedConfigFingerprint(cfg),
+		robustReranker:      newRerankClient(cfg),
+		lexicalWeight:       cfg.LexicalWeight,
+		semanticWeight:      cfg.SemanticWeight,
+		identityWeight:      cfg.IdentityWeight,
+		rerankWeight:        cfg.RerankWeight,
+		imageSearch:         cfg.ImageSearch,
+		imageCrossModal:     cfg.ImageCrossModal,
+		imageJoint:          cfg.ImageJoint, imageJointWeight: cfg.ImageJointWeight,
 		imageSemanticWeight: cfg.ImageSemanticWeight,
 		imageTextMinScore:   cfg.ImageTextMinScore,
 		queryTimeout:        queryTimeout,
@@ -186,9 +192,15 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 
 	if cfg.ImageSearch {
 		e.imageProvider = embed.LocalImageProvider{}
-		if cfg.ImageEndpoint != "" {
+		switch {
+		case cfg.ImageProvider == config.WorkersAIProvider:
+			if provider := embed.NewWorkersAIImageProvider(cfg); provider != nil {
+				e.imageProvider = provider
+				e.imageJoint = cfg.ImageCrossModal
+			}
+		case cfg.ImageEndpoint != "":
 			e.imageProvider = embed.NewHTTPImageProvider(cfg)
-		} else if cfg.GeminiEnabled() {
+		case cfg.GeminiEnabled():
 			e.imageProvider = embed.NewGeminiImageProvider(cfg)
 			e.imageJoint = cfg.ImageCrossModal
 			// The measured strategy uses the joint signal, not an extra independent photo vote.
@@ -200,7 +212,11 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		e.imageGroupRates = map[uuid.UUID]imageTokenBucket{}
 		e.imageRegions = cfg.ImageRegions
 		e.imageMaxRegions = cfg.ImageMaxRegions
-		if cfg.ImageRegionEndpoint != "" {
+		if cfg.ImageRegionProvider == config.WorkersAIProvider {
+			if provider := embed.NewWorkersAIRegionProvider(cfg); provider != nil {
+				e.regionProvider = provider
+			}
+		} else if cfg.ImageRegionEndpoint != "" {
 			e.regionProvider = embed.NewHTTPRegionProvider(cfg)
 		}
 	}
@@ -623,32 +639,13 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 			return err
 		}
 	}
-	type pendingItem struct {
-		id       uuid.UUID
-		text     string
-		identity string
-		hash     string
-	}
-	toEmbed := make([]pendingItem, 0)
+	toEmbed := make([]indexDocument, 0)
 	for _, row := range entities {
-		text := buildEmbeddingText(row, buildLocationPath(row, byID, false, nil))
-		identity := ""
-		if e.experimental {
-			doc := contextDocs[row.ID]
-			identity, text = doc.identity, doc.detail
-			if e.recommended {
-				text = doc.rich()
-				identity = ""
-			}
-		}
-		hash := hashEmbeddingText(identity + "\x00" + text)
-		if !e.experimental {
-			hash = hashEmbeddingText(text)
-		}
-		if prev, ok := existingHashes[row.ID]; ok && prev == hash {
+		doc := e.indexDocument(row, byID, contextDocs)
+		if prev, ok := existingHashes[row.ID]; ok && prev == doc.hash {
 			continue
 		}
-		toEmbed = append(toEmbed, pendingItem{id: row.ID, text: text, identity: identity, hash: hash})
+		toEmbed = append(toEmbed, doc)
 	}
 
 	batchSize := e.provider.MaxBatchSize()

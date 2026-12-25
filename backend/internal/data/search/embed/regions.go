@@ -32,6 +32,26 @@ type RegionProvider interface {
 	Regions(context.Context, []byte) ([]Region, error)
 }
 
+// GroundedRegionProvider optionally supports language-conditioned detection.
+// The prompt is the sanitized inventory object's identity, never the user query.
+type GroundedRegionProvider interface {
+	RegionsForIdentity(context.Context, []byte, string) ([]Region, error)
+}
+type identityRegions struct {
+	provider GroundedRegionProvider
+	identity string
+}
+
+func (p identityRegions) Regions(ctx context.Context, data []byte) ([]Region, error) {
+	return p.provider.RegionsForIdentity(ctx, data, p.identity)
+}
+func WithIdentityRegions(provider RegionProvider, identity string) RegionProvider {
+	if p, ok := provider.(GroundedRegionProvider); ok && identity != "" {
+		return identityRegions{p, identity}
+	}
+	return provider
+}
+
 func decodeBoundedImage(data []byte) (image.Image, error) {
 	if len(data) == 0 || len(data) > MaxImageBytes {
 		return nil, fmt.Errorf("invalid image size")
@@ -141,6 +161,16 @@ func CropImage(data []byte, region Region) ([]byte, error) {
 // RegionImages returns the whole original and at most maxCrops distinct
 // valid bounded crops. An unavailable detector degrades to local geometry.
 func RegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
+	return regionImages(ctx, data, maxCrops, detector, false)
+}
+
+// PersistentRegionImages leaves transient detector errors retryable rather
+// than permanently caching fallback regions under a detector's model identity.
+func PersistentRegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
+	return regionImages(ctx, data, maxCrops, detector, true)
+}
+
+func regionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider, requireDetector bool) ([][]byte, error) {
 	im, err := decodeBoundedImage(data)
 	if err != nil {
 		return nil, err
@@ -152,7 +182,10 @@ func RegionImages(ctx context.Context, data []byte, maxCrops int, detector Regio
 	maxCrops = min(maxCrops, 8)
 	var regions []Region
 	if detector != nil {
-		regions, _ = detector.Regions(ctx, data)
+		regions, err = detector.Regions(ctx, data)
+		if err != nil && requireDetector {
+			return nil, err
+		}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

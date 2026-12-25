@@ -1092,7 +1092,15 @@ func (r *EntityRepository) QueryByGroup(ctx context.Context, gid uuid.UUID, q En
 			// The UI's location filter. Matches the effective location so an
 			// item nested under another item but stored elsewhere lands in the
 			// right list (#1688).
-			andPredicates = append(andPredicates, effectiveLocationIn(q.ParentIDs))
+			if r.RobustSearchEnabled() && (q.Search != "" || !q.AssetID.Nil()) {
+				descendants, err := r.robustPhysicalDescendants(ctx, gid, q.ParentIDs)
+				if err != nil {
+					return PaginationResult[EntitySummary]{}, err
+				}
+				andPredicates = append(andPredicates, entity.IDIn(descendants...))
+			} else {
+				andPredicates = append(andPredicates, effectiveLocationIn(q.ParentIDs))
+			}
 		}
 
 		if len(q.Fields) > 0 {

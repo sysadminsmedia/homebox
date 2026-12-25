@@ -1,6 +1,22 @@
 import { BaseAPI, route } from "../base";
 import type { GroupStatistics, TotalsByOrganizer, ValueOverTime } from "../types/data-contracts";
 
+export interface IndexCounts {
+  enabled: boolean;
+  total: number;
+  indexed: number;
+  stale: number;
+  noSignal: number;
+  ready: boolean;
+}
+
+export interface SearchIndexProgress {
+  enabled: boolean;
+  experimental: boolean;
+  text: IndexCounts;
+  photos: IndexCounts;
+}
+
 function YYYY_MM_DD(date?: Date): string {
   if (!date) {
     return "";
@@ -25,6 +41,12 @@ export class StatsAPI extends BaseAPI {
   group() {
     return this.http.get<GroupStatistics>({
       url: route("/groups/statistics"),
+    });
+  }
+
+  searchIndex() {
+    return this.http.get<SearchIndexProgress>({
+      url: route("/groups/statistics/search-index"),
     });
   }
 

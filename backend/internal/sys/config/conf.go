@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -156,6 +157,9 @@ type SearchConf struct {
 
 const httpsScheme = "https"
 
+const OpenRouterRerankEndpoint = "https://openrouter.ai/api/v1/rerank"
+const OpenRouterRerankModel = "cohere/rerank-5-fast"
+
 // EmbeddingConf configures vector search when SearchConf.Driver is "embedding".
 // Defaults for BaseURL, Model, Dimensions, BatchSize, and MinScore are filled
 // per provider when omitted or left at their sentinel values.
@@ -176,41 +180,56 @@ type EmbeddingConf struct {
 	// selects the active provider/model's calibrated default.
 	MinScore float64 `yaml:"min_score" conf:"default:-1"`
 	// Hybrid unions semantic vector hits with DatabaseEngine keyword matches.
-	Hybrid               bool    `yaml:"hybrid"                conf:"default:true"`
-	Experimental         bool    `yaml:"experimental"          conf:"default:false"`
-	ExperimentalStrategy string  `yaml:"experimental_strategy" conf:"default:recommended"`
-	LexicalWeight        float64 `yaml:"lexical_weight"        conf:"default:1.2"`
-	SemanticWeight       float64 `yaml:"semantic_weight"       conf:"default:2"`
-	IdentityWeight       float64 `yaml:"identity_weight"       conf:"default:0.65"`
-	RerankWeight         float64 `yaml:"rerank_weight"         conf:"default:0"`
-	ImageSearch          bool    `yaml:"image_search"          conf:"default:false"`
-	ImageJoint           bool    `yaml:"image_joint"           conf:"default:false"`
-	ImageJointWeight     float64 `yaml:"image_joint_weight"    conf:"default:1"`
-	ImageCrossModal      bool    `yaml:"image_cross_modal"     conf:"default:true"`
-	ImageSemanticWeight  float64 `yaml:"image_semantic_weight" conf:"default:0.8"`
-	ImageTextMinScore    float64 `yaml:"image_text_min_score"  conf:"default:0.25"`
-	ImageRegions         bool    `yaml:"image_regions"         conf:"default:true"`
-	ImageMaxRegions      int     `yaml:"image_max_regions"     conf:"default:3"`
-	ImageRegionEndpoint  string  `yaml:"image_region_endpoint"`
-	ImageRegionModel     string  `yaml:"image_region_model"`
-	ImageRegionAPIKey    string  `yaml:"image_region_api_key"`
-	ImageEndpoint        string  `yaml:"image_endpoint"`
-	ImageModel           string  `yaml:"image_model"`
-	ImageDimensions      int     `yaml:"image_dimensions"      conf:"default:512"`
-	ImageAllowRemote     bool    `yaml:"image_allow_remote"    conf:"default:false"`
-	ImageAPIKey          string  `yaml:"image_api_key"`
-	GeminiDimensions     int     `yaml:"gemini_dimensions"     conf:"default:3072"`
-	Referer              string  `yaml:"referer"` // optional OpenRouter HTTP-Referer header
-	Title                string  `yaml:"title"                 conf:"default:Homebox"`
+	Hybrid                  bool    `yaml:"hybrid"                     conf:"default:true"`
+	Experimental            bool    `yaml:"experimental"               conf:"default:false"`
+	ExperimentalStrategy    string  `yaml:"experimental_strategy"      conf:"default:recommended"`
+	WorkersAIAccountID      string  `yaml:"workers_ai_account_id"`
+	WorkersAIAPIKey         string  `yaml:"workers_ai_api_key"`
+	RobustRerankProvider    string  `yaml:"robust_rerank_provider"`
+	RobustRerankDisableAuto bool    `yaml:"robust_rerank_disable_auto" conf:"default:false"`
+	RobustRerankEndpoint    string  `yaml:"robust_rerank_endpoint"`
+	RobustRerankModel       string  `yaml:"robust_rerank_model"`
+	RobustRerankAPIKey      string  `yaml:"robust_rerank_api_key"`
+	RobustRerankAllowRemote bool    `yaml:"robust_rerank_allow_remote" conf:"default:false"`
+	RobustRerankMinScore    float64 `yaml:"robust_rerank_min_score"    conf:"default:0"`
+	LexicalWeight           float64 `yaml:"lexical_weight"             conf:"default:1.2"`
+	SemanticWeight          float64 `yaml:"semantic_weight"            conf:"default:2"`
+	IdentityWeight          float64 `yaml:"identity_weight"            conf:"default:0.65"`
+	RerankWeight            float64 `yaml:"rerank_weight"              conf:"default:0"`
+	ImageSearch             bool    `yaml:"image_search"               conf:"default:false"`
+	ImageJoint              bool    `yaml:"image_joint"                conf:"default:false"`
+	ImageJointWeight        float64 `yaml:"image_joint_weight"         conf:"default:1"`
+	ImageCrossModal         bool    `yaml:"image_cross_modal"          conf:"default:true"`
+	ImageSemanticWeight     float64 `yaml:"image_semantic_weight"      conf:"default:0.8"`
+	ImageTextMinScore       float64 `yaml:"image_text_min_score"       conf:"default:0.25"`
+	ImageRegions            bool    `yaml:"image_regions"              conf:"default:true"`
+	ImageMaxRegions         int     `yaml:"image_max_regions"          conf:"default:3"`
+	ImageRegionProvider     string  `yaml:"image_region_provider"`
+	ImageRegionEndpoint     string  `yaml:"image_region_endpoint"`
+	ImageRegionModel        string  `yaml:"image_region_model"`
+	ImageRegionAPIKey       string  `yaml:"image_region_api_key"`
+	ImageProvider           string  `yaml:"image_provider"`
+	ImageEndpoint           string  `yaml:"image_endpoint"`
+	ImageModel              string  `yaml:"image_model"`
+	ImageDimensions         int     `yaml:"image_dimensions"           conf:"default:512"`
+	ImageAllowRemote        bool    `yaml:"image_allow_remote"         conf:"default:false"`
+	ImageAPIKey             string  `yaml:"image_api_key"`
+	GeminiDimensions        int     `yaml:"gemini_dimensions"          conf:"default:3072"`
+	Referer                 string  `yaml:"referer"` // optional OpenRouter HTTP-Referer header
+	Title                   string  `yaml:"title"                      conf:"default:Homebox"`
 }
 
 // RecommendedSearch selects the benchmark-backed profile without changing the
 // existing driver or opting users into remote image processing.
 func (c EmbeddingConf) RecommendedSearch() bool {
-	return c.Experimental && c.ExperimentalStrategy == "recommended"
+	return c.Experimental && c.ExperimentalStrategy != "legacy"
 }
+func (c EmbeddingConf) RobustSearch() bool {
+	return c.RecommendedSearch()
+}
+
 func (c EmbeddingConf) GeminiEnabled() bool {
-	return c.RecommendedSearch() && c.ImageSearch && c.ImageEndpoint == "" && c.ImageAllowRemote && c.GeminiKey() != ""
+	return c.RecommendedSearch() && c.ImageSearch && c.ImageProvider == "" && c.ImageEndpoint == "" && c.ImageAllowRemote && c.GeminiKey() != ""
 }
 
 func (c EmbeddingConf) GeminiKey() string {
@@ -222,6 +241,33 @@ func (c EmbeddingConf) GeminiKey() string {
 	}
 	return ""
 }
+
+// EffectiveRerank resolves the experimental OpenRouter default only for the
+// standard embedding endpoint and a configured key. Custom endpoints keep
+// their independent credentials and remote-data permission.
+func (c EmbeddingConf) EffectiveRerank() EmbeddingConf {
+	if !c.RobustSearch() || c.RobustRerankDisableAuto || c.RobustRerankProvider != "" || c.RobustRerankEndpoint != "" ||
+		!strings.EqualFold(strings.TrimSpace(c.Provider), "openrouter") || strings.TrimSpace(c.BaseURL) != "" {
+		return c
+	}
+	key := strings.TrimSpace(c.RobustRerankAPIKey)
+	if key == "" {
+		key = strings.TrimSpace(c.APIKey)
+	}
+	if key == "" {
+		return c
+	}
+	c.RobustRerankEndpoint = OpenRouterRerankEndpoint
+	if strings.TrimSpace(c.RobustRerankModel) == "" {
+		c.RobustRerankModel = OpenRouterRerankModel
+	}
+	c.RobustRerankAPIKey = key
+	// This is the same explicitly configured inference service, never an
+	// arbitrary endpoint. All custom endpoints still require remote opt-in.
+	c.RobustRerankAllowRemote = true
+	return c
+}
+
 func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 	type alias EmbeddingConf
 	a := alias(c)
@@ -234,6 +280,12 @@ func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 	if a.ImageRegionAPIKey != "" {
 		a.ImageRegionAPIKey = redactedValue
 	}
+	if a.WorkersAIAPIKey != "" {
+		a.WorkersAIAPIKey = redactedValue
+	}
+	if a.RobustRerankAPIKey != "" {
+		a.RobustRerankAPIKey = redactedValue
+	}
 	return json.Marshal(a)
 }
 
@@ -242,6 +294,10 @@ func (c EmbeddingConf) MarshalJSON() ([]byte, error) {
 //
 //nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (c EmbeddingConf) Validate() error {
+	if err := c.validateWorkersAI(); err != nil {
+		return err
+	}
+	c = c.WithWorkersAITextCredentials()
 	provider := strings.ToLower(strings.TrimSpace(c.Provider))
 	switch provider {
 	case "openrouter", "cloudflare", "openai":
@@ -272,6 +328,21 @@ func (c EmbeddingConf) Validate() error {
 
 	if c.ExperimentalStrategy != "" && c.ExperimentalStrategy != "recommended" && c.ExperimentalStrategy != "legacy" {
 		return errors.New("experimental_strategy must be recommended or legacy")
+	}
+	if math.IsNaN(c.RobustRerankMinScore) || c.RobustRerankMinScore < 0 || c.RobustRerankMinScore > 1 {
+		return errors.New("robust_rerank_min_score must be in [0,1]")
+	}
+	if c.RobustRerankEndpoint != "" {
+		u, err := url.Parse(c.RobustRerankEndpoint)
+		if !c.RobustSearch() || err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != httpsScheme) || strings.TrimSpace(c.RobustRerankModel) == "" {
+			return errors.New("robust reranker requires experimental search, model, and HTTP(S) endpoint without credentials/query/fragment")
+		}
+		if c.RobustRerankAllowRemote && u.Scheme != httpsScheme {
+			return errors.New("remote reranking requires https")
+		}
+		if ip := net.ParseIP(u.Hostname()); ip != nil && !IsLocalNetworkIP(ip) && !c.RobustRerankAllowRemote {
+			return errors.New("public reranker requires explicit robust_rerank_allow_remote")
+		}
 	}
 	if c.GeminiDimensions < 0 || c.GeminiDimensions > 3072 {
 		return errors.New("gemini_dimensions must be between 0 and 3072")

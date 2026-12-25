@@ -52,7 +52,7 @@ Existing `items_custom_field_names` and `items_custom_field_values` remain avail
 | Tool | Mode | Purpose |
 | --- | --- | --- |
 | `inventory_export_csv` | read | Native full inventory CSV export including `HB.id`, asset IDs, quantities, tags, location paths, purchase & market values, archived status, and typed custom fields. |
-| `inventory_query` | read | Paginated JSON with `view` (`summary` \| `full`), `selectFields`, stable ordering (`id` tie-breaker), opaque `cursor`, descendant location/tag filters, `missingFields`, `valuationStatus`, and typed `fieldFilters`. |
+| `inventory_query` | read | Paginated JSON with `view` (`summary` \| `full`), `selectFields`, stable ordering (`id` tie-breaker), opaque `cursor`, descendant location/tag filters, `missingFields`, `valuationStatus`, and typed `fieldFilters`. With current experimental search enabled, free text defaults to the shared relevance engine; set `searchMode: "lexical"` for literal matching or `searchMode: "relevance"` to explicitly request experimental ranking. |
 | `inventory_changes` | read | Incremental sync ordered by `(updatedAt ASC, id ASC)`, including archived records and opaque continuation cursor. |
 | `inventory_ids` | read | Lightweight snapshot of `{id, updatedAt, archived, isLocation}` for detecting hard-deleted records. |
 

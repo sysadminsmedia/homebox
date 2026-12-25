@@ -5,6 +5,25 @@
       <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
+            <MdiDatabase class="mr-2" />
+            <span>{{ $t("search_index.title") }}</span>
+            <template #description>{{ $t("search_index.subtitle") }}</template>
+          </BaseSectionHeader>
+        </template>
+        <div class="divide-y border-t px-6 pb-3">
+          <DetailAction to="/reports/search-index">
+            <template #title>{{ $t("search_index.title") }}</template>
+            {{ $t("search_index.description") }}
+            <template #button>
+              {{ $t("search_index.open") }}
+              <MdiArrowRight class="ml-2" />
+            </template>
+          </DetailAction>
+        </div>
+      </BaseCard>
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
             <MdiFileChart class="mr-2" />
             <span> {{ $t("tools.reports") }} </span>
             <template #description> {{ $t("tools.reports_sub") }} </template>

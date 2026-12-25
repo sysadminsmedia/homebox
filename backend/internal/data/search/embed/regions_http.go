@@ -23,11 +23,24 @@ func NewHTTPRegionProvider(cfg config.EmbeddingConf) *HTTPRegionProvider {
 	return &HTTPRegionProvider{NewHTTPImageProvider(cfg)}
 }
 func (p *HTTPRegionProvider) Regions(ctx context.Context, data []byte) ([]Region, error) {
+	return p.regions(ctx, data, "")
+}
+func (p *HTTPRegionProvider) RegionsForIdentity(ctx context.Context, data []byte, identity string) ([]Region, error) {
+	if len(identity) > 512 {
+		return nil, fmt.Errorf("invalid grounding identity length")
+	}
+	return p.regions(ctx, data, identity)
+}
+func (p *HTTPRegionProvider) regions(ctx context.Context, data []byte, identity string) ([]Region, error) {
 	if _, err := decodeBoundedImage(data); err != nil {
 		return nil, err
 	}
 	t := p.transport
-	raw, err := json.Marshal(map[string]string{requestModelKey: t.model, "imageBase64": base64.StdEncoding.EncodeToString(data)})
+	input := map[string]string{requestModelKey: t.model, "imageBase64": base64.StdEncoding.EncodeToString(data)}
+	if identity != "" {
+		input["text"] = identity
+	}
+	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
 	}
