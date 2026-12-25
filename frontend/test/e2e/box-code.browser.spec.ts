@@ -109,7 +109,8 @@ async function showQr(page: Page, text: string) {
 
 test.describe("box codes", () => {
   test.describe.configure({ timeout: 120_000 });
-  test.use({ viewport: { width: 390, height: 844 } });
+  // A service worker would take requests out of reach of page.route.
+  test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
   // Every run uses its own codes: the demo collection is shared between browsers and retries.
   const unique = () => Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -253,6 +254,30 @@ test.describe("box codes", () => {
     await answered;
     await page.waitForTimeout(1000);
     await expect(page).toHaveURL("/box/labels");
+  });
+
+  test("a label whose lookup failed is looked up again", async ({ page }) => {
+    let code = unique();
+    while (!readable(code)) code = unique();
+    await showQr(page, code);
+    const headers = await login(page);
+    const id = await createItem(page, headers, `retry ${code}`, [{ name: "Box Code", type: "text", textValue: code }]);
+
+    // The connection drops for the first request of the first lookup.
+    let dropped = false;
+    await page.route(
+      url => url.pathname === "/api/v1/entities" && url.searchParams.has("fields"),
+      async route => {
+        if (dropped) return route.continue();
+        dropped = true;
+        await route.abort("connectionfailed");
+      }
+    );
+
+    await page.goto("/home");
+    await page.getByRole("button", { name: "Scanner", exact: true }).click();
+    await expect(page).toHaveURL(`/item/${id}`, { timeout: 30_000 });
+    expect(dropped).toBe(true);
   });
 
   test("an unknown web address still opens its path", async ({ page }) => {

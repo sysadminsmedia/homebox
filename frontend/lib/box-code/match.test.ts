@@ -3,7 +3,7 @@ import type { EntityOut, EntitySummary, EntityUpdate } from "../api/types/data-c
 import { applyBoxCode, plannedPair, toEntityUpdate, type BulkApi } from "./bulk";
 import { draftFrom } from "./fields";
 import { findBoxEntities, type BoxApi, type BoxMatch } from "./match";
-import { afterLookup, createScanGuard, resolveScan, scannedDraft } from "./scan";
+import { afterLookup, createScanGuard, resolveScan, RETRY_AFTER_MS, scannedDraft } from "./scan";
 
 type Entry = { id: string; code?: string; raw?: string; location?: boolean };
 
@@ -160,6 +160,21 @@ describe("scan resolution", () => {
     expect(guard.shouldProcess("y")).toBe(true);
     guard.reset();
     expect(current()).toBe(false);
+    expect(guard.shouldProcess("x")).toBe(true);
+  });
+
+  test("the guard asks again about a label whose lookup failed, after a while", () => {
+    let time = 1000;
+    const guard = createScanGuard(() => time);
+    guard.markFailed("x");
+    expect(guard.shouldProcess("x")).toBe(false);
+    expect(guard.shouldProcess("y")).toBe(true);
+    time += RETRY_AFTER_MS - 1;
+    expect(guard.shouldProcess("x")).toBe(false);
+    time += 1;
+    expect(guard.shouldProcess("x")).toBe(true);
+    guard.markFailed("x");
+    guard.reset();
     expect(guard.shouldProcess("x")).toBe(true);
   });
 });

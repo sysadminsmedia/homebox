@@ -53,20 +53,26 @@ export function scannedDraft(raw: string, rules: LabelRule[]): { draft: BoxDraft
   return { draft: { code: whole, anchor: { code: whole, raw }, sticky: true }, unknownUrl: !!parseLabelUrl(raw) };
 }
 
+/** How long a label whose lookup failed is left alone before it is asked about again. */
+export const RETRY_AFTER_MS = 3000;
+
 /**
- * A camera decodes the same label many times a second. This remembers the one
- * that led nowhere, so that it is not looked up again until something else is
- * seen or the scanner is reopened.
+ * Keeps the camera from asking about the same label over and over: one the server
+ * confirmed leads nowhere is left alone until something else is seen or the
+ * scanner is reopened, one whose lookup failed only for a short while.
  */
-export function createScanGuard() {
+export function createScanGuard(now: () => number = Date.now) {
   let missed: string | null = null;
+  let failed: { raw: string; until: number } | null = null;
   let session = 0;
   return {
-    shouldProcess: (raw: string) => raw !== missed,
+    shouldProcess: (raw: string) => raw !== missed && !(raw === failed?.raw && now() < failed.until),
     markMissed: (raw: string) => (missed = raw),
+    markFailed: (raw: string) => (failed = { raw, until: now() + RETRY_AFTER_MS }),
     /** A new or closed scanner: forget, and make earlier lookups stale. */
     reset() {
       missed = null;
+      failed = null;
       session++;
     },
     ticket() {

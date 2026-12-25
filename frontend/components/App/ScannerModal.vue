@@ -221,8 +221,9 @@
       detectedBarcodeType.value = format.replaceAll("_", "-");
     }
     errorMessage.value = failed ? t("box_code.scan.lookup_failed") : isProduct ? null : t("box_code.scan.no_match");
-    // The camera keeps seeing this label; asking again would not change the answer.
-    guard.markMissed(raw);
+    // The camera keeps seeing this label. Only a real answer would stay the same.
+    if (failed) guard.markFailed(raw);
+    else guard.markMissed(raw);
     loading.value = false;
   }
 
