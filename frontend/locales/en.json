@@ -892,7 +892,7 @@
         "title": "Connection diagnostics",
         "log": {
             "clear": "Clear history",
-            "description": "The last 100 requests, kept until the app is reloaded. Images and file uploads are not included.",
+            "description": "The last 100 requests, kept until the app is reloaded. Images loaded by the page and the contents of uploaded files are not recorded.",
             "empty": "Nothing recorded.",
             "enable": "Record API requests",
             "outcome": {
