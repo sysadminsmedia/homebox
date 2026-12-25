@@ -247,7 +247,7 @@
   const quantities = ref<Record<string, number>>({});
   const getQuantity = (id: string) => quantities.value[id] ?? 1;
   const setQuantity = (id: string, qty: number) => {
-    quantities.value[id] = Math.max(1, Math.min(100, Number.isFinite(qty) ? qty : 1));
+    quantities.value[id] = Math.max(1, Math.min(100, Number.isFinite(qty) ? Math.trunc(qty) : 1));
   };
   const totalLabels = computed(() => currentIds.value.reduce((sum, id) => sum + getQuantity(id), 0));
 

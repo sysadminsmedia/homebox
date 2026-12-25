@@ -397,7 +397,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
 
         if (entityType === "tag") {
           const [tagRes, itemsRes] = await Promise.all([api.tags.get(id), api.items.getAll({ tags: [id] })]);
-          if (tagRes.error || !tagRes.data) return null;
+          if (tagRes.error || !tagRes.data || itemsRes.error) return null;
           const result: EntityData = {
             tag: tagRes.data,
             childItems: itemsRes.data?.items ?? [],
@@ -436,13 +436,16 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
   async function applyTorch(on: boolean) {
     const track = currentTrack();
     if (!track) return resetTorch();
+    // The old track stays in place while a camera switch is pending, so the
+    // session is what says whether this result is still wanted.
+    const session = sessionId;
     try {
       await setTorch(track, on);
       // The camera may have been switched or stopped in the meantime.
-      if (currentTrack() === track) torchOn.value = on;
+      if (sessionId === session) torchOn.value = on;
     } catch (e) {
       console.warn("[AR] failed to set the torch", e);
-      if (currentTrack() === track) resetTorch();
+      if (sessionId === session) resetTorch();
     }
   }
 
