@@ -299,3 +299,47 @@ func TestRobustTextAndExplicitAccessoryRecall(t *testing.T) {
 	}
 	require.NotContains(t, strings.Join(prov.docTexts, " "), "Frobnicating")
 }
+
+// Review regression: accessory modifiers must not override the requested
+// device, nor make a product's empty carton an accessory result.
+func TestRobustAccessoryModifiersAndPackaging(t *testing.T) {
+	ctx := context.Background()
+	db := openMigratedTestDB(t)
+	g, et := newTestFixture(t, db)
+	add := func(name string) *ent.Entity {
+		t.Helper()
+		row, err := db.Entity.Create().SetName(name).SetGroup(g).SetEntityType(et).Save(ctx)
+		require.NoError(t, err)
+		return row
+	}
+	camera := add("Compact Camera")
+	lens := add("Canon Camera Lens")
+	box := add("Camera Lens Empty Box")
+	manual := add("Camera Lens Operating Manual")
+	prov := &fakeEmbedProvider{name: "fake", model: "review", dims: 2, maxBatch: 16, minScore: .3, vecFor: func(string) []float32 { return []float32{1, 0} }}
+	e := newEmbeddingEngineWithProvider(prov, config.EmbeddingConf{Experimental: true, SemanticWeight: 2, MinScore: .3, MaxHits: 100}, db, nil, false)
+	t.Cleanup(func() { _ = e.Close() })
+	require.NoError(t, e.ReindexGroup(ctx, g.ID))
+	prov.failQueryErr = context.DeadlineExceeded
+	for _, query := range []string{"camera without lens", "camera with a lens", "camera not lens"} {
+		_, ids, err := e.RankEligible(ctx, g.ID, query, nil)
+		require.NoError(t, err)
+		require.NotEmpty(t, ids, query)
+		require.Equal(t, camera.ID, ids[0], query)
+		require.NotContains(t, ids, lens.ID, query)
+	}
+	for _, query := range []string{"camera lens", "lens for camera"} {
+		_, ids, err := e.RankEligible(ctx, g.ID, query, nil)
+		require.NoError(t, err)
+		require.NotEmpty(t, ids, query)
+		require.Equal(t, lens.ID, ids[0], query)
+		require.NotContains(t, ids, box.ID, query)
+		require.NotContains(t, ids, manual.ID, query)
+	}
+	for query, id := range map[string]uuid.UUID{"camera lens empty box": box.ID, "camera lens manual": manual.ID} {
+		_, ids, err := e.RankEligible(ctx, g.ID, query, nil)
+		require.NoError(t, err)
+		require.NotEmpty(t, ids, query)
+		require.Equal(t, id, ids[0], query)
+	}
+}

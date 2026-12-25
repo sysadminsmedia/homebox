@@ -57,9 +57,11 @@ func oneOf(s string, ps ...string) bool {
 }
 
 const (
-	termCable   = "cable"
-	termCharger = "charger"
-	termCamera  = "camera"
+	termCable         = "cable"
+	termCharger       = "charger"
+	termCamera        = "camera"
+	kindCameraCharger = "camera-charger"
+	kindPowerSupply   = "power-supply"
 )
 
 func normalTerm(s string) string {
@@ -241,7 +243,7 @@ func buildRobustIntent(q string, rows []*ent.Entity) robustIntent {
 	case oneOf(n, "tool cases", "tool case", "tool box", "toolbox", "toolboxes", "stackable tool cases", "tool chest", "packout"):
 		i.kind = "tool-case"
 	case oneOf(n, "camera battery charger", "charge camera batteries", "charger for camera", "camera charger"):
-		i.kind = "camera-charger"
+		i.kind = kindCameraCharger
 	case oneOf(n, "filament dryer", "dry plastic for 3d printing", "dry filament", "filament dehydrator"):
 		i.kind = "filament-dryer"
 	case oneOf(n, "network storage", "nas", "storage server"):
@@ -251,7 +253,7 @@ func buildRobustIntent(q string, rows []*ent.Entity) robustIntent {
 	case oneOf(n, termCable, "cables", "cord", "cords", "leads"):
 		i.kind = termCable
 	case oneOf(n, "power brick", "power supply", "ac adapter", "wall wart", "power adapter"):
-		i.kind = "power-supply"
+		i.kind = kindPowerSupply
 	case oneOf(n, "two battery slots", "dual battery slots", "two battery bays"):
 		i.kind = termCharger
 	case oneOf(n, termCharger, "chargers", "charging"):
@@ -298,21 +300,73 @@ func buildRobustIntent(q string, rows []*ent.Entity) robustIntent {
 // modifiers. Never replace a more specific charger or power-supply intent.
 func explicitAccessoryKind(kind, query string) string {
 	rule, ok := objectClasses[kind]
-	if !ok || kind == "camera-charger" || kind == "power-supply" {
+	if !ok || kind == kindCameraCharger || kind == kindPowerSupply {
 		return kind
 	}
-	qterms := termSet(query)
-	for _, accessory := range []string{"lens", "case", "bag", "battery", "strap", "mount", "stand", "remote", "nozzle", "manual", "carton"} {
-		if !qterms[accessory] {
-			continue
+	allowed := map[string]bool{}
+	for _, negative := range rule.negative {
+		for term := range termSet(negative) {
+			allowed[term] = true
 		}
-		for _, negative := range rule.negative {
-			if termSet(negative)[accessory] {
-				return "accessory:" + accessory
+	}
+	// Only consider the head phrase before descriptive/negated clauses.
+	// "camera lens" and "lens for camera" request a lens, whereas
+	// "camera with/without a lens" requests a camera.
+	head := accessoryHead(query)
+	// Explicit packaging or documentation is a target in its own right.
+	switch {
+	case oneOf(head, "empty box", "retail box", "empty carton", "carton", "packaging"):
+		return "accessory:packaging"
+	case oneOf(head, "manual", "manuals", "documentation"):
+		return "accessory:documentation"
+	}
+	target := kind
+	for _, word := range normWords(head) {
+		term := normalTerm(word)
+		if allowed[term] && oneOf(term, "lens", "case", "bag", "battery", "strap", "mount", "stand", "remote", "nozzle") {
+			target = "accessory:" + term
+		}
+	}
+	return target
+}
+
+func accessoryHead(query string) string {
+	words := normWords(query)
+	for idx, word := range words {
+		switch word {
+		case "with", "without", "including", "excluding", "except", "not", "no", "plus", "and", "or", "for", "of", "on", "in", "at", "from", "that", "which", "has", "have":
+			return strings.Join(words[:idx], " ")
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// A device query qualified by an accessory should not promote an accessory
+// whose name happens to contain every query word (e.g. "camera with lens").
+func hasAccessoryModifier(kind, query string) bool {
+	rule, ok := objectClasses[kind]
+	if !ok || kind == kindCameraCharger || kind == kindPowerSupply {
+		return false
+	}
+	head := accessoryHead(query)
+	full := normPhrase(query)
+	suffix := strings.TrimSpace(strings.TrimPrefix(full, head))
+	if suffix == "" {
+		return false
+	}
+	return suffixHasAccessory(suffix, rule)
+}
+
+func suffixHasAccessory(suffix string, rule objectClass) bool {
+	terms := termSet(suffix)
+	for _, neg := range rule.negative {
+		for word := range termSet(neg) {
+			if terms[word] && oneOf(word, "lens", "case", "bag", "battery", "strap", "mount", "stand", "remote", "nozzle") {
+				return true
 			}
 		}
 	}
-	return kind
+	return false
 }
 
 func (i robustIntent) inLocation(row *ent.Entity, byID map[uuid.UUID]*ent.Entity) bool {
@@ -362,27 +416,24 @@ type objectClass struct {
 }
 
 var objectClasses = map[string]objectClass{
-	"tv":             {[]string{"television", "tv", "oled tv", "crt tv"}, []string{"tv console", "tv stand", "receiver", "streaming", "remote", termCable, "monitor", "carton", "player"}, -1},
-	"tool-case":      {[]string{"tool chest", "tool case", "toolbox", "tool box", "packout", "modular cases"}, nil, -1},
-	"power-tool":     {[]string{"cordless", "electric", "drill", "impact driver", "angle grinder", "power saw", "blower", "lawn mower", "pressure washer", "yard tool", "chainsaw", "rotary tool", "power tool"}, []string{termCharger, "battery pack", "manual", "screwdriver", "hand truck", "tool chest", "loppers", "rake", "sawhorses"}, -1},
-	"camera-charger": {[]string{"camera battery charger", "camera charger"}, []string{"battery charger", termCharger, "charging cable"}, -.65},
-	"filament-dryer": {[]string{"filament dryer", "filament dehydrator", "dry box", "drybox"}, nil, -1},
-	"storage":        {[]string{"nas", "diskstation", "storage server", "network storage"}, []string{"switch", "router", "network device", "access point"}, -1},
-	termCable:        {[]string{termCable, "cables", "cord", "cords", "lead", "leads", "dac"}, nil, -1},
-	"power-supply":   {[]string{"power supply", "power brick", "power adapter", "ac adapter", "wall wart"}, []string{termCharger, "cord", termCable, "ups"}, -.6},
-	termCharger:      {[]string{termCharger, "chargers", "charging dock"}, nil, -1},
-	"printer":        {[]string{"printer", "printers"}, []string{"printer stand", "printer cable", "filament", "nozzle", "printer power supply"}, -1},
-	"vehicle":        {[]string{"sedan", "coupe", "sports car", "automobile"}, []string{"model car", "rc car", "lego", "car seat", "car washing", "car accessories", "literature"}, -1},
-	termCamera:       {[]string{termCamera, "dslr", "cyber shot", "lumix"}, []string{"lens", "camera case", "camera bag", "camera battery", "camera strap", "camera charger", "camera mount"}, -1},
+	"tv":              {[]string{"television", "tv", "oled tv", "crt tv"}, []string{"tv console", "tv stand", "receiver", "streaming", "remote", termCable, "monitor", "carton", "player"}, -1},
+	"tool-case":       {[]string{"tool chest", "tool case", "toolbox", "tool box", "packout", "modular cases"}, nil, -1},
+	"power-tool":      {[]string{"cordless", "electric", "drill", "impact driver", "angle grinder", "power saw", "blower", "lawn mower", "pressure washer", "yard tool", "chainsaw", "rotary tool", "power tool"}, []string{termCharger, "battery pack", "manual", "screwdriver", "hand truck", "tool chest", "loppers", "rake", "sawhorses"}, -1},
+	kindCameraCharger: {[]string{"camera battery charger", "camera charger"}, []string{"battery charger", termCharger, "charging cable"}, -.65},
+	"filament-dryer":  {[]string{"filament dryer", "filament dehydrator", "dry box", "drybox"}, nil, -1},
+	"storage":         {[]string{"nas", "diskstation", "storage server", "network storage"}, []string{"switch", "router", "network device", "access point"}, -1},
+	termCable:         {[]string{termCable, "cables", "cord", "cords", "lead", "leads", "dac"}, nil, -1},
+	kindPowerSupply:   {[]string{"power supply", "power brick", "power adapter", "ac adapter", "wall wart"}, []string{termCharger, "cord", termCable, "ups"}, -.6},
+	termCharger:       {[]string{termCharger, "chargers", "charging dock"}, nil, -1},
+	"printer":         {[]string{"printer", "printers"}, []string{"printer stand", "printer cable", "filament", "nozzle", "printer power supply"}, -1},
+	"vehicle":         {[]string{"sedan", "coupe", "sports car", "automobile"}, []string{"model car", "rc car", "lego", "car seat", "car washing", "car accessories", "literature"}, -1},
+	termCamera:        {[]string{termCamera, "dslr", "cyber shot", "lumix"}, []string{"lens", "camera case", "camera bag", "camera battery", "camera strap", "camera charger", "camera mount"}, -1},
 }
 
 func kindEvidence(kind string, row *ent.Entity) float64 {
 	n := normPhrase(row.Name)
 	if accessory, ok := strings.CutPrefix(kind, "accessory:"); ok {
-		if termSet(row.Name)[accessory] {
-			return 1
-		}
-		return 0
+		return accessoryEvidence(accessory, row.Name)
 	}
 	if existingPackaging(n) {
 		return -1
@@ -397,7 +448,7 @@ func kindEvidence(kind string, row *ent.Entity) float64 {
 		if oneOf(n, "electric screwdriver", "cordless screwdriver") {
 			return 1
 		}
-	case "camera-charger":
+	case kindCameraCharger:
 		if oneOf(n, "camera battery charger", "camera charger") {
 			return 1
 		}
@@ -415,7 +466,7 @@ func kindEvidence(kind string, row *ent.Entity) float64 {
 				return 1
 			}
 		}
-	case "power-supply", "storage":
+	case kindPowerSupply, "storage":
 		if oneOf(n, objectClasses[kind].positive...) {
 			return 1
 		}
@@ -432,6 +483,30 @@ func kindEvidence(kind string, row *ent.Entity) float64 {
 	}
 	if oneOf(n, rule.positive...) {
 		return 1
+	}
+	return 0
+}
+
+// Do not confuse a product with its empty packaging or documentation.
+// An explicit packaging/documentation query is the only exception.
+func accessoryEvidence(accessory, name string) float64 {
+	n := normPhrase(name)
+	switch accessory {
+	case "packaging":
+		if oneOf(n, "empty box", "retail box", "empty carton", "carton", "packaging") {
+			return 1
+		}
+	case "documentation":
+		if oneOf(n, "manual", "manuals", "documentation", "literature") {
+			return 1
+		}
+	default:
+		if existingPackaging(n) {
+			return -1
+		}
+		if termSet(name)[accessory] {
+			return 1
+		}
 	}
 	return 0
 }
@@ -590,12 +665,13 @@ func scoreEvidence(ev robustEvidence, m modalSignals) float64 {
 func robustRerank(i robustIntent, rows []*ent.Entity, docs map[uuid.UUID]experimentalDoc, eligible map[uuid.UUID]bool, semantic, joint, photo map[uuid.UUID]float64, vectorIDs, jointIDs, photoIDs, lexicalIDs []uuid.UUID, minText, minPhoto float64) []uuid.UUID {
 	tp, jp, pp, lp := rankPrior(vectorIDs), rankPrior(jointIDs), rankPrior(photoIDs), rankPrior(lexicalIDs)
 	ranked := []rankedScore{}
+	strictDevice := hasAccessoryModifier(i.kind, i.query)
 	for _, row := range rows {
 		if !eligible[row.ID] {
 			continue
 		}
 		ev := candidateEvidence(i, row, docs[row.ID])
-		if excludesColor(i, row) || (ev.kind > 0 && !ev.sizeOK) || (ev.kind < 0 && i.kind != "" && ev.identity < .8) {
+		if excludesColor(i, row) || (ev.kind > 0 && !ev.sizeOK) || (ev.kind < 0 && i.kind != "" && (ev.identity < .8 || strictDevice || strings.HasPrefix(i.kind, "accessory:"))) {
 			continue
 		}
 		t, th := semantic[row.ID]
