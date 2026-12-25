@@ -3,6 +3,7 @@ import { useDocumentVisibility } from "@vueuse/core";
 import type { EntityOut, EntitySummary, TagOut } from "~~/lib/api/types/data-contracts";
 import { parseHomeboxTarget, type ScanTarget } from "~~/lib/scan/classify";
 import { setTorch, torchSupported } from "~~/lib/camera/torch";
+import { acquireStream } from "~~/lib/camera/stream";
 import type { WorkerResponse } from "~~/workers/barcode-detector";
 
 export interface EntityData {
@@ -484,14 +485,18 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+      const acquired = await acquireStream(
+        {
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
         },
-      });
-      if (sessionId !== mySession) return; // superseded
+        () => sessionId === mySession
+      );
+      if (!acquired) return; // superseded
+      stream = acquired;
 
       console.debug("[AR] Camera stream acquired");
 
@@ -554,10 +559,12 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: nextDevice.deviceId } },
-      });
-      if (sessionId !== mySession) return;
+      const acquired = await acquireStream(
+        { video: { deviceId: { exact: nextDevice.deviceId } } },
+        () => sessionId === mySession
+      );
+      if (!acquired) return;
+      stream = acquired;
 
       if (videoRef.value) {
         videoRef.value.srcObject = stream;
