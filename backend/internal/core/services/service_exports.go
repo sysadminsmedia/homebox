@@ -283,7 +283,12 @@ func (s *ExportService) Enqueue(ctx context.Context, gid uuid.UUID) (repo.Export
 	}
 
 	if err := s.publishExportJob(ctx, gid, out.ID); err != nil {
-		_ = s.repos.Exports.SetFailed(ctx, gid, out.ID, "failed to enqueue: "+err.Error())
+		resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := s.repos.Exports.FailPendingCollectionExport(resultCtx, gid, out.ID); err != nil && !ent.IsNotFound(err) {
+			log.Err(err).Msg("export job: failed to record enqueue failure")
+		}
+		s.publishMutation(gid)
 		return out, err
 	}
 
@@ -392,6 +397,24 @@ func (s *ExportService) IsGroupReadyForImport(ctx context.Context, gid uuid.UUID
 	return true, nil
 }
 
+const (
+	exportPendingTimeout = 30 * time.Minute
+	exportRunTimeout     = time.Hour
+)
+
+// RecoverStaleExports marks abandoned jobs failed so users can delete them
+// and retry. A running job gets its full runtime plus a grace period.
+func (s *ExportService) RecoverStaleExports(ctx context.Context) error {
+	now := time.Now()
+	groups, err := s.repos.Exports.FailStaleCollectionExports(
+		ctx, now.Add(-exportPendingTimeout), now.Add(-exportRunTimeout-5*time.Minute),
+	)
+	for _, gid := range groups {
+		s.publishMutation(gid)
+	}
+	return err
+}
+
 // RunExport is invoked by the pubsub subscriber when an export job message is
 // received. It transitions the row through running → completed/failed and
 // uploads the artifact to blob storage.
@@ -399,34 +422,35 @@ func (s *ExportService) RunExport(ctx context.Context, exportID, gid uuid.UUID) 
 	ctx, span := otel.Tracer("services").Start(ctx, "ExportService.RunExport")
 	defer span.End()
 
-	exp, err := s.repos.Exports.Get(ctx, gid, exportID)
-	if err != nil {
-		log.Err(err).Stringer("export_id", exportID).Stringer("gid", gid).Msg("export job: row not found or wrong group")
-		return
-	}
-	if exp.Status != "pending" {
-		log.Warn().Stringer("export_id", exportID).Str("status", exp.Status).Msg("export job: not pending, skipping")
-		return
-	}
+	// Start the deadline before claiming the row so it always expires before
+	// the recovery task can make the running row deletable.
+	jobCtx, cancel := context.WithTimeout(ctx, exportRunTimeout)
+	defer cancel()
 
-	if err := s.repos.Exports.SetRunning(ctx, gid, exportID); err != nil {
-		log.Err(err).Msg("export job: failed to mark running")
+	if err := s.repos.Exports.ClaimCollectionExport(jobCtx, gid, exportID, collectionExportPath(gid, exportID)); err != nil {
+		if !ent.IsNotFound(err) {
+			log.Err(err).Stringer("export_id", exportID).Msg("export job: failed to claim")
+		}
 		return
 	}
 	s.publishMutation(gid)
 
-	artifactPath, sizeBytes, err := s.buildArtifact(ctx, exportID, gid)
+	artifactPath, sizeBytes, err := s.buildArtifact(jobCtx, exportID, gid)
+	resultCtx, cancelResult := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancelResult()
 	if err != nil {
 		log.Err(err).Stringer("export_id", exportID).Msg("export job: failed")
-		_ = s.repos.Exports.SetFailed(ctx, gid, exportID, err.Error())
-		s.publishMutation(gid)
-		return
-	}
-
-	if err := s.repos.Exports.SetCompleted(ctx, gid, exportID, artifactPath, sizeBytes); err != nil {
+		if err := s.repos.Exports.SetFailed(resultCtx, gid, exportID, err.Error()); err != nil {
+			log.Err(err).Msg("export job: failed to mark failed")
+		}
+	} else if err := s.repos.Exports.SetCompleted(resultCtx, gid, exportID, artifactPath, sizeBytes); err != nil {
 		log.Err(err).Msg("export job: failed to mark completed")
 	}
 	s.publishMutation(gid)
+}
+
+func collectionExportPath(gid, exportID uuid.UUID) string {
+	return fmt.Sprintf("%s/exports/%s.zip", gid.String(), exportID.String())
 }
 
 // buildArtifact does the actual zip generation: dump every group-scoped
@@ -513,7 +537,7 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	}
 	size := stat.Size()
 
-	artifactPath := fmt.Sprintf("%s/exports/%s.zip", gid.String(), exportID.String())
+	artifactPath := collectionExportPath(gid, exportID)
 	bucket, err := blob.OpenBucket(ctx, s.repos.Attachments.GetConnString())
 	if err != nil {
 		return "", 0, fmt.Errorf("open bucket: %w", err)

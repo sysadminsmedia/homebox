@@ -71,6 +71,11 @@ func GroupID(v uuid.UUID) predicate.Export {
 	return predicate.Export(sql.FieldEQ(FieldGroupID, v))
 }
 
+// CollectionSlot applies equality check predicate on the "collection_slot" field. It's identical to CollectionSlotEQ.
+func CollectionSlot(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldEQ(FieldCollectionSlot, v))
+}
+
 // Progress applies equality check predicate on the "progress" field. It's identical to ProgressEQ.
 func Progress(v int) predicate.Export {
 	return predicate.Export(sql.FieldEQ(FieldProgress, v))
@@ -189,6 +194,56 @@ func GroupIDIn(vs ...uuid.UUID) predicate.Export {
 // GroupIDNotIn applies the NotIn predicate on the "group_id" field.
 func GroupIDNotIn(vs ...uuid.UUID) predicate.Export {
 	return predicate.Export(sql.FieldNotIn(FieldGroupID, vs...))
+}
+
+// CollectionSlotEQ applies the EQ predicate on the "collection_slot" field.
+func CollectionSlotEQ(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldEQ(FieldCollectionSlot, v))
+}
+
+// CollectionSlotNEQ applies the NEQ predicate on the "collection_slot" field.
+func CollectionSlotNEQ(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldNEQ(FieldCollectionSlot, v))
+}
+
+// CollectionSlotIn applies the In predicate on the "collection_slot" field.
+func CollectionSlotIn(vs ...uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldIn(FieldCollectionSlot, vs...))
+}
+
+// CollectionSlotNotIn applies the NotIn predicate on the "collection_slot" field.
+func CollectionSlotNotIn(vs ...uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldNotIn(FieldCollectionSlot, vs...))
+}
+
+// CollectionSlotGT applies the GT predicate on the "collection_slot" field.
+func CollectionSlotGT(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldGT(FieldCollectionSlot, v))
+}
+
+// CollectionSlotGTE applies the GTE predicate on the "collection_slot" field.
+func CollectionSlotGTE(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldGTE(FieldCollectionSlot, v))
+}
+
+// CollectionSlotLT applies the LT predicate on the "collection_slot" field.
+func CollectionSlotLT(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldLT(FieldCollectionSlot, v))
+}
+
+// CollectionSlotLTE applies the LTE predicate on the "collection_slot" field.
+func CollectionSlotLTE(v uuid.UUID) predicate.Export {
+	return predicate.Export(sql.FieldLTE(FieldCollectionSlot, v))
+}
+
+// CollectionSlotIsNil applies the IsNil predicate on the "collection_slot" field.
+func CollectionSlotIsNil() predicate.Export {
+	return predicate.Export(sql.FieldIsNull(FieldCollectionSlot))
+}
+
+// CollectionSlotNotNil applies the NotNil predicate on the "collection_slot" field.
+func CollectionSlotNotNil() predicate.Export {
+	return predicate.Export(sql.FieldNotNull(FieldCollectionSlot))
 }
 
 // KindEQ applies the EQ predicate on the "kind" field.

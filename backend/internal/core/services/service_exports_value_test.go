@@ -21,9 +21,15 @@ import (
 
 func exportGroup(t *testing.T, gid uuid.UUID) (string, int64) {
 	t.Helper()
-	row, err := tRepos.Exports.Create(context.Background(), gid)
+	ctx := context.Background()
+	row, err := tRepos.Exports.Create(ctx, gid)
 	require.NoError(t, err)
-	path, size, err := tSvc.Exports.buildArtifact(context.Background(), row.ID, gid)
+	path, size, err := tSvc.Exports.buildArtifact(ctx, row.ID, gid)
+	require.NoError(t, err)
+
+	// The archive is a fixture for the import tests. Release the export slot
+	// and keep the fixture in the test bucket until the suite cleans it up.
+	_, err = tRepos.Exports.Delete(ctx, gid, row.ID)
 	require.NoError(t, err)
 	return path, size
 }
