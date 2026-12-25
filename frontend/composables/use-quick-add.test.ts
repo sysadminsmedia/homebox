@@ -338,6 +338,34 @@ describe("useQuickAdd", () => {
       expect([sentName(0), sentName(1)]).toEqual(["Holiday Box 1", "Holiday Box 2"]);
     });
 
+    it("creates the follow-up tag once when both look for it before it exists", async () => {
+      const [first, other] = await tabs();
+      first.configure({ followUpTag: true });
+      // A server without the tag until somebody creates it, and nothing to stop a second one
+      const stored: { id: string; name: string }[] = [];
+      api.tags.getAll.mockImplementation(async () => {
+        const seen = [...stored];
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return ok(seen);
+      });
+      api.tags.create.mockImplementation(async () => {
+        const tag = { id: `follow-${stored.length + 1}`, name: "Quick Add" };
+        stored.push(tag);
+        return ok(tag, 201);
+      });
+
+      const outcomes = await Promise.all([first.save(), other.save()]);
+      // Whichever was turned away at the item itself tries again.
+      if (outcomes[0]!.kind === "busy") await first.save();
+      if (outcomes[1]!.kind === "busy") await other.save();
+
+      expect(api.tags.create).toHaveBeenCalledTimes(1);
+      expect(api.items.create.mock.calls.map(c => (c[0] as { tagIds: string[] }).tagIds)).toEqual([
+        ["follow-1"],
+        ["follow-1"],
+      ]);
+    });
+
     it.each([true, false])("applies the other tab's answer (exists: %s) to the photos", async exists => {
       api.items.create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
       const [first, other] = await tabs();

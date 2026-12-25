@@ -18,7 +18,7 @@ import {
   type SessionProblem,
   type UploadReport,
 } from "../lib/quick-add/session";
-import { exclusively } from "../lib/quick-add/lock";
+import { exclusively, inTurn } from "../lib/quick-add/lock";
 import { AttachmentTypes } from "../lib/api/types/non-generated";
 import type { EntityCreate } from "../lib/api/types/data-contracts";
 
@@ -257,8 +257,18 @@ export function useQuickAdd() {
     ) as DraftPhoto[];
   }
 
-  /** The tags to create the item with, adding the follow-up tag if the session wants it. */
-  async function tagsFor(config: SessionConfig): Promise<string[] | null> {
+  /**
+   * The tags to create the item with, adding the follow-up tag if the session wants it.
+   * The server allows two tags of one name, so tabs take turns at looking for it and
+   * creating it.
+   */
+  function tagsFor(config: SessionConfig) {
+    if (!config.followUpTag) return lookUpTags(config);
+    // The tab ahead looks up and creates, each within its own time limit.
+    return inTurn(`${key}/follow-up-tag`, () => lookUpTags(config), 2 * LOOKUP_TIMEOUT_MS);
+  }
+
+  async function lookUpTags(config: SessionConfig): Promise<string[] | null> {
     if (config.tagIds.length === 0 && !config.followUpTag) return [];
 
     const tags = await within(LOOKUP_TIMEOUT_MS, api.tags.getAll());

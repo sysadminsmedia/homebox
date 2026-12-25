@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { exclusively } from "./lock";
+import { exclusively, inTurn } from "./lock";
 
 let data: Map<string, string>;
 /** The next reads miss what was written, like a tab that has not heard of it yet. */
@@ -34,6 +34,20 @@ describe("exclusively without Web Locks", () => {
     done();
     await holding;
     expect(await turn()).toBe(true);
+  });
+
+  it("lets a waiting tab go after the holder, or give up", async () => {
+    const order: string[] = [];
+    let done!: () => void;
+    const holding = exclusively("x", () => new Promise<void>(resolve => (done = resolve)));
+    await vi.waitFor(() => expect(done).toBeDefined());
+
+    await expect(inTurn("x", async () => order.push("never"), 1)).rejects.toThrow("timed out");
+    const waiting = inTurn("x", async () => order.push("waiter"), 5_000);
+    order.push("holder");
+    done();
+    await Promise.all([holding, waiting]);
+    expect(order).toEqual(["holder", "waiter"]);
   });
 
   it("ignores the claim of a tab that is long gone", async () => {

@@ -39,3 +39,14 @@ export async function exclusively<T>(name: string, task: (granted: boolean) => P
     if (holder()?.id === id) localStorage.removeItem(key);
   }
 }
+
+/** Like `exclusively`, but waits for the turn. Rejects if it has not come in `timeoutMs`. */
+export async function inTurn<T>(name: string, task: () => Promise<T>, timeoutMs: number): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const turn = await exclusively(name, async granted => (granted ? { result: await task() } : null));
+    if (turn) return turn.result;
+    if (Date.now() >= deadline) throw new Error("timed out waiting for another tab");
+    await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+  }
+}
