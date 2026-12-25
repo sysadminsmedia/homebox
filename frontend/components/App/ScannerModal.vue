@@ -73,6 +73,10 @@
             {{ t("scanner_ar.ar_mode") }}
           </Button>
         </div>
+        <Button variant="outline" class="mt-3 w-full" @click="openBoxLabels">
+          <MdiQrcodeEdit class="mr-2" />
+          {{ t("box_code.labels.title") }}
+        </Button>
       </div>
     </DialogScrollContent>
   </Dialog>
@@ -97,8 +101,12 @@
   import MdiCameraOutline from "~icons/mdi/camera-outline";
   import MdiFlashlight from "~icons/mdi/flashlight";
   import MdiFlashlightOff from "~icons/mdi/flashlight-off";
+  import MdiQrcodeEdit from "~icons/mdi/qrcode-edit";
+  import { toast } from "@/components/ui/sonner";
+  import { findBoxEntities } from "~~/lib/box-code/match";
+  import { afterLookup, createScanGuard, resolveScan } from "~~/lib/box-code/scan";
   import { useDocumentVisibility } from "@vueuse/core";
-  import { isProductFormat, scanDestination } from "@/lib/scan/classify";
+  import { isProductFormat } from "@/lib/scan/classify";
   import { setTorch, torchSupported, videoTrack } from "@/lib/camera/torch";
   import { createScanSession } from "@/lib/camera/scan-session";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -118,6 +126,9 @@
   const detectedBarcodeType = ref<string>("");
   const torchAvailable = ref(false);
   const torchOn = ref(false);
+  const api = useUserApi();
+  const { rules, mode } = useBoxSettings();
+  const guard = createScanGuard();
 
   const resetTorch = () => {
     torchAvailable.value = false;
@@ -155,6 +166,66 @@
   const handleButtonClick = () => {
     openDialog(DialogID.ProductImport, { params: { barcode: detectedBarcode.value } });
   };
+
+  const openBoxLabels = () => {
+    closeDialog(DialogID.Scanner);
+    navigateTo("/box/labels");
+  };
+
+  function leaveFor(to: Parameters<typeof navigateTo>[0]) {
+    closeDialog(DialogID.Scanner);
+    navigateTo(to);
+  }
+
+  /** Forgets the lookup in progress: its camera is gone or was swapped. */
+  function dropLookup() {
+    guard.reset();
+    loading.value = false;
+  }
+
+  async function handleScan(raw: string, format: string) {
+    const current = guard.ticket();
+    const target = resolveScan(raw, format, rules.value, { origin: window.location.origin, base: useAppBase() });
+    if (target.kind === "navigate") {
+      leaveFor(target.path);
+      return;
+    }
+
+    let found = 0;
+    let failed = false;
+    try {
+      const result = await findBoxEntities(api.items, { raw, codes: target.codes }, mode.value);
+      found = result.entries.length;
+    } catch (error) {
+      console.error(error);
+      failed = true;
+    }
+    // The scanner was closed or the camera changed while the server was asked.
+    if (!current()) return;
+
+    const isProduct = isProductFormat(format);
+    const next = afterLookup(target, { found, isProduct });
+    if (next === "box") {
+      leaveFor({ path: "/box", query: { scan: raw } });
+      return;
+    }
+    if (next === "path") {
+      if (failed) toast.error(t("box_code.scan.lookup_failed"));
+      leaveFor(target.path!);
+      return;
+    }
+
+    if (isProduct) {
+      // A barcode for a new element
+      detectedBarcode.value = raw;
+      detectedBarcodeType.value = format.replaceAll("_", "-");
+    }
+    errorMessage.value = failed ? t("box_code.scan.lookup_failed") : isProduct ? null : t("box_code.scan.no_match");
+    // The camera keeps seeing this label. Only a real answer would stay the same.
+    if (failed) guard.markFailed(raw);
+    else guard.markMissed(raw);
+    loading.value = false;
+  }
 
   const openArMode = () => {
     closeDialog(DialogID.Scanner);
@@ -212,11 +283,11 @@
   };
 
   const stopScanner = () => {
+    dropLookup();
     scan.stop();
     resetTorch();
     sources.value = [];
     selectedSource.value = null;
-    loading.value = false;
   };
 
   watch(open, async isOpen => {
@@ -230,6 +301,7 @@
 
   watch(selectedSource, async newSource => {
     if (!open.value || !newSource) return;
+    dropLookup();
     scan.stop();
     resetTorch();
 
@@ -242,24 +314,12 @@
     try {
       const constraints = { video: { deviceId: { exact: newSource } } };
       const started = await scan.start(constraints, video.value!, (result, err) => {
-        if (result && !loading.value) {
+        if (result && !loading.value && guard.shouldProcess(result.getText())) {
           loading.value = true;
-          const bcfmt = result.getBarcodeFormat();
-          const format = BarcodeFormat[bcfmt];
-          const destination = scanDestination(result.getText(), format, useAppBase());
-          if (destination) {
-            closeDialog(DialogID.Scanner);
-            navigateTo(destination);
-          } else if (isProductFormat(format)) {
-            // A barcode for a new element
-            console.info("Barcode detected");
-            detectedBarcode.value = result.getText();
-            detectedBarcodeType.value = format.replaceAll("_", "-");
+          handleScan(result.getText(), BarcodeFormat[result.getBarcodeFormat()]).catch(error => {
+            handleError(error);
             loading.value = false;
-          } else {
-            handleError(new Error(t("scanner.invalid_url")));
-            loading.value = false;
-          }
+          });
         }
         if (err && !(err instanceof NotFoundException)) {
           console.error(err);

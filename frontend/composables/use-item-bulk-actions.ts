@@ -120,5 +120,10 @@ export function useItemBulkActions() {
     openDialog(DialogID.ItemChangeDetails, { params: { items, addTags: true, removeTags: true, onDone } });
   }
 
-  return { busy, setArchived, deleteItems, duplicateItems, changeLocation, changeTags };
+  function changeBoxCode(items: EntitySummary[], onDone: () => void) {
+    if (busy.value) return;
+    openDialog(DialogID.ItemChangeDetails, { params: { items, changeBoxCode: true, onDone } });
+  }
+
+  return { busy, setArchived, deleteItems, duplicateItems, changeLocation, changeTags, changeBoxCode };
 }

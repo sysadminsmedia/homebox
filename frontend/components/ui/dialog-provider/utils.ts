@@ -82,6 +82,7 @@ export type DialogParamsMap = {
     removeTags?: boolean;
     /** Called once the changes are saved, even if the dialog was dismissed meanwhile. */
     onDone?: () => void;
+    changeBoxCode?: boolean;
   };
   [DialogID.CreateCollection]?: { redirectTo?: string };
   [DialogID.JoinCollection]?: { redirectTo?: string; inviteCode?: string };

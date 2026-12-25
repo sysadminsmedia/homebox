@@ -20,7 +20,7 @@
 
   const { t } = useI18n();
   const confirm = useConfirm();
-  const { setArchived, deleteItems, duplicateItems, changeLocation, changeTags } = useItemBulkActions();
+  const { setArchived, deleteItems, duplicateItems, changeLocation, changeTags, changeBoxCode } = useItemBulkActions();
   const preferences = useViewPreferences();
   const { openDialog } = useDialog();
   const { isQuickPrintAvailable, quickPrintItems } = useQuickPrint();
@@ -182,6 +182,10 @@
       <!-- change tags -->
       <DropdownMenuItem @click="changeTags(targets(), resetSelection)">
         {{ t("components.item.view.table.dropdown.change_tags") }}
+      </DropdownMenuItem>
+      <!-- box code -->
+      <DropdownMenuItem @click="changeBoxCode(targets(), resetSelection)">
+        {{ t("box_code.bulk.menu") }}
       </DropdownMenuItem>
       <!-- maintenance -->
       <!-- one unthrottled request per entry, so not offered beyond the listed page -->

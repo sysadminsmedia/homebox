@@ -47,6 +47,7 @@
   import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
   import Markdown from "~/components/global/Markdown.vue";
   import BaseCard from "@/components/Base/Card.vue";
+  import { isManagedName, splitManaged } from "~~/lib/box-code/fields";
   import CopyText from "@/components/global/CopyText.vue";
   import DetailsSection from "~/components/global/DetailsSection/DetailsSection.vue";
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
@@ -268,6 +269,8 @@
   // locationId is only set when the item has a location of its own.
   const hasOwnLocation = computed(() => hasParentItem.value && !!item.value?.locationId);
 
+  const box = computed(() => splitManaged(item.value?.fields));
+
   const itemDetails = computed<Details>(() => {
     if (!item.value) {
       return [];
@@ -313,7 +316,9 @@
         text: item.value?.notes,
       },
       ...assetID.value,
-      ...item.value.fields.map(field => {
+      ...(box.value.pair.code ? [{ name: "box_code.label", slot: "box-code", text: box.value.pair.code }] : []),
+      ...(box.value.pair.raw ? [{ name: "box_code.raw_label", text: box.value.pair.raw, copyable: true }] : []),
+      ...box.value.others.map(field => {
         /**
          * Support Special URL Syntax
          */
@@ -728,12 +733,15 @@
       ),
       includePurchaseFields: !!(item.value.purchaseFrom || item.value.purchasePrice || item.value.purchaseDate),
       includeSoldFields: !!(item.value.soldTo || item.value.soldPrice || item.value.soldDate),
-      fields: item.value.fields.map(field => ({
-        id: NIL_UUID,
-        name: field.name,
-        type: "text",
-        textValue: field.textValue || "",
-      })),
+      // A template must not put every later entry into this one's box.
+      fields: item.value.fields
+        .filter(field => !isManagedName(field.name))
+        .map(field => ({
+          id: NIL_UUID,
+          name: field.name,
+          type: "text",
+          textValue: field.textValue || "",
+        })),
     };
 
     const { data, error } = await api.templates.create(templateData);
@@ -941,6 +949,15 @@
             </div>
           </template>
           <DetailsSection :details="itemDetails">
+            <template #box-code="{ detail }">
+              <NuxtLink
+                :to="{ path: '/box', query: { code: box.pair.code } }"
+                class="inline-flex min-h-6 flex-wrap items-center gap-x-2 break-all text-primary underline"
+              >
+                {{ detail.text }}
+                <span class="text-xs">{{ $t("box_code.view_box") }}</span>
+              </NuxtLink>
+            </template>
             <template #location="{ detail }">
               <NuxtLink v-if="item.location" :to="`/location/${item.location.id}`" class="hover:underline">
                 {{ detail.text }}
