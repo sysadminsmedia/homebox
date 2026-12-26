@@ -553,7 +553,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 		ids := robustRerank(intent, rows, documents, allowed, semanticScores, jointScores, photoScores, vecIDs, jointIDs, photoIDs, lexIDs, e.minScore, e.imageTextMinScore)
 		if e.robustReranker != nil && len(ids) > 0 {
 			rerankCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
-			if reranked, err := e.robustReranker.rankForGroup(rerankCtx, gid, semanticText(queryText), ids, documents); err == nil {
+			if reranked, err := e.robustReranker.rankForGroup(e.inference.ForegroundContext(rerankCtx), gid, semanticText(queryText), ids, documents); err == nil {
 				ids = reranked
 			}
 			cancel()
@@ -599,6 +599,7 @@ func (e *EmbeddingEngine) RankEligibleWithImages(ctx context.Context, gid uuid.U
 // ImageQueryVector selects one compatible provider for the entire query. If the
 // learned provider is down, the entire search switches to the local baseline.
 func (e *EmbeddingEngine) ImageQueryVector(ctx context.Context, data []byte) ([]float32, bool, error) {
+	ctx = e.inference.ForegroundContext(ctx)
 	if !e.ImageSearchEnabled() {
 		return nil, false, fmt.Errorf("image search disabled")
 	}
@@ -636,7 +637,7 @@ func (e *EmbeddingEngine) imageDocumentVectors(ctx context.Context, gid uuid.UUI
 	if local {
 		key += "\x00local"
 	}
-	return e.fillImageCache(ctx, key, func() ([][]float32, error) {
+	return e.fillImageCache(e.inference.ForegroundContext(ctx), key, func(ctx context.Context) ([][]float32, error) {
 		data, err := load()
 		if err != nil {
 			return nil, err
@@ -706,6 +707,7 @@ func (e *EmbeddingEngine) CrossModalEnabled() bool {
 }
 func (e *EmbeddingEngine) ImageTextMinScore() float32 { return float32(e.imageTextMinScore) }
 func (e *EmbeddingEngine) ImageTextQueryVector(ctx context.Context, text string) ([]float32, error) {
+	ctx = e.inference.ForegroundContext(ctx)
 	if !e.CrossModalEnabled() {
 		return nil, fmt.Errorf("cross-modal search disabled")
 	}
@@ -752,7 +754,7 @@ func (e *EmbeddingEngine) JointTextVector(ctx context.Context, gid, id uuid.UUID
 		return nil, fmt.Errorf("joint text fallback unavailable")
 	}
 	key := gid.String() + "\x00text:" + id.String() + fmt.Sprintf(":%x", sha256.Sum256([]byte(doc)))
-	return e.fillImageCache(ctx, key, func() ([][]float32, error) {
+	return e.fillImageCache(e.inference.ForegroundContext(ctx), key, func(ctx context.Context) ([][]float32, error) {
 		vec, err := e.imageProvider.(embed.MultimodalImageProvider).EmbedText(ctx, doc)
 		if err != nil {
 			return nil, err
@@ -790,7 +792,7 @@ func (e *EmbeddingEngine) WarmPhotoIndex(warm func(context.Context)) {
 		case <-ctx.Done():
 			return
 		}
-		warm(ctx)
+		warm(e.inference.Context(ctx, true))
 	}()
 }
 

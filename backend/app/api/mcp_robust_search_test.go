@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -119,6 +120,8 @@ func TestMCPRobustGroundedIndexColdToWarm(t *testing.T) {
 	// All text-only candidates are deliberately orthogonal to the query.
 	// The learned-image mock uses dominant red/blue color as a deterministic
 	// stand-in for object grounding; it makes incidental red clutter tempting.
+	var imageCalls atomic.Int32
+	parallel := make(chan struct{})
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/image" {
 			var input map[string]string
@@ -132,6 +135,18 @@ func TestMCPRobustGroundedIndexColdToWarm(t *testing.T) {
 					v = []float32{1, 0}
 				}
 			} else {
+				switch imageCalls.Add(1) {
+				case 1:
+					// The first photo waits for another photo to reach the
+					// image model before either can finish warming.
+					select {
+					case <-parallel:
+					case <-r.Context().Done():
+						return
+					}
+				case 2:
+					close(parallel)
+				}
 				raw, err := base64.StdEncoding.DecodeString(input["imageBase64"])
 				if err != nil {
 					http.Error(w, "bad image", 400)
@@ -235,6 +250,7 @@ func TestMCPRobustGroundedIndexColdToWarm(t *testing.T) {
 			break
 		}
 	}
+	require.GreaterOrEqual(t, imageCalls.Load(), int32(2), "photo inference must overlap")
 	require.Equal(t, []string{target.String()}, ids, "grounding must exclude red background on blue mug")
 	require.Equal(t, ids, query(), "completed visual hits should be repeatable")
 }

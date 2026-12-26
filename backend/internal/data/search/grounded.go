@@ -161,12 +161,14 @@ func (e *EmbeddingEngine) GroundedPhotoVector(ctx context.Context, gid, entityID
 		return nil, ErrGroundedIndexIncomplete
 	}
 	memkey := gid.String() + "\x00grounded:" + key
-	vectors, err := e.fillImageCache(ctx, memkey, func() ([][]float32, error) {
+	vectors, err := e.fillImageCache(e.inference.ForegroundContext(ctx), memkey, func(ctx context.Context) ([][]float32, error) {
 		vec, err := e.buildGroundedPhoto(ctx, gid, identity, load)
 		if err != nil {
 			return nil, err
 		}
-		if err = e.persistGrounded(ctx, gid, entityID, attachmentID, key, vec); err != nil {
+		if err = e.writeIndex(ctx, func() error {
+			return e.persistGrounded(ctx, gid, entityID, attachmentID, key, vec)
+		}); err != nil {
 			return nil, err
 		}
 		return [][]float32{vec}, nil
@@ -206,14 +208,14 @@ func (e *EmbeddingEngine) buildGroundedPhoto(ctx context.Context, gid uuid.UUID,
 			// permanently persist a geometry-only result under this model key.
 			images, err = embed.PersistentRegionImages(ctx, data, e.imageMaxRegions, detector)
 		} else {
-			images, err = embed.RegionImages(ctx, data, e.imageMaxRegions, detector)
+			images, err = embed.GroundedRegionImages(ctx, data, e.imageMaxRegions, detector)
 		}
 		if err != nil {
 			return nil, err
 		}
 	}
 	nameKey := fmt.Sprintf("%s\x00ground-name:%x", gid.String(), sha256.Sum256([]byte(name)))
-	idVec, err := e.fillImageCache(ctx, nameKey, func() ([][]float32, error) {
+	idVec, err := e.fillImageCache(ctx, nameKey, func(ctx context.Context) ([][]float32, error) {
 		v, err := p.EmbedText(ctx, name)
 		if err != nil {
 			return nil, err

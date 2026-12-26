@@ -165,17 +165,18 @@ const OpenRouterRerankModel = "cohere/rerank-5-fast"
 // per provider when omitted or left at their sentinel values.
 type EmbeddingConf struct {
 	// Provider selects the embeddings backend: "openrouter", "cloudflare", or "openai".
-	Provider        string        `yaml:"provider"         conf:"default:openrouter"`
-	APIKey          string        `yaml:"api_key"`
-	AccountID       string        `yaml:"account_id"`                        // Cloudflare Workers AI only
-	BaseURL         string        `yaml:"base_url"`                          // optional override per provider
-	Model           string        `yaml:"model"`                             // optional override per provider
-	Dimensions      int           `yaml:"dimensions"       conf:"default:0"` // 0 = provider default (or native for custom models)
-	BatchSize       int           `yaml:"batch_size"       conf:"default:32"`
-	QueryTimeout    time.Duration `yaml:"query_timeout"    conf:"default:2s"`
-	IndexTimeout    time.Duration `yaml:"index_timeout"    conf:"default:30s"`
-	CircuitCooldown time.Duration `yaml:"circuit_cooldown" conf:"default:30s"`
-	MaxHits         int           `yaml:"max_hits"         conf:"default:1000"`
+	Provider         string        `yaml:"provider"          conf:"default:openrouter"`
+	APIKey           string        `yaml:"api_key"`
+	AccountID        string        `yaml:"account_id"`                         // Cloudflare Workers AI only
+	BaseURL          string        `yaml:"base_url"`                           // optional override per provider
+	Model            string        `yaml:"model"`                              // optional override per provider
+	Dimensions       int           `yaml:"dimensions"        conf:"default:0"` // 0 = provider default (or native for custom models)
+	BatchSize        int           `yaml:"batch_size"        conf:"default:32"`
+	QueryTimeout     time.Duration `yaml:"query_timeout"     conf:"default:2s"`
+	IndexConcurrency int           `yaml:"index_concurrency" conf:"default:4"`
+	IndexTimeout     time.Duration `yaml:"index_timeout"     conf:"default:30s"`
+	CircuitCooldown  time.Duration `yaml:"circuit_cooldown"  conf:"default:30s"`
+	MaxHits          int           `yaml:"max_hits"          conf:"default:1000"`
 	// MinScore filters vector hits by cosine similarity. A negative value
 	// selects the active provider/model's calibrated default.
 	MinScore float64 `yaml:"min_score" conf:"default:-1"`
@@ -312,6 +313,9 @@ func (c EmbeddingConf) Validate() error {
 	}
 	if c.QueryTimeout <= 0 {
 		return errors.New("search.embedding.query_timeout must be positive")
+	}
+	if c.IndexConcurrency < 0 || c.IndexConcurrency > 8 {
+		return errors.New("search.embedding.index_concurrency must be between 1 and 8 (0 uses the default)")
 	}
 	if c.IndexTimeout <= 0 {
 		return errors.New("search.embedding.index_timeout must be positive")

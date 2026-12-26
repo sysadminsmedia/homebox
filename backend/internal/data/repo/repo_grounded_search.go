@@ -83,12 +83,73 @@ func (r *EntityRepository) groundedPhotoScores(ctx context.Context, gid uuid.UUI
 		}
 		defer func() { _ = bucket.Close() }()
 	}
-	scores := map[uuid.UUID]float64{}
-	processed := 0
-	for _, row := range rows {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	jobs, err := groundedPhotoJobs(rows)
+	if err != nil {
+		return nil, err
+	}
+	concurrency := 1
+	if prepare {
+		concurrency = engine.PhotoIndexConcurrency(false)
+	}
+	scores := make(map[uuid.UUID]float64)
+	var scanErr error
+	search.RunIndexJobs(ctx, concurrency, len(jobs), func(i int) groundedPhotoResult {
+		job := jobs[i]
+		load := func() ([]byte, error) {
+			if !prepare {
+				return nil, search.ErrGroundedIndexIncomplete
+			}
+			reader, err := bucket.NewReader(ctx, r.attachments.GetFullPath(job.path), nil)
+			if err != nil {
+				if gcerrors.Code(err) == gcerrors.NotFound {
+					return nil, nil
+				}
+				return nil, err
+			}
+			defer func() { _ = reader.Close() }()
+			return io.ReadAll(io.LimitReader(reader, embed.MaxImageBytes+1))
 		}
+		v, err := engine.GroundedPhotoVector(ctx, gid, job.entity, job.attachment, job.path, identities[job.entity], prepare, load)
+		return groundedPhotoResult{entity: job.entity, vector: v, err: err}
+	}, func(result groundedPhotoResult) bool {
+		if result.err != nil {
+			if scanErr == nil || embed.RetryAt(result.err).After(embed.RetryAt(scanErr)) {
+				scanErr = result.err
+			}
+			return false
+		}
+		if len(result.vector) != 0 {
+			if score, err := embed.Dot(qvec, result.vector); err == nil && score >= engine.ImageTextMinScore() {
+				if old, ok := scores[result.entity]; !ok || float64(score) > old {
+					scores[result.entity] = float64(score)
+				}
+			}
+		}
+		return true
+	})
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if scanErr != nil {
+		return nil, scanErr
+	}
+	return scores, nil
+}
+
+type groundedPhotoJob struct {
+	entity, attachment uuid.UUID
+	path               string
+}
+
+type groundedPhotoResult struct {
+	entity uuid.UUID
+	vector []float32
+	err    error
+}
+
+func groundedPhotoJobs(rows []*ent.Entity) ([]groundedPhotoJob, error) {
+	var jobs []groundedPhotoJob
+	for _, row := range rows {
 		// Use primary plus at most two identity-grounded alternate views.
 		for _, original := range row.Edges.Attachments[:min(3, len(row.Edges.Attachments))] {
 			a := original
@@ -98,43 +159,13 @@ func (r *EntityRepository) groundedPhotoScores(ctx context.Context, gid uuid.UUI
 			if a.Path == "" || a.MimeType == MimeTypeLinkURL {
 				continue
 			}
-			processed++
-			if processed > maxVisualCandidates {
+			if len(jobs) == maxVisualCandidates {
 				return nil, fmtIndexTooLarge()
 			}
-			load := func() ([]byte, error) {
-				if !prepare {
-					return nil, search.ErrGroundedIndexIncomplete
-				}
-				reader, err := bucket.NewReader(ctx, r.attachments.GetFullPath(a.Path), nil)
-				if err != nil {
-					if gcerrors.Code(err) == gcerrors.NotFound {
-						return []byte{}, nil
-					}
-					return nil, err
-				}
-				defer func() { _ = reader.Close() }()
-				return io.ReadAll(io.LimitReader(reader, embed.MaxImageBytes+1))
-			}
-			v, err := engine.GroundedPhotoVector(ctx, gid, row.ID, original.ID, a.Path, identities[row.ID], prepare, load)
-			if err != nil {
-				return nil, err
-			}
-			if len(v) == 0 {
-				continue
-			}
-			score, err := embed.Dot(qvec, v)
-			if err != nil {
-				continue
-			}
-			if score >= engine.ImageTextMinScore() {
-				if old, ok := scores[row.ID]; !ok || float64(score) > old {
-					scores[row.ID] = float64(score)
-				}
-			}
+			jobs = append(jobs, groundedPhotoJob{row.ID, original.ID, a.Path})
 		}
 	}
-	return scores, nil
+	return jobs, nil
 }
 
 func fmtIndexTooLarge() error {

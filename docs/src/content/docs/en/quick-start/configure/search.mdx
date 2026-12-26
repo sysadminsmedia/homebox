@@ -125,7 +125,8 @@ services:
 | HBOX_SEARCH_EMBEDDING_DIMENSIONS       | `0`          | output dimensions (`0` uses provider default; MRL models truncate locally if needed) |
 | HBOX_SEARCH_EMBEDDING_BATCH_SIZE       | `32`         | max entities per embedding request (clamped to provider limit)                     |
 | HBOX_SEARCH_EMBEDDING_QUERY_TIMEOUT    | `2s`         | per-query embedding timeout (kept below `HBOX_WEB_WRITE_TIMEOUT`)                  |
-| HBOX_SEARCH_EMBEDDING_INDEX_TIMEOUT    | `30s`        | per-batch indexing timeout                                                         |
+| HBOX_SEARCH_EMBEDDING_INDEX_TIMEOUT    | `30s`        | timeout for each indexing request after admission                                  |
+| HBOX_SEARCH_EMBEDDING_INDEX_CONCURRENCY | `4`          | concurrent jobs per text indexing or photo warm-up pass (1–8, with 1 for serial jobs) |
 | HBOX_SEARCH_EMBEDDING_CIRCUIT_COOLDOWN | `30s`        | cooldown after provider query failure before retrying                              |
 | HBOX_SEARCH_EMBEDDING_MAX_HITS         | `1000`       | maximum vector/ranked matches returned before pagination                           |
 | HBOX_SEARCH_EMBEDDING_MIN_SCORE        | `-1`         | minimum cosine similarity (`-1` selects per-provider default)                      |
@@ -591,12 +592,19 @@ all native Cloudflare stages. Explicit native image and rerank selections
 override their automatic OpenRouter counterparts. Omitting these selections
 preserves existing OpenRouter/custom/local behavior.
 
-Workers AI has a shared daily free Neuron allocation; usage above it on a paid
-plan may incur cost. On free-quota error 3036, native adapters cool down until
-the next UTC day; ordinary 429s cool down for one minute. Searches retain the
-local/text fallback when a remote stage is unavailable. Grounded photo work
-interrupted by detector quota exhaustion remains pending rather than
-permanently caching geometry-only results. Subsequent searches resume index
+Text batches and photo warm-up jobs can run concurrently. Background requests
+honor a provider's Retry-After header and use exponential backoff when it is
+absent. After a rate limit, the affected model resumes with one request and
+gradually increases concurrency. Concurrent photo jobs may each hold a decoded
+image and region crops in memory. Lower the concurrency on memory-constrained
+hosts or for inference servers that handle one request at a time.
+
+Workers AI has a shared daily free Neuron allocation. Usage above it on a paid
+plan may incur cost. Free-quota error 3036 pauses inference for the affected
+account until the next UTC day. Foreground native clients retain their one-minute
+cooldown after an ordinary 429. Searches retain local and text fallback when a
+remote stage is unavailable. Grounded photo work interrupted by a detector
+rate limit remains pending. Subsequent searches resume index
 warm-up after the quota resets. Changing encoder or detector invalidates the
 relevant photo cache, while successful entries survive restart. The progress
 page shows completed and pending entries. See [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).

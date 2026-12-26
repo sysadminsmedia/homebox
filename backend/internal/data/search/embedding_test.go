@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -71,7 +72,12 @@ func (f *fakeEmbedProvider) EmbedDocuments(_ context.Context, texts []string) ([
 
 func openMigratedTestDB(t *testing.T) *ent.Client {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+t.Name()+"?mode=memory&cache=shared&_fk=1")
+	return openMigratedTestDSN(t, "file:"+t.Name()+"?mode=memory&cache=shared&_fk=1")
+}
+
+func openMigratedTestDSN(t *testing.T, dsn string) *ent.Client {
+	t.Helper()
+	db, err := sql.Open("sqlite3", dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 
@@ -92,6 +98,82 @@ func newTestFixture(t *testing.T, db *ent.Client) (*ent.Group, *ent.EntityType) 
 	et, err := db.EntityType.Create().SetName("Item").SetIsLocation(false).SetGroup(grp).Save(ctx)
 	require.NoError(t, err)
 	return grp, et
+}
+
+type indexTestProvider struct {
+	*fakeEmbedProvider
+	embedDocuments func(context.Context, []string) ([][]float32, error)
+}
+
+func (p indexTestProvider) EmbedDocuments(ctx context.Context, docs []string) ([][]float32, error) {
+	return p.embedDocuments(ctx, docs)
+}
+
+func TestEmbeddingEngineParallelIndexKeepsSuccessfulBatches(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	db := openMigratedTestDSN(t, "file:"+filepath.Join(t.TempDir(), "index.db")+"?_pragma=busy_timeout=999&_pragma=journal_mode=WAL&_fk=1")
+	group, kind := newTestFixture(t, db)
+	alphaID := uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	betaID := uuid.MustParse("00000000-0000-4000-8000-000000000002")
+	failedID := uuid.MustParse("00000000-0000-4000-8000-000000000003")
+	for id, name := range map[uuid.UUID]string{alphaID: "Alpha fixture", betaID: "Beta fixture", failedID: "Failed fixture"} {
+		_, err := db.Entity.Create().SetID(id).SetName(name).SetGroup(group).SetEntityType(kind).Save(ctx)
+		require.NoError(t, err)
+	}
+	allowAlpha := make(chan struct{})
+	started := make(chan string, 4)
+	batchErr := errors.New("failed test batch")
+	provider := indexTestProvider{
+		fakeEmbedProvider: &fakeEmbedProvider{name: "fixture", model: fakeEmbedModel, dims: 2, maxBatch: 1},
+		embedDocuments: func(ctx context.Context, docs []string) ([][]float32, error) {
+			switch {
+			case strings.Contains(docs[0], "Alpha fixture"):
+				started <- "alpha"
+				select {
+				case <-allowAlpha:
+					return [][]float32{{1, 0}}, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			case strings.Contains(docs[0], "Beta fixture"):
+				started <- "beta"
+				return [][]float32{{0, 1}}, nil
+			default:
+				started <- "failed"
+				return nil, batchErr
+			}
+		},
+	}
+	engine := newEmbeddingEngineWithProvider(provider, config.EmbeddingConf{IndexConcurrency: 2}, db, nil, false)
+	t.Cleanup(func() { _ = engine.Close() })
+	result := make(chan error, 1)
+	go func() { result <- engine.ReindexGroup(ctx, group.ID) }()
+	defer func() { close(allowAlpha) }()
+	seen := make(map[string]bool)
+	for len(seen) < 3 {
+		select {
+		case name := <-started:
+			seen[name] = true
+		case <-ctx.Done():
+			t.Fatal("other batches did not run while the first batch was blocked")
+		}
+	}
+	// Reaching the third batch means the second worker submitted its result
+	// before the first request completed.
+	select {
+	case err := <-result:
+		t.Fatalf("reindex returned before its first batch finished: %v", err)
+	default:
+	}
+	allowAlpha <- struct{}{}
+	require.ErrorIs(t, <-result, batchErr)
+	cache, err := engine.loadGroupCache(ctx, group.ID)
+	require.NoError(t, err)
+	require.False(t, cache.ready)
+	require.Equal(t, []float32{1, 0}, cache.byID[alphaID])
+	require.Equal(t, []float32{0, 1}, cache.byID[betaID])
+	require.NotContains(t, cache.byID, failedID)
 }
 
 func TestEmbeddingEngine_ReindexHashCacheAndCascade(t *testing.T) {

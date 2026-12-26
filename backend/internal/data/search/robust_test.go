@@ -202,18 +202,18 @@ func TestOptionalRerankerRejectsInvalidAndSupportsAbstention(t *testing.T) {
 	require.Error(t, err)
 }
 
-type groundedMockProvider struct{ calls int }
+type groundedMockProvider struct{ calls atomic.Int32 }
 
 func (p *groundedMockProvider) EmbedText(context.Context, string) ([]float32, error) {
-	p.calls++
+	p.calls.Add(1)
 	return []float32{1, 0}, nil
 }
 func (p *groundedMockProvider) EmbedImage(context.Context, []byte) ([]float32, error) {
-	p.calls++
+	p.calls.Add(1)
 	return []float32{1, 0}, nil
 }
 func (p *groundedMockProvider) EmbedJoint(context.Context, string, []byte) ([]float32, error) {
-	p.calls++
+	p.calls.Add(1)
 	return []float32{0, 1}, nil
 }
 
@@ -236,12 +236,12 @@ func TestGroundedColdReadNeverCallsProvider(t *testing.T) {
 	load := func() ([]byte, error) { loads++; return data.Bytes(), nil }
 	_, err = e.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", false, load)
 	require.ErrorIs(t, err, ErrGroundedIndexIncomplete)
-	require.Zero(t, mock.calls)
+	require.Zero(t, mock.calls.Load())
 	require.Zero(t, loads)
 	v, err := e.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", true, load)
 	require.NoError(t, err)
 	require.Equal(t, []float32{0, 1}, v)
-	require.Equal(t, 3, mock.calls)
+	require.EqualValues(t, 3, mock.calls.Load())
 	require.Equal(t, 1, loads)
 	require.NoError(t, e.Close())
 	e2 := newEmbeddingEngineWithProvider(prov, cfg, db, nil, false)
@@ -250,7 +250,7 @@ func TestGroundedColdReadNeverCallsProvider(t *testing.T) {
 	v, err = e2.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Target Object", false, load)
 	require.NoError(t, err)
 	require.Equal(t, []float32{0, 1}, v)
-	require.Equal(t, 3, mock.calls)
+	require.EqualValues(t, 3, mock.calls.Load())
 	require.Equal(t, 1, loads)
 	_, err = e2.GroundedPhotoVector(ctx, g.ID, item.ID, photo.ID, photo.Path, "Name: Renamed Target", false, load)
 	require.ErrorIs(t, err, ErrGroundedIndexIncomplete)

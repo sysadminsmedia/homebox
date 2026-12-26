@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search/embed"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
 
@@ -190,7 +191,7 @@ func TestImageCacheCoalescesScopedDocument(t *testing.T) {
 	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = e.fillImageCache(context.Background(), "group-one/photo", func() ([][]float32, error) {
+		_, _ = e.fillImageCache(context.Background(), "group-one/photo", func(context.Context) ([][]float32, error) {
 			close(started)
 			<-release
 			return [][]float32{{1, 0}}, nil
@@ -199,16 +200,53 @@ func TestImageCacheCoalescesScopedDocument(t *testing.T) {
 	<-started
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := e.fillImageCache(canceled, "group-one/photo", func() ([][]float32, error) { t.Error("duplicate cache fill"); return nil, nil })
+	_, err := e.fillImageCache(canceled, "group-one/photo", func(context.Context) ([][]float32, error) { t.Error("duplicate cache fill"); return nil, nil })
 	require.ErrorIs(t, err, context.Canceled)
 	close(release)
 	<-done
-	vectors, err := e.fillImageCache(context.Background(), "group-one/photo", func() ([][]float32, error) { t.Error("cached vector rebuilt"); return nil, nil })
+	vectors, err := e.fillImageCache(context.Background(), "group-one/photo", func(context.Context) ([][]float32, error) { t.Error("cached vector rebuilt"); return nil, nil })
 	require.NoError(t, err)
 	require.Equal(t, [][]float32{{1, 0}}, vectors)
-	vectors, err = e.fillImageCache(context.Background(), "group-two/photo", func() ([][]float32, error) { return [][]float32{{0, 1}}, nil })
+	vectors, err = e.fillImageCache(context.Background(), "group-two/photo", func(context.Context) ([][]float32, error) { return [][]float32{{0, 1}}, nil })
 	require.NoError(t, err)
 	require.Equal(t, [][]float32{{0, 1}}, vectors)
+}
+
+func TestForegroundImageCacheCallerDoesNotWaitForBackgroundCooldown(t *testing.T) {
+	engine := newEmbeddingEngineWithProvider(&fakeEmbedProvider{}, config.EmbeddingConf{ImageSearch: true}, openMigratedTestDB(t), nil, false)
+	t.Cleanup(func() { _ = engine.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	background := engine.inference.Context(ctx, true)
+	waiting := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, err := engine.fillImageCache(background, "cache-key", func(ctx context.Context) ([][]float32, error) {
+			embed.SignalInferenceWait(ctx, embed.ErrImageProvider)
+			close(waiting)
+			select {
+			case <-release:
+				embed.SignalInferenceWait(ctx, nil)
+				return [][]float32{{1, 0}}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		})
+		done <- err
+	}()
+	select {
+	case <-waiting:
+	case <-ctx.Done():
+		t.Fatal("cache fill did not start")
+	}
+	_, err := engine.fillImageCache(ctx, "cache-key", func(context.Context) ([][]float32, error) {
+		t.Error("duplicate cache fill")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, embed.ErrImageProvider)
+	close(release)
+	require.NoError(t, <-done)
 }
 
 func TestImageSearchAdmissionBudget(t *testing.T) {

@@ -57,6 +57,10 @@ type cachedGroup struct {
 // resilient DatabaseEngine fallback.
 type EmbeddingEngine struct {
 	provider            embed.Provider
+	inference           *embed.InferenceLimits
+	indexConcurrency    int
+	indexWrites         chan struct{}
+	textIndexPass       chan struct{}
 	db                  *ent.Client
 	dialect             string
 	fallback            *DatabaseEngine
@@ -156,9 +160,17 @@ func newEmbeddingEngineWithProvider(prov embed.Provider, cfg config.EmbeddingCon
 		cooldown = 0
 	}
 
+	concurrency := cfg.IndexConcurrency
+	if concurrency <= 0 {
+		concurrency = 4
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &EmbeddingEngine{
 		provider:            prov,
+		inference:           embed.NewInferenceLimits(concurrency),
+		indexConcurrency:    concurrency,
+		indexWrites:         make(chan struct{}, 1),
+		textIndexPass:       make(chan struct{}, 1),
 		db:                  db,
 		dialect:             db.Dialect(),
 		fallback:            NewDatabaseEngine(db),
@@ -555,8 +567,10 @@ func (e *EmbeddingEngine) runWorker() {
 		e.workMu.Unlock()
 
 		var failed bool
+		var retryAt time.Time
 		if doAll {
 			if err := e.ReindexAll(e.ctx); err != nil {
+				retryAt = embed.RetryAt(err)
 				log.Warn().Err(err).Dur("retry_in", backoff).Msg("embedding search: initial reindex failed; falling back to database search until retry succeeds")
 				e.workMu.Lock()
 				e.pendingAll = true
@@ -566,6 +580,9 @@ func (e *EmbeddingEngine) runWorker() {
 		} else {
 			for _, gid := range gids {
 				if err := e.ReindexGroup(e.ctx, gid); err != nil {
+					if at := embed.RetryAt(err); at.After(retryAt) {
+						retryAt = at
+					}
 					log.Warn().Err(err).Str("group_id", gid.String()).Dur("retry_in", backoff).Msg("embedding search: group reindex failed; will retry")
 					e.workMu.Lock()
 					e.pendingGroups[gid] = struct{}{}
@@ -578,7 +595,10 @@ func (e *EmbeddingEngine) runWorker() {
 		if failed {
 			stopRetry()
 			nextRetryAt = time.Now().Add(backoff)
-			retryTimer = time.NewTimer(backoff)
+			if retryAt.After(nextRetryAt) {
+				nextRetryAt = retryAt
+			}
+			retryTimer = time.NewTimer(time.Until(nextRetryAt))
 			retryCh = retryTimer.C
 			backoff *= 2
 			if backoff > embeddingMaxBackoff {
@@ -603,8 +623,9 @@ func (e *EmbeddingEngine) ReindexAll(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := e.ReindexGroup(ctx, gid); err != nil && firstErr == nil {
-			firstErr = err
+		firstErr = preferIndexError(firstErr, e.ReindexGroup(ctx, gid))
+		if embed.RetryAt(firstErr).After(time.Now()) {
+			break
 		}
 	}
 	return firstErr
@@ -616,6 +637,13 @@ func (e *EmbeddingEngine) ReindexAll(ctx context.Context) error {
 //
 //nolint:gocyclo // Existing filtering and validation branches remain explicit.
 func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error {
+	ctx = e.inference.Context(ctx, true)
+	select {
+	case e.textIndexPass <- struct{}{}:
+		defer func() { <-e.textIndexPass }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	query := e.db.Entity.Query().Where(entity.HasGroupWith(group.ID(gid))).Order(ent.Asc(entity.FieldID)).WithTag().WithFields().WithParent().WithEntityType().WithLocation()
 	entities, err := query.All(ctx)
 	if err != nil {
@@ -656,77 +684,25 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 	if e.experimental && !e.recommended && batchSize > 1 {
 		batchSize /= 2
 	}
+	batches := (len(toEmbed) + batchSize - 1) / batchSize
 	var firstErr error
-	for start := 0; start < len(toEmbed); start += batchSize {
-		if ctx.Err() != nil {
-			return ctx.Err()
+	RunIndexJobs(ctx, e.indexConcurrency, batches, func(i int) indexBatch {
+		start := i * batchSize
+		chunk := toEmbed[start:min(start+batchSize, len(toEmbed))]
+		vecs, err := e.embedIndexBatch(ctx, chunk)
+		return indexBatch{chunk: chunk, vectors: vecs, start: start, err: err}
+	}, func(batch indexBatch) bool {
+		if batch.err != nil {
+			log.Warn().Err(batch.err).Str("group_id", gid.String()).Int("batch_start", batch.start).Int("batch_size", len(batch.chunk)).Msg("embedding reindex: batch failed")
+			firstErr = preferIndexError(firstErr, batch.err)
+			return !embed.RetryAt(batch.err).After(time.Now())
 		}
-		end := start + batchSize
-		if end > len(toEmbed) {
-			end = len(toEmbed)
-		}
-		chunk := toEmbed[start:end]
-		texts := make([]string, 0, len(chunk)*2)
-		for _, item := range chunk {
-			if e.experimental && !e.recommended {
-				texts = append(texts, item.identity)
-			}
-			texts = append(texts, item.text)
-		}
-
-		reqCtx, cancel := context.WithTimeout(ctx, e.indexTimeout)
-		var vecs [][]float32
-		var err error
-		if e.experimental && e.provider.MaxBatchSize() == 1 {
-			for _, t := range texts {
-				var part [][]float32
-				part, err = e.provider.EmbedDocuments(reqCtx, []string{t})
-				if err != nil {
-					break
-				}
-				vecs = append(vecs, part...)
-			}
-		} else {
-			vecs, err = e.provider.EmbedDocuments(reqCtx, texts)
-		}
-		if err == nil && len(vecs) != len(texts) {
-			err = fmt.Errorf("embedding provider returned wrong vector count")
-		}
-		if err == nil && e.experimental {
-			dims := e.provider.Dimensions()
-			// Custom models can report dimension 0 until inference. Validate
-			// consistency within the batch, preserving native dimensions.
-			if dims == 0 && len(vecs) > 0 {
-				dims = len(vecs[0])
-			}
-			for _, v := range vecs {
-				if dims <= 0 || len(v) != dims {
-					err = fmt.Errorf("embedding provider returned wrong vector length")
-					break
-				}
-			}
-		}
-		cancel()
-		if err != nil {
-			log.Warn().Err(err).Str("group_id", gid.String()).Int("batch_start", start).Int("batch_size", len(chunk)).Msg("embedding reindex: batch failed")
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-
-		for i, item := range chunk {
-			v := vecs[i]
-			if e.experimental && !e.recommended {
-				v = append(append([]float32(nil), vecs[i*2]...), vecs[i*2+1]...)
-			}
-			if err := e.upsertEmbedding(ctx, item.id, gid, item.hash, v); err != nil {
-				log.Warn().Err(err).Str("entity_id", item.id.String()).Msg("embedding reindex: upsert failed")
-				if firstErr == nil {
-					firstErr = err
-				}
-			}
-		}
+		firstErr = preferIndexError(firstErr, e.storeIndexBatch(ctx, gid, batch))
+		return true
+	})
+	if ctx.Err() != nil {
+		e.invalidateCache(gid)
+		return ctx.Err()
 	}
 
 	if firstErr == nil {
@@ -734,6 +710,76 @@ func (e *EmbeddingEngine) ReindexGroup(ctx context.Context, gid uuid.UUID) error
 		log.Info().Str("group_id", gid.String()).Int("entities", len(entities)).Int("embedded", len(toEmbed)).Msg("embedding reindex complete")
 	} else {
 		e.invalidateCache(gid)
+	}
+	return firstErr
+}
+
+type indexBatch struct {
+	chunk   []indexDocument
+	vectors [][]float32
+	start   int
+	err     error
+}
+
+func preferIndexError(current, next error) error {
+	if current == nil || embed.RetryAt(next).After(embed.RetryAt(current)) {
+		return next
+	}
+	return current
+}
+
+func (e *EmbeddingEngine) embedIndexBatch(ctx context.Context, chunk []indexDocument) ([][]float32, error) {
+	dual := e.experimental && !e.recommended
+	texts := make([]string, 0, len(chunk)*2)
+	for _, doc := range chunk {
+		if dual {
+			texts = append(texts, doc.identity)
+		}
+		texts = append(texts, doc.text)
+	}
+
+	var vectors [][]float32
+	step := len(texts)
+	if e.provider.MaxBatchSize() == 1 {
+		step = 1
+	}
+	for start := 0; start < len(texts); start += step {
+		part, err := embed.IndexDocuments(ctx, e.provider, e.indexTimeout, texts[start:start+step])
+		if err != nil {
+			return nil, err
+		}
+		if len(part) != step {
+			return nil, fmt.Errorf("embedding provider returned wrong vector count")
+		}
+		vectors = append(vectors, part...)
+	}
+	if e.experimental {
+		dims := e.provider.Dimensions()
+		if dims == 0 {
+			dims = len(vectors[0])
+		}
+		for _, v := range vectors {
+			if dims <= 0 || len(v) != dims {
+				return nil, fmt.Errorf("embedding provider returned wrong vector length")
+			}
+		}
+	}
+	return vectors, nil
+}
+
+func (e *EmbeddingEngine) storeIndexBatch(ctx context.Context, gid uuid.UUID, batch indexBatch) error {
+	var firstErr error
+	for i, item := range batch.chunk {
+		v := batch.vectors[i]
+		if e.experimental && !e.recommended {
+			v = append(append([]float32(nil), batch.vectors[i*2]...), batch.vectors[i*2+1]...)
+		}
+		if err := e.writeIndex(ctx, func() error {
+			return e.upsertEmbedding(ctx, item.id, gid, item.hash, v)
+		}); err != nil {
+			log.Warn().Err(err).Str("entity_id", item.id.String()).Msg("embedding reindex: upsert failed")
+			firstErr = preferIndexError(firstErr, err)
+		}
 	}
 	return firstErr
 }
@@ -959,9 +1005,9 @@ func (e *EmbeddingEngine) embedQueryCached(ctx context.Context, query string) ([
 	qCtx, cancel := context.WithTimeout(ctx, e.queryTimeout)
 	defer cancel()
 
-	vec, err := e.provider.EmbedQuery(qCtx, query)
+	vec, err := e.provider.EmbedQuery(e.inference.Context(qCtx, false), query)
 	if err != nil {
-		if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+		if ctx.Err() == nil && !errors.Is(err, context.Canceled) && !embed.InferenceSuppressed(err) {
 			e.recordProviderFailure(err)
 		}
 		return nil, err
