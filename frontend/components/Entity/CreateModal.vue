@@ -658,6 +658,13 @@
       const oldCover = form.photos.findIndex(photo => photo.barcodeCover);
       if (oldCover !== -1) deletePhotoAt(oldCover);
 
+      try {
+        await entityTypeStore.ensureFetched();
+      } catch (error) {
+        console.error("Entity types fetch error:", error);
+      }
+      if (dialog !== dialogGeneration) return;
+
       if (params.baseType === "item") {
         selectedEntityType.value = entityTypes.value.find(t => !t.isLocation) || null;
 
