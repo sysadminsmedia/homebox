@@ -17,6 +17,7 @@ type AllServices struct {
 	BackgroundService *BackgroundService
 	Exports           *ExportService
 	Currencies        *currencies.CurrencyRegistry
+	WorkloadIdentity  *WorkloadIdentityService
 }
 
 type OptionsFunc func(*options)
@@ -31,6 +32,7 @@ type options struct {
 	pubSubConn           string
 	dialect              string
 	mailer               *mailer.Mailer
+	workloadIdentity     config.WorkloadIdentityConf
 }
 
 func WithAutoIncrementAssetID(v bool) func(*options) {
@@ -71,6 +73,14 @@ func WithExportPlumbing(bus *eventbus.EventBus, db *ent.Client, storage config.S
 func WithMailer(m *mailer.Mailer) func(*options) {
 	return func(o *options) {
 		o.mailer = m
+	}
+}
+
+// WithWorkloadIdentity configures workload identity federation. Without it
+// the feature stays disabled.
+func WithWorkloadIdentity(cfg config.WorkloadIdentityConf) func(*options) {
+	return func(o *options) {
+		o.workloadIdentity = cfg
 	}
 }
 
@@ -126,6 +136,7 @@ func New(repos *repo.AllRepos, opts ...OptionsFunc) *AllServices {
 			pubSubConn: options.pubSubConn,
 			dialect:    options.dialect,
 		},
-		Currencies: currencies.NewCurrencyService(options.currencies),
+		Currencies:       currencies.NewCurrencyService(options.currencies),
+		WorkloadIdentity: NewWorkloadIdentityService(repos, options.workloadIdentity),
 	}
 }

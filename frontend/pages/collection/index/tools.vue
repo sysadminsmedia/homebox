@@ -2,7 +2,7 @@
   <div>
     <AppImportDialog />
     <BaseContainer class="m-0 flex flex-col gap-4 px-0">
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiFileChart class="mr-2" />
@@ -26,7 +26,7 @@
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiLabel class="mr-2" />
@@ -53,7 +53,7 @@
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiDatabase class="mr-2" />
@@ -77,7 +77,7 @@
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiPackageVariant class="mr-2" />
@@ -139,16 +139,24 @@
           <DetailAction>
             <template #title>{{ $t("tools.backups_set.restore") }}</template>
             {{ $t("tools.backups_set.restore_sub") }}
-            <template #button>
-              <input ref="restoreInput" type="file" accept=".zip" class="hidden" @change="onRestoreFile" />
-              <button class="rounded bg-primary px-3 py-1 text-primary-foreground" @click="restoreInput?.click()">
+            <template #action>
+              <input
+                ref="restoreInput"
+                type="file"
+                accept=".zip"
+                class="hidden"
+                tabindex="-1"
+                aria-hidden="true"
+                @change="onRestoreFile"
+              />
+              <Button class="min-w-52 grow" size="lg" @click="restoreInput?.click()">
                 {{ $t("tools.backups_set.restore_button") }}
-              </button>
+              </Button>
             </template>
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiAlert class="mr-2" />
@@ -204,6 +212,7 @@
   import DOMPurify from "dompurify";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
+  import { Button } from "@/components/ui/button";
   import MdiFileChart from "~icons/mdi/file-chart";
   import MdiLabel from "~icons/mdi/label";
   import MdiArrowRight from "~icons/mdi/arrow-right";

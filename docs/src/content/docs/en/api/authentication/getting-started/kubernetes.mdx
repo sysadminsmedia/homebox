@@ -1,0 +1,95 @@
+---
+title: Kubernetes
+description: Call the HomeBox API from a pod using its service account identity.
+sidebar:
+  order: 5
+---
+
+Kubernetes can mount a short-lived, audience-bound service account token into a pod. The pod exchanges it for a
+HomeBox token.
+
+## Requirements
+
+HomeBox fetches the cluster's discovery document and keys, so:
+
+- the cluster's service account issuer must be reachable from HomeBox. Find it with
+  `kubectl get --raw /.well-known/openid-configuration | jq -r .issuer`;
+- discovery must be readable without credentials. Most clusters need:
+
+  ```bash
+  kubectl create clusterrolebinding oidc-discovery-unauthenticated \
+    --clusterrole=system:service-account-issuer-discovery --group=system:unauthenticated
+  ```
+
+- HomeBox must trust the issuer's TLS certificate. If it's signed by the cluster's own CA, add that CA to the
+  HomeBox container's trust store, e.g. mount it and set `SSL_CERT_FILE`.
+
+Managed clusters (EKS, GKE, AKS) can publish their issuer on a public URL, which avoids all three.
+
+## 1. Allow the cluster's issuer
+
+```yaml
+HBOX_AUTH_WORKLOAD_IDENTITY_ALLOWED_ISSUERS: "https://kubernetes.default.svc.cluster.local"
+```
+
+Use the exact `issuer` value from the discovery document.
+
+## 2. Add a federated credential
+
+On **Profile → Workload identity federation → Add federated credential**:
+
+| Field    | Value                                              |
+|----------|----------------------------------------------------|
+| Issuer   | the cluster's issuer                               |
+| Subject  | `system:serviceaccount:<namespace>:<service account>`, e.g. `system:serviceaccount:inventory:sync` |
+| Audience | `https://homebox.example.com`                      |
+
+`system:serviceaccount:inventory:*` would trust every service account in the namespace.
+
+## 3. Mount a token and exchange it
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: homebox-sync
+  namespace: inventory
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: sync
+          restartPolicy: OnFailure
+          containers:
+            - name: sync
+              image: alpine:3
+              env:
+                - name: HOMEBOX_CREDENTIAL_ID
+                  value: "<credential id>"
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  apk add --no-cache curl jq >/dev/null
+                  TOKEN=$(curl -s -X POST https://homebox.example.com/api/v1/users/token-exchange \
+                    -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+                    -d client_id="$HOMEBOX_CREDENTIAL_ID" \
+                    --data-urlencode "subject_token=$(cat /var/run/secrets/homebox/token)" | jq -r .access_token)
+                  curl -sH "Authorization: Bearer $TOKEN" https://homebox.example.com/api/v1/entities
+              volumeMounts:
+                - name: homebox-token
+                  mountPath: /var/run/secrets/homebox
+                  readOnly: true
+          volumes:
+            - name: homebox-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      audience: https://homebox.example.com
+                      expirationSeconds: 3600
+```
+
+The kubelet refreshes the mounted token before it expires; read the file again and re-exchange for long-running
+pods.

@@ -74,29 +74,25 @@ function lerpCorners(prev: Point2D[], next: Point2D[], t: number): Point2D[] {
 function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | "asset"; id: string } | null {
   try {
     let pathname: string;
-    try {
-      const url = new URL(rawValue);
-      if (url.origin !== globalThis.location?.origin) {
-        return null;
-      }
+    if (rawValue.startsWith("/")) {
+      pathname = rawValue;
+    } else {
+      const url = parseScanResult(rawValue);
+      if (!url) return null;
+      if (url.origin !== globalThis.location?.origin) return null;
       pathname = url.pathname;
-    } catch {
-      if (rawValue.startsWith("/")) {
-        pathname = rawValue;
-      } else {
-        return null;
-      }
     }
 
     const sanitized = pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
 
-    const assetMatch = sanitized.match(/^\/a\/([a-zA-Z0-9-_]+)/);
+    // Case-insensitive so uppercase-encoded codes resolve to the right entity.
+    const assetMatch = sanitized.match(/^\/a\/([a-zA-Z0-9-_]+)/i);
     if (assetMatch) return { entityType: "asset", id: assetMatch[1]! };
 
-    const itemMatch = sanitized.match(/^\/item\/([a-zA-Z0-9-_]+)/);
+    const itemMatch = sanitized.match(/^\/item\/([a-zA-Z0-9-_]+)/i);
     if (itemMatch) return { entityType: "item", id: itemMatch[1]! };
 
-    const locationMatch = sanitized.match(/^\/location\/([a-zA-Z0-9-_]+)/);
+    const locationMatch = sanitized.match(/^\/location\/([a-zA-Z0-9-_]+)/i);
     if (locationMatch) return { entityType: "location", id: locationMatch[1]! };
 
     return null;
@@ -393,7 +389,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
             if (data.items.length === 1) {
               const [itemRes, childRes] = await Promise.all([
                 api.items.get(data.items[0]!.id),
-                api.items.getAll({ parentIds: [data.items[0]!.id] }),
+                api.items.getAll({ parentItemIds: [data.items[0]!.id] }),
               ]);
               const result: EntityData = { item: itemRes.data ?? undefined, childItems: childRes.data?.items ?? [] };
               entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
@@ -407,7 +403,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
         }
 
         if (entityType === "item") {
-          const [itemRes, childRes] = await Promise.all([api.items.get(id), api.items.getAll({ parentIds: [id] })]);
+          const [itemRes, childRes] = await Promise.all([api.items.get(id), api.items.getAll({ parentItemIds: [id] })]);
           if (itemRes.data) {
             const result: EntityData = { item: itemRes.data, childItems: childRes.data?.items ?? [] };
             entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });

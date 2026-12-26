@@ -124,6 +124,27 @@ func TestEntityRepository_GetOne(t *testing.T) {
 	}
 }
 
+func TestEntityRepository_CreateWithFields(t *testing.T) {
+	itemType := useItemEntityType(t)
+	created, err := tRepos.Entities.Create(context.Background(), tGroup.ID, EntityCreate{
+		Name:         "Discogs import",
+		EntityTypeID: itemType.ID,
+		Fields: []EntityFieldData{
+			{Type: "text", Name: "Discogs Release ID", TextValue: "28577464"},
+			{Type: "text", Name: "Format", TextValue: "2 x Vinyl; LP"},
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tRepos.Entities.Delete(context.Background(), created.ID) })
+	require.Len(t, created.Fields, 2)
+	values := map[string]string{}
+	for _, field := range created.Fields {
+		values[field.Name] = field.TextValue
+	}
+	assert.Equal(t, "28577464", values["Discogs Release ID"])
+	assert.Equal(t, "2 x Vinyl; LP", values["Format"])
+}
+
 func TestEntityRepository_GetAll(t *testing.T) {
 	length := 10
 	expected := useEntities(t, length)
@@ -335,6 +356,83 @@ func TestEntityRepository_Update_Tags(t *testing.T) {
 	}
 }
 
+func TestEntityRepository_PatchAndPut(t *testing.T) {
+	ctx := context.Background()
+	parent := useEntities(t, 1)[0]
+	tag := useTags(t, 1)[0]
+	// Use a non-default item type so a PUT that drops EntityTypeID and falls
+	// back to the group default cannot pass the preservation assertions.
+	defaultType := useItemEntityType(t)
+	itemType, err := tRepos.EntityTypes.Create(ctx, tGroup.ID, EntityTypeCreate{Name: fk.Str(10)})
+	require.NoError(t, err)
+	require.NotEqual(t, defaultType.ID, itemType.ID)
+	fixture := func() EntityOut {
+		t.Helper()
+		e, err := tRepos.Entities.Create(ctx, tGroup.ID, EntityCreate{
+			Name:         "Camera",
+			Quantity:     1,
+			AssetID:      123456,
+			ParentID:     parent.ID,
+			EntityTypeID: itemType.ID,
+			TagIDs:       []uuid.UUID{tag.ID},
+			Fields:       []EntityFieldData{{Name: "Lens", Type: "text", TextValue: "50mm"}},
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = tRepos.Entities.Delete(ctx, e.ID) })
+		require.Len(t, e.Fields, 1)
+		require.NotEqual(t, uuid.Nil, e.Fields[0].ID)
+		return e
+	}
+
+	e := fixture()
+	quantity := 3.0
+	check := func(name string) EntityOut {
+		t.Helper()
+		got, err := tRepos.Entities.GetOne(ctx, e.ID)
+		require.NoError(t, err)
+		assert.Equal(t, name, got.Name)
+		assert.InDelta(t, quantity, got.Quantity, 0.000001)
+		assert.Equal(t, AssetID(123456), got.AssetID)
+		require.NotNil(t, got.Parent)
+		assert.Equal(t, parent.ID, got.Parent.ID)
+		require.NotNil(t, got.EntityType)
+		assert.Equal(t, itemType.ID, got.EntityType.ID)
+		require.Len(t, got.Tags, 1)
+		assert.Equal(t, tag.ID, got.Tags[0].ID)
+		assert.Equal(t, e.Fields, got.Fields)
+		return got
+	}
+
+	err = tRepos.Entities.Patch(ctx, tGroup.ID, e.ID, EntityPatch{Quantity: &quantity})
+	require.NoError(t, err)
+	current := check(e.Name)
+	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{
+		ID:           current.ID,
+		Name:         "Travel camera",
+		Quantity:     current.Quantity,
+		AssetID:      current.AssetID,
+		ParentID:     current.Parent.ID,
+		EntityTypeID: current.EntityType.ID,
+		TagIDs:       []uuid.UUID{current.Tags[0].ID},
+		Fields:       current.Fields,
+	})
+	require.NoError(t, err)
+	check("Travel camera")
+
+	other := fixture()
+	_, err = tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, EntityUpdate{ID: other.ID, Name: "Spare camera"})
+	require.NoError(t, err)
+	got, err := tRepos.Entities.GetOne(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Fields)
+	assert.Empty(t, got.Tags)
+	assert.Zero(t, got.AssetID)
+	assert.Zero(t, got.Quantity)
+	assert.Nil(t, got.Parent)
+	require.NotNil(t, got.EntityType)
+	assert.Equal(t, itemType.ID, got.EntityType.ID)
+}
+
 func TestEntityRepository_Update(t *testing.T) {
 	entities := useEntities(t, 3)
 
@@ -474,6 +572,39 @@ func TestEntityRepository_CreateFromTemplate_DefaultsEntityType(t *testing.T) {
 	assert.False(t, out.EntityType.IsLocation)
 
 	// Cleanup
+	err = tRepos.Entities.Delete(context.Background(), out.ID)
+	require.NoError(t, err)
+	err = tRepos.Entities.Delete(context.Background(), container.ID)
+	require.NoError(t, err)
+}
+
+func TestEntityRepository_CreateFromTemplate_PreservesTypedFieldValues(t *testing.T) {
+	containerET := useContainerEntityType(t)
+
+	cf := containerFactory()
+	cf.EntityTypeID = containerET.ID
+	container, err := tRepos.Entities.Create(context.Background(), tGroup.ID, cf)
+	require.NoError(t, err)
+
+	out, err := tRepos.Entities.CreateFromTemplate(context.Background(), tGroup.ID, EntityCreateFromTemplate{
+		Name:        fk.Str(10),
+		Description: fk.Str(20),
+		Quantity:    1,
+		ParentID:    container.ID,
+		Fields: []EntityFieldData{
+			{Name: "Rating", Type: "number", NumberValue: 45},
+			{Name: "Sealed", Type: "boolean", BooleanValue: true},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, out.Fields, 2)
+	fieldsByName := make(map[string]EntityFieldData, len(out.Fields))
+	for _, field := range out.Fields {
+		fieldsByName[field.Name] = field
+	}
+	assert.Equal(t, 45, fieldsByName["Rating"].NumberValue)
+	assert.True(t, fieldsByName["Sealed"].BooleanValue)
+
 	err = tRepos.Entities.Delete(context.Background(), out.ID)
 	require.NoError(t, err)
 	err = tRepos.Entities.Delete(context.Background(), container.ID)
@@ -909,6 +1040,47 @@ func TestEntityRepository_GetOne_DerivedLocation(t *testing.T) {
 	assert.Nil(t, out.Location, "top-level location has no derived location")
 }
 
+// TestEntityRepository_GetOne_ChildrenSortedByName guards #1644: the location
+// page must list child locations in the same order as the locations tree,
+// which sorts by name case-insensitively (ties broken by id), not in
+// insertion order.
+func TestEntityRepository_GetOne_ChildrenSortedByName(t *testing.T) {
+	containerET := useContainerEntityType(t)
+
+	parent := mustCreateEntity(t, "Garage", containerET.ID, uuid.Nil)
+	for _, name := range []string{"Shelf C", "shelf a", "Shelf B", "Shelf A"} {
+		mustCreateEntity(t, name, containerET.ID, parent.ID)
+	}
+
+	out, err := tRepos.Entities.GetOneByGroup(context.Background(), tGroup.ID, parent.ID)
+	require.NoError(t, err)
+
+	names := make([]string, len(out.Children))
+	ids := make([]uuid.UUID, len(out.Children))
+	for i, c := range out.Children {
+		names[i] = strings.ToLower(c.Name)
+		ids[i] = c.ID
+	}
+	assert.Equal(t, []string{"shelf a", "shelf a", "shelf b", "shelf c"}, names)
+
+	// "Shelf A" and "shelf a" tie on the name key; both queries must break
+	// the tie the same way.
+	tree, err := tRepos.Entities.Tree(context.Background(), tGroup.ID, TreeQuery{})
+	require.NoError(t, err)
+	for _, root := range tree {
+		if root.ID != parent.ID {
+			continue
+		}
+		treeIDs := make([]uuid.UUID, len(root.Children))
+		for i, c := range root.Children {
+			treeIDs[i] = c.ID
+		}
+		assert.Equal(t, treeIDs, ids)
+		return
+	}
+	t.Fatal("parent location not found in tree")
+}
+
 // TestEntityRepository_Create_WithManufacturerModel guards #1578: the barcode
 // import flow creates items with manufacturer/model in the create payload.
 func TestEntityRepository_Create_WithManufacturerModel(t *testing.T) {
@@ -954,6 +1126,49 @@ func TestEntityRepository_RejectsNegativeQuantity(t *testing.T) {
 	negative := -2.0
 	err = tRepos.Entities.Patch(ctx, tGroup.ID, e.ID, EntityPatch{ID: e.ID, Quantity: &negative})
 	require.ErrorContains(t, err, "must not be negative")
+}
+
+func TestEntityRepository_GetWarrantyExpiringOn(t *testing.T) {
+	ctx := context.Background()
+	target := types.DateFromTime(time.Now().AddDate(0, 0, 30))
+
+	entities := useEntities(t, 5)
+
+	set := func(e EntityOut, expires types.Date, notify, lifetime bool) {
+		u := EntityUpdate{
+			ID:                       e.ID,
+			Name:                     e.Name,
+			WarrantyExpires:          expires,
+			NotifyWarrantyExpiration: notify,
+			LifetimeWarranty:         lifetime,
+		}
+		if e.EntityType != nil {
+			u.EntityTypeID = e.EntityType.ID
+		}
+		_, err := tRepos.Entities.UpdateByGroup(ctx, tGroup.ID, u)
+		require.NoError(t, err)
+	}
+
+	// Opted-in and expiring on the target day should match.
+	set(entities[0], target, true, false)
+	set(entities[1], types.DateFromTime(target.Time().AddDate(0, 0, -1)), true, false)
+	set(entities[2], types.DateFromTime(target.Time().AddDate(0, 0, 1)), true, false)
+	set(entities[3], target, false, false)
+	set(entities[4], target, true, true)
+
+	results, err := tRepos.Entities.GetWarrantyExpiringOn(ctx, tGroup.ID, target)
+	require.NoError(t, err)
+
+	ids := make([]uuid.UUID, len(results))
+	for i, r := range results {
+		ids[i] = r.ID
+	}
+
+	assert.Contains(t, ids, entities[0].ID)
+	assert.NotContains(t, ids, entities[1].ID)
+	assert.NotContains(t, ids, entities[2].ID)
+	assert.NotContains(t, ids, entities[3].ID)
+	assert.NotContains(t, ids, entities[4].ID)
 }
 
 // TestEntityRepository_QueryByGroup_OrderByLocation verifies that ordering by

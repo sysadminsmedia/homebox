@@ -1,7 +1,8 @@
 <script setup lang="ts">
   import { SIDEBAR_WIDTH_MOBILE, useSidebar } from "./utils";
   import type { SidebarProps } from ".";
-  import { Sheet, SheetContent } from "@/components/ui/sheet";
+  import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+  import { useI18n } from "vue-i18n";
   import { cn } from "@/lib/utils";
 
   defineOptions({
@@ -12,7 +13,12 @@
     side: "left",
     variant: "sidebar",
     collapsible: "offcanvas",
+    mobileTitle: undefined,
   });
+
+  // Callers should pass a translated title; fall back to a translated default.
+  const { t } = useI18n();
+  const sheetTitle = computed(() => props.mobileTitle ?? t("global.main_navigation"));
 
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
 </script>
@@ -31,11 +37,13 @@
       data-sidebar="sidebar"
       data-mobile="true"
       :side="side"
-      class="bg-sidebar text-sidebar-foreground z-40 w-[--sidebar-width] p-0 [&>button]:hidden"
+      class="z-40 w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
       :style="{
         '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
       }"
     >
+      <SheetTitle class="sr-only">{{ sheetTitle }}</SheetTitle>
+      <SheetDescription class="sr-only">{{ sheetTitle }}</SheetDescription>
       <div class="flex size-full flex-col">
         <slot />
       </div>
@@ -81,7 +89,7 @@
     >
       <div
         data-sidebar="sidebar"
-        class="text-sidebar-foreground bg-sidebar group-data-[variant=floating]:border-sidebar-border flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow"
+        class="flex size-full flex-col bg-sidebar text-sidebar-foreground group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow"
       >
         <slot />
       </div>

@@ -47,6 +47,8 @@ const (
 	EdgePasswordResetTokens = "password_reset_tokens"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
+	// EdgeFederatedCredentials holds the string denoting the federated_credentials edge name in mutations.
+	EdgeFederatedCredentials = "federated_credentials"
 	// EdgeNotifiers holds the string denoting the notifiers edge name in mutations.
 	EdgeNotifiers = "notifiers"
 	// EdgeLabelTemplates holds the string denoting the label_templates edge name in mutations.
@@ -81,6 +83,13 @@ const (
 	APIKeysInverseTable = "api_keys"
 	// APIKeysColumn is the table column denoting the api_keys relation/edge.
 	APIKeysColumn = "user_id"
+	// FederatedCredentialsTable is the table that holds the federated_credentials relation/edge.
+	FederatedCredentialsTable = "federated_credentials"
+	// FederatedCredentialsInverseTable is the table name for the FederatedCredential entity.
+	// It exists in this package in order to avoid circular dependency with the "federatedcredential" package.
+	FederatedCredentialsInverseTable = "federated_credentials"
+	// FederatedCredentialsColumn is the table column denoting the federated_credentials relation/edge.
+	FederatedCredentialsColumn = "user_id"
 	// NotifiersTable is the table that holds the notifiers relation/edge.
 	NotifiersTable = "notifiers"
 	// NotifiersInverseTable is the table name for the Notifier entity.
@@ -277,6 +286,20 @@ func ByAPIKeys(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByFederatedCredentialsCount orders the results by federated_credentials count.
+func ByFederatedCredentialsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newFederatedCredentialsStep(), opts...)
+	}
+}
+
+// ByFederatedCredentials orders the results by federated_credentials terms.
+func ByFederatedCredentials(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newFederatedCredentialsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByNotifiersCount orders the results by notifiers count.
 func ByNotifiersCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -344,6 +367,13 @@ func newAPIKeysStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(APIKeysInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, APIKeysTable, APIKeysColumn),
+	)
+}
+func newFederatedCredentialsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(FederatedCredentialsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, FederatedCredentialsTable, FederatedCredentialsColumn),
 	)
 }
 func newNotifiersStep() *sqlgraph.Step {

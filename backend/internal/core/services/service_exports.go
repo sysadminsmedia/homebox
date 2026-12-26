@@ -93,6 +93,11 @@ type tableSpec struct {
 	// time this row is inserted (self-references and forward-circular refs).
 	// They are nulled on insert and patched in a second pass.
 	deferCols map[string]string
+	// omitFromExport writes the table as an empty array instead of dumping its
+	// rows. Used for per-user secrets that must not reach other group members
+	// through a group-wide archive. The table stays in the spec so imports of
+	// older archives and group wipes still handle it.
+	omitFromExport bool
 }
 
 // exportTables defines the export/import schema. Order matters: imports run
@@ -187,11 +192,15 @@ var exportTables = []tableSpec{
 		fkCols: map[string]string{"tag_id": "tags", "entity_id": entitiesTable},
 	},
 	{
-		name:      "notifiers",
-		scope:     "group_id = ?",
-		pkCol:     "id",
-		groupCols: []string{"group_id"},
-		userCols:  []string{"user_id"},
+		// Notifier URLs embed each member's third-party credentials (SMTP
+		// passwords, API tokens) and are only readable by their owner, while any
+		// group member can create and download an export. Never export them.
+		name:           "notifiers",
+		scope:          "group_id = ?",
+		pkCol:          "id",
+		groupCols:      []string{"group_id"},
+		userCols:       []string{"user_id"},
+		omitFromExport: true,
 	},
 }
 
@@ -403,10 +412,13 @@ func (s *ExportService) buildArtifact(ctx context.Context, exportID, gid uuid.UU
 	counts := make(map[string]int)
 	dbSql := s.db.Sql()
 	for i, spec := range exportTables {
-		rows, err := dumpTable(ctx, dbSql, s.dialect, spec, gid)
-		if err != nil {
-			_ = zw.Close()
-			return "", 0, fmt.Errorf("dump %s: %w", spec.name, err)
+		rows := []map[string]any{}
+		if !spec.omitFromExport {
+			rows, err = dumpTable(ctx, dbSql, s.dialect, spec, gid)
+			if err != nil {
+				_ = zw.Close()
+				return "", 0, fmt.Errorf("dump %s: %w", spec.name, err)
+			}
 		}
 		counts[spec.name] = len(rows)
 

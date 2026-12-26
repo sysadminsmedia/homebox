@@ -2,11 +2,13 @@ package reporting
 
 import (
 	"bytes"
+	"encoding/csv"
 	"reflect"
 	"testing"
 
 	_ "embed"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -116,6 +118,69 @@ func TestSheet_Read(t *testing.T) {
 				assert.ElementsMatch(t, tt.want, sheet.Rows)
 			}
 		})
+	}
+}
+
+func TestSheet_ExportRepeatedCustomFields(t *testing.T) {
+	const (
+		matrix       = "Matrix / Runout"
+		pressedBy    = "Pressed By"
+		catalog      = "Catalog Number"
+		catalogValue = "R-123"
+	)
+	items := []repo.EntityOut{
+		{
+			EntitySummary: repo.EntitySummary{Name: "Original pressing"},
+			Fields: []repo.EntityFieldData{
+				{Name: matrix, TextValue: "SIDE A-1"},
+				{Name: pressedBy, TextValue: "Plant A, Berlin"},
+				{Name: matrix, TextValue: "-SIDE B-2"},
+				{Name: pressedBy, TextValue: "Plant B"},
+				{Name: catalog, TextValue: catalogValue},
+			},
+		},
+		{
+			EntitySummary: repo.EntitySummary{Name: "Reissue"},
+			Fields: []repo.EntityFieldData{
+				{Name: matrix, TextValue: "RE-1"},
+				{Name: pressedBy, TextValue: "Plant C"},
+				{Name: pressedBy, TextValue: "Plant C"},
+			},
+		},
+	}
+
+	sheet := &IOSheet{}
+	require.NoError(t, sheet.ReadItems(t.Context(), items, uuid.Nil, nil, "https://homebox.example"))
+	out, err := sheet.CSV()
+	require.NoError(t, err)
+	require.Len(t, out, 3)
+
+	firstCustom := len(out[0]) - 5
+	require.Equal(t, []string{
+		"HB.field.Catalog Number",
+		"HB.field.Matrix / Runout", "HB.field.Matrix / Runout",
+		"HB.field.Pressed By", "HB.field.Pressed By",
+	}, out[0][firstCustom:])
+	assert.Equal(t, []string{catalogValue, "SIDE A-1", "'-SIDE B-2", "Plant A, Berlin", "Plant B"}, out[1][firstCustom:])
+	assert.Equal(t, []string{"", "RE-1", "", "Plant C", "Plant C"}, out[2][firstCustom:])
+
+	for _, sep := range []rune{',', '\t'} {
+		var buf bytes.Buffer
+		writer := csv.NewWriter(&buf)
+		writer.Comma = sep
+		require.NoError(t, writer.WriteAll(out))
+
+		imported := &IOSheet{}
+		require.NoError(t, imported.Read(&buf), "delimiter %q", sep)
+		require.Len(t, imported.Rows, len(items))
+		for i, item := range items {
+			assert.Equal(t, item.Name, imported.Rows[i].Name)
+			expected := make([]ExportItemFields, 0, len(item.Fields))
+			for _, f := range item.Fields {
+				expected = append(expected, ExportItemFields{Name: f.Name, Value: f.TextValue})
+			}
+			assert.ElementsMatch(t, expected, imported.Rows[i].Fields)
+		}
 	}
 }
 

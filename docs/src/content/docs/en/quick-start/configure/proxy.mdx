@@ -7,6 +7,9 @@ title: Proxying
 > When running Homebox behind a reverse proxy, you must set `HBOX_OPTIONS_TRUST_PROXY` to `true` in your application environment variables/configuration.
 > This ensures that the application correctly processes forwarded headers (X-Forwarded-For, X-Forwarded-Proto, etc.) from your proxy.
 > Without this, labels and some other functionality may not work properly.
+> Also set `HBOX_OPTIONS_HOSTNAME` to your public host (e.g. `your-domain.com`).
+> If the public port is not 80 or 443, add the port (e.g. `your-domain.com:8443`).
+> Then Homebox does not use the `X-Forwarded-Host` header for links in emails and labels.
 
 ---
 
@@ -29,6 +32,7 @@ server {
 
         # Essential proxy headers
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $server_name;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -54,6 +58,7 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $server_name;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -163,6 +168,61 @@ your-domain.com {
     }
 }
 ```
+
+---
+
+## Sub-path
+
+Homebox can run under a path like `https://your-domain.com/homebox/` instead of its own domain.
+Set `HBOX_WEB_APP_BASE` to the path.
+Leading and trailing slashes are optional, `homebox`, `/homebox` and `/homebox/` all work.
+Double slashes like `/homebox//` or `/app//inventory` are not allowed, Homebox does not start then and shows an error in the log.
+
+```yaml
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:latest
+    environment:
+      - HBOX_WEB_APP_BASE=/homebox
+      - HBOX_OPTIONS_TRUST_PROXY=true
+```
+
+Homebox serves everything under this path itself, so the proxy must pass the full path through.
+Do not strip the prefix (no `stripPrefix` in Traefik, no trailing `/` in Nginx `proxy_pass`).
+
+### Traefik
+```yaml
+labels:
+  - "traefik.enable=true"
+  - "traefik.http.routers.homebox.rule=Host(`your-domain.com`) && (Path(`/homebox`) || PathPrefix(`/homebox/`))"
+  - "traefik.http.routers.homebox.entrypoints=websecure"
+  - "traefik.http.services.homebox.loadbalancer.server.port=7745"
+```
+
+### Nginx
+```nginx
+location /homebox/ {
+    proxy_pass http://localhost:7745;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $server_name;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 86400;
+}
+```
+
+Notes:
+- The WebSocket endpoint moves too, to `/homebox/api/v1/ws/events`.
+- If you set `HBOX_OPTIONS_HOSTNAME`, set only the host (e.g. `your-domain.com`), without the path.
+  Homebox adds the path itself for links in labels, exports and emails.
+- The OIDC redirect URI also includes the path, see [OIDC](/en/quick-start/configure/oidc/).
+- Homebox redirects `/homebox` (without the last slash) to `/homebox/`.
+  It also redirects `/` to `/homebox/`, but only if the proxy sends `/` to Homebox, the examples above do not do this.
+  All other requests outside the path get a 404 from Homebox.
 
 ---
 

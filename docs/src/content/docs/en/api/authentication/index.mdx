@@ -1,0 +1,80 @@
+---
+title: Authentication
+description: The ways a client can authenticate to the HomeBox API, and when to use each.
+sidebar:
+  order: 1
+---
+
+Every API request (apart from login, registration, password reset, status, and the token exchange itself) needs a
+token in the `Authorization` header:
+
+```http
+Authorization: Bearer <token>
+```
+
+HomeBox has three kinds of token. Pick by who, or what, is calling the API.
+
+| Option                                                      | Best for                                                                 | Lifetime                                        | Secret to store            |
+|-------------------------------------------------------------|--------------------------------------------------------------------------|-------------------------------------------------|----------------------------|
+| [Session token](#session-tokens)                            | The web app, or a script acting interactively as you                     | 1 week (4 weeks with "remember me"), refreshable | Your password              |
+| [API key](#api-keys)                                        | Simple integrations (Home Assistant, a cron job on your own server)      | 30 days by default, or a date you choose         | The API key                |
+| [Workload identity federation](./workload-identity/)        | CI/CD, Kubernetes, and anything that already has an identity from an IdP | Minutes to an hour                              | None                       |
+
+## Collections
+
+A token acts as a user, and a user can belong to several collections. Requests use the user's default collection
+unless they name another one with the `X-Tenant` header:
+
+```http
+X-Tenant: <collection id>
+```
+
+## Session tokens
+
+Log in with an email and password:
+
+```bash
+curl -s -X POST https://homebox.example.com/api/v1/users/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "me@example.com", "password": "…", "stayLoggedIn": false}'
+```
+
+```json
+{
+  "token": "Bearer …",
+  "expiresAt": "2026-12-17T12:00:00Z",
+  "attachmentToken": "…"
+}
+```
+
+`token` already includes the `Bearer ` prefix. Renew it with `GET /api/v1/users/refresh`, and end it with
+`POST /api/v1/users/logout`. `attachmentToken` is a read-only token for attachment URLs (e.g. `<img>` tags), passed
+as `?access_token=`.
+
+Logging in is rate limited, and accounts that sign in only through SSO have no password to log in with. For
+anything automated, prefer an API key or workload identity federation.
+
+## API keys
+
+Create API keys on **Profile → API Keys**. A key starts with `hb_`, is shown only once, and has the same access as
+your account. Send it as a bearer token:
+
+```bash
+curl -sH "Authorization: Bearer hb_…" https://homebox.example.com/api/v1/entities
+```
+
+Keys are only accepted in the `Authorization` header, never in a cookie or query string. They expire after 30 days
+unless you set a date, and you can revoke them from the same page.
+
+## Workload identity federation
+
+Workload identity federation removes the stored secret altogether: a workload that already has an OIDC token from
+a platform you trust exchanges it for a short-lived HomeBox token. See
+[Workload identity federation](./workload-identity/) for how it works, and the getting-started guides to set it up
+with a specific platform:
+
+- [Keycloak](./getting-started/keycloak/)
+- [Authentik](./getting-started/authentik/)
+- [GitHub Actions](./getting-started/github-actions/)
+- [GitLab CI](./getting-started/gitlab-ci/)
+- [Kubernetes](./getting-started/kubernetes/)

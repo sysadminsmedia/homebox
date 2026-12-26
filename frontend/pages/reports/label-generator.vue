@@ -138,7 +138,7 @@
 
     <Card class="mb-6">
       <CardHeader>
-        <CardTitle>{{ $t("pages.label_templates.batch.select_template") }}</CardTitle>
+        <CardTitle as="h2">{{ $t("pages.label_templates.batch.select_template") }}</CardTitle>
         <CardDescription>{{ $t("reports.label_generator.template_hint") }}</CardDescription>
       </CardHeader>
       <CardContent>
@@ -170,7 +170,7 @@
 
     <Card class="mb-6">
       <CardHeader>
-        <CardTitle>{{ $t("reports.label_generator.range_title") }}</CardTitle>
+        <CardTitle as="h2">{{ $t("reports.label_generator.range_title") }}</CardTitle>
         <CardDescription>{{ $t("reports.label_generator.range_hint") }}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">

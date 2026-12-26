@@ -288,6 +288,33 @@ func (a *app) mwAuthToken(next errchain.Handler) errchain.Handler {
 				return validate.NewRequestError(errors.New("valid authorization token is required"), http.StatusUnauthorized)
 			}
 
+			// Tokens issued by workload identity federation carry their own
+			// prefix and live in their own table. They get API-key access,
+			// minus the account routes guarded by mwDenyWorkloadIdentity.
+			if strings.HasPrefix(requestToken, hasher.FederatedTokenPrefix) {
+				fedUsr, credID, fedErr := a.repos.FederatedCreds.GetUserFromToken(r.Context(), hasher.HashAPIKey(requestToken))
+				if fedErr != nil {
+					if ent.IsNotFound(fedErr) {
+						span.SetAttributes(attribute.String("auth.outcome", "token_not_found"))
+						return validate.NewRequestError(errors.New("valid authorization token is required"), http.StatusUnauthorized)
+					}
+					recordMwSpanError(span, fedErr)
+					span.SetAttributes(attribute.String("auth.outcome", "lookup_error"))
+					return fedErr
+				}
+
+				span.SetAttributes(
+					attribute.String("auth.outcome", "authenticated"),
+					attribute.String("auth.method", "workload_identity"),
+					attribute.String("federated_credential.id", credID.String()),
+					attribute.String("user.id", fedUsr.ID.String()),
+				)
+				ctxOut := services.SetUserCtx(r.Context(), &fedUsr, requestToken)
+				ctxOut = services.SetAPIKeyAuth(ctxOut)
+				ctxOut = services.SetWorkloadIdentityAuth(ctxOut, credID)
+				return next.ServeHTTP(w, r.WithContext(ctxOut))
+			}
+
 			tokenHash := hasher.HashAPIKey(requestToken)
 			keyUsr, keyID, keyErr := a.repos.APIKeys.GetUserFromToken(r.Context(), tokenHash)
 			if keyErr != nil {
@@ -323,6 +350,22 @@ func (a *app) mwAuthToken(next errchain.Handler) errchain.Handler {
 			ctxOut = services.SetAPIKeyAuth(ctxOut)
 		}
 		r = r.WithContext(ctxOut)
+		return next.ServeHTTP(w, r)
+	})
+}
+
+// mwDenyWorkloadIdentity refuses requests authenticated through workload
+// identity federation. Use it on routes that create or manage credentials or
+// sessions, change the account, or manage collection membership: a workload
+// acting as a user may work with inventory data, but must not be able to mint
+// itself a long-lived credential or take over the account.
+//
+// WARNING: This middleware _MUST_ be called after mwAuthToken.
+func (a *app) mwDenyWorkloadIdentity(next errchain.Handler) errchain.Handler {
+	return errchain.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+		if services.IsWorkloadIdentityAuth(r.Context()) {
+			return validate.NewRequestError(errors.New("this action is not available to workload identity tokens"), http.StatusForbidden)
+		}
 		return next.ServeHTTP(w, r)
 	})
 }

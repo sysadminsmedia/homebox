@@ -29,12 +29,19 @@
   const { closeDialog, openDialog } = useDialog();
 
   useDialogHotkey(DialogID.QuickMenu, { code: "Backquote", ctrl: true });
+
+  // The combobox input must reference its listbox; the generated aria-controls
+  // is empty here, so point it at the rendered list explicitly.
+  const listRef = ref<{ $el?: HTMLElement } | null>(null);
+  const listId = computed(() => listRef.value?.$el?.id || undefined);
 </script>
 
 <template>
-  <CommandDialog :dialog-id="DialogID.QuickMenu">
+  <CommandDialog :dialog-id="DialogID.QuickMenu" :title="t('components.quick_menu.title')">
     <CommandInput
       :placeholder="t('components.quick_menu.shortcut_hint')"
+      :aria-label="t('components.quick_menu.title')"
+      :aria-controls="listId"
       @keydown="
         (e: KeyboardEvent) => {
           const item = props.actions.filter(item => 'shortcut' in item).find(item => item.shortcut === e.key);
@@ -58,7 +65,7 @@
         }
       "
     />
-    <CommandList>
+    <CommandList ref="listRef" :aria-label="t('components.quick_menu.title')">
       <CommandSeparator />
       <CommandEmpty>{{ t("components.quick_menu.no_results") }}</CommandEmpty>
       <CommandGroup :heading="t('global.create')">

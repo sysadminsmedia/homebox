@@ -19,7 +19,7 @@
       <div class="space-y-2">
         <Label for="preset">{{ $t("components.label_template.form.label_preset") }}</Label>
         <Select :model-value="form.preset || 'none'" @update:model-value="handlePresetChange">
-          <SelectTrigger>
+          <SelectTrigger id="preset">
             <SelectValue :placeholder="$t('components.label_template.form.preset_placeholder')" />
           </SelectTrigger>
           <SelectContent class="max-h-80">
@@ -86,7 +86,7 @@
       <div class="space-y-2">
         <Label for="dpi">{{ $t("components.label_template.form.dpi") }}</Label>
         <Select :model-value="String(form.dpi)" @update:model-value="v => (form.dpi = Number(v))">
-          <SelectTrigger>
+          <SelectTrigger id="dpi">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

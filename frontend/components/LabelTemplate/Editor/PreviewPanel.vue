@@ -92,6 +92,7 @@
       <div class="w-56 max-w-full">
         <ItemSelector
           v-model="selectedItem"
+          :aria-label="$t('components.label_template.editor.preview.select_item')"
           :items="results"
           item-text="name"
           item-value="id"

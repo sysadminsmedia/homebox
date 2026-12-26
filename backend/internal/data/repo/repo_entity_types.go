@@ -151,8 +151,14 @@ func (r *EntityTypeRepository) Update(ctx context.Context, gid uuid.UUID, data E
 		return EntityTypeSummary{}, err
 	}
 
+	// Re-read with the same group scope as the update: a foreign ID matches zero
+	// rows above without error, so an unscoped read here would return another
+	// group's entity type to the caller.
 	et, err := r.db.EntityType.Query().
-		Where(entitytype.ID(data.ID)).
+		Where(
+			entitytype.ID(data.ID),
+			entitytype.HasGroupWith(group.ID(gid)),
+		).
 		WithDefaultTemplate().
 		Only(ctx)
 	if err != nil {

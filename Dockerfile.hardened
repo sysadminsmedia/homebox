@@ -72,16 +72,21 @@ RUN mkdir /data
 
 # ---------- Build static healthcheck helper ----------
 # A small Go program that GETs the status URL and exits 0 on 2xx.
+# It reads HBOX_WEB_APP_BASE itself, a URL as first argument overrides it.
 RUN cat > /tmp/healthcheck.go <<'EOF'
 package main
 import (
   "fmt"
   "net/http"
   "os"
+  "strings"
   "time"
 )
 func main() {
-  url := "http://127.0.0.1:7745/api/v1/status"
+  // Same result as Go's normalizePath(): "homebox" -> "/homebox/"
+  base := strings.Trim(os.Getenv("HBOX_WEB_APP_BASE"), "/")
+  if base != "" { base += "/" }
+  url := "http://127.0.0.1:7745/" + base + "api/v1/status"
   if len(os.Args) > 1 { url = os.Args[1] }
   c := &http.Client{ Timeout: 3 * time.Second }
   resp, err := c.Get(url)
@@ -133,4 +138,4 @@ CMD [ "/data/config.yml" ]
 
 # JSON exec-form healthcheck (no shell, no wget)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD ["/app/healthcheck", "http://127.0.0.1:7745/api/v1/status"]
+  CMD ["/app/healthcheck"]

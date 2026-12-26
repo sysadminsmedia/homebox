@@ -54,7 +54,7 @@ func oidcConf(issuer, discovery string) *config.OIDCConf {
 func TestNewOIDCProviderDiscoversFromDiscoveryURL(t *testing.T) {
 	_, issuer := oidctest.NewIssuer(t)
 
-	p, err := NewOIDCProvider(nil, oidcConf(issuer, newDiscoveryServer(t, issuer)), nil, true)
+	p, err := NewOIDCProvider(nil, oidcConf(issuer, newDiscoveryServer(t, issuer)), nil, &config.WebConfig{AppBase: "/"}, true)
 	require.NoError(t, err)
 	assert.Equal(t, issuer+"/token", p.endpoint.TokenURL)
 	assert.Equal(t, issuer+"/authz", p.endpoint.AuthURL)
@@ -63,7 +63,7 @@ func TestNewOIDCProviderDiscoversFromDiscoveryURL(t *testing.T) {
 func TestNewOIDCProviderWithDiscoveryURLExpectsTheIssuersTokens(t *testing.T) {
 	signer, issuer := oidctest.NewIssuer(t)
 
-	p, err := NewOIDCProvider(nil, oidcConf(issuer, newDiscoveryServer(t, issuer)), nil, true)
+	p, err := NewOIDCProvider(nil, oidcConf(issuer, newDiscoveryServer(t, issuer)), nil, &config.WebConfig{AppBase: "/"}, true)
 	require.NoError(t, err)
 
 	_, err = p.verifier.Verify(context.Background(), idToken(t, signer, issuer))

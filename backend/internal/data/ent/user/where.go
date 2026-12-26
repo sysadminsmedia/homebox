@@ -768,6 +768,29 @@ func HasAPIKeysWith(preds ...predicate.APIKey) predicate.User {
 	})
 }
 
+// HasFederatedCredentials applies the HasEdge predicate on the "federated_credentials" edge.
+func HasFederatedCredentials() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, FederatedCredentialsTable, FederatedCredentialsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasFederatedCredentialsWith applies the HasEdge predicate on the "federated_credentials" edge with a given conditions (other predicates).
+func HasFederatedCredentialsWith(preds ...predicate.FederatedCredential) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newFederatedCredentialsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasNotifiers applies the HasEdge predicate on the "notifiers" edge.
 func HasNotifiers() predicate.User {
 	return predicate.User(func(s *sql.Selector) {

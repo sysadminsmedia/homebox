@@ -1,11 +1,20 @@
 <template>
   <div class="flex flex-col gap-1">
-    <Label :for="id" class="px-1">
+    <!-- An empty <label> would give the combobox an empty name; skip it so
+         the button's own text (selection or placeholder) names it. -->
+    <Label v-if="label" :for="id" class="px-1">
       {{ label }}
     </Label>
     <Popover v-model:open="open">
       <PopoverTrigger as-child>
-        <Button :id="id" variant="outline" role="combobox" :aria-expanded="open" class="w-full justify-between">
+        <Button
+          :id="id"
+          variant="outline"
+          role="combobox"
+          :aria-expanded="open"
+          :aria-label="!label && ariaLabel ? ariaLabel : undefined"
+          class="w-full justify-between"
+        >
           <span class="truncate text-left">
             <slot name="display" v-bind="{ item: value }">
               {{ displayValue(value) || localizedPlaceholder }}
@@ -83,6 +92,8 @@
 
   interface Props {
     label?: string;
+    /** Accessible name when no visible label is shown. */
+    ariaLabel?: string;
     modelValue?: string | ItemsObject | null | undefined;
     items?: ItemsObject[] | string[];
     itemText?: string;
@@ -100,6 +111,7 @@
   const emit = defineEmits(["update:modelValue", "update:search"]);
   const props = withDefaults(defineProps<Props>(), {
     label: "",
+    ariaLabel: "",
     modelValue: "",
     items: () => [],
     itemText: "text",

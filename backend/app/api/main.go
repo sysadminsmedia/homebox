@@ -197,7 +197,15 @@ func run(cfg *config.Config) error {
 		services.WithNotifierConfig(&cfg.Notifier),
 		services.WithExportPlumbing(app.bus, app.db, cfg.Storage, cfg.Database.PubSubConnString, sqlDialect),
 		services.WithMailer(&app.mailer),
+		services.WithWorkloadIdentity(cfg.Auth.WorkloadIdentity),
 	)
+
+	if cfg.Auth.WorkloadIdentity.Enabled() {
+		log.Info().
+			Strs("issuers", cfg.Auth.WorkloadIdentity.AllowedIssuers).
+			Dur("token_ttl", cfg.Auth.WorkloadIdentity.TokenTTL).
+			Msg("workload identity federation enabled")
+	}
 
 	ensureAssetIDs(app)
 
@@ -229,9 +237,10 @@ func run(cfg *config.Config) error {
 		// Restrict the max body size to the upload limit + 1MB (for overhead).
 		// Collection-import uploads carry the full inventory zip and have
 		// their own much larger cap; everything else falls through to the
-		// default.
+		// default. The key includes the app base path, because requests
+		// arrive here with the full URL path.
 		mid.MaxBodySizeByPath(cfg.Web.MaxUploadSize+1, map[string]int64{
-			"/api/v1/group/import": cfg.Web.MaxImportSize + 1,
+			strings.TrimSuffix(cfg.Web.AppBase, "/") + "/api/v1/group/import": cfg.Web.MaxImportSize + 1,
 		}),
 		middleware.Recoverer,
 		middleware.StripSlashes,

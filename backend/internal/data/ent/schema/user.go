@@ -82,6 +82,10 @@ func (User) Edges() []ent.Edge {
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,
 			}),
+		edge.To("federated_credentials", FederatedCredential.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
 		edge.To("notifiers", Notifier.Type).
 			Annotations(entsql.Annotation{
 				OnDelete: entsql.Cascade,

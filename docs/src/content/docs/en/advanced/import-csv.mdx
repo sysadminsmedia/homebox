@@ -48,6 +48,7 @@ List of labels to apply to the item separated by a comma can be an existing or n
 This is a special column that allows you to add custom fields to the item. The column name must start with `HB.field.`
 Followed by the name of the field. The value of the column will be the value of the field.
 - If the cell value is empty, it will be ignored.
+- Use repeated headers (for example, two `HB.field.Matrix / Runout` columns) for multiple values with the same field name. Each nonempty cell is imported as a separate field.
 
 ### Standard Columns
 | Column               | Type          | Description                                   |

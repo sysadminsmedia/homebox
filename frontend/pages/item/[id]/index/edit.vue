@@ -31,6 +31,7 @@
   import BaseCard from "@/components/Base/Card.vue";
   import { Card } from "~/components/ui/card";
   import DropZone from "~/components/global/DropZone.vue";
+  import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import { useEntityTypeStore } from "~/stores/entityTypes";
 
@@ -293,7 +294,26 @@
       ref: "warrantyDetails",
       maxLength: 1000,
     },
+    {
+      type: "checkbox",
+      label: "items.notify_warranty_expiration",
+      ref: "notifyWarrantyExpiration",
+    },
   ];
+
+  const canNotifyWarrantyExpiration = computed(
+    () => !!item.value && !item.value.lifetimeWarranty && !!item.value.warrantyExpires
+  );
+
+  watchEffect(() => {
+    if (!item.value) {
+      return;
+    }
+
+    if (!canNotifyWarrantyExpiration.value && item.value.notifyWarrantyExpiration) {
+      item.value.notifyWarrantyExpiration = false;
+    }
+  });
 
   const soldFields: FormField[] = [
     {
@@ -350,6 +370,15 @@
   const dropPhoto = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Photo);
   const dropAttachment = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Attachment);
   const dropWarranty = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Warranty);
+
+  async function pastePhotos(files: File[]) {
+    for (const file of files) {
+      await uploadAttachment([file], AttachmentTypes.Photo);
+    }
+  }
+
+  usePasteImage(pastePhotos);
+
   const dropManual = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Manual);
   const dropReceipt = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Receipt);
 
@@ -553,21 +582,40 @@
 
   async function maybeSyncWithParentLocation() {
     if (parent.value && parent.value.id) {
-      const { data, error } = await api.items.get(parent.value.id);
+      const parentId = parent.value.id;
+      const { data, error } = await api.items.get(parentId);
+
+      // The parent was changed again while this one loaded; its own call wins.
+      if (parent.value?.id !== parentId) {
+        return;
+      }
 
       if (error) {
         toast.error(t("items.toast.error_loading_parent_data"));
         return;
       }
 
+      const parentLocation = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
+
+      // A syncing parent clears its children's own locations whenever it is
+      // saved, so an own location picked here wouldn't stick.
+      if (data.syncChildEntityLocations) {
+        location.value = parentLocation;
+        locationExplicit.value = false;
+        toast.info(t("items.toast.sync_child_location"));
+        return;
+      }
+
       // Show where it lands by default, i.e. the parent's location (#1589).
       // Leave a location the user picked alone — overwriting it here is what
-      // made "child of X, stored in Y" impossible (#1688).
+      // made "child of X, stored in Y" impossible (#1688). Say so when the
+      // location changes, so an accessory stored elsewhere isn't moved silently.
       if (!locationExplicit.value) {
-        location.value = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
-      }
-      if (data.syncChildEntityLocations) {
-        toast.info(t("items.toast.sync_child_location"));
+        const previousId = location.value?.id;
+        location.value = parentLocation;
+        if (previousId && parentLocation && previousId !== parentLocation.id) {
+          toast.info(t("items.toast.location_follows_parent", { location: parentLocation.name }));
+        }
       }
     }
   }
@@ -627,8 +675,8 @@
         <FormTextField v-model="editState.title" :label="$t('items.edit.edit_attachment_dialog.attachment_title')" />
         <div>
           <Label for="attachment-type"> {{ $t("items.edit.edit_attachment_dialog.attachment_type") }} </Label>
-          <Select id="attachment-type" v-model:model-value="editState.type">
-            <SelectTrigger>
+          <Select v-model:model-value="editState.type">
+            <SelectTrigger id="attachment-type">
               <SelectValue :placeholder="$t('items.edit.edit_attachment_dialog.select_type')" />
             </SelectTrigger>
             <SelectContent>
@@ -689,7 +737,12 @@
         <BaseCard class="overflow-visible">
           <template #title> {{ $t("items.edit_details") }} </template>
           <div class="mb-6 grid gap-4 border-t px-5 pt-2 md:grid-cols-2">
-            <LocationSelector v-model="location" @update:model-value="onLocationChanged()" />
+            <div class="flex flex-col gap-1">
+              <LocationSelector v-model="location" @update:model-value="onLocationChanged()" />
+              <p v-if="parent?.id && location?.id" class="px-1 text-xs text-muted-foreground">
+                {{ locationExplicit ? $t("items.location_hint_own") : $t("items.location_hint_inherited") }}
+              </p>
+            </div>
             <ItemSelector
               v-model="parent"
               v-model:search="query"
@@ -703,8 +756,12 @@
               @update:model-value="maybeSyncWithParentLocation()"
             />
             <div class="flex flex-col gap-2">
-              <Label class="px-1">{{ $t("items.sync_child_locations") }}</Label>
-              <Switch v-model="item.syncChildEntityLocations" @update:model-value="syncChildEntityLocations()" />
+              <Label for="sync-child-locations" class="px-1">{{ $t("items.sync_child_locations") }}</Label>
+              <Switch
+                id="sync-child-locations"
+                v-model="item.syncChildEntityLocations"
+                @update:model-value="syncChildEntityLocations()"
+              />
             </div>
             <TagSelector v-model="item.tagIds" :tags="tags" />
             <div class="flex flex-col gap-1">
@@ -784,7 +841,13 @@
                 <FormTextField v-model="field.textValue" :label="$t('global.value')" :max-length="500" />
                 <Tooltip>
                   <TooltipTrigger as-child>
-                    <Button size="icon" variant="destructive" class="ml-2" @click="item.fields.splice(idx, 1)">
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      class="ml-2"
+                      :aria-label="$t('global.remove')"
+                      @click="item.fields.splice(idx, 1)"
+                    >
                       <MdiDelete />
                     </Button>
                   </TooltipTrigger>
@@ -816,15 +879,17 @@
               <DropZone data-link-type="attachment" @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
               <DropZone data-link-type="receipt" @drop="dropReceipt"> {{ $t("items.receipts") }} </DropZone>
             </div>
-            <button
-              v-else
-              data-link-type="attachment"
-              class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
-              @click="clickUpload"
-            >
-              <input ref="refAttachmentInput" hidden type="file" @change="uploadImage" />
-              <p>{{ $t("items.drag_and_drop") }}</p>
-            </button>
+            <div v-else class="flex flex-col items-center gap-2">
+              <button
+                data-link-type="attachment"
+                class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
+                @click="clickUpload"
+              >
+                <input ref="refAttachmentInput" hidden type="file" @change="uploadImage" />
+                <p>{{ $t("items.drag_and_drop_or_paste") }}</p>
+              </button>
+              <PasteImageButton @paste="pastePhotos" />
+            </div>
           </div>
 
           <div class="border-t p-4">
@@ -876,11 +941,16 @@
                     "
                   >
                     <TooltipTrigger as-child>
-                      <a :href="attachment.path" target="_blank" rel="noopener noreferrer">
-                        <Button variant="outline" size="icon">
-                          <MdiOpenInNew />
-                        </Button>
-                      </a>
+                      <Button variant="outline" size="icon" as-child>
+                        <a
+                          :href="attachment.path"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          :aria-label="$t('items.edit.open_link')"
+                        >
+                          <MdiOpenInNew aria-hidden="true" />
+                        </a>
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
                       {{ $t("components.item.attachments_list.open_new_tab") }}
@@ -888,7 +958,12 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button variant="destructive" size="icon" @click="deleteAttachment(attachment.id)">
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        :aria-label="$t('global.delete')"
+                        @click="deleteAttachment(attachment.id)"
+                      >
                         <MdiDelete />
                       </Button>
                     </TooltipTrigger>
@@ -896,7 +971,7 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button size="icon" @click="openAttachmentEditDialog(attachment)">
+                      <Button size="icon" :aria-label="$t('global.edit')" @click="openAttachmentEditDialog(attachment)">
                         <MdiPencil />
                       </Button>
                     </TooltipTrigger>
@@ -963,7 +1038,10 @@
           </div>
           <div class="border-t sm:p-0">
             <div v-for="field in warrantyFields" :key="field.ref" class="grid grid-cols-1 sm:divide-y">
-              <div class="border-b px-4 pb-4 pt-2 sm:px-6">
+              <div
+                v-if="field.ref !== 'notifyWarrantyExpiration' || canNotifyWarrantyExpiration"
+                class="border-b px-4 pb-4 pt-2 sm:px-6"
+              >
                 <FormTextArea
                   v-if="field.type === 'textarea'"
                   v-model="item[field.ref]"

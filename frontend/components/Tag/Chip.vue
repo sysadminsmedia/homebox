@@ -49,7 +49,8 @@
     :class="{
       'p-4 py-1 text-base': size === 'lg',
       'p-3 py-1 text-sm': size !== 'sm' && size !== 'lg',
-      'p-2 py-0.5 text-xs': size === 'sm',
+      // min-h-6: 24px touch target (WCAG 2.5.8)
+      'min-h-6 items-center p-2 py-0.5 text-xs': size === 'sm',
       'border-dashed italic': ancestors,
       'border-transparent': !ancestors,
       'bg-accent text-accent-foreground hover:bg-accent/80': !tag.color,

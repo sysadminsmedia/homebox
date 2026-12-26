@@ -138,7 +138,7 @@
 
     <div class="flex flex-1 flex-col gap-2 px-4 py-3">
       <div class="flex items-start justify-between gap-2">
-        <h3 class="truncate text-base font-semibold">{{ template.name }}</h3>
+        <h2 class="truncate text-base font-semibold">{{ template.name }}</h2>
         <Badge v-if="isDefault" class="shrink-0 gap-1 bg-amber-100 text-amber-900 hover:bg-amber-100">
           <MdiStar class="size-3" />
           {{ $t("components.label_template.default") }}

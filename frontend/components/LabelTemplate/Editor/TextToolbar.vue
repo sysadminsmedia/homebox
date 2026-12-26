@@ -199,7 +199,7 @@
     <div class="flex items-center gap-2">
       <MdiTextBoxPlus class="size-4 text-muted-foreground" />
       <Select model-value="" @update:model-value="handleInsertField">
-        <SelectTrigger class="h-8 w-40">
+        <SelectTrigger :aria-label="$t('components.label_template.editor.properties.insert_field')" class="h-8 w-40">
           <SelectValue :placeholder="$t('components.label_template.editor.properties.insert_field')" />
         </SelectTrigger>
         <SelectContent class="max-h-80">
