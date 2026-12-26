@@ -361,6 +361,11 @@ paths:
     put:
       security:
         - Bearer: []
+      description: |-
+        Send a complete update payload. A name-only PUT can cause data loss.
+        Omitting fields or tagIds removes all custom fields or tags, respectively.
+        Keep each existing custom field's id. Omitting assetId resets the asset ID.
+        Omitting parentId can unparent the entity. Omitting entityTypeId keeps its current type.
       tags:
         - Entities
       summary: Update Entity
@@ -404,6 +409,10 @@ paths:
     patch:
       security:
         - Bearer: []
+      description: |-
+        Update quantity, parentId, locationId, entityTypeId or tagIds.
+        PATCH leaves custom fields untouched. To rename an entity, change its
+        purchase price or edit custom fields, use GET followed by a complete PUT.
       tags:
         - Entities
       summary: Patch Entity

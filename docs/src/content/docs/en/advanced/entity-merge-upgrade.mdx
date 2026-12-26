@@ -36,7 +36,7 @@ All of the following endpoints have been removed:
 | `POST` | `/v1/entities` | Create an entity. Set `entityTypeId` to control whether it's an item or location. |
 | `GET` | `/v1/entities/{id}` | Get a single entity by ID. |
 | `PUT` | `/v1/entities/{id}` | Full update of an entity. |
-| `PATCH` | `/v1/entities/{id}` | Partial update (quantity, parent, tags). |
+| `PATCH` | `/v1/entities/{id}` | Partial update (quantity, parent, location, entity type, tags). |
 | `DELETE` | `/v1/entities/{id}` | Delete an entity. |
 | `POST` | `/v1/entities/{id}/duplicate` | Duplicate an entity. |
 | `GET` | `/v1/entities/{id}/path` | Get the full hierarchy path to an entity. |
@@ -125,18 +125,83 @@ All of the following endpoints have been removed:
 
 ### Update Entity — `PUT /v1/entities/{id}`
 
-| Old Field | New Field |
-|-----------|-----------|
-| `locationId` | `parentId` |
-| `syncChildItemsLocations` | `syncChildEntityLocations` |
-| — | `entityTypeId` (optional — change the entity's type) |
+:::caution[Data loss from incomplete PUT requests]
+PUT expects a complete update payload. Sending only `name` removes all custom fields and tags,
+resets `assetId`, quantity and prices, and can leave the entity without a parent.
+Omitting `entityTypeId` keeps the current type.
+:::
+
+To rename an entity, first fetch its latest details with `GET /v1/entities/{id}`. The response
+already includes `assetId` and `fields`, but sending it back unchanged would omit the IDs
+that PUT expects for relationships. Build the payload using these mappings.
+
+| GET response | PUT payload |
+|---|---|
+| `parent.id` | `parentId` |
+| `entityType.id` | `entityTypeId` |
+| `tags[].id` | `tagIds` |
+| `assetId` | `assetId` |
+| `fields` with each existing `id` | `fields` |
+| `locationId` (when present) | `locationId` |
+
+Include every custom field you want to keep, with its original `id`. Send `"fields": []`
+to intentionally remove all custom fields.
+
+When migrating from items, use `parentId` for the former `locationId` and rename
+`syncChildItemsLocations` to `syncChildEntityLocations`. The new `locationId` is an explicit
+override for an entity stored separately from its parent item. The read-only `location` is
+resolved and may be inherited. Copying `location.id` into `locationId` could turn an inherited
+location into a fixed one.
+
+This Python example uses an authenticated `requests.Session` and the same entity URL for both requests.
+It stops if `syncChildEntityLocations` is enabled because sending `true` clears child location overrides.
+
+```python
+def rename_entity(session, url, new_name):
+    response = session.get(url)
+    response.raise_for_status()
+    entity = response.json()
+    if entity["syncChildEntityLocations"]:
+        raise ValueError("Review child location overrides before syncing locations")
+    keys = (
+        "description", "quantity", "assetId", "fields", "insured", "archived",
+        "serialNumber", "modelNumber", "manufacturer", "notes",
+        "purchaseDate", "purchaseFrom", "purchasePrice",
+        "soldDate", "soldTo", "soldPrice", "soldNotes",
+        "lifetimeWarranty", "warrantyExpires", "warrantyDetails",
+        "notifyWarrantyExpiration", "syncChildEntityLocations",
+    )
+    payload = {key: entity[key] for key in keys}
+    payload["name"] = new_name
+    payload["tagIds"] = [tag["id"] for tag in (entity["tags"] or [])]
+    if entity.get("parent"):
+        payload["parentId"] = entity["parent"]["id"]
+    if entity.get("entityType"):
+        payload["entityTypeId"] = entity["entityType"]["id"]
+    if entity.get("locationId"):
+        payload["locationId"] = entity["locationId"]
+
+    updated = session.put(url, json=payload)
+    updated.raise_for_status()
+    return updated.json()
+```
 
 ### Patch Entity — `PATCH /v1/entities/{id}`
 
-| Old Field | New Field |
-|-----------|-----------|
-| `locationId` | `parentId` |
-| — | `entityTypeId` (optional) |
+PATCH supports `quantity`, `parentId`, `locationId`, `entityTypeId` and `tagIds`.
+Use `parentId` for the former item `locationId`. Supplying `tagIds` replaces the tag list,
+so omit it to keep existing tags. PATCH always leaves custom fields untouched.
+
+To change only the quantity, send this body to `PATCH /v1/entities/{id}`.
+
+```json
+{
+  "quantity": 3
+}
+```
+
+PATCH cannot rename an entity, update its purchase price or edit custom fields.
+For those changes, follow the GET and PUT example above.
 
 ### Create Entity Type — `POST /v1/entity-types`
 
