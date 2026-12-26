@@ -259,6 +259,26 @@ func (_u *EntityUpdate) ClearManufacturer() *EntityUpdate {
 	return _u
 }
 
+// SetExternalCode sets the "external_code" field.
+func (_u *EntityUpdate) SetExternalCode(v string) *EntityUpdate {
+	_u.mutation.SetExternalCode(v)
+	return _u
+}
+
+// SetNillableExternalCode sets the "external_code" field if the given value is not nil.
+func (_u *EntityUpdate) SetNillableExternalCode(v *string) *EntityUpdate {
+	if v != nil {
+		_u.SetExternalCode(*v)
+	}
+	return _u
+}
+
+// ClearExternalCode clears the value of the "external_code" field.
+func (_u *EntityUpdate) ClearExternalCode() *EntityUpdate {
+	_u.mutation.ClearExternalCode()
+	return _u
+}
+
 // SetLifetimeWarranty sets the "lifetime_warranty" field.
 func (_u *EntityUpdate) SetLifetimeWarranty(v bool) *EntityUpdate {
 	_u.mutation.SetLifetimeWarranty(v)
@@ -847,6 +867,11 @@ func (_u *EntityUpdate) check() error {
 			return &ValidationError{Name: "manufacturer", err: fmt.Errorf(`ent: validator failed for field "Entity.manufacturer": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ExternalCode(); ok {
+		if err := entity.ExternalCodeValidator(v); err != nil {
+			return &ValidationError{Name: "external_code", err: fmt.Errorf(`ent: validator failed for field "Entity.external_code": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.WarrantyDetails(); ok {
 		if err := entity.WarrantyDetailsValidator(v); err != nil {
 			return &ValidationError{Name: "warranty_details", err: fmt.Errorf(`ent: validator failed for field "Entity.warranty_details": %w`, err)}
@@ -940,6 +965,12 @@ func (_u *EntityUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ManufacturerCleared() {
 		_spec.ClearField(entity.FieldManufacturer, field.TypeString)
+	}
+	if value, ok := _u.mutation.ExternalCode(); ok {
+		_spec.SetField(entity.FieldExternalCode, field.TypeString, value)
+	}
+	if _u.mutation.ExternalCodeCleared() {
+		_spec.ClearField(entity.FieldExternalCode, field.TypeString)
 	}
 	if value, ok := _u.mutation.LifetimeWarranty(); ok {
 		_spec.SetField(entity.FieldLifetimeWarranty, field.TypeBool, value)
@@ -1631,6 +1662,26 @@ func (_u *EntityUpdateOne) ClearManufacturer() *EntityUpdateOne {
 	return _u
 }
 
+// SetExternalCode sets the "external_code" field.
+func (_u *EntityUpdateOne) SetExternalCode(v string) *EntityUpdateOne {
+	_u.mutation.SetExternalCode(v)
+	return _u
+}
+
+// SetNillableExternalCode sets the "external_code" field if the given value is not nil.
+func (_u *EntityUpdateOne) SetNillableExternalCode(v *string) *EntityUpdateOne {
+	if v != nil {
+		_u.SetExternalCode(*v)
+	}
+	return _u
+}
+
+// ClearExternalCode clears the value of the "external_code" field.
+func (_u *EntityUpdateOne) ClearExternalCode() *EntityUpdateOne {
+	_u.mutation.ClearExternalCode()
+	return _u
+}
+
 // SetLifetimeWarranty sets the "lifetime_warranty" field.
 func (_u *EntityUpdateOne) SetLifetimeWarranty(v bool) *EntityUpdateOne {
 	_u.mutation.SetLifetimeWarranty(v)
@@ -2232,6 +2283,11 @@ func (_u *EntityUpdateOne) check() error {
 			return &ValidationError{Name: "manufacturer", err: fmt.Errorf(`ent: validator failed for field "Entity.manufacturer": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ExternalCode(); ok {
+		if err := entity.ExternalCodeValidator(v); err != nil {
+			return &ValidationError{Name: "external_code", err: fmt.Errorf(`ent: validator failed for field "Entity.external_code": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.WarrantyDetails(); ok {
 		if err := entity.WarrantyDetailsValidator(v); err != nil {
 			return &ValidationError{Name: "warranty_details", err: fmt.Errorf(`ent: validator failed for field "Entity.warranty_details": %w`, err)}
@@ -2342,6 +2398,12 @@ func (_u *EntityUpdateOne) sqlSave(ctx context.Context) (_node *Entity, err erro
 	}
 	if _u.mutation.ManufacturerCleared() {
 		_spec.ClearField(entity.FieldManufacturer, field.TypeString)
+	}
+	if value, ok := _u.mutation.ExternalCode(); ok {
+		_spec.SetField(entity.FieldExternalCode, field.TypeString, value)
+	}
+	if _u.mutation.ExternalCodeCleared() {
+		_spec.ClearField(entity.FieldExternalCode, field.TypeString)
 	}
 	if value, ok := _u.mutation.LifetimeWarranty(); ok {
 		_spec.SetField(entity.FieldLifetimeWarranty, field.TypeBool, value)

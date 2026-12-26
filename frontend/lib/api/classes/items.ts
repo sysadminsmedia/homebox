@@ -138,6 +138,15 @@ export class ItemsApi extends BaseAPI {
     return this.http.get<EntityOut>({ url: route(`/entities/${id}`) });
   }
 
+  /**
+   * Find the item or location carrying an external code (a pre-existing QR
+   * code, barcode or asset tag). Resolves with an error status 404 when no
+   * entity has the code.
+   */
+  lookupByExternalCode(code: string) {
+    return this.http.get<EntityOut>({ url: route("/entities/lookup", { code }) });
+  }
+
   delete(id: string) {
     return this.http.delete<void>({ url: route(`/entities/${id}`) });
   }

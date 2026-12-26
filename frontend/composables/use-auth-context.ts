@@ -3,6 +3,19 @@ import type { PublicApi } from "~~/lib/api/public";
 import type { UserOut } from "~~/lib/api/types/data-contracts";
 import type { UserClient } from "~~/lib/api/user";
 
+// Called when the signed-in user changes (login, logout, invalidated
+// session), so caches of the previous user's data can be dropped.
+const sessionChangeListeners = new Set<() => void>();
+
+export function onSessionChange(listener: () => void): () => void {
+  sessionChangeListeners.add(listener);
+  return () => sessionChangeListeners.delete(listener);
+}
+
+function notifySessionChange() {
+  for (const listener of sessionChangeListeners) listener();
+}
+
 export interface IAuthContext {
   get token(): boolean | null;
   get attachmentToken(): string | null;
@@ -81,6 +94,7 @@ class AuthContext implements IAuthContext {
     this._token.value = null;
     this._attachmentToken.value = null;
     console.log("Session invalidated");
+    notifySessionChange();
   }
 
   async login(api: PublicApi, email: string, password: string, stayLoggedIn: boolean) {
@@ -93,6 +107,7 @@ class AuthContext implements IAuthContext {
         expires: expiresAt,
       });
       this._attachmentToken.value = r.data.attachmentToken;
+      notifySessionChange();
     }
 
     return r;

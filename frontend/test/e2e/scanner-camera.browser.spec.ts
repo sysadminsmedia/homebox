@@ -559,4 +559,104 @@ test.describe("scanner camera", () => {
     await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
     await expect.poll(async () => (await stubState(page)).busyRejections).toBe(0);
   });
+
+  test("a camera switch while the video starts leaves one decoder, stopped on close", async ({ page }) => {
+    // Each ZXing decode loop draws the video onto a canvas and then schedules
+    // its next iteration with setTimeout. One loop has at most one such timer
+    // pending; the most pending at once is the number of running loops.
+    // While delayPlaying is set, the video's "playing" event is delivered
+    // late, so the first camera session is superseded while ZXing waits.
+    await page.addInitScript(() => {
+      const probe = { draws: 0, pending: 0, loops: 0, afterDraw: false, delayPlaying: false };
+      (window as unknown as { __hbDecodeProbe: typeof probe }).__hbDecodeProbe = probe;
+      const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+        if (args[0] instanceof HTMLVideoElement) {
+          probe.draws += 1;
+          probe.afterDraw = true;
+        }
+        return (drawImage as (...a: unknown[]) => void).apply(this, args);
+      } as typeof drawImage;
+      const setTimeoutOrig = window.setTimeout;
+      window.setTimeout = function (handler: TimerHandler, timeout?: number, ...rest: unknown[]) {
+        if (probe.afterDraw && typeof handler === "function") {
+          probe.afterDraw = false;
+          probe.pending += 1;
+          probe.loops = Math.max(probe.loops, probe.pending);
+          const next = handler as (...a: unknown[]) => unknown;
+          return setTimeoutOrig(
+            function (this: unknown, ...a: unknown[]) {
+              probe.pending -= 1;
+              return next.apply(this, a);
+            },
+            timeout,
+            ...rest
+          );
+        }
+        return setTimeoutOrig(handler, timeout, ...rest);
+      } as typeof window.setTimeout;
+      const addEventListener = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (
+        this: EventTarget,
+        type: string,
+        listener: EventListenerOrEventListenerObject | null,
+        options?: boolean | AddEventListenerOptions
+      ) {
+        if (type === "playing" && this instanceof HTMLVideoElement && typeof listener === "function") {
+          const late = function (this: unknown, event: Event) {
+            if (probe.delayPlaying) setTimeoutOrig(() => listener.call(this, event), 1500);
+            else listener.call(this, event);
+          };
+          return addEventListener.call(this, type, late, options);
+        }
+        return addEventListener.call(this, type, listener, options);
+      };
+    });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Quick Statistics" })).toBeVisible();
+
+    type Probe = { draws: number; pending: number; loops: number; afterDraw: boolean; delayPlaying: boolean };
+    // Decode attempts and running decode loops during 2 s.
+    const measure = async () => {
+      await page.evaluate(() => {
+        const p = (window as unknown as { __hbDecodeProbe: Probe }).__hbDecodeProbe;
+        p.draws = 0;
+        p.loops = p.pending;
+      });
+      await page.waitForTimeout(2000);
+      return page.evaluate(() => {
+        const p = (window as unknown as { __hbDecodeProbe: Probe }).__hbDecodeProbe;
+        return { draws: p.draws, loops: p.loops };
+      });
+    };
+    const setDelay = (on: boolean) =>
+      page.evaluate(value => {
+        (window as unknown as { __hbDecodeProbe: Probe }).__hbDecodeProbe.delayPlaying = value;
+      }, on);
+
+    // An undisturbed session runs one loop.
+    await openScannerButton(page);
+    await expectSingleLivePreview(page);
+    const single = await measure();
+    expect(single.draws).toBeGreaterThan(0);
+    expect(single.loops).toBe(1);
+    await closeScanner(page);
+    expect((await measure()).draws).toBe(0);
+
+    // Switch cameras while the first one waits for "playing".
+    await setDelay(true);
+    await openScannerButton(page);
+    await scannerDialog(page).getByRole("combobox").click();
+    await page.getByRole("option", { name: CAMERAS.frontLabel, exact: true }).click();
+    await page.waitForTimeout(3000); // both late "playing" callbacks have run
+    await setDelay(false);
+    await expectSingleLivePreview(page);
+    const switched = await measure();
+    expect(switched.draws).toBeGreaterThan(0);
+    expect(switched.loops).toBe(1);
+
+    await closeScanner(page);
+    await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
+    expect((await measure()).draws).toBe(0);
+  });
 });

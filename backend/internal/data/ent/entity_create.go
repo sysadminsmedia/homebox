@@ -215,6 +215,20 @@ func (_c *EntityCreate) SetNillableManufacturer(v *string) *EntityCreate {
 	return _c
 }
 
+// SetExternalCode sets the "external_code" field.
+func (_c *EntityCreate) SetExternalCode(v string) *EntityCreate {
+	_c.mutation.SetExternalCode(v)
+	return _c
+}
+
+// SetNillableExternalCode sets the "external_code" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableExternalCode(v *string) *EntityCreate {
+	if v != nil {
+		_c.SetExternalCode(*v)
+	}
+	return _c
+}
+
 // SetLifetimeWarranty sets the "lifetime_warranty" field.
 func (_c *EntityCreate) SetLifetimeWarranty(v bool) *EntityCreate {
 	_c.mutation.SetLifetimeWarranty(v)
@@ -679,6 +693,11 @@ func (_c *EntityCreate) check() error {
 			return &ValidationError{Name: "manufacturer", err: fmt.Errorf(`ent: validator failed for field "Entity.manufacturer": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.ExternalCode(); ok {
+		if err := entity.ExternalCodeValidator(v); err != nil {
+			return &ValidationError{Name: "external_code", err: fmt.Errorf(`ent: validator failed for field "Entity.external_code": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.LifetimeWarranty(); !ok {
 		return &ValidationError{Name: "lifetime_warranty", err: errors.New(`ent: missing required field "Entity.lifetime_warranty"`)}
 	}
@@ -797,6 +816,10 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Manufacturer(); ok {
 		_spec.SetField(entity.FieldManufacturer, field.TypeString, value)
 		_node.Manufacturer = value
+	}
+	if value, ok := _c.mutation.ExternalCode(); ok {
+		_spec.SetField(entity.FieldExternalCode, field.TypeString, value)
+		_node.ExternalCode = &value
 	}
 	if value, ok := _c.mutation.LifetimeWarranty(); ok {
 		_spec.SetField(entity.FieldLifetimeWarranty, field.TypeBool, value)

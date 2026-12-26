@@ -54,12 +54,16 @@
             "import_dialog": {
                 "change_warning": "Behavior for imports with existing import_refs has changed. If an import_ref is present in the CSV file, the \nitem will be updated with the values in the CSV file.",
                 "description": "Import a CSV file containing your items, labels, and locations. See documentation for more information on the \nrequired format.",
+                "earlier_failed": "The earlier import of {file} did not finish.",
+                "file_label": "CSV or TSV file to import",
+                "refused": "The file was not imported. Nothing was changed unless the message below says otherwise.",
                 "title": "Import CSV File",
                 "toast": {
                     "import_failed": "Import failed. Please try again later.",
                     "import_success": "Import successful!",
                     "please_select_file": "Please select a file to import."
-                }
+                },
+                "unconfirmed": "The import could not be confirmed. Some rows may already have been imported: check your items before you import the file again."
             },
             "outdated": {
                 "current_version": "Current Version",
@@ -801,6 +805,57 @@
     },
     "errors": {
         "api_failure": "Backend API call failed: "
+    },
+    "external_code": {
+        "detail": {
+            "assign": "Assign an external code by scanning",
+            "none": "None",
+            "replace": "Replace the external code by scanning"
+        },
+        "field": {
+            "barcode_used": "Barcode {code} entered as external code",
+            "camera_preview": "Camera preview",
+            "conflict": "This code is already assigned to",
+            "help": "Optional. An existing QR code, barcode or asset tag on this object. Type it, use a handheld scanner, or scan it with the camera.",
+            "scan": "Scan code with the camera",
+            "scanned": "Code scanned: {code}",
+            "stop_scan": "Stop scanning",
+            "use_barcode": "Use barcode {code}"
+        },
+        "homebox_link_not_allowed": "This is a Homebox link (item, location, tag or asset label). Scanning it always opens that page, so it can't be used as an external code.",
+        "label": "External code",
+        "scanner": {
+            "assign": "Assign code",
+            "assign_description": "Scan the existing code on this object, or type it below.",
+            "assign_existing": "Assign to existing…",
+            "assign_title": "Scan external code for {name}",
+            "assign_to": "Item or location",
+            "create_item": "New item",
+            "create_location": "New location",
+            "found": "Found {name}",
+            "manual_label": "Enter code manually",
+            "manual_submit": "Look up",
+            "scan_again": "Scan again",
+            "unknown": "Unknown code:",
+            "unknown_announcement": "Unknown code {code}. Choose what to do with it."
+        },
+        "search": {
+            "exact_match_item": "Item with external code",
+            "exact_match_location": "Location with external code",
+            "ignores_filters": "Found directly by its external code; the search filters don't apply to it."
+        },
+        "settings": {
+            "description": "Attach existing QR codes, barcodes or asset tags to items and locations, then find them by scanning or searching for those codes. Off by default; existing codes are kept when you turn it off again.",
+            "label": "External codes"
+        },
+        "toast": {
+            "already_assigned": "This code is already assigned here",
+            "assign_failed": "Failed to assign the external code",
+            "assign_unavailable": "Can't search for items and locations right now. Please try again.",
+            "assigned": "External code assigned",
+            "conflict": "This external code is already assigned to another item or location"
+        },
+        "too_long": "This code is too long: at most 255 bytes are stored, which is fewer characters for text with accents or other non-ASCII letters."
     },
     "global": {
         "actions": "Actions",

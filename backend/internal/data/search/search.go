@@ -40,6 +40,20 @@ const (
 	DriverMeilisearch = "meilisearch"
 )
 
+type withoutExternalCodesKey struct{}
+
+// WithoutExternalCodes marks a search whose external codes must not match:
+// the collection has the feature turned off, so search behaves as without it.
+func WithoutExternalCodes(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutExternalCodesKey{}, true)
+}
+
+// externalCodesExcluded reports whether WithoutExternalCodes marked ctx.
+func externalCodesExcluded(ctx context.Context) bool {
+	v, _ := ctx.Value(withoutExternalCodesKey{}).(bool)
+	return v
+}
+
 // Engine translates free-text queries into entity predicates.
 type Engine interface {
 	// Predicate returns an ent predicate selecting the entities within the

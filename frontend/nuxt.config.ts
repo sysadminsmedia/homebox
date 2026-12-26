@@ -68,6 +68,14 @@ export default defineNuxtConfig({
       cleanupOutdatedCaches: true,
       runtimeCaching: [
         {
+          // External code lookups never go into the shared cache: its entries
+          // are keyed by URL only, so another account or collection in the same
+          // browser could get this one's answer offline.
+          urlPattern: /\/api\/v\d+\/entities\/lookup/,
+          handler: "NetworkOnly",
+          method: "GET",
+        },
+        {
           urlPattern: /\/api\/v\d+/,
           handler: "NetworkFirst",
           method: "GET",

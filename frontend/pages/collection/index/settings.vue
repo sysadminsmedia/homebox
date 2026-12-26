@@ -3,6 +3,7 @@
   import { toast } from "@/components/ui/sonner";
   import { Button } from "@/components/ui/button";
   import { Label } from "@/components/ui/label";
+  import { Switch } from "@/components/ui/switch";
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
   import MdiLoading from "~icons/mdi/loading";
   import FormTextField from "~/components/Form/TextField.vue";
@@ -28,6 +29,7 @@
   const currencies = ref<CurrenciesCurrency[]>([]);
   const name = ref("");
   const currencyCode = ref("USD");
+  const externalCodesEnabled = ref(false);
   const currencyExample = ref("$1,000.00");
 
   const loadSettings = async () => {
@@ -60,6 +62,7 @@
       group.value = res.data;
       name.value = res.data.name;
       currencyCode.value = res.data.currency;
+      externalCodesEnabled.value = res.data.externalCodesEnabled === true;
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       error.value = msg;
@@ -101,6 +104,7 @@
         {
           name: name.value,
           currency: currencyCode.value,
+          externalCodesEnabled: externalCodesEnabled.value,
         },
         selectedCollection.value.id
       );
@@ -154,6 +158,22 @@
             </SelectContent>
           </Select>
           <p class="m-2 text-sm">{{ $t("profile.example") }}: {{ currencyExample }}</p>
+        </div>
+
+        <div class="flex items-start gap-3">
+          <Switch
+            id="external-codes-enabled"
+            v-model="externalCodesEnabled"
+            class="mt-0.5"
+            aria-describedby="external-codes-enabled-description"
+            :disabled="saving"
+          />
+          <div class="space-y-1">
+            <Label for="external-codes-enabled">{{ $t("external_code.settings.label") }}</Label>
+            <p id="external-codes-enabled-description" class="text-sm text-muted-foreground">
+              {{ $t("external_code.settings.description") }}
+            </p>
+          </div>
         </div>
 
         <div class="mt-4">

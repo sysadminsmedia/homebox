@@ -61,6 +61,7 @@ Followed by the name of the field. The value of the column will be the value of 
 | HB.serial_number     | String        | Serial number of the item                     |
 | HB.model_number      | String        | Model of the item                             |
 | HB.manufacturer      | String        | Manufacturer of the item                      |
+| HB.external_code     | String (max. 255 UTF-8 bytes) | Existing QR code, barcode or asset tag. See below |
 | HB.notes             | String (1000) | General notes about the product               |
 | HB.purchase_from     | String        | Name of the place the item was purchased from |
 | HB.purchase_price    | Float64       |                                               |
@@ -72,6 +73,32 @@ Followed by the name of the field. The value of the column will be the value of 
 | HB.sold_time         | Date          | Date the item was sold                        |
 | HB.sold_price        | Float64       |                                               |
 | HB.sold_notes        | String (1000) |                                               |
+
+`HB.external_code`
+The [external code](/en/user-guide/external-codes) of the item or location. Codes must be unique within a collection;
+an import that uses the same code twice, a code longer than 255 UTF-8 bytes (fewer characters for accented letters
+or other non-ASCII text) or a Homebox link as a code is rejected before anything is written.
+- If the column is missing, existing codes are left unchanged.
+- If the column is present, an empty cell removes the code.
+- Exports only contain this column when at least one item has an external code.
+- Codes of locations are not part of the CSV: the import can't recreate a row as a location, so the code would
+  end up on an item. Use the collection export and import to keep them. When a row updates an existing location
+  (matched by `HB.import_ref`), an empty cell keeps its code.
+- The codes are checked before anything is written. If another user assigns one of them while the import runs,
+  the import stops at that row; the error names the row and says which rows before it were imported.
+- The row named in the error of an interrupted import may have been created only partly (its item and code without
+  all of its other values). Open that item and complete it, or delete it, before you import that row again.
+- A code that starts with `=`, `+`, `-` or `@` (possibly after `'` characters) is written to the CSV with an extra leading
+  `'` (so spreadsheets don't run it as a formula), and the import removes one `'` again. In a sheet you write
+  yourself, add that `'` too: `''=A1` is imported as `'=A1`, and `'=A1` as `=A1`.
+- Importing the same sheet again after an interrupted import is refused when rows without `HB.import_ref` were
+  already imported with their codes: those rows would be created a second time. Remove every row without
+  `HB.import_ref` that was already imported, also those without a code (the error only names an item that has the
+  code), and import the rest. Keep the rows that have an `HB.import_ref`, even
+  if they were imported: they are updated, and links to parent items (`HB.parent_import_ref`) are only set for rows
+  in the sheet. Check afterwards that the items you removed from the sheet have the right parent, and fix it by hand
+  if not. Adding `HB.import_ref` only to the sheet doesn't help, because the items already imported don't have it.
+  Give every row an `HB.import_ref` before the first import, so that importing the sheet again updates them instead.
 
 ### Type Key
 | Type    | Format                                              |
