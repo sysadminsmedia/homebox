@@ -48,12 +48,17 @@ func startEntityCtrlSpan(ctx context.Context, name string, attrs ...attribute.Ke
 //	@Summary	Query All Entities
 //	@Tags		Entities
 //	@Produce	json
-//	@Param		q			query		string		false	"search string"
-//	@Param		page		query		int			false	"page number"
-//	@Param		pageSize	query		int			false	"items per page"
-//	@Param		tags		query		[]string	false	"tags Ids"		collectionFormat(multi)
-//	@Param		parentIds	query		[]string	false	"parent Ids"	collectionFormat(multi)
-//	@Success	200			{object}	repo.EntityListResult
+//	@Param		q				query		string		false	"search string; matches names, descriptions, serial/model numbers, manufacturers, notes, purchase sources, tag names, and custom field values. Use #<assetId> to look up by asset ID and double quotes for exact phrases"
+//	@Param		page			query		int			false	"page number"
+//	@Param		pageSize		query		int			false	"items per page"
+//	@Param		tags			query		[]string	false	"tags Ids"	collectionFormat(multi)
+//	@Param		matchAllTags	query		bool		false	"require all selected tags to match (AND) instead of any (OR)"
+//	@Param		parentIds		query		[]string	false	"parent Ids"																	collectionFormat(multi)
+//	@Param		parentItemIds	query		[]string	false	"parent item IDs; matches direct children wherever they are stored"				collectionFormat(multi)
+//	@Param		entityTypeIds	query		[]string	false	"entity type IDs; when provided this filter takes precedence over isLocation"	collectionFormat(multi)
+//	@Param		orderBy			query		string		false	"field to order by; valid values: name, createdAt, updatedAt, assetId"
+//	@Param		orderDirection	query		string		false	"order direction; valid values: asc, desc. Defaults to desc for createdAt and updatedAt, asc otherwise"
+//	@Success	200				{object}	repo.EntityListResult
 //	@Router		/v1/entities [GET]
 //	@Security	Bearer
 func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
@@ -78,13 +83,17 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 			PageSize:         queryIntOrNegativeOne(params.Get("pageSize")),
 			Search:           params.Get("q"),
 			ParentIDs:        queryUUIDList(params, "parentIds"),
+			ParentItemIDs:    queryUUIDList(params, "parentItemIds"),
+			EntityTypeIDs:    queryUUIDList(params, "entityTypeIds"),
 			TagIDs:           queryUUIDList(params, "tags"),
 			NegateTags:       queryBool(params.Get("negateTags")),
+			MatchAllTags:     queryBool(params.Get("matchAllTags")),
 			OnlyWithoutPhoto: queryBool(params.Get("onlyWithoutPhoto")),
 			OnlyWithPhoto:    queryBool(params.Get("onlyWithPhoto")),
 			IncludeArchived:  queryBool(params.Get("includeArchived")),
 			Fields:           filterFieldItems(params["fields"]),
 			OrderBy:          params.Get("orderBy"),
+			OrderDirection:   params.Get("orderDirection"),
 		}
 
 		// Parse isLocation filter: "true" = locations only, "false" = items only, absent = default (items only)
@@ -116,12 +125,14 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 			attribute.Int("query.page_size", query.PageSize),
 			attribute.Int("query.tag_ids.count", len(query.TagIDs)),
 			attribute.Int("query.parent_ids.count", len(query.ParentIDs)),
+			attribute.Int("query.entity_type_ids.count", len(query.EntityTypeIDs)),
 			attribute.Int("query.fields.count", len(query.Fields)),
 			attribute.Bool("query.include_archived", query.IncludeArchived),
 			attribute.Bool("query.filter_children", query.FilterChildren),
 			attribute.Bool("query.only_with_photo", query.OnlyWithPhoto),
 			attribute.Bool("query.only_without_photo", query.OnlyWithoutPhoto),
 			attribute.String("query.order_by", query.OrderBy),
+			attribute.String("query.order_direction", query.OrderDirection),
 			attribute.Bool("query.is_location.set", query.IsLocation != nil),
 			attribute.Bool("query.is_location.value", query.IsLocation != nil && *query.IsLocation),
 			attribute.Bool("query.asset_id.set", !query.AssetID.Nil()),
@@ -290,14 +301,18 @@ func (ctrl *V1Controller) HandleEntityDelete() errchain.HandlerFunc {
 
 // HandleEntityUpdate godoc
 //
-//	@Summary	Update Entity
-//	@Tags		Entities
-//	@Produce	json
-//	@Param		id		path		string				true	"Entity ID"
-//	@Param		payload	body		repo.EntityUpdate	true	"Entity Data"
-//	@Success	200		{object}	repo.EntityOut
-//	@Router		/v1/entities/{id} [PUT]
-//	@Security	Bearer
+//	@Summary		Update Entity
+//	@Description	Send a complete update payload. A name-only PUT can cause data loss.
+//	@Description	Omitting fields or tagIds removes all custom fields or tags, respectively.
+//	@Description	Keep each existing custom field's id. Omitting assetId resets the asset ID.
+//	@Description	Omitting parentId can unparent the entity. Omitting entityTypeId keeps its current type.
+//	@Tags			Entities
+//	@Produce		json
+//	@Param			id		path		string				true	"Entity ID"
+//	@Param			payload	body		repo.EntityUpdate	true	"Entity Data"
+//	@Success		200		{object}	repo.EntityOut
+//	@Router			/v1/entities/{id} [PUT]
+//	@Security		Bearer
 func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 	fn := func(r *http.Request, ID uuid.UUID, body repo.EntityUpdate) (repo.EntityOut, error) {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityUpdate",
@@ -328,14 +343,17 @@ func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 
 // HandleEntityPatch godoc
 //
-//	@Summary	Patch Entity
-//	@Tags		Entities
-//	@Produce	json
-//	@Param		id		path		string				true	"Entity ID"
-//	@Param		payload	body		repo.EntityPatch	true	"Entity Data"
-//	@Success	200		{object}	repo.EntityOut
-//	@Router		/v1/entities/{id} [Patch]
-//	@Security	Bearer
+//	@Summary		Patch Entity
+//	@Description	Update quantity, parentId, locationId, entityTypeId or tagIds.
+//	@Description	PATCH leaves custom fields untouched. To rename an entity, change its
+//	@Description	purchase price or edit custom fields, use GET followed by a complete PUT.
+//	@Tags			Entities
+//	@Produce		json
+//	@Param			id		path		string				true	"Entity ID"
+//	@Param			payload	body		repo.EntityPatch	true	"Entity Data"
+//	@Success		200		{object}	repo.EntityOut
+//	@Router			/v1/entities/{id} [Patch]
+//	@Security		Bearer
 func (ctrl *V1Controller) HandleEntityPatch() errchain.HandlerFunc {
 	fn := func(r *http.Request, ID uuid.UUID, body repo.EntityPatch) (repo.EntityOut, error) {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleEntityPatch",
@@ -407,7 +425,7 @@ func (ctrl *V1Controller) HandleEntityDuplicate() errchain.HandlerFunc {
 //	@Summary	Get All Custom Field Names
 //	@Tags		Entities
 //	@Produce	json
-//	@Success	200	{array}		string
+//	@Success	200	{array}	string
 //	@Router		/v1/entities/fields [GET]
 //	@Security	Bearer
 func (ctrl *V1Controller) HandleGetAllCustomFieldNames() errchain.HandlerFunc {
@@ -434,8 +452,8 @@ func (ctrl *V1Controller) HandleGetAllCustomFieldNames() errchain.HandlerFunc {
 //	@Summary	Get All Custom Field Values
 //	@Tags		Entities
 //	@Produce	json
-//	@Param		field	query		string	true	"Field name"
-//	@Success	200		{array}		string
+//	@Param		field	query	string	true	"Field name"
+//	@Success	200		{array}	string
 //	@Router		/v1/entities/fields/values [GET]
 //	@Security	Bearer
 func (ctrl *V1Controller) HandleGetAllCustomFieldValues() errchain.HandlerFunc {
@@ -484,7 +502,7 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 			parseSpan.End()
 			recordCtrlSpanError(span, err)
 			log.Err(err).Msg("failed to parse multipart form")
-			return validate.NewRequestError(err, http.StatusInternalServerError)
+			return multipartFormError(err)
 		}
 
 		file, _, err := r.FormFile("csv")
@@ -558,7 +576,7 @@ func (ctrl *V1Controller) HandleEntitiesExport() errchain.HandlerFunc {
 		ctx := services.NewContext(spanCtx)
 		span.SetAttributes(attribute.String("group.id", ctx.GID.String()))
 
-		csvData, err := ctrl.svc.Entities.ExportCSV(spanCtx, ctx.GID, GetHBURL(r, &ctrl.config.Options, ctrl.url))
+		csvData, err := ctrl.svc.Entities.ExportCSV(spanCtx, ctx.GID, ctrl.appURL(r))
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			log.Err(err).Msg("failed to export entities")

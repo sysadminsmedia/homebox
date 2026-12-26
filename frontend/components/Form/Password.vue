@@ -13,9 +13,11 @@
           <button
             type="button"
             class="absolute right-3 top-6 mb-3 ml-1 mt-auto inline-flex justify-center p-1"
+            :aria-label="$t('components.form.password.toggle_show')"
+            :aria-pressed="inputType === 'text'"
             @click="toggle()"
           >
-            <MdiEye name="mdi-eye" class="size-5" />
+            <MdiEye name="mdi-eye" class="size-5" aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent>{{ $t("components.form.password.toggle_show") }}</TooltipContent>

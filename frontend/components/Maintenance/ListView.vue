@@ -241,7 +241,11 @@
             variant="outline"
             @click="
               openDialog(DialogID.EditMaintenance, {
-                params: { type: 'duplicate', maintenanceEntry: e, itemId: props.currentItemId! },
+                params: {
+                  type: 'duplicate',
+                  maintenanceEntry: e,
+                  itemId: props.currentItemId ?? (e as MaintenanceEntryWithDetails).itemID,
+                },
                 onClose: result => {
                   if (result) {
                     refreshList();
@@ -275,7 +279,9 @@
           "
         >
           <MdiWrenchClock class="inline size-16" />
-          <span class="mt-2 block text-sm font-medium text-gray-900"> {{ $t("maintenance.list.create_first") }} </span>
+          <span class="mt-2 block text-sm font-medium text-foreground">
+            {{ $t("maintenance.list.create_first") }}
+          </span>
         </button>
       </div>
     </div>

@@ -40,11 +40,23 @@ func (_m *Export) GetID() uuid.UUID {
 	return _m.ID
 }
 
+func (_m *FederatedCredential) GetID() uuid.UUID {
+	return _m.ID
+}
+
+func (_m *FederatedToken) GetID() uuid.UUID {
+	return _m.ID
+}
+
 func (_m *Group) GetID() uuid.UUID {
 	return _m.ID
 }
 
 func (_m *GroupInvitationToken) GetID() uuid.UUID {
+	return _m.ID
+}
+
+func (_m *LabelTemplate) GetID() uuid.UUID {
 	return _m.ID
 }
 

@@ -768,6 +768,29 @@ func HasAPIKeysWith(preds ...predicate.APIKey) predicate.User {
 	})
 }
 
+// HasFederatedCredentials applies the HasEdge predicate on the "federated_credentials" edge.
+func HasFederatedCredentials() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, FederatedCredentialsTable, FederatedCredentialsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasFederatedCredentialsWith applies the HasEdge predicate on the "federated_credentials" edge with a given conditions (other predicates).
+func HasFederatedCredentialsWith(preds ...predicate.FederatedCredential) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newFederatedCredentialsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasNotifiers applies the HasEdge predicate on the "notifiers" edge.
 func HasNotifiers() predicate.User {
 	return predicate.User(func(s *sql.Selector) {
@@ -783,6 +806,29 @@ func HasNotifiers() predicate.User {
 func HasNotifiersWith(preds ...predicate.Notifier) predicate.User {
 	return predicate.User(func(s *sql.Selector) {
 		step := newNotifiersStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasLabelTemplates applies the HasEdge predicate on the "label_templates" edge.
+func HasLabelTemplates() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, LabelTemplatesTable, LabelTemplatesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasLabelTemplatesWith applies the HasEdge predicate on the "label_templates" edge with a given conditions (other predicates).
+func HasLabelTemplatesWith(preds ...predicate.LabelTemplate) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newLabelTemplatesStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

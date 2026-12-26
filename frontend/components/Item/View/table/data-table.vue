@@ -187,7 +187,14 @@
                 :key="colId"
                 class="flex flex-row items-center gap-1"
               >
-                <Button size="icon" class="size-6" variant="ghost" :disabled="i === 0" @click="moveHeader(i + 1, i)">
+                <Button
+                  size="icon"
+                  class="size-6"
+                  variant="ghost"
+                  :disabled="i === 0"
+                  :aria-label="$t('global.move_up')"
+                  @click="moveHeader(i + 1, i)"
+                >
                   <MdiArrowUp />
                 </Button>
                 <Button
@@ -195,6 +202,7 @@
                   class="size-6"
                   variant="ghost"
                   :disabled="i === columnOrder.length - 3"
+                  :aria-label="$t('global.move_down')"
                   @click="moveHeader(i + 1, i + 2)"
                 >
                   <MdiArrowDown />
@@ -212,7 +220,7 @@
           <div class="flex flex-col gap-2">
             <Label> {{ $t("components.item.view.table.rows_per_page") }} </Label>
             <Select :model-value="pagination.pageSize" @update:model-value="val => table.setPageSize(Number(val))">
-              <SelectTrigger>
+              <SelectTrigger :aria-label="$t('components.item.view.table.rows_per_page')">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -234,6 +242,7 @@
     <BaseCard v-if="props.view === 'table'">
       <div v-if="!props.disableControls" class="border-b p-3">
         <DataTableControls
+          position="top"
           :table="table"
           :pagination="pagination"
           :data-length="data.length"
@@ -245,6 +254,7 @@
       </div>
       <div v-if="!props.disableControls" class="border-t p-3">
         <DataTableControls
+          position="bottom"
           :table="table"
           :pagination="pagination"
           :data-length="data.length"
@@ -255,6 +265,7 @@
     <div v-else>
       <div v-if="!props.disableControls" class="pb-2">
         <DataTableControls
+          position="top"
           :table="table"
           :pagination="pagination"
           :data-length="data.length"
@@ -264,6 +275,7 @@
       <CardView :table="table" :location-flat-tree="locationFlatTree" @refresh="$emit('refresh')" />
       <div v-if="!props.disableControls" class="pt-2">
         <DataTableControls
+          position="bottom"
           :table="table"
           :pagination="pagination"
           :data-length="data.length"

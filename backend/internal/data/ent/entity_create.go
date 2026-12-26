@@ -257,6 +257,20 @@ func (_c *EntityCreate) SetNillableWarrantyDetails(v *string) *EntityCreate {
 	return _c
 }
 
+// SetNotifyWarrantyExpiration sets the "notify_warranty_expiration" field.
+func (_c *EntityCreate) SetNotifyWarrantyExpiration(v bool) *EntityCreate {
+	_c.mutation.SetNotifyWarrantyExpiration(v)
+	return _c
+}
+
+// SetNillableNotifyWarrantyExpiration sets the "notify_warranty_expiration" field if the given value is not nil.
+func (_c *EntityCreate) SetNillableNotifyWarrantyExpiration(v *bool) *EntityCreate {
+	if v != nil {
+		_c.SetNotifyWarrantyExpiration(*v)
+	}
+	return _c
+}
+
 // SetPurchaseDate sets the "purchase_date" field.
 func (_c *EntityCreate) SetPurchaseDate(v time.Time) *EntityCreate {
 	_c.mutation.SetPurchaseDate(v)
@@ -414,6 +428,40 @@ func (_c *EntityCreate) AddChildren(v ...*Entity) *EntityCreate {
 	return _c.AddChildIDs(ids...)
 }
 
+// SetLocationID sets the "location" edge to the Entity entity by ID.
+func (_c *EntityCreate) SetLocationID(id uuid.UUID) *EntityCreate {
+	_c.mutation.SetLocationID(id)
+	return _c
+}
+
+// SetNillableLocationID sets the "location" edge to the Entity entity by ID if the given value is not nil.
+func (_c *EntityCreate) SetNillableLocationID(id *uuid.UUID) *EntityCreate {
+	if id != nil {
+		_c = _c.SetLocationID(*id)
+	}
+	return _c
+}
+
+// SetLocation sets the "location" edge to the Entity entity.
+func (_c *EntityCreate) SetLocation(v *Entity) *EntityCreate {
+	return _c.SetLocationID(v.ID)
+}
+
+// AddLocationEntityIDs adds the "location_entities" edge to the Entity entity by IDs.
+func (_c *EntityCreate) AddLocationEntityIDs(ids ...uuid.UUID) *EntityCreate {
+	_c.mutation.AddLocationEntityIDs(ids...)
+	return _c
+}
+
+// AddLocationEntities adds the "location_entities" edges to the Entity entity.
+func (_c *EntityCreate) AddLocationEntities(v ...*Entity) *EntityCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddLocationEntityIDs(ids...)
+}
+
 // AddTagIDs adds the "tag" edge to the Tag entity by IDs.
 func (_c *EntityCreate) AddTagIDs(ids ...uuid.UUID) *EntityCreate {
 	_c.mutation.AddTagIDs(ids...)
@@ -552,6 +600,10 @@ func (_c *EntityCreate) defaults() {
 		v := entity.DefaultLifetimeWarranty
 		_c.mutation.SetLifetimeWarranty(v)
 	}
+	if _, ok := _c.mutation.NotifyWarrantyExpiration(); !ok {
+		v := entity.DefaultNotifyWarrantyExpiration
+		_c.mutation.SetNotifyWarrantyExpiration(v)
+	}
 	if _, ok := _c.mutation.PurchasePrice(); !ok {
 		v := entity.DefaultPurchasePrice
 		_c.mutation.SetPurchasePrice(v)
@@ -634,6 +686,9 @@ func (_c *EntityCreate) check() error {
 		if err := entity.WarrantyDetailsValidator(v); err != nil {
 			return &ValidationError{Name: "warranty_details", err: fmt.Errorf(`ent: validator failed for field "Entity.warranty_details": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.NotifyWarrantyExpiration(); !ok {
+		return &ValidationError{Name: "notify_warranty_expiration", err: errors.New(`ent: missing required field "Entity.notify_warranty_expiration"`)}
 	}
 	if _, ok := _c.mutation.PurchasePrice(); !ok {
 		return &ValidationError{Name: "purchase_price", err: errors.New(`ent: missing required field "Entity.purchase_price"`)}
@@ -755,6 +810,10 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 		_spec.SetField(entity.FieldWarrantyDetails, field.TypeString, value)
 		_node.WarrantyDetails = value
 	}
+	if value, ok := _c.mutation.NotifyWarrantyExpiration(); ok {
+		_spec.SetField(entity.FieldNotifyWarrantyExpiration, field.TypeBool, value)
+		_node.NotifyWarrantyExpiration = value
+	}
 	if value, ok := _c.mutation.PurchaseDate(); ok {
 		_spec.SetField(entity.FieldPurchaseDate, field.TypeTime, value)
 		_node.PurchaseDate = value
@@ -823,6 +882,39 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 			Inverse: false,
 			Table:   entity.ChildrenTable,
 			Columns: []string{entity.ChildrenColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entity.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.LocationIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entity.LocationTable,
+			Columns: []string{entity.LocationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entity.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.entity_location_entities = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.LocationEntitiesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.LocationEntitiesTable,
+			Columns: []string{entity.LocationEntitiesColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(entity.FieldID, field.TypeUUID),

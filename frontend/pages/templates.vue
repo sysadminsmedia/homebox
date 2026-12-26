@@ -40,7 +40,7 @@
 <template>
   <BaseContainer>
     <div class="mb-4 flex justify-between">
-      <BaseSectionHeader>{{ $t("pages.templates.title") }}</BaseSectionHeader>
+      <BaseSectionHeader as="h1">{{ $t("pages.templates.title") }}</BaseSectionHeader>
       <Button @click="openDialog(DialogID.CreateTemplate)">
         <MdiPlus class="mr-2" />
         {{ $t("global.create") }}

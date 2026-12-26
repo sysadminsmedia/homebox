@@ -21,8 +21,11 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/groupinvitationtoken"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
@@ -31,6 +34,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
+	"github.com/sysadminsmedia/homebox/backend/pkgs/labelmaker"
 )
 
 const (
@@ -51,8 +55,11 @@ const (
 	TypeEntityTemplate       = "EntityTemplate"
 	TypeEntityType           = "EntityType"
 	TypeExport               = "Export"
+	TypeFederatedCredential  = "FederatedCredential"
+	TypeFederatedToken       = "FederatedToken"
 	TypeGroup                = "Group"
 	TypeGroupInvitationToken = "GroupInvitationToken"
+	TypeLabelTemplate        = "LabelTemplate"
 	TypeMaintenanceEntry     = "MaintenanceEntry"
 	TypeNotifier             = "Notifier"
 	TypePasswordResetTokens  = "PasswordResetTokens"
@@ -2633,6 +2640,7 @@ type EntityMutation struct {
 	lifetime_warranty           *bool
 	warranty_expires            *time.Time
 	warranty_details            *string
+	notify_warranty_expiration  *bool
 	purchase_date               *time.Time
 	purchase_from               *string
 	purchase_price              *float64
@@ -2650,6 +2658,11 @@ type EntityMutation struct {
 	children                    map[uuid.UUID]struct{}
 	removedchildren             map[uuid.UUID]struct{}
 	clearedchildren             bool
+	location                    *uuid.UUID
+	clearedlocation             bool
+	location_entities           map[uuid.UUID]struct{}
+	removedlocation_entities    map[uuid.UUID]struct{}
+	clearedlocation_entities    bool
 	tag                         map[uuid.UUID]struct{}
 	removedtag                  map[uuid.UUID]struct{}
 	clearedtag                  bool
@@ -3529,6 +3542,42 @@ func (m *EntityMutation) ResetWarrantyDetails() {
 	delete(m.clearedFields, entity.FieldWarrantyDetails)
 }
 
+// SetNotifyWarrantyExpiration sets the "notify_warranty_expiration" field.
+func (m *EntityMutation) SetNotifyWarrantyExpiration(b bool) {
+	m.notify_warranty_expiration = &b
+}
+
+// NotifyWarrantyExpiration returns the value of the "notify_warranty_expiration" field in the mutation.
+func (m *EntityMutation) NotifyWarrantyExpiration() (r bool, exists bool) {
+	v := m.notify_warranty_expiration
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNotifyWarrantyExpiration returns the old "notify_warranty_expiration" field's value of the Entity entity.
+// If the Entity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityMutation) OldNotifyWarrantyExpiration(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNotifyWarrantyExpiration is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNotifyWarrantyExpiration requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNotifyWarrantyExpiration: %w", err)
+	}
+	return oldValue.NotifyWarrantyExpiration, nil
+}
+
+// ResetNotifyWarrantyExpiration resets all changes to the "notify_warranty_expiration" field.
+func (m *EntityMutation) ResetNotifyWarrantyExpiration() {
+	m.notify_warranty_expiration = nil
+}
+
 // SetPurchaseDate sets the "purchase_date" field.
 func (m *EntityMutation) SetPurchaseDate(t time.Time) {
 	m.purchase_date = &t
@@ -4018,6 +4067,99 @@ func (m *EntityMutation) ResetChildren() {
 	m.removedchildren = nil
 }
 
+// SetLocationID sets the "location" edge to the Entity entity by id.
+func (m *EntityMutation) SetLocationID(id uuid.UUID) {
+	m.location = &id
+}
+
+// ClearLocation clears the "location" edge to the Entity entity.
+func (m *EntityMutation) ClearLocation() {
+	m.clearedlocation = true
+}
+
+// LocationCleared reports if the "location" edge to the Entity entity was cleared.
+func (m *EntityMutation) LocationCleared() bool {
+	return m.clearedlocation
+}
+
+// LocationID returns the "location" edge ID in the mutation.
+func (m *EntityMutation) LocationID() (id uuid.UUID, exists bool) {
+	if m.location != nil {
+		return *m.location, true
+	}
+	return
+}
+
+// LocationIDs returns the "location" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// LocationID instead. It exists only for internal usage by the builders.
+func (m *EntityMutation) LocationIDs() (ids []uuid.UUID) {
+	if id := m.location; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetLocation resets all changes to the "location" edge.
+func (m *EntityMutation) ResetLocation() {
+	m.location = nil
+	m.clearedlocation = false
+}
+
+// AddLocationEntityIDs adds the "location_entities" edge to the Entity entity by ids.
+func (m *EntityMutation) AddLocationEntityIDs(ids ...uuid.UUID) {
+	if m.location_entities == nil {
+		m.location_entities = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.location_entities[ids[i]] = struct{}{}
+	}
+}
+
+// ClearLocationEntities clears the "location_entities" edge to the Entity entity.
+func (m *EntityMutation) ClearLocationEntities() {
+	m.clearedlocation_entities = true
+}
+
+// LocationEntitiesCleared reports if the "location_entities" edge to the Entity entity was cleared.
+func (m *EntityMutation) LocationEntitiesCleared() bool {
+	return m.clearedlocation_entities
+}
+
+// RemoveLocationEntityIDs removes the "location_entities" edge to the Entity entity by IDs.
+func (m *EntityMutation) RemoveLocationEntityIDs(ids ...uuid.UUID) {
+	if m.removedlocation_entities == nil {
+		m.removedlocation_entities = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.location_entities, ids[i])
+		m.removedlocation_entities[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedLocationEntities returns the removed IDs of the "location_entities" edge to the Entity entity.
+func (m *EntityMutation) RemovedLocationEntitiesIDs() (ids []uuid.UUID) {
+	for id := range m.removedlocation_entities {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// LocationEntitiesIDs returns the "location_entities" edge IDs in the mutation.
+func (m *EntityMutation) LocationEntitiesIDs() (ids []uuid.UUID) {
+	for id := range m.location_entities {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetLocationEntities resets all changes to the "location_entities" edge.
+func (m *EntityMutation) ResetLocationEntities() {
+	m.location_entities = nil
+	m.clearedlocation_entities = false
+	m.removedlocation_entities = nil
+}
+
 // AddTagIDs adds the "tag" edge to the Tag entity by ids.
 func (m *EntityMutation) AddTagIDs(ids ...uuid.UUID) {
 	if m.tag == nil {
@@ -4307,7 +4449,7 @@ func (m *EntityMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.created_at != nil {
 		fields = append(fields, entity.FieldCreatedAt)
 	}
@@ -4358,6 +4500,9 @@ func (m *EntityMutation) Fields() []string {
 	}
 	if m.warranty_details != nil {
 		fields = append(fields, entity.FieldWarrantyDetails)
+	}
+	if m.notify_warranty_expiration != nil {
+		fields = append(fields, entity.FieldNotifyWarrantyExpiration)
 	}
 	if m.purchase_date != nil {
 		fields = append(fields, entity.FieldPurchaseDate)
@@ -4422,6 +4567,8 @@ func (m *EntityMutation) Field(name string) (ent.Value, bool) {
 		return m.WarrantyExpires()
 	case entity.FieldWarrantyDetails:
 		return m.WarrantyDetails()
+	case entity.FieldNotifyWarrantyExpiration:
+		return m.NotifyWarrantyExpiration()
 	case entity.FieldPurchaseDate:
 		return m.PurchaseDate()
 	case entity.FieldPurchaseFrom:
@@ -4479,6 +4626,8 @@ func (m *EntityMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldWarrantyExpires(ctx)
 	case entity.FieldWarrantyDetails:
 		return m.OldWarrantyDetails(ctx)
+	case entity.FieldNotifyWarrantyExpiration:
+		return m.OldNotifyWarrantyExpiration(ctx)
 	case entity.FieldPurchaseDate:
 		return m.OldPurchaseDate(ctx)
 	case entity.FieldPurchaseFrom:
@@ -4620,6 +4769,13 @@ func (m *EntityMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetWarrantyDetails(v)
+		return nil
+	case entity.FieldNotifyWarrantyExpiration:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNotifyWarrantyExpiration(v)
 		return nil
 	case entity.FieldPurchaseDate:
 		v, ok := value.(time.Time)
@@ -4902,6 +5058,9 @@ func (m *EntityMutation) ResetField(name string) error {
 	case entity.FieldWarrantyDetails:
 		m.ResetWarrantyDetails()
 		return nil
+	case entity.FieldNotifyWarrantyExpiration:
+		m.ResetNotifyWarrantyExpiration()
+		return nil
 	case entity.FieldPurchaseDate:
 		m.ResetPurchaseDate()
 		return nil
@@ -4929,7 +5088,7 @@ func (m *EntityMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *EntityMutation) AddedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.group != nil {
 		edges = append(edges, entity.EdgeGroup)
 	}
@@ -4938,6 +5097,12 @@ func (m *EntityMutation) AddedEdges() []string {
 	}
 	if m.children != nil {
 		edges = append(edges, entity.EdgeChildren)
+	}
+	if m.location != nil {
+		edges = append(edges, entity.EdgeLocation)
+	}
+	if m.location_entities != nil {
+		edges = append(edges, entity.EdgeLocationEntities)
 	}
 	if m.tag != nil {
 		edges = append(edges, entity.EdgeTag)
@@ -4975,6 +5140,16 @@ func (m *EntityMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case entity.EdgeLocation:
+		if id := m.location; id != nil {
+			return []ent.Value{*id}
+		}
+	case entity.EdgeLocationEntities:
+		ids := make([]ent.Value, 0, len(m.location_entities))
+		for id := range m.location_entities {
+			ids = append(ids, id)
+		}
+		return ids
 	case entity.EdgeTag:
 		ids := make([]ent.Value, 0, len(m.tag))
 		for id := range m.tag {
@@ -5009,9 +5184,12 @@ func (m *EntityMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *EntityMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.removedchildren != nil {
 		edges = append(edges, entity.EdgeChildren)
+	}
+	if m.removedlocation_entities != nil {
+		edges = append(edges, entity.EdgeLocationEntities)
 	}
 	if m.removedtag != nil {
 		edges = append(edges, entity.EdgeTag)
@@ -5035,6 +5213,12 @@ func (m *EntityMutation) RemovedIDs(name string) []ent.Value {
 	case entity.EdgeChildren:
 		ids := make([]ent.Value, 0, len(m.removedchildren))
 		for id := range m.removedchildren {
+			ids = append(ids, id)
+		}
+		return ids
+	case entity.EdgeLocationEntities:
+		ids := make([]ent.Value, 0, len(m.removedlocation_entities))
+		for id := range m.removedlocation_entities {
 			ids = append(ids, id)
 		}
 		return ids
@@ -5068,7 +5252,7 @@ func (m *EntityMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *EntityMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.clearedgroup {
 		edges = append(edges, entity.EdgeGroup)
 	}
@@ -5077,6 +5261,12 @@ func (m *EntityMutation) ClearedEdges() []string {
 	}
 	if m.clearedchildren {
 		edges = append(edges, entity.EdgeChildren)
+	}
+	if m.clearedlocation {
+		edges = append(edges, entity.EdgeLocation)
+	}
+	if m.clearedlocation_entities {
+		edges = append(edges, entity.EdgeLocationEntities)
 	}
 	if m.clearedtag {
 		edges = append(edges, entity.EdgeTag)
@@ -5106,6 +5296,10 @@ func (m *EntityMutation) EdgeCleared(name string) bool {
 		return m.clearedparent
 	case entity.EdgeChildren:
 		return m.clearedchildren
+	case entity.EdgeLocation:
+		return m.clearedlocation
+	case entity.EdgeLocationEntities:
+		return m.clearedlocation_entities
 	case entity.EdgeTag:
 		return m.clearedtag
 	case entity.EdgeEntityType:
@@ -5130,6 +5324,9 @@ func (m *EntityMutation) ClearEdge(name string) error {
 	case entity.EdgeParent:
 		m.ClearParent()
 		return nil
+	case entity.EdgeLocation:
+		m.ClearLocation()
+		return nil
 	case entity.EdgeEntityType:
 		m.ClearEntityType()
 		return nil
@@ -5149,6 +5346,12 @@ func (m *EntityMutation) ResetEdge(name string) error {
 		return nil
 	case entity.EdgeChildren:
 		m.ResetChildren()
+		return nil
+	case entity.EdgeLocation:
+		m.ResetLocation()
+		return nil
+	case entity.EdgeLocationEntities:
+		m.ResetLocationEntities()
 		return nil
 	case entity.EdgeTag:
 		m.ResetTag()
@@ -9544,6 +9747,1552 @@ func (m *ExportMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Export edge %s", name)
 }
 
+// FederatedCredentialMutation represents an operation that mutates the FederatedCredential nodes in the graph.
+type FederatedCredentialMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *uuid.UUID
+	created_at       *time.Time
+	updated_at       *time.Time
+	name             *string
+	issuer           *string
+	subject          *string
+	audience         *string
+	claim_conditions *map[string]string
+	last_used_at     *time.Time
+	clearedFields    map[string]struct{}
+	user             *uuid.UUID
+	cleareduser      bool
+	tokens           map[uuid.UUID]struct{}
+	removedtokens    map[uuid.UUID]struct{}
+	clearedtokens    bool
+	done             bool
+	oldValue         func(context.Context) (*FederatedCredential, error)
+	predicates       []predicate.FederatedCredential
+}
+
+var _ ent.Mutation = (*FederatedCredentialMutation)(nil)
+
+// federatedcredentialOption allows management of the mutation configuration using functional options.
+type federatedcredentialOption func(*FederatedCredentialMutation)
+
+// newFederatedCredentialMutation creates new mutation for the FederatedCredential entity.
+func newFederatedCredentialMutation(c config, op Op, opts ...federatedcredentialOption) *FederatedCredentialMutation {
+	m := &FederatedCredentialMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeFederatedCredential,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withFederatedCredentialID sets the ID field of the mutation.
+func withFederatedCredentialID(id uuid.UUID) federatedcredentialOption {
+	return func(m *FederatedCredentialMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *FederatedCredential
+		)
+		m.oldValue = func(ctx context.Context) (*FederatedCredential, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().FederatedCredential.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withFederatedCredential sets the old FederatedCredential of the mutation.
+func withFederatedCredential(node *FederatedCredential) federatedcredentialOption {
+	return func(m *FederatedCredentialMutation) {
+		m.oldValue = func(context.Context) (*FederatedCredential, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m FederatedCredentialMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m FederatedCredentialMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of FederatedCredential entities.
+func (m *FederatedCredentialMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *FederatedCredentialMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *FederatedCredentialMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().FederatedCredential.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *FederatedCredentialMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *FederatedCredentialMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *FederatedCredentialMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *FederatedCredentialMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *FederatedCredentialMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *FederatedCredentialMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *FederatedCredentialMutation) SetUserID(u uuid.UUID) {
+	m.user = &u
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *FederatedCredentialMutation) UserID() (r uuid.UUID, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *FederatedCredentialMutation) ResetUserID() {
+	m.user = nil
+}
+
+// SetName sets the "name" field.
+func (m *FederatedCredentialMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *FederatedCredentialMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *FederatedCredentialMutation) ResetName() {
+	m.name = nil
+}
+
+// SetIssuer sets the "issuer" field.
+func (m *FederatedCredentialMutation) SetIssuer(s string) {
+	m.issuer = &s
+}
+
+// Issuer returns the value of the "issuer" field in the mutation.
+func (m *FederatedCredentialMutation) Issuer() (r string, exists bool) {
+	v := m.issuer
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIssuer returns the old "issuer" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldIssuer(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIssuer is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIssuer requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIssuer: %w", err)
+	}
+	return oldValue.Issuer, nil
+}
+
+// ResetIssuer resets all changes to the "issuer" field.
+func (m *FederatedCredentialMutation) ResetIssuer() {
+	m.issuer = nil
+}
+
+// SetSubject sets the "subject" field.
+func (m *FederatedCredentialMutation) SetSubject(s string) {
+	m.subject = &s
+}
+
+// Subject returns the value of the "subject" field in the mutation.
+func (m *FederatedCredentialMutation) Subject() (r string, exists bool) {
+	v := m.subject
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubject returns the old "subject" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldSubject(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubject is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubject requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubject: %w", err)
+	}
+	return oldValue.Subject, nil
+}
+
+// ResetSubject resets all changes to the "subject" field.
+func (m *FederatedCredentialMutation) ResetSubject() {
+	m.subject = nil
+}
+
+// SetAudience sets the "audience" field.
+func (m *FederatedCredentialMutation) SetAudience(s string) {
+	m.audience = &s
+}
+
+// Audience returns the value of the "audience" field in the mutation.
+func (m *FederatedCredentialMutation) Audience() (r string, exists bool) {
+	v := m.audience
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAudience returns the old "audience" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldAudience(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAudience is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAudience requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAudience: %w", err)
+	}
+	return oldValue.Audience, nil
+}
+
+// ResetAudience resets all changes to the "audience" field.
+func (m *FederatedCredentialMutation) ResetAudience() {
+	m.audience = nil
+}
+
+// SetClaimConditions sets the "claim_conditions" field.
+func (m *FederatedCredentialMutation) SetClaimConditions(value map[string]string) {
+	m.claim_conditions = &value
+}
+
+// ClaimConditions returns the value of the "claim_conditions" field in the mutation.
+func (m *FederatedCredentialMutation) ClaimConditions() (r map[string]string, exists bool) {
+	v := m.claim_conditions
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClaimConditions returns the old "claim_conditions" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldClaimConditions(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClaimConditions is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClaimConditions requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClaimConditions: %w", err)
+	}
+	return oldValue.ClaimConditions, nil
+}
+
+// ClearClaimConditions clears the value of the "claim_conditions" field.
+func (m *FederatedCredentialMutation) ClearClaimConditions() {
+	m.claim_conditions = nil
+	m.clearedFields[federatedcredential.FieldClaimConditions] = struct{}{}
+}
+
+// ClaimConditionsCleared returns if the "claim_conditions" field was cleared in this mutation.
+func (m *FederatedCredentialMutation) ClaimConditionsCleared() bool {
+	_, ok := m.clearedFields[federatedcredential.FieldClaimConditions]
+	return ok
+}
+
+// ResetClaimConditions resets all changes to the "claim_conditions" field.
+func (m *FederatedCredentialMutation) ResetClaimConditions() {
+	m.claim_conditions = nil
+	delete(m.clearedFields, federatedcredential.FieldClaimConditions)
+}
+
+// SetLastUsedAt sets the "last_used_at" field.
+func (m *FederatedCredentialMutation) SetLastUsedAt(t time.Time) {
+	m.last_used_at = &t
+}
+
+// LastUsedAt returns the value of the "last_used_at" field in the mutation.
+func (m *FederatedCredentialMutation) LastUsedAt() (r time.Time, exists bool) {
+	v := m.last_used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastUsedAt returns the old "last_used_at" field's value of the FederatedCredential entity.
+// If the FederatedCredential object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedCredentialMutation) OldLastUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastUsedAt: %w", err)
+	}
+	return oldValue.LastUsedAt, nil
+}
+
+// ClearLastUsedAt clears the value of the "last_used_at" field.
+func (m *FederatedCredentialMutation) ClearLastUsedAt() {
+	m.last_used_at = nil
+	m.clearedFields[federatedcredential.FieldLastUsedAt] = struct{}{}
+}
+
+// LastUsedAtCleared returns if the "last_used_at" field was cleared in this mutation.
+func (m *FederatedCredentialMutation) LastUsedAtCleared() bool {
+	_, ok := m.clearedFields[federatedcredential.FieldLastUsedAt]
+	return ok
+}
+
+// ResetLastUsedAt resets all changes to the "last_used_at" field.
+func (m *FederatedCredentialMutation) ResetLastUsedAt() {
+	m.last_used_at = nil
+	delete(m.clearedFields, federatedcredential.FieldLastUsedAt)
+}
+
+// ClearUser clears the "user" edge to the User entity.
+func (m *FederatedCredentialMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[federatedcredential.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the User entity was cleared.
+func (m *FederatedCredentialMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *FederatedCredentialMutation) UserIDs() (ids []uuid.UUID) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *FederatedCredentialMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
+// AddTokenIDs adds the "tokens" edge to the FederatedToken entity by ids.
+func (m *FederatedCredentialMutation) AddTokenIDs(ids ...uuid.UUID) {
+	if m.tokens == nil {
+		m.tokens = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.tokens[ids[i]] = struct{}{}
+	}
+}
+
+// ClearTokens clears the "tokens" edge to the FederatedToken entity.
+func (m *FederatedCredentialMutation) ClearTokens() {
+	m.clearedtokens = true
+}
+
+// TokensCleared reports if the "tokens" edge to the FederatedToken entity was cleared.
+func (m *FederatedCredentialMutation) TokensCleared() bool {
+	return m.clearedtokens
+}
+
+// RemoveTokenIDs removes the "tokens" edge to the FederatedToken entity by IDs.
+func (m *FederatedCredentialMutation) RemoveTokenIDs(ids ...uuid.UUID) {
+	if m.removedtokens == nil {
+		m.removedtokens = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.tokens, ids[i])
+		m.removedtokens[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedTokens returns the removed IDs of the "tokens" edge to the FederatedToken entity.
+func (m *FederatedCredentialMutation) RemovedTokensIDs() (ids []uuid.UUID) {
+	for id := range m.removedtokens {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// TokensIDs returns the "tokens" edge IDs in the mutation.
+func (m *FederatedCredentialMutation) TokensIDs() (ids []uuid.UUID) {
+	for id := range m.tokens {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetTokens resets all changes to the "tokens" edge.
+func (m *FederatedCredentialMutation) ResetTokens() {
+	m.tokens = nil
+	m.clearedtokens = false
+	m.removedtokens = nil
+}
+
+// Where appends a list predicates to the FederatedCredentialMutation builder.
+func (m *FederatedCredentialMutation) Where(ps ...predicate.FederatedCredential) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the FederatedCredentialMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *FederatedCredentialMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.FederatedCredential, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *FederatedCredentialMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *FederatedCredentialMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (FederatedCredential).
+func (m *FederatedCredentialMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *FederatedCredentialMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.created_at != nil {
+		fields = append(fields, federatedcredential.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, federatedcredential.FieldUpdatedAt)
+	}
+	if m.user != nil {
+		fields = append(fields, federatedcredential.FieldUserID)
+	}
+	if m.name != nil {
+		fields = append(fields, federatedcredential.FieldName)
+	}
+	if m.issuer != nil {
+		fields = append(fields, federatedcredential.FieldIssuer)
+	}
+	if m.subject != nil {
+		fields = append(fields, federatedcredential.FieldSubject)
+	}
+	if m.audience != nil {
+		fields = append(fields, federatedcredential.FieldAudience)
+	}
+	if m.claim_conditions != nil {
+		fields = append(fields, federatedcredential.FieldClaimConditions)
+	}
+	if m.last_used_at != nil {
+		fields = append(fields, federatedcredential.FieldLastUsedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *FederatedCredentialMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		return m.CreatedAt()
+	case federatedcredential.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case federatedcredential.FieldUserID:
+		return m.UserID()
+	case federatedcredential.FieldName:
+		return m.Name()
+	case federatedcredential.FieldIssuer:
+		return m.Issuer()
+	case federatedcredential.FieldSubject:
+		return m.Subject()
+	case federatedcredential.FieldAudience:
+		return m.Audience()
+	case federatedcredential.FieldClaimConditions:
+		return m.ClaimConditions()
+	case federatedcredential.FieldLastUsedAt:
+		return m.LastUsedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *FederatedCredentialMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case federatedcredential.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case federatedcredential.FieldUserID:
+		return m.OldUserID(ctx)
+	case federatedcredential.FieldName:
+		return m.OldName(ctx)
+	case federatedcredential.FieldIssuer:
+		return m.OldIssuer(ctx)
+	case federatedcredential.FieldSubject:
+		return m.OldSubject(ctx)
+	case federatedcredential.FieldAudience:
+		return m.OldAudience(ctx)
+	case federatedcredential.FieldClaimConditions:
+		return m.OldClaimConditions(ctx)
+	case federatedcredential.FieldLastUsedAt:
+		return m.OldLastUsedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedCredentialMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case federatedcredential.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case federatedcredential.FieldUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case federatedcredential.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case federatedcredential.FieldIssuer:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIssuer(v)
+		return nil
+	case federatedcredential.FieldSubject:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubject(v)
+		return nil
+	case federatedcredential.FieldAudience:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAudience(v)
+		return nil
+	case federatedcredential.FieldClaimConditions:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClaimConditions(v)
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastUsedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *FederatedCredentialMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *FederatedCredentialMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedCredentialMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown FederatedCredential numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *FederatedCredentialMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(federatedcredential.FieldClaimConditions) {
+		fields = append(fields, federatedcredential.FieldClaimConditions)
+	}
+	if m.FieldCleared(federatedcredential.FieldLastUsedAt) {
+		fields = append(fields, federatedcredential.FieldLastUsedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *FederatedCredentialMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *FederatedCredentialMutation) ClearField(name string) error {
+	switch name {
+	case federatedcredential.FieldClaimConditions:
+		m.ClearClaimConditions()
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		m.ClearLastUsedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *FederatedCredentialMutation) ResetField(name string) error {
+	switch name {
+	case federatedcredential.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case federatedcredential.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case federatedcredential.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case federatedcredential.FieldName:
+		m.ResetName()
+		return nil
+	case federatedcredential.FieldIssuer:
+		m.ResetIssuer()
+		return nil
+	case federatedcredential.FieldSubject:
+		m.ResetSubject()
+		return nil
+	case federatedcredential.FieldAudience:
+		m.ResetAudience()
+		return nil
+	case federatedcredential.FieldClaimConditions:
+		m.ResetClaimConditions()
+		return nil
+	case federatedcredential.FieldLastUsedAt:
+		m.ResetLastUsedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *FederatedCredentialMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.user != nil {
+		edges = append(edges, federatedcredential.EdgeUser)
+	}
+	if m.tokens != nil {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *FederatedCredentialMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case federatedcredential.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
+	case federatedcredential.EdgeTokens:
+		ids := make([]ent.Value, 0, len(m.tokens))
+		for id := range m.tokens {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *FederatedCredentialMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.removedtokens != nil {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *FederatedCredentialMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case federatedcredential.EdgeTokens:
+		ids := make([]ent.Value, 0, len(m.removedtokens))
+		for id := range m.removedtokens {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *FederatedCredentialMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.cleareduser {
+		edges = append(edges, federatedcredential.EdgeUser)
+	}
+	if m.clearedtokens {
+		edges = append(edges, federatedcredential.EdgeTokens)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *FederatedCredentialMutation) EdgeCleared(name string) bool {
+	switch name {
+	case federatedcredential.EdgeUser:
+		return m.cleareduser
+	case federatedcredential.EdgeTokens:
+		return m.clearedtokens
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *FederatedCredentialMutation) ClearEdge(name string) error {
+	switch name {
+	case federatedcredential.EdgeUser:
+		m.ClearUser()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *FederatedCredentialMutation) ResetEdge(name string) error {
+	switch name {
+	case federatedcredential.EdgeUser:
+		m.ResetUser()
+		return nil
+	case federatedcredential.EdgeTokens:
+		m.ResetTokens()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedCredential edge %s", name)
+}
+
+// FederatedTokenMutation represents an operation that mutates the FederatedToken nodes in the graph.
+type FederatedTokenMutation struct {
+	config
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	token             *[]byte
+	expires_at        *time.Time
+	clearedFields     map[string]struct{}
+	credential        *uuid.UUID
+	clearedcredential bool
+	done              bool
+	oldValue          func(context.Context) (*FederatedToken, error)
+	predicates        []predicate.FederatedToken
+}
+
+var _ ent.Mutation = (*FederatedTokenMutation)(nil)
+
+// federatedtokenOption allows management of the mutation configuration using functional options.
+type federatedtokenOption func(*FederatedTokenMutation)
+
+// newFederatedTokenMutation creates new mutation for the FederatedToken entity.
+func newFederatedTokenMutation(c config, op Op, opts ...federatedtokenOption) *FederatedTokenMutation {
+	m := &FederatedTokenMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeFederatedToken,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withFederatedTokenID sets the ID field of the mutation.
+func withFederatedTokenID(id uuid.UUID) federatedtokenOption {
+	return func(m *FederatedTokenMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *FederatedToken
+		)
+		m.oldValue = func(ctx context.Context) (*FederatedToken, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().FederatedToken.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withFederatedToken sets the old FederatedToken of the mutation.
+func withFederatedToken(node *FederatedToken) federatedtokenOption {
+	return func(m *FederatedTokenMutation) {
+		m.oldValue = func(context.Context) (*FederatedToken, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m FederatedTokenMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m FederatedTokenMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of FederatedToken entities.
+func (m *FederatedTokenMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *FederatedTokenMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *FederatedTokenMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().FederatedToken.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *FederatedTokenMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *FederatedTokenMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *FederatedTokenMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *FederatedTokenMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *FederatedTokenMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *FederatedTokenMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetCredentialID sets the "credential_id" field.
+func (m *FederatedTokenMutation) SetCredentialID(u uuid.UUID) {
+	m.credential = &u
+}
+
+// CredentialID returns the value of the "credential_id" field in the mutation.
+func (m *FederatedTokenMutation) CredentialID() (r uuid.UUID, exists bool) {
+	v := m.credential
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialID returns the old "credential_id" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldCredentialID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialID: %w", err)
+	}
+	return oldValue.CredentialID, nil
+}
+
+// ResetCredentialID resets all changes to the "credential_id" field.
+func (m *FederatedTokenMutation) ResetCredentialID() {
+	m.credential = nil
+}
+
+// SetToken sets the "token" field.
+func (m *FederatedTokenMutation) SetToken(b []byte) {
+	m.token = &b
+}
+
+// Token returns the value of the "token" field in the mutation.
+func (m *FederatedTokenMutation) Token() (r []byte, exists bool) {
+	v := m.token
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldToken returns the old "token" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldToken(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldToken is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldToken requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldToken: %w", err)
+	}
+	return oldValue.Token, nil
+}
+
+// ResetToken resets all changes to the "token" field.
+func (m *FederatedTokenMutation) ResetToken() {
+	m.token = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *FederatedTokenMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *FederatedTokenMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the FederatedToken entity.
+// If the FederatedToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *FederatedTokenMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *FederatedTokenMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// ClearCredential clears the "credential" edge to the FederatedCredential entity.
+func (m *FederatedTokenMutation) ClearCredential() {
+	m.clearedcredential = true
+	m.clearedFields[federatedtoken.FieldCredentialID] = struct{}{}
+}
+
+// CredentialCleared reports if the "credential" edge to the FederatedCredential entity was cleared.
+func (m *FederatedTokenMutation) CredentialCleared() bool {
+	return m.clearedcredential
+}
+
+// CredentialIDs returns the "credential" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// CredentialID instead. It exists only for internal usage by the builders.
+func (m *FederatedTokenMutation) CredentialIDs() (ids []uuid.UUID) {
+	if id := m.credential; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetCredential resets all changes to the "credential" edge.
+func (m *FederatedTokenMutation) ResetCredential() {
+	m.credential = nil
+	m.clearedcredential = false
+}
+
+// Where appends a list predicates to the FederatedTokenMutation builder.
+func (m *FederatedTokenMutation) Where(ps ...predicate.FederatedToken) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the FederatedTokenMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *FederatedTokenMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.FederatedToken, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *FederatedTokenMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *FederatedTokenMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (FederatedToken).
+func (m *FederatedTokenMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *FederatedTokenMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, federatedtoken.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, federatedtoken.FieldUpdatedAt)
+	}
+	if m.credential != nil {
+		fields = append(fields, federatedtoken.FieldCredentialID)
+	}
+	if m.token != nil {
+		fields = append(fields, federatedtoken.FieldToken)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, federatedtoken.FieldExpiresAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *FederatedTokenMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		return m.CreatedAt()
+	case federatedtoken.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case federatedtoken.FieldCredentialID:
+		return m.CredentialID()
+	case federatedtoken.FieldToken:
+		return m.Token()
+	case federatedtoken.FieldExpiresAt:
+		return m.ExpiresAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *FederatedTokenMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case federatedtoken.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case federatedtoken.FieldCredentialID:
+		return m.OldCredentialID(ctx)
+	case federatedtoken.FieldToken:
+		return m.OldToken(ctx)
+	case federatedtoken.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedTokenMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case federatedtoken.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case federatedtoken.FieldCredentialID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialID(v)
+		return nil
+	case federatedtoken.FieldToken:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetToken(v)
+		return nil
+	case federatedtoken.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *FederatedTokenMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *FederatedTokenMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *FederatedTokenMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown FederatedToken numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *FederatedTokenMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *FederatedTokenMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *FederatedTokenMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown FederatedToken nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *FederatedTokenMutation) ResetField(name string) error {
+	switch name {
+	case federatedtoken.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case federatedtoken.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case federatedtoken.FieldCredentialID:
+		m.ResetCredentialID()
+		return nil
+	case federatedtoken.FieldToken:
+		m.ResetToken()
+		return nil
+	case federatedtoken.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *FederatedTokenMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.credential != nil {
+		edges = append(edges, federatedtoken.EdgeCredential)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *FederatedTokenMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		if id := m.credential; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *FederatedTokenMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *FederatedTokenMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *FederatedTokenMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedcredential {
+		edges = append(edges, federatedtoken.EdgeCredential)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *FederatedTokenMutation) EdgeCleared(name string) bool {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		return m.clearedcredential
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *FederatedTokenMutation) ClearEdge(name string) error {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		m.ClearCredential()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *FederatedTokenMutation) ResetEdge(name string) error {
+	switch name {
+	case federatedtoken.EdgeCredential:
+		m.ResetCredential()
+		return nil
+	}
+	return fmt.Errorf("unknown FederatedToken edge %s", name)
+}
+
 // GroupMutation represents an operation that mutates the Group nodes in the graph.
 type GroupMutation struct {
 	config
@@ -9579,6 +11328,9 @@ type GroupMutation struct {
 	exports                  map[uuid.UUID]struct{}
 	removedexports           map[uuid.UUID]struct{}
 	clearedexports           bool
+	label_templates          map[uuid.UUID]struct{}
+	removedlabel_templates   map[uuid.UUID]struct{}
+	clearedlabel_templates   bool
 	done                     bool
 	oldValue                 func(context.Context) (*Group, error)
 	predicates               []predicate.Group
@@ -10264,6 +12016,60 @@ func (m *GroupMutation) ResetExports() {
 	m.removedexports = nil
 }
 
+// AddLabelTemplateIDs adds the "label_templates" edge to the LabelTemplate entity by ids.
+func (m *GroupMutation) AddLabelTemplateIDs(ids ...uuid.UUID) {
+	if m.label_templates == nil {
+		m.label_templates = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.label_templates[ids[i]] = struct{}{}
+	}
+}
+
+// ClearLabelTemplates clears the "label_templates" edge to the LabelTemplate entity.
+func (m *GroupMutation) ClearLabelTemplates() {
+	m.clearedlabel_templates = true
+}
+
+// LabelTemplatesCleared reports if the "label_templates" edge to the LabelTemplate entity was cleared.
+func (m *GroupMutation) LabelTemplatesCleared() bool {
+	return m.clearedlabel_templates
+}
+
+// RemoveLabelTemplateIDs removes the "label_templates" edge to the LabelTemplate entity by IDs.
+func (m *GroupMutation) RemoveLabelTemplateIDs(ids ...uuid.UUID) {
+	if m.removedlabel_templates == nil {
+		m.removedlabel_templates = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.label_templates, ids[i])
+		m.removedlabel_templates[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedLabelTemplates returns the removed IDs of the "label_templates" edge to the LabelTemplate entity.
+func (m *GroupMutation) RemovedLabelTemplatesIDs() (ids []uuid.UUID) {
+	for id := range m.removedlabel_templates {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// LabelTemplatesIDs returns the "label_templates" edge IDs in the mutation.
+func (m *GroupMutation) LabelTemplatesIDs() (ids []uuid.UUID) {
+	for id := range m.label_templates {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetLabelTemplates resets all changes to the "label_templates" edge.
+func (m *GroupMutation) ResetLabelTemplates() {
+	m.label_templates = nil
+	m.clearedlabel_templates = false
+	m.removedlabel_templates = nil
+}
+
 // Where appends a list predicates to the GroupMutation builder.
 func (m *GroupMutation) Where(ps ...predicate.Group) {
 	m.predicates = append(m.predicates, ps...)
@@ -10448,7 +12254,7 @@ func (m *GroupMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *GroupMutation) AddedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.users != nil {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -10472,6 +12278,9 @@ func (m *GroupMutation) AddedEdges() []string {
 	}
 	if m.exports != nil {
 		edges = append(edges, group.EdgeExports)
+	}
+	if m.label_templates != nil {
+		edges = append(edges, group.EdgeLabelTemplates)
 	}
 	return edges
 }
@@ -10528,13 +12337,19 @@ func (m *GroupMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case group.EdgeLabelTemplates:
+		ids := make([]ent.Value, 0, len(m.label_templates))
+		for id := range m.label_templates {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *GroupMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.removedusers != nil {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -10558,6 +12373,9 @@ func (m *GroupMutation) RemovedEdges() []string {
 	}
 	if m.removedexports != nil {
 		edges = append(edges, group.EdgeExports)
+	}
+	if m.removedlabel_templates != nil {
+		edges = append(edges, group.EdgeLabelTemplates)
 	}
 	return edges
 }
@@ -10614,13 +12432,19 @@ func (m *GroupMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case group.EdgeLabelTemplates:
+		ids := make([]ent.Value, 0, len(m.removedlabel_templates))
+		for id := range m.removedlabel_templates {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *GroupMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 9)
 	if m.clearedusers {
 		edges = append(edges, group.EdgeUsers)
 	}
@@ -10645,6 +12469,9 @@ func (m *GroupMutation) ClearedEdges() []string {
 	if m.clearedexports {
 		edges = append(edges, group.EdgeExports)
 	}
+	if m.clearedlabel_templates {
+		edges = append(edges, group.EdgeLabelTemplates)
+	}
 	return edges
 }
 
@@ -10668,6 +12495,8 @@ func (m *GroupMutation) EdgeCleared(name string) bool {
 		return m.clearedentity_templates
 	case group.EdgeExports:
 		return m.clearedexports
+	case group.EdgeLabelTemplates:
+		return m.clearedlabel_templates
 	}
 	return false
 }
@@ -10707,6 +12536,9 @@ func (m *GroupMutation) ResetEdge(name string) error {
 		return nil
 	case group.EdgeExports:
 		m.ResetExports()
+		return nil
+	case group.EdgeLabelTemplates:
+		m.ResetLabelTemplates()
 		return nil
 	}
 	return fmt.Errorf("unknown Group edge %s", name)
@@ -11361,6 +13193,1454 @@ func (m *GroupInvitationTokenMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown GroupInvitationToken edge %s", name)
+}
+
+// LabelTemplateMutation represents an operation that mutates the LabelTemplate nodes in the graph.
+type LabelTemplateMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	name          *string
+	description   *string
+	width         *float64
+	addwidth      *float64
+	height        *float64
+	addheight     *float64
+	preset        *string
+	is_shared     *bool
+	canvas_data   *map[string]interface{}
+	output_format *string
+	dpi           *int
+	adddpi        *int
+	sheet_layout  **labelmaker.SheetLayout
+	offset_x      *float64
+	addoffset_x   *float64
+	offset_y      *float64
+	addoffset_y   *float64
+	clearedFields map[string]struct{}
+	group         *uuid.UUID
+	clearedgroup  bool
+	owner         *uuid.UUID
+	clearedowner  bool
+	done          bool
+	oldValue      func(context.Context) (*LabelTemplate, error)
+	predicates    []predicate.LabelTemplate
+}
+
+var _ ent.Mutation = (*LabelTemplateMutation)(nil)
+
+// labeltemplateOption allows management of the mutation configuration using functional options.
+type labeltemplateOption func(*LabelTemplateMutation)
+
+// newLabelTemplateMutation creates new mutation for the LabelTemplate entity.
+func newLabelTemplateMutation(c config, op Op, opts ...labeltemplateOption) *LabelTemplateMutation {
+	m := &LabelTemplateMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeLabelTemplate,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withLabelTemplateID sets the ID field of the mutation.
+func withLabelTemplateID(id uuid.UUID) labeltemplateOption {
+	return func(m *LabelTemplateMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *LabelTemplate
+		)
+		m.oldValue = func(ctx context.Context) (*LabelTemplate, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().LabelTemplate.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withLabelTemplate sets the old LabelTemplate of the mutation.
+func withLabelTemplate(node *LabelTemplate) labeltemplateOption {
+	return func(m *LabelTemplateMutation) {
+		m.oldValue = func(context.Context) (*LabelTemplate, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m LabelTemplateMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m LabelTemplateMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of LabelTemplate entities.
+func (m *LabelTemplateMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *LabelTemplateMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *LabelTemplateMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().LabelTemplate.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *LabelTemplateMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *LabelTemplateMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *LabelTemplateMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *LabelTemplateMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *LabelTemplateMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *LabelTemplateMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetName sets the "name" field.
+func (m *LabelTemplateMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *LabelTemplateMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *LabelTemplateMutation) ResetName() {
+	m.name = nil
+}
+
+// SetDescription sets the "description" field.
+func (m *LabelTemplateMutation) SetDescription(s string) {
+	m.description = &s
+}
+
+// Description returns the value of the "description" field in the mutation.
+func (m *LabelTemplateMutation) Description() (r string, exists bool) {
+	v := m.description
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDescription returns the old "description" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldDescription(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDescription is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDescription requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDescription: %w", err)
+	}
+	return oldValue.Description, nil
+}
+
+// ClearDescription clears the value of the "description" field.
+func (m *LabelTemplateMutation) ClearDescription() {
+	m.description = nil
+	m.clearedFields[labeltemplate.FieldDescription] = struct{}{}
+}
+
+// DescriptionCleared returns if the "description" field was cleared in this mutation.
+func (m *LabelTemplateMutation) DescriptionCleared() bool {
+	_, ok := m.clearedFields[labeltemplate.FieldDescription]
+	return ok
+}
+
+// ResetDescription resets all changes to the "description" field.
+func (m *LabelTemplateMutation) ResetDescription() {
+	m.description = nil
+	delete(m.clearedFields, labeltemplate.FieldDescription)
+}
+
+// SetWidth sets the "width" field.
+func (m *LabelTemplateMutation) SetWidth(f float64) {
+	m.width = &f
+	m.addwidth = nil
+}
+
+// Width returns the value of the "width" field in the mutation.
+func (m *LabelTemplateMutation) Width() (r float64, exists bool) {
+	v := m.width
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWidth returns the old "width" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldWidth(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWidth is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWidth requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWidth: %w", err)
+	}
+	return oldValue.Width, nil
+}
+
+// AddWidth adds f to the "width" field.
+func (m *LabelTemplateMutation) AddWidth(f float64) {
+	if m.addwidth != nil {
+		*m.addwidth += f
+	} else {
+		m.addwidth = &f
+	}
+}
+
+// AddedWidth returns the value that was added to the "width" field in this mutation.
+func (m *LabelTemplateMutation) AddedWidth() (r float64, exists bool) {
+	v := m.addwidth
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetWidth resets all changes to the "width" field.
+func (m *LabelTemplateMutation) ResetWidth() {
+	m.width = nil
+	m.addwidth = nil
+}
+
+// SetHeight sets the "height" field.
+func (m *LabelTemplateMutation) SetHeight(f float64) {
+	m.height = &f
+	m.addheight = nil
+}
+
+// Height returns the value of the "height" field in the mutation.
+func (m *LabelTemplateMutation) Height() (r float64, exists bool) {
+	v := m.height
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHeight returns the old "height" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldHeight(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHeight is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHeight requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHeight: %w", err)
+	}
+	return oldValue.Height, nil
+}
+
+// AddHeight adds f to the "height" field.
+func (m *LabelTemplateMutation) AddHeight(f float64) {
+	if m.addheight != nil {
+		*m.addheight += f
+	} else {
+		m.addheight = &f
+	}
+}
+
+// AddedHeight returns the value that was added to the "height" field in this mutation.
+func (m *LabelTemplateMutation) AddedHeight() (r float64, exists bool) {
+	v := m.addheight
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetHeight resets all changes to the "height" field.
+func (m *LabelTemplateMutation) ResetHeight() {
+	m.height = nil
+	m.addheight = nil
+}
+
+// SetPreset sets the "preset" field.
+func (m *LabelTemplateMutation) SetPreset(s string) {
+	m.preset = &s
+}
+
+// Preset returns the value of the "preset" field in the mutation.
+func (m *LabelTemplateMutation) Preset() (r string, exists bool) {
+	v := m.preset
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPreset returns the old "preset" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldPreset(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPreset is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPreset requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPreset: %w", err)
+	}
+	return oldValue.Preset, nil
+}
+
+// ClearPreset clears the value of the "preset" field.
+func (m *LabelTemplateMutation) ClearPreset() {
+	m.preset = nil
+	m.clearedFields[labeltemplate.FieldPreset] = struct{}{}
+}
+
+// PresetCleared returns if the "preset" field was cleared in this mutation.
+func (m *LabelTemplateMutation) PresetCleared() bool {
+	_, ok := m.clearedFields[labeltemplate.FieldPreset]
+	return ok
+}
+
+// ResetPreset resets all changes to the "preset" field.
+func (m *LabelTemplateMutation) ResetPreset() {
+	m.preset = nil
+	delete(m.clearedFields, labeltemplate.FieldPreset)
+}
+
+// SetIsShared sets the "is_shared" field.
+func (m *LabelTemplateMutation) SetIsShared(b bool) {
+	m.is_shared = &b
+}
+
+// IsShared returns the value of the "is_shared" field in the mutation.
+func (m *LabelTemplateMutation) IsShared() (r bool, exists bool) {
+	v := m.is_shared
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIsShared returns the old "is_shared" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldIsShared(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIsShared is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIsShared requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIsShared: %w", err)
+	}
+	return oldValue.IsShared, nil
+}
+
+// ResetIsShared resets all changes to the "is_shared" field.
+func (m *LabelTemplateMutation) ResetIsShared() {
+	m.is_shared = nil
+}
+
+// SetCanvasData sets the "canvas_data" field.
+func (m *LabelTemplateMutation) SetCanvasData(value map[string]interface{}) {
+	m.canvas_data = &value
+}
+
+// CanvasData returns the value of the "canvas_data" field in the mutation.
+func (m *LabelTemplateMutation) CanvasData() (r map[string]interface{}, exists bool) {
+	v := m.canvas_data
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCanvasData returns the old "canvas_data" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldCanvasData(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCanvasData is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCanvasData requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCanvasData: %w", err)
+	}
+	return oldValue.CanvasData, nil
+}
+
+// ClearCanvasData clears the value of the "canvas_data" field.
+func (m *LabelTemplateMutation) ClearCanvasData() {
+	m.canvas_data = nil
+	m.clearedFields[labeltemplate.FieldCanvasData] = struct{}{}
+}
+
+// CanvasDataCleared returns if the "canvas_data" field was cleared in this mutation.
+func (m *LabelTemplateMutation) CanvasDataCleared() bool {
+	_, ok := m.clearedFields[labeltemplate.FieldCanvasData]
+	return ok
+}
+
+// ResetCanvasData resets all changes to the "canvas_data" field.
+func (m *LabelTemplateMutation) ResetCanvasData() {
+	m.canvas_data = nil
+	delete(m.clearedFields, labeltemplate.FieldCanvasData)
+}
+
+// SetOutputFormat sets the "output_format" field.
+func (m *LabelTemplateMutation) SetOutputFormat(s string) {
+	m.output_format = &s
+}
+
+// OutputFormat returns the value of the "output_format" field in the mutation.
+func (m *LabelTemplateMutation) OutputFormat() (r string, exists bool) {
+	v := m.output_format
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOutputFormat returns the old "output_format" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldOutputFormat(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOutputFormat is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOutputFormat requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOutputFormat: %w", err)
+	}
+	return oldValue.OutputFormat, nil
+}
+
+// ResetOutputFormat resets all changes to the "output_format" field.
+func (m *LabelTemplateMutation) ResetOutputFormat() {
+	m.output_format = nil
+}
+
+// SetDpi sets the "dpi" field.
+func (m *LabelTemplateMutation) SetDpi(i int) {
+	m.dpi = &i
+	m.adddpi = nil
+}
+
+// Dpi returns the value of the "dpi" field in the mutation.
+func (m *LabelTemplateMutation) Dpi() (r int, exists bool) {
+	v := m.dpi
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDpi returns the old "dpi" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldDpi(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDpi is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDpi requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDpi: %w", err)
+	}
+	return oldValue.Dpi, nil
+}
+
+// AddDpi adds i to the "dpi" field.
+func (m *LabelTemplateMutation) AddDpi(i int) {
+	if m.adddpi != nil {
+		*m.adddpi += i
+	} else {
+		m.adddpi = &i
+	}
+}
+
+// AddedDpi returns the value that was added to the "dpi" field in this mutation.
+func (m *LabelTemplateMutation) AddedDpi() (r int, exists bool) {
+	v := m.adddpi
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDpi resets all changes to the "dpi" field.
+func (m *LabelTemplateMutation) ResetDpi() {
+	m.dpi = nil
+	m.adddpi = nil
+}
+
+// SetSheetLayout sets the "sheet_layout" field.
+func (m *LabelTemplateMutation) SetSheetLayout(ll *labelmaker.SheetLayout) {
+	m.sheet_layout = &ll
+}
+
+// SheetLayout returns the value of the "sheet_layout" field in the mutation.
+func (m *LabelTemplateMutation) SheetLayout() (r *labelmaker.SheetLayout, exists bool) {
+	v := m.sheet_layout
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSheetLayout returns the old "sheet_layout" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldSheetLayout(ctx context.Context) (v *labelmaker.SheetLayout, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSheetLayout is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSheetLayout requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSheetLayout: %w", err)
+	}
+	return oldValue.SheetLayout, nil
+}
+
+// ClearSheetLayout clears the value of the "sheet_layout" field.
+func (m *LabelTemplateMutation) ClearSheetLayout() {
+	m.sheet_layout = nil
+	m.clearedFields[labeltemplate.FieldSheetLayout] = struct{}{}
+}
+
+// SheetLayoutCleared returns if the "sheet_layout" field was cleared in this mutation.
+func (m *LabelTemplateMutation) SheetLayoutCleared() bool {
+	_, ok := m.clearedFields[labeltemplate.FieldSheetLayout]
+	return ok
+}
+
+// ResetSheetLayout resets all changes to the "sheet_layout" field.
+func (m *LabelTemplateMutation) ResetSheetLayout() {
+	m.sheet_layout = nil
+	delete(m.clearedFields, labeltemplate.FieldSheetLayout)
+}
+
+// SetOffsetX sets the "offset_x" field.
+func (m *LabelTemplateMutation) SetOffsetX(f float64) {
+	m.offset_x = &f
+	m.addoffset_x = nil
+}
+
+// OffsetX returns the value of the "offset_x" field in the mutation.
+func (m *LabelTemplateMutation) OffsetX() (r float64, exists bool) {
+	v := m.offset_x
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOffsetX returns the old "offset_x" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldOffsetX(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOffsetX is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOffsetX requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOffsetX: %w", err)
+	}
+	return oldValue.OffsetX, nil
+}
+
+// AddOffsetX adds f to the "offset_x" field.
+func (m *LabelTemplateMutation) AddOffsetX(f float64) {
+	if m.addoffset_x != nil {
+		*m.addoffset_x += f
+	} else {
+		m.addoffset_x = &f
+	}
+}
+
+// AddedOffsetX returns the value that was added to the "offset_x" field in this mutation.
+func (m *LabelTemplateMutation) AddedOffsetX() (r float64, exists bool) {
+	v := m.addoffset_x
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOffsetX resets all changes to the "offset_x" field.
+func (m *LabelTemplateMutation) ResetOffsetX() {
+	m.offset_x = nil
+	m.addoffset_x = nil
+}
+
+// SetOffsetY sets the "offset_y" field.
+func (m *LabelTemplateMutation) SetOffsetY(f float64) {
+	m.offset_y = &f
+	m.addoffset_y = nil
+}
+
+// OffsetY returns the value of the "offset_y" field in the mutation.
+func (m *LabelTemplateMutation) OffsetY() (r float64, exists bool) {
+	v := m.offset_y
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOffsetY returns the old "offset_y" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldOffsetY(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOffsetY is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOffsetY requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOffsetY: %w", err)
+	}
+	return oldValue.OffsetY, nil
+}
+
+// AddOffsetY adds f to the "offset_y" field.
+func (m *LabelTemplateMutation) AddOffsetY(f float64) {
+	if m.addoffset_y != nil {
+		*m.addoffset_y += f
+	} else {
+		m.addoffset_y = &f
+	}
+}
+
+// AddedOffsetY returns the value that was added to the "offset_y" field in this mutation.
+func (m *LabelTemplateMutation) AddedOffsetY() (r float64, exists bool) {
+	v := m.addoffset_y
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOffsetY resets all changes to the "offset_y" field.
+func (m *LabelTemplateMutation) ResetOffsetY() {
+	m.offset_y = nil
+	m.addoffset_y = nil
+}
+
+// SetOwnerID sets the "owner_id" field.
+func (m *LabelTemplateMutation) SetOwnerID(u uuid.UUID) {
+	m.owner = &u
+}
+
+// OwnerID returns the value of the "owner_id" field in the mutation.
+func (m *LabelTemplateMutation) OwnerID() (r uuid.UUID, exists bool) {
+	v := m.owner
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOwnerID returns the old "owner_id" field's value of the LabelTemplate entity.
+// If the LabelTemplate object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LabelTemplateMutation) OldOwnerID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOwnerID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOwnerID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOwnerID: %w", err)
+	}
+	return oldValue.OwnerID, nil
+}
+
+// ResetOwnerID resets all changes to the "owner_id" field.
+func (m *LabelTemplateMutation) ResetOwnerID() {
+	m.owner = nil
+}
+
+// SetGroupID sets the "group" edge to the Group entity by id.
+func (m *LabelTemplateMutation) SetGroupID(id uuid.UUID) {
+	m.group = &id
+}
+
+// ClearGroup clears the "group" edge to the Group entity.
+func (m *LabelTemplateMutation) ClearGroup() {
+	m.clearedgroup = true
+}
+
+// GroupCleared reports if the "group" edge to the Group entity was cleared.
+func (m *LabelTemplateMutation) GroupCleared() bool {
+	return m.clearedgroup
+}
+
+// GroupID returns the "group" edge ID in the mutation.
+func (m *LabelTemplateMutation) GroupID() (id uuid.UUID, exists bool) {
+	if m.group != nil {
+		return *m.group, true
+	}
+	return
+}
+
+// GroupIDs returns the "group" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// GroupID instead. It exists only for internal usage by the builders.
+func (m *LabelTemplateMutation) GroupIDs() (ids []uuid.UUID) {
+	if id := m.group; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetGroup resets all changes to the "group" edge.
+func (m *LabelTemplateMutation) ResetGroup() {
+	m.group = nil
+	m.clearedgroup = false
+}
+
+// ClearOwner clears the "owner" edge to the User entity.
+func (m *LabelTemplateMutation) ClearOwner() {
+	m.clearedowner = true
+	m.clearedFields[labeltemplate.FieldOwnerID] = struct{}{}
+}
+
+// OwnerCleared reports if the "owner" edge to the User entity was cleared.
+func (m *LabelTemplateMutation) OwnerCleared() bool {
+	return m.clearedowner
+}
+
+// OwnerIDs returns the "owner" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OwnerID instead. It exists only for internal usage by the builders.
+func (m *LabelTemplateMutation) OwnerIDs() (ids []uuid.UUID) {
+	if id := m.owner; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOwner resets all changes to the "owner" edge.
+func (m *LabelTemplateMutation) ResetOwner() {
+	m.owner = nil
+	m.clearedowner = false
+}
+
+// Where appends a list predicates to the LabelTemplateMutation builder.
+func (m *LabelTemplateMutation) Where(ps ...predicate.LabelTemplate) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the LabelTemplateMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *LabelTemplateMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.LabelTemplate, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *LabelTemplateMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *LabelTemplateMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (LabelTemplate).
+func (m *LabelTemplateMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *LabelTemplateMutation) Fields() []string {
+	fields := make([]string, 0, 15)
+	if m.created_at != nil {
+		fields = append(fields, labeltemplate.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, labeltemplate.FieldUpdatedAt)
+	}
+	if m.name != nil {
+		fields = append(fields, labeltemplate.FieldName)
+	}
+	if m.description != nil {
+		fields = append(fields, labeltemplate.FieldDescription)
+	}
+	if m.width != nil {
+		fields = append(fields, labeltemplate.FieldWidth)
+	}
+	if m.height != nil {
+		fields = append(fields, labeltemplate.FieldHeight)
+	}
+	if m.preset != nil {
+		fields = append(fields, labeltemplate.FieldPreset)
+	}
+	if m.is_shared != nil {
+		fields = append(fields, labeltemplate.FieldIsShared)
+	}
+	if m.canvas_data != nil {
+		fields = append(fields, labeltemplate.FieldCanvasData)
+	}
+	if m.output_format != nil {
+		fields = append(fields, labeltemplate.FieldOutputFormat)
+	}
+	if m.dpi != nil {
+		fields = append(fields, labeltemplate.FieldDpi)
+	}
+	if m.sheet_layout != nil {
+		fields = append(fields, labeltemplate.FieldSheetLayout)
+	}
+	if m.offset_x != nil {
+		fields = append(fields, labeltemplate.FieldOffsetX)
+	}
+	if m.offset_y != nil {
+		fields = append(fields, labeltemplate.FieldOffsetY)
+	}
+	if m.owner != nil {
+		fields = append(fields, labeltemplate.FieldOwnerID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *LabelTemplateMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case labeltemplate.FieldCreatedAt:
+		return m.CreatedAt()
+	case labeltemplate.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case labeltemplate.FieldName:
+		return m.Name()
+	case labeltemplate.FieldDescription:
+		return m.Description()
+	case labeltemplate.FieldWidth:
+		return m.Width()
+	case labeltemplate.FieldHeight:
+		return m.Height()
+	case labeltemplate.FieldPreset:
+		return m.Preset()
+	case labeltemplate.FieldIsShared:
+		return m.IsShared()
+	case labeltemplate.FieldCanvasData:
+		return m.CanvasData()
+	case labeltemplate.FieldOutputFormat:
+		return m.OutputFormat()
+	case labeltemplate.FieldDpi:
+		return m.Dpi()
+	case labeltemplate.FieldSheetLayout:
+		return m.SheetLayout()
+	case labeltemplate.FieldOffsetX:
+		return m.OffsetX()
+	case labeltemplate.FieldOffsetY:
+		return m.OffsetY()
+	case labeltemplate.FieldOwnerID:
+		return m.OwnerID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *LabelTemplateMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case labeltemplate.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case labeltemplate.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case labeltemplate.FieldName:
+		return m.OldName(ctx)
+	case labeltemplate.FieldDescription:
+		return m.OldDescription(ctx)
+	case labeltemplate.FieldWidth:
+		return m.OldWidth(ctx)
+	case labeltemplate.FieldHeight:
+		return m.OldHeight(ctx)
+	case labeltemplate.FieldPreset:
+		return m.OldPreset(ctx)
+	case labeltemplate.FieldIsShared:
+		return m.OldIsShared(ctx)
+	case labeltemplate.FieldCanvasData:
+		return m.OldCanvasData(ctx)
+	case labeltemplate.FieldOutputFormat:
+		return m.OldOutputFormat(ctx)
+	case labeltemplate.FieldDpi:
+		return m.OldDpi(ctx)
+	case labeltemplate.FieldSheetLayout:
+		return m.OldSheetLayout(ctx)
+	case labeltemplate.FieldOffsetX:
+		return m.OldOffsetX(ctx)
+	case labeltemplate.FieldOffsetY:
+		return m.OldOffsetY(ctx)
+	case labeltemplate.FieldOwnerID:
+		return m.OldOwnerID(ctx)
+	}
+	return nil, fmt.Errorf("unknown LabelTemplate field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LabelTemplateMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case labeltemplate.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case labeltemplate.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case labeltemplate.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case labeltemplate.FieldDescription:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDescription(v)
+		return nil
+	case labeltemplate.FieldWidth:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWidth(v)
+		return nil
+	case labeltemplate.FieldHeight:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHeight(v)
+		return nil
+	case labeltemplate.FieldPreset:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPreset(v)
+		return nil
+	case labeltemplate.FieldIsShared:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIsShared(v)
+		return nil
+	case labeltemplate.FieldCanvasData:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCanvasData(v)
+		return nil
+	case labeltemplate.FieldOutputFormat:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOutputFormat(v)
+		return nil
+	case labeltemplate.FieldDpi:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDpi(v)
+		return nil
+	case labeltemplate.FieldSheetLayout:
+		v, ok := value.(*labelmaker.SheetLayout)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSheetLayout(v)
+		return nil
+	case labeltemplate.FieldOffsetX:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOffsetX(v)
+		return nil
+	case labeltemplate.FieldOffsetY:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOffsetY(v)
+		return nil
+	case labeltemplate.FieldOwnerID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOwnerID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *LabelTemplateMutation) AddedFields() []string {
+	var fields []string
+	if m.addwidth != nil {
+		fields = append(fields, labeltemplate.FieldWidth)
+	}
+	if m.addheight != nil {
+		fields = append(fields, labeltemplate.FieldHeight)
+	}
+	if m.adddpi != nil {
+		fields = append(fields, labeltemplate.FieldDpi)
+	}
+	if m.addoffset_x != nil {
+		fields = append(fields, labeltemplate.FieldOffsetX)
+	}
+	if m.addoffset_y != nil {
+		fields = append(fields, labeltemplate.FieldOffsetY)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *LabelTemplateMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case labeltemplate.FieldWidth:
+		return m.AddedWidth()
+	case labeltemplate.FieldHeight:
+		return m.AddedHeight()
+	case labeltemplate.FieldDpi:
+		return m.AddedDpi()
+	case labeltemplate.FieldOffsetX:
+		return m.AddedOffsetX()
+	case labeltemplate.FieldOffsetY:
+		return m.AddedOffsetY()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LabelTemplateMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case labeltemplate.FieldWidth:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddWidth(v)
+		return nil
+	case labeltemplate.FieldHeight:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHeight(v)
+		return nil
+	case labeltemplate.FieldDpi:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDpi(v)
+		return nil
+	case labeltemplate.FieldOffsetX:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOffsetX(v)
+		return nil
+	case labeltemplate.FieldOffsetY:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOffsetY(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *LabelTemplateMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(labeltemplate.FieldDescription) {
+		fields = append(fields, labeltemplate.FieldDescription)
+	}
+	if m.FieldCleared(labeltemplate.FieldPreset) {
+		fields = append(fields, labeltemplate.FieldPreset)
+	}
+	if m.FieldCleared(labeltemplate.FieldCanvasData) {
+		fields = append(fields, labeltemplate.FieldCanvasData)
+	}
+	if m.FieldCleared(labeltemplate.FieldSheetLayout) {
+		fields = append(fields, labeltemplate.FieldSheetLayout)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *LabelTemplateMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *LabelTemplateMutation) ClearField(name string) error {
+	switch name {
+	case labeltemplate.FieldDescription:
+		m.ClearDescription()
+		return nil
+	case labeltemplate.FieldPreset:
+		m.ClearPreset()
+		return nil
+	case labeltemplate.FieldCanvasData:
+		m.ClearCanvasData()
+		return nil
+	case labeltemplate.FieldSheetLayout:
+		m.ClearSheetLayout()
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *LabelTemplateMutation) ResetField(name string) error {
+	switch name {
+	case labeltemplate.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case labeltemplate.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case labeltemplate.FieldName:
+		m.ResetName()
+		return nil
+	case labeltemplate.FieldDescription:
+		m.ResetDescription()
+		return nil
+	case labeltemplate.FieldWidth:
+		m.ResetWidth()
+		return nil
+	case labeltemplate.FieldHeight:
+		m.ResetHeight()
+		return nil
+	case labeltemplate.FieldPreset:
+		m.ResetPreset()
+		return nil
+	case labeltemplate.FieldIsShared:
+		m.ResetIsShared()
+		return nil
+	case labeltemplate.FieldCanvasData:
+		m.ResetCanvasData()
+		return nil
+	case labeltemplate.FieldOutputFormat:
+		m.ResetOutputFormat()
+		return nil
+	case labeltemplate.FieldDpi:
+		m.ResetDpi()
+		return nil
+	case labeltemplate.FieldSheetLayout:
+		m.ResetSheetLayout()
+		return nil
+	case labeltemplate.FieldOffsetX:
+		m.ResetOffsetX()
+		return nil
+	case labeltemplate.FieldOffsetY:
+		m.ResetOffsetY()
+		return nil
+	case labeltemplate.FieldOwnerID:
+		m.ResetOwnerID()
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *LabelTemplateMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.group != nil {
+		edges = append(edges, labeltemplate.EdgeGroup)
+	}
+	if m.owner != nil {
+		edges = append(edges, labeltemplate.EdgeOwner)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *LabelTemplateMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case labeltemplate.EdgeGroup:
+		if id := m.group; id != nil {
+			return []ent.Value{*id}
+		}
+	case labeltemplate.EdgeOwner:
+		if id := m.owner; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *LabelTemplateMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *LabelTemplateMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *LabelTemplateMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedgroup {
+		edges = append(edges, labeltemplate.EdgeGroup)
+	}
+	if m.clearedowner {
+		edges = append(edges, labeltemplate.EdgeOwner)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *LabelTemplateMutation) EdgeCleared(name string) bool {
+	switch name {
+	case labeltemplate.EdgeGroup:
+		return m.clearedgroup
+	case labeltemplate.EdgeOwner:
+		return m.clearedowner
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *LabelTemplateMutation) ClearEdge(name string) error {
+	switch name {
+	case labeltemplate.EdgeGroup:
+		m.ClearGroup()
+		return nil
+	case labeltemplate.EdgeOwner:
+		m.ClearOwner()
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *LabelTemplateMutation) ResetEdge(name string) error {
+	switch name {
+	case labeltemplate.EdgeGroup:
+		m.ResetGroup()
+		return nil
+	case labeltemplate.EdgeOwner:
+		m.ResetOwner()
+		return nil
+	}
+	return fmt.Errorf("unknown LabelTemplate edge %s", name)
 }
 
 // MaintenanceEntryMutation represents an operation that mutates the MaintenanceEntry nodes in the graph.
@@ -13174,6 +16454,42 @@ func (m *PasswordResetTokensMutation) ResetUpdatedAt() {
 	m.updated_at = nil
 }
 
+// SetUserID sets the "user_id" field.
+func (m *PasswordResetTokensMutation) SetUserID(u uuid.UUID) {
+	m.user = &u
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *PasswordResetTokensMutation) UserID() (r uuid.UUID, exists bool) {
+	v := m.user
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the PasswordResetTokens entity.
+// If the PasswordResetTokens object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PasswordResetTokensMutation) OldUserID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *PasswordResetTokensMutation) ResetUserID() {
+	m.user = nil
+}
+
 // SetToken sets the "token" field.
 func (m *PasswordResetTokensMutation) SetToken(b []byte) {
 	m.token = &b
@@ -13295,27 +16611,15 @@ func (m *PasswordResetTokensMutation) ResetUsedAt() {
 	delete(m.clearedFields, passwordresettokens.FieldUsedAt)
 }
 
-// SetUserID sets the "user" edge to the User entity by id.
-func (m *PasswordResetTokensMutation) SetUserID(id uuid.UUID) {
-	m.user = &id
-}
-
 // ClearUser clears the "user" edge to the User entity.
 func (m *PasswordResetTokensMutation) ClearUser() {
 	m.cleareduser = true
+	m.clearedFields[passwordresettokens.FieldUserID] = struct{}{}
 }
 
 // UserCleared reports if the "user" edge to the User entity was cleared.
 func (m *PasswordResetTokensMutation) UserCleared() bool {
 	return m.cleareduser
-}
-
-// UserID returns the "user" edge ID in the mutation.
-func (m *PasswordResetTokensMutation) UserID() (id uuid.UUID, exists bool) {
-	if m.user != nil {
-		return *m.user, true
-	}
-	return
 }
 
 // UserIDs returns the "user" edge IDs in the mutation.
@@ -13368,12 +16672,15 @@ func (m *PasswordResetTokensMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PasswordResetTokensMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.created_at != nil {
 		fields = append(fields, passwordresettokens.FieldCreatedAt)
 	}
 	if m.updated_at != nil {
 		fields = append(fields, passwordresettokens.FieldUpdatedAt)
+	}
+	if m.user != nil {
+		fields = append(fields, passwordresettokens.FieldUserID)
 	}
 	if m.token != nil {
 		fields = append(fields, passwordresettokens.FieldToken)
@@ -13396,6 +16703,8 @@ func (m *PasswordResetTokensMutation) Field(name string) (ent.Value, bool) {
 		return m.CreatedAt()
 	case passwordresettokens.FieldUpdatedAt:
 		return m.UpdatedAt()
+	case passwordresettokens.FieldUserID:
+		return m.UserID()
 	case passwordresettokens.FieldToken:
 		return m.Token()
 	case passwordresettokens.FieldExpiresAt:
@@ -13415,6 +16724,8 @@ func (m *PasswordResetTokensMutation) OldField(ctx context.Context, name string)
 		return m.OldCreatedAt(ctx)
 	case passwordresettokens.FieldUpdatedAt:
 		return m.OldUpdatedAt(ctx)
+	case passwordresettokens.FieldUserID:
+		return m.OldUserID(ctx)
 	case passwordresettokens.FieldToken:
 		return m.OldToken(ctx)
 	case passwordresettokens.FieldExpiresAt:
@@ -13443,6 +16754,13 @@ func (m *PasswordResetTokensMutation) SetField(name string, value ent.Value) err
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUpdatedAt(v)
+		return nil
+	case passwordresettokens.FieldUserID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
 		return nil
 	case passwordresettokens.FieldToken:
 		v, ok := value.([]byte)
@@ -13528,6 +16846,9 @@ func (m *PasswordResetTokensMutation) ResetField(name string) error {
 		return nil
 	case passwordresettokens.FieldUpdatedAt:
 		m.ResetUpdatedAt()
+		return nil
+	case passwordresettokens.FieldUserID:
+		m.ResetUserID()
 		return nil
 	case passwordresettokens.FieldToken:
 		m.ResetToken()
@@ -15531,9 +18852,15 @@ type UserMutation struct {
 	api_keys                     map[uuid.UUID]struct{}
 	removedapi_keys              map[uuid.UUID]struct{}
 	clearedapi_keys              bool
+	federated_credentials        map[uuid.UUID]struct{}
+	removedfederated_credentials map[uuid.UUID]struct{}
+	clearedfederated_credentials bool
 	notifiers                    map[uuid.UUID]struct{}
 	removednotifiers             map[uuid.UUID]struct{}
 	clearednotifiers             bool
+	label_templates              map[uuid.UUID]struct{}
+	removedlabel_templates       map[uuid.UUID]struct{}
+	clearedlabel_templates       bool
 	done                         bool
 	oldValue                     func(context.Context) (*User, error)
 	predicates                   []predicate.User
@@ -16369,6 +19696,60 @@ func (m *UserMutation) ResetAPIKeys() {
 	m.removedapi_keys = nil
 }
 
+// AddFederatedCredentialIDs adds the "federated_credentials" edge to the FederatedCredential entity by ids.
+func (m *UserMutation) AddFederatedCredentialIDs(ids ...uuid.UUID) {
+	if m.federated_credentials == nil {
+		m.federated_credentials = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.federated_credentials[ids[i]] = struct{}{}
+	}
+}
+
+// ClearFederatedCredentials clears the "federated_credentials" edge to the FederatedCredential entity.
+func (m *UserMutation) ClearFederatedCredentials() {
+	m.clearedfederated_credentials = true
+}
+
+// FederatedCredentialsCleared reports if the "federated_credentials" edge to the FederatedCredential entity was cleared.
+func (m *UserMutation) FederatedCredentialsCleared() bool {
+	return m.clearedfederated_credentials
+}
+
+// RemoveFederatedCredentialIDs removes the "federated_credentials" edge to the FederatedCredential entity by IDs.
+func (m *UserMutation) RemoveFederatedCredentialIDs(ids ...uuid.UUID) {
+	if m.removedfederated_credentials == nil {
+		m.removedfederated_credentials = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.federated_credentials, ids[i])
+		m.removedfederated_credentials[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedFederatedCredentials returns the removed IDs of the "federated_credentials" edge to the FederatedCredential entity.
+func (m *UserMutation) RemovedFederatedCredentialsIDs() (ids []uuid.UUID) {
+	for id := range m.removedfederated_credentials {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// FederatedCredentialsIDs returns the "federated_credentials" edge IDs in the mutation.
+func (m *UserMutation) FederatedCredentialsIDs() (ids []uuid.UUID) {
+	for id := range m.federated_credentials {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetFederatedCredentials resets all changes to the "federated_credentials" edge.
+func (m *UserMutation) ResetFederatedCredentials() {
+	m.federated_credentials = nil
+	m.clearedfederated_credentials = false
+	m.removedfederated_credentials = nil
+}
+
 // AddNotifierIDs adds the "notifiers" edge to the Notifier entity by ids.
 func (m *UserMutation) AddNotifierIDs(ids ...uuid.UUID) {
 	if m.notifiers == nil {
@@ -16421,6 +19802,60 @@ func (m *UserMutation) ResetNotifiers() {
 	m.notifiers = nil
 	m.clearednotifiers = false
 	m.removednotifiers = nil
+}
+
+// AddLabelTemplateIDs adds the "label_templates" edge to the LabelTemplate entity by ids.
+func (m *UserMutation) AddLabelTemplateIDs(ids ...uuid.UUID) {
+	if m.label_templates == nil {
+		m.label_templates = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.label_templates[ids[i]] = struct{}{}
+	}
+}
+
+// ClearLabelTemplates clears the "label_templates" edge to the LabelTemplate entity.
+func (m *UserMutation) ClearLabelTemplates() {
+	m.clearedlabel_templates = true
+}
+
+// LabelTemplatesCleared reports if the "label_templates" edge to the LabelTemplate entity was cleared.
+func (m *UserMutation) LabelTemplatesCleared() bool {
+	return m.clearedlabel_templates
+}
+
+// RemoveLabelTemplateIDs removes the "label_templates" edge to the LabelTemplate entity by IDs.
+func (m *UserMutation) RemoveLabelTemplateIDs(ids ...uuid.UUID) {
+	if m.removedlabel_templates == nil {
+		m.removedlabel_templates = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.label_templates, ids[i])
+		m.removedlabel_templates[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedLabelTemplates returns the removed IDs of the "label_templates" edge to the LabelTemplate entity.
+func (m *UserMutation) RemovedLabelTemplatesIDs() (ids []uuid.UUID) {
+	for id := range m.removedlabel_templates {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// LabelTemplatesIDs returns the "label_templates" edge IDs in the mutation.
+func (m *UserMutation) LabelTemplatesIDs() (ids []uuid.UUID) {
+	for id := range m.label_templates {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetLabelTemplates resets all changes to the "label_templates" edge.
+func (m *UserMutation) ResetLabelTemplates() {
+	m.label_templates = nil
+	m.clearedlabel_templates = false
+	m.removedlabel_templates = nil
 }
 
 // Where appends a list predicates to the UserMutation builder.
@@ -16782,7 +20217,7 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.groups != nil {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -16795,8 +20230,14 @@ func (m *UserMutation) AddedEdges() []string {
 	if m.api_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
+	if m.federated_credentials != nil {
+		edges = append(edges, user.EdgeFederatedCredentials)
+	}
 	if m.notifiers != nil {
 		edges = append(edges, user.EdgeNotifiers)
+	}
+	if m.label_templates != nil {
+		edges = append(edges, user.EdgeLabelTemplates)
 	}
 	return edges
 }
@@ -16829,9 +20270,21 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeFederatedCredentials:
+		ids := make([]ent.Value, 0, len(m.federated_credentials))
+		for id := range m.federated_credentials {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgeNotifiers:
 		ids := make([]ent.Value, 0, len(m.notifiers))
 		for id := range m.notifiers {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeLabelTemplates:
+		ids := make([]ent.Value, 0, len(m.label_templates))
+		for id := range m.label_templates {
 			ids = append(ids, id)
 		}
 		return ids
@@ -16841,7 +20294,7 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.removedgroups != nil {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -16854,8 +20307,14 @@ func (m *UserMutation) RemovedEdges() []string {
 	if m.removedapi_keys != nil {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
+	if m.removedfederated_credentials != nil {
+		edges = append(edges, user.EdgeFederatedCredentials)
+	}
 	if m.removednotifiers != nil {
 		edges = append(edges, user.EdgeNotifiers)
+	}
+	if m.removedlabel_templates != nil {
+		edges = append(edges, user.EdgeLabelTemplates)
 	}
 	return edges
 }
@@ -16888,9 +20347,21 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgeFederatedCredentials:
+		ids := make([]ent.Value, 0, len(m.removedfederated_credentials))
+		for id := range m.removedfederated_credentials {
+			ids = append(ids, id)
+		}
+		return ids
 	case user.EdgeNotifiers:
 		ids := make([]ent.Value, 0, len(m.removednotifiers))
 		for id := range m.removednotifiers {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeLabelTemplates:
+		ids := make([]ent.Value, 0, len(m.removedlabel_templates))
+		for id := range m.removedlabel_templates {
 			ids = append(ids, id)
 		}
 		return ids
@@ -16900,7 +20371,7 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.clearedgroups {
 		edges = append(edges, user.EdgeGroups)
 	}
@@ -16913,8 +20384,14 @@ func (m *UserMutation) ClearedEdges() []string {
 	if m.clearedapi_keys {
 		edges = append(edges, user.EdgeAPIKeys)
 	}
+	if m.clearedfederated_credentials {
+		edges = append(edges, user.EdgeFederatedCredentials)
+	}
 	if m.clearednotifiers {
 		edges = append(edges, user.EdgeNotifiers)
+	}
+	if m.clearedlabel_templates {
+		edges = append(edges, user.EdgeLabelTemplates)
 	}
 	return edges
 }
@@ -16931,8 +20408,12 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 		return m.clearedpassword_reset_tokens
 	case user.EdgeAPIKeys:
 		return m.clearedapi_keys
+	case user.EdgeFederatedCredentials:
+		return m.clearedfederated_credentials
 	case user.EdgeNotifiers:
 		return m.clearednotifiers
+	case user.EdgeLabelTemplates:
+		return m.clearedlabel_templates
 	}
 	return false
 }
@@ -16961,8 +20442,14 @@ func (m *UserMutation) ResetEdge(name string) error {
 	case user.EdgeAPIKeys:
 		m.ResetAPIKeys()
 		return nil
+	case user.EdgeFederatedCredentials:
+		m.ResetFederatedCredentials()
+		return nil
 	case user.EdgeNotifiers:
 		m.ResetNotifiers()
+		return nil
+	case user.EdgeLabelTemplates:
+		m.ResetLabelTemplates()
 		return nil
 	}
 	return fmt.Errorf("unknown User edge %s", name)

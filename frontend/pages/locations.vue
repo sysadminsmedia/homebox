@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import { useTreeState } from "~~/components/Location/Tree/tree-state";
+  import { useShowItems, useTreeState } from "~~/components/Location/Tree/tree-state";
   import MdiCollapseAllOutline from "~icons/mdi/collapse-all-outline";
   import MdiExpandAllOutline from "~icons/mdi/expand-all-outline";
   import MdiPackageVariant from "~icons/mdi/package-variant";
@@ -12,6 +12,8 @@
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import LocationTreeRoot from "~/components/Location/Tree/Root.vue";
   import BaseCard from "@/components/Base/Card.vue";
+  import { createLiveTree } from "~/components/Location/Tree/live-tree";
+  import { ServerEvent, onServerEvent } from "@/composables/use-server-events";
 
   const { t } = useI18n();
 
@@ -27,23 +29,22 @@
 
   const api = useUserApi();
 
-  const { data: tree } = useAsyncData(async () => {
-    const { data, error } = await api.items.getTree({
-      withItems: true,
-    });
-
-    if (error) {
-      return [];
-    }
-
-    return data;
-  });
+  const { tree, refresh } = createLiveTree(
+    async () => {
+      const { data, error } = await api.items.getTree({
+        withItems: true,
+      });
+      return error ? null : data;
+    },
+    onChange => onServerEvent(ServerEvent.EntityMutation, onChange)
+  );
+  refresh();
 
   const locationTreeId = "locationTree";
   const showItemsKey = "showItems";
 
   const treeState = useTreeState(locationTreeId);
-  const showItems = ref(true);
+  const showItems = useShowItems(locationTreeId);
 
   const route = useRouter();
 
@@ -113,13 +114,19 @@
 <template>
   <BaseContainer>
     <div class="mb-2 flex justify-between">
-      <BaseSectionHeader> {{ $t("menu.locations") }} </BaseSectionHeader>
+      <BaseSectionHeader as="h1"> {{ $t("menu.locations") }} </BaseSectionHeader>
       <div>
         <TooltipProvider :delay-duration="0">
           <ButtonGroup>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="start" @click="openAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="start"
+                  :aria-label="$t('locations.expand_tree')"
+                  @click="openAll"
+                >
                   <MdiExpandAllOutline />
                 </Button>
               </TooltipTrigger>
@@ -128,8 +135,14 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="middle" @click="closeAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="middle"
+                  :aria-label="$t('locations.collapse_tree')"
+                  @click="closeAll"
+                >
                   <MdiCollapseAllOutline />
                 </Button>
               </TooltipTrigger>
@@ -138,11 +151,13 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
+              <TooltipTrigger as-child>
                 <Button
                   size="icon"
                   :variant="showItems ? 'default' : 'outline'"
                   data-pos="end"
+                  :aria-label="$t('locations.show_items')"
+                  :aria-pressed="showItems"
                   @click="showItems = !showItems"
                 >
                   <MdiPackageVariant />

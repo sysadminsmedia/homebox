@@ -17,6 +17,7 @@ type AllServices struct {
 	BackgroundService *BackgroundService
 	Exports           *ExportService
 	Currencies        *currencies.CurrencyRegistry
+	WorkloadIdentity  *WorkloadIdentityService
 }
 
 type OptionsFunc func(*options)
@@ -31,6 +32,7 @@ type options struct {
 	pubSubConn           string
 	dialect              string
 	mailer               *mailer.Mailer
+	workloadIdentity     config.WorkloadIdentityConf
 }
 
 func WithAutoIncrementAssetID(v bool) func(*options) {
@@ -74,12 +76,21 @@ func WithMailer(m *mailer.Mailer) func(*options) {
 	}
 }
 
+// WithWorkloadIdentity configures workload identity federation. Without it
+// the feature stays disabled.
+func WithWorkloadIdentity(cfg config.WorkloadIdentityConf) func(*options) {
+	return func(o *options) {
+		o.workloadIdentity = cfg
+	}
+}
+
 // defaultNotifierConf returns a NotifierConf with safe defaults matching the conf tags.
 // This ensures SSRF protections are enabled when WithNotifierConfig is not provided.
 func defaultNotifierConf() *config.NotifierConf {
 	return &config.NotifierConf{
-		BlockBogonNets:     true, // default:true per conf tag
-		BlockCloudMetadata: true, // default:true per conf tag
+		BlockBogonNets:     true,                                       // default:true per conf tag
+		BlockCloudMetadata: true,                                       // default:true per conf tag
+		Dns64Nets:          []string{"64:ff9b::/96", "64:ff9b:1::/48"}, // default per conf tag
 	}
 }
 
@@ -125,6 +136,7 @@ func New(repos *repo.AllRepos, opts ...OptionsFunc) *AllServices {
 			pubSubConn: options.pubSubConn,
 			dialect:    options.dialect,
 		},
-		Currencies: currencies.NewCurrencyService(options.currencies),
+		Currencies:       currencies.NewCurrencyService(options.currencies),
+		WorkloadIdentity: NewWorkloadIdentityService(repos, options.workloadIdentity),
 	}
 }

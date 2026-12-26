@@ -1,9 +1,13 @@
 package services
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/csv"
+	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,7 +50,7 @@ func TestExportRoundTrip(t *testing.T) {
 
 	// One location, one item nested in it.
 	loc, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
-		Name:         "Garage",
+		Name:         defaultLocationGarage,
 		Description:  "primary",
 		EntityTypeID: containerET.ID,
 	})
@@ -120,7 +124,7 @@ func TestExportRoundTrip(t *testing.T) {
 
 	dstContainerET, err := tRepos.EntityTypes.GetDefault(ctx, dst.ID, true)
 	require.NoError(t, err)
-	for _, name := range []string{"Living Room", "Garage", "Kitchen"} {
+	for _, name := range []string{"Living Room", defaultLocationGarage, "Kitchen"} {
 		_, err := tRepos.Entities.Create(ctx, dst.ID, repo.EntityCreate{
 			Name:         name,
 			EntityTypeID: dstContainerET.ID,
@@ -160,7 +164,7 @@ func TestExportRoundTrip(t *testing.T) {
 
 	parent, err := gotItem.QueryParent().Only(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, "Garage", parent.Name, "parent FK must be restored on second pass")
+	assert.Equal(t, defaultLocationGarage, parent.Name, "parent FK must be restored on second pass")
 
 	tags, err := gotItem.QueryTag().All(ctx)
 	require.NoError(t, err)
@@ -213,6 +217,185 @@ func TestExportRoundTrip(t *testing.T) {
 	assert.Equal(t, "dummy thumbnail body", string(thumbBlob))
 }
 
+func TestCSVExportImportPreservesItemParent(t *testing.T) {
+	ctx := context.Background()
+
+	src, err := tRepos.Groups.GroupCreate(ctx, "csv-parent-src-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	locationType, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, true)
+	require.NoError(t, err)
+	itemType, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, false)
+	require.NoError(t, err)
+
+	location, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "loc-ref",
+		Name:         defaultLocationGarage,
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+
+	parent, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "parent-ref",
+		Name:         "Toolbox",
+		ParentID:     location.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	_, err = tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		ImportRef:    "child-ref",
+		Name:         "Screwdriver",
+		ParentID:     parent.ID,
+		EntityTypeID: itemType.ID,
+	})
+	require.NoError(t, err)
+
+	rows, err := tSvc.Entities.ExportCSV(ctx, src.ID, "https://homebox.example")
+	require.NoError(t, err)
+
+	header := rows[0]
+	col := func(name string) int {
+		t.Helper()
+		for i, h := range header {
+			if h == name {
+				return i
+			}
+		}
+		require.FailNowf(t, "missing CSV column", "column %q not found in %v", name, header)
+		return -1
+	}
+
+	nameCol := col("HB.name")
+	parentRefCol := col("HB.parent_import_ref")
+	locationCol := col("HB.location")
+
+	var childRow []string
+	for _, row := range rows[1:] {
+		if row[nameCol] == "Screwdriver" {
+			childRow = row
+			break
+		}
+	}
+	require.NotNil(t, childRow)
+	assert.Equal(t, "parent-ref", childRow[parentRefCol])
+	assert.Equal(t, defaultLocationGarage, childRow[locationCol])
+
+	importRows := [][]string{header}
+	for _, row := range rows[1:] {
+		if row[nameCol] != defaultLocationGarage {
+			importRows = append(importRows, row)
+		}
+	}
+
+	var csvBuf bytes.Buffer
+	writer := csv.NewWriter(&csvBuf)
+	require.NoError(t, writer.WriteAll(importRows))
+	require.NoError(t, writer.Error())
+
+	dst, err := tRepos.Groups.GroupCreate(ctx, "csv-parent-dst-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	imported, err := tSvc.Entities.CsvImport(ctx, dst.ID, bytes.NewReader(csvBuf.Bytes()))
+	require.NoError(t, err)
+	require.Equal(t, len(importRows)-1, imported)
+
+	importedChild, err := tRepos.Entities.GetByRef(ctx, dst.ID, "child-ref")
+	require.NoError(t, err)
+	require.NotNil(t, importedChild.Parent)
+	assert.Equal(t, "Toolbox", importedChild.Parent.Name)
+}
+
+func TestCSVExportImportPreservesRepeatedCustomFields(t *testing.T) {
+	const (
+		importRef = "pressing-ref"
+		matrix    = "Matrix / Runout"
+		pressedBy = "Pressed By"
+	)
+	ctx := t.Context()
+	src, err := tRepos.Groups.GroupCreate(ctx, "csv-fields-src-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	dst, err := tRepos.Groups.GroupCreate(ctx, "csv-fields-dst-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	locationType, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, true)
+	require.NoError(t, err)
+	location, err := tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Record shelf",
+		EntityTypeID: locationType.ID,
+	})
+	require.NoError(t, err)
+
+	fields := []repo.EntityFieldData{
+		{Name: matrix, Type: "text", TextValue: "SIDE A-1"},
+		{Name: matrix, Type: "text", TextValue: "SIDE B-2"},
+		{Name: pressedBy, Type: "text", TextValue: "Plant A, Berlin"},
+		{Name: pressedBy, Type: "text", TextValue: "Plant B"},
+	}
+	_, err = tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:      "Original pressing",
+		ImportRef: importRef,
+		Quantity:  1,
+		ParentID:  location.ID,
+		Fields:    fields,
+	})
+	require.NoError(t, err)
+
+	rows, err := tSvc.Entities.ExportCSV(ctx, src.ID, "https://homebox.example")
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	refCol := slices.Index(rows[0], "HB.import_ref")
+	require.GreaterOrEqual(t, refCol, 0)
+	// Only import the pressing; CSV imports create locations from HB.location.
+	importRows := [][]string{rows[0]}
+	for _, row := range rows[1:] {
+		if row[refCol] == importRef {
+			importRows = append(importRows, row)
+		}
+	}
+	require.Len(t, importRows, 2)
+
+	var file bytes.Buffer
+	require.NoError(t, csv.NewWriter(&file).WriteAll(importRows))
+
+	// A repeated import updates the same item without accumulating field copies.
+	var importedID uuid.UUID
+	for run := range 2 {
+		count, err := tSvc.Entities.CsvImport(ctx, dst.ID, bytes.NewReader(file.Bytes()))
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+
+		got, err := tRepos.Entities.GetByRef(ctx, dst.ID, importRef)
+		require.NoError(t, err)
+		if run == 0 {
+			importedID = got.ID
+		} else {
+			assert.Equal(t, importedID, got.ID)
+		}
+		for i := range got.Fields {
+			got.Fields[i].ID = uuid.Nil
+		}
+		assert.ElementsMatch(t, fields, got.Fields)
+	}
+}
+
+func TestCSVImportRejectsSelfParentRef(t *testing.T) {
+	ctx := context.Background()
+
+	dst, err := tRepos.Groups.GroupCreate(ctx, "csv-self-parent-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	csvData := strings.Join([]string{
+		"HB.import_ref,HB.parent_import_ref,HB.location,HB.name",
+		"self-ref,self-ref," + defaultLocationGarage + ",Loop",
+		"",
+	}, "\n")
+
+	_, err = tSvc.Entities.CsvImport(ctx, dst.ID, strings.NewReader(csvData))
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `entity "self-ref" cannot be its own parent`)
+}
+
 // TestIsGroupReadyForImport_BlocksUserCreatedRows asserts that the import
 // gate blocks not just on items but on user-created rows in any table the
 // import would wipe (tags, entity_templates, notifiers, custom entity_types,
@@ -234,7 +417,7 @@ func TestIsGroupReadyForImport_BlocksUserCreatedRows(t *testing.T) {
 		require.NoError(t, err)
 		locET, err := tRepos.EntityTypes.GetDefault(ctx, g.ID, true)
 		require.NoError(t, err)
-		for _, name := range []string{"Living Room", "Garage", "Kitchen", "Bedroom", "Bathroom", "Office", "Attic", "Basement"} {
+		for _, name := range []string{"Living Room", defaultLocationGarage, "Kitchen", "Bedroom", "Bathroom", "Office", "Attic", "Basement"} {
 			_, err := tRepos.Entities.Create(ctx, g.ID, repo.EntityCreate{Name: name, EntityTypeID: locET.ID})
 			require.NoError(t, err)
 		}
@@ -313,6 +496,22 @@ func TestIsGroupReadyForImport_BlocksUserCreatedRows(t *testing.T) {
 	})
 }
 
+// TestPublishJobsTopicReuse guards against #1592: the mem:// pubsub driver
+// returns a shared singleton topic per URL, so the old per-publish Shutdown
+// permanently broke every publish after the first ("pubsub: Topic has been
+// Shutdown") until the process restarted. Publishing twice on each topic
+// must succeed.
+func TestPublishJobsTopicReuse(t *testing.T) {
+	ctx := context.Background()
+
+	for i := 1; i <= 2; i++ {
+		require.NoError(t, tSvc.Exports.publishExportJob(ctx, uuid.New(), uuid.New()),
+			"export publish attempt %d", i)
+		require.NoError(t, tSvc.Exports.publishImportJob(ctx, uuid.New(), uuid.New(), uuid.New()),
+			"import publish attempt %d", i)
+	}
+}
+
 // copyBlobUnderTest reuses the export service's bucket plumbing to copy a
 // blob from one key to another in the same backing store. Used to "stage"
 // the just-produced export under the destination group's import prefix.
@@ -339,4 +538,221 @@ func copyBlobUnderTest(ctx context.Context, svc *ExportService, srcKey, dstKey s
 		return err
 	}
 	return w.Close()
+}
+
+// tamperedImportZip rebuilds the export zip stored at srcKey with the rows of
+// one table rewritten by mutate, stages the result as an import upload for
+// dst, and returns the upload key and size.
+func tamperedImportZip(t *testing.T, ctx context.Context, srcKey string, dst uuid.UUID, table string, mutate func(rows []map[string]any)) (string, int64) {
+	t.Helper()
+	att := tSvc.Exports.repos.Attachments
+	bk, err := blob.OpenBucket(ctx, att.GetConnString())
+	require.NoError(t, err)
+	defer func() { _ = bk.Close() }()
+
+	raw, err := bk.ReadAll(ctx, att.GetFullPath(srcKey))
+	require.NoError(t, err)
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	require.NoError(t, err)
+
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(rc)
+		_ = rc.Close()
+		require.NoError(t, err)
+		if f.Name == table+".json" {
+			var rows []map[string]any
+			require.NoError(t, json.Unmarshal(data, &rows))
+			mutate(rows)
+			data, err = json.Marshal(rows)
+			require.NoError(t, err)
+		}
+		w, err := zw.Create(f.Name)
+		require.NoError(t, err)
+		_, err = w.Write(data)
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+
+	importKey := dst.String() + "/imports/" + uuid.New().String() + ".zip"
+	require.NoError(t, bk.WriteAll(ctx, att.GetFullPath(importKey), out.Bytes(), nil))
+	return importKey, int64(out.Len())
+}
+
+// TestImportRejectsForeignKeyOutsideArchive asserts that an import cannot
+// smuggle a reference to a row owned by another group. Every FK in a
+// legitimate export resolves inside the archive; a UUID that is not in the
+// archive's id map used to be passed through verbatim and accepted by the
+// id-only DB FK constraint, which let an attacker parent their entity under
+// a victim group's location and read its ancestor chain.
+func TestImportRejectsForeignKeyOutsideArchive(t *testing.T) {
+	ctx := context.Background()
+
+	// Victim group with a location whose id the attacker "knows".
+	victim, err := tRepos.Groups.GroupCreate(ctx, "victim-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	victimLocET, err := tRepos.EntityTypes.GetDefault(ctx, victim.ID, true)
+	require.NoError(t, err)
+	victimLoc, err := tRepos.Entities.Create(ctx, victim.ID, repo.EntityCreate{
+		Name:         "Victim Vault",
+		EntityTypeID: victimLocET.ID,
+	})
+	require.NoError(t, err)
+
+	// Attacker's source group: produce a legitimate export to tamper with.
+	src, err := tRepos.Groups.GroupCreate(ctx, "attacker-src-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	srcItemET, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, false)
+	require.NoError(t, err)
+	_, err = tRepos.Entities.Create(ctx, src.ID, repo.EntityCreate{
+		Name:         "Probe",
+		EntityTypeID: srcItemET.ID,
+	})
+	require.NoError(t, err)
+	expRow, err := tRepos.Exports.Create(ctx, src.ID)
+	require.NoError(t, err)
+	artifactPath, _, err := tSvc.Exports.buildArtifact(ctx, expRow.ID, src.ID)
+	require.NoError(t, err)
+
+	cases := []struct{ name, col string }{
+		{"parent FK", "entity_children"},
+		{"location override FK", "entity_location_entities"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dst, err := tRepos.Groups.GroupCreate(ctx, "attacker-dst-"+fk.Str(4), uuid.Nil)
+			require.NoError(t, err)
+
+			importKey, size := tamperedImportZip(t, ctx, artifactPath, dst.ID, "entities", func(rows []map[string]any) {
+				for _, r := range rows {
+					if r["name"] == "Probe" {
+						r[tc.col] = victimLoc.ID.String()
+					}
+				}
+			})
+			impRow, err := tRepos.Exports.CreateImport(ctx, dst.ID, importKey, size)
+			require.NoError(t, err)
+
+			err = tSvc.Exports.runImport(ctx, dst.ID, tUser.ID, impRow.ID, importKey)
+			require.Error(t, err, "import pointing at another group's row must fail")
+			require.ErrorContains(t, err, "not part of this export")
+
+			// The tx rolled back: nothing from the archive landed in dst and no
+			// row anywhere references the victim's location.
+			n, err := tClient.Entity.Query().
+				Where(entity.HasGroupWith(group.ID(dst.ID)), entity.Name("Probe")).
+				Count(ctx)
+			require.NoError(t, err)
+			assert.Zero(t, n, "tampered row must not be inserted")
+
+			refs, err := tClient.Entity.Query().
+				Where(entity.Or(
+					entity.HasParentWith(entity.ID(victimLoc.ID)),
+					entity.HasLocationWith(entity.ID(victimLoc.ID)),
+				)).
+				Count(ctx)
+			require.NoError(t, err)
+			assert.Zero(t, refs, "no entity may reference the victim's location")
+		})
+	}
+}
+
+// TestExportTablesCoverAllForeignKeys guards against schema drift: every FK
+// column the destination database has on an exported table must be handled
+// by the tableSpec (group/user/fk/defer). A FK column the spec does not know
+// about would otherwise be inserted verbatim from the archive — which is
+// exactly what rejectUnmappedFKColumns refuses at import time, so this test
+// makes a legitimate export carrying such a column fail here first.
+func TestExportTablesCoverAllForeignKeys(t *testing.T) {
+	ctx := context.Background()
+	db := tSvc.Exports.db.Sql()
+	for _, spec := range exportTables {
+		dbFKs, err := fkColumns(ctx, db, tSvc.Exports.dialect, spec.name)
+		require.NoError(t, err)
+		require.NotEmpty(t, dbFKs, "introspection returned no FK columns for %s", spec.name)
+
+		known := map[string]struct{}{}
+		for _, c := range spec.groupCols {
+			known[c] = struct{}{}
+		}
+		for _, c := range spec.userCols {
+			known[c] = struct{}{}
+		}
+		for c := range spec.fkCols {
+			known[c] = struct{}{}
+		}
+		for c := range spec.deferCols {
+			known[c] = struct{}{}
+		}
+		for col := range dbFKs {
+			_, ok := known[col]
+			assert.True(t, ok, "table %s: FK column %q is not covered by exportTables", spec.name, col)
+		}
+	}
+}
+
+func TestRejectUnmappedFKColumns(t *testing.T) {
+	dbFKs := map[string]struct{}{"a_fk": {}, "b_fk": {}}
+	known := map[string]struct{}{"a_fk": {}}
+
+	require.NoError(t, rejectUnmappedFKColumns(map[string]any{"a_fk": "x", "name": "n"}, "t", dbFKs, known))
+	require.NoError(t, rejectUnmappedFKColumns(map[string]any{"b_fk": nil}, "t", dbFKs, known))
+	require.NoError(t, rejectUnmappedFKColumns(map[string]any{"b_fk": ""}, "t", dbFKs, known))
+
+	err := rejectUnmappedFKColumns(map[string]any{"b_fk": uuid.NewString()}, "t", dbFKs, known)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, `"b_fk"`)
+}
+
+// TestExportOmitsNotifierURLs guards against cross-user credential disclosure:
+// any group member can create and download an export, but notifier URLs carry
+// each member's third-party credentials and are otherwise only visible to their
+// owner. The archive must not contain them.
+func TestExportOmitsNotifierURLs(t *testing.T) {
+	ctx := context.Background()
+
+	g, err := tRepos.Groups.GroupCreate(ctx, "export-notifier-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+
+	const secretURL = "smtp://user:s3cret-pass@mail.example:25/?fromAddress=a@example.com&toAddresses=b@example.com"
+	_, err = tRepos.Notifiers.Create(ctx, g.ID, tUser.ID, repo.NotifierCreate{
+		Name:     "mail",
+		URL:      secretURL,
+		IsActive: true,
+	})
+	require.NoError(t, err)
+
+	expRow, err := tRepos.Exports.Create(ctx, g.ID)
+	require.NoError(t, err)
+	artifactPath, _, err := tSvc.Exports.buildArtifact(ctx, expRow.ID, g.ID)
+	require.NoError(t, err)
+
+	att := tSvc.Exports.repos.Attachments
+	bk, err := blob.OpenBucket(ctx, att.GetConnString())
+	require.NoError(t, err)
+	defer func() { _ = bk.Close() }()
+	raw, err := bk.ReadAll(ctx, att.GetFullPath(artifactPath))
+	require.NoError(t, err)
+
+	assert.NotContains(t, string(raw), "s3cret-pass", "raw archive must not contain notifier credentials")
+
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	require.NoError(t, err)
+	found := false
+	for _, f := range zr.File {
+		if f.Name != "notifiers.json" {
+			continue
+		}
+		found = true
+		rc, err := f.Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(rc)
+		_ = rc.Close()
+		require.NoError(t, err)
+		assert.JSONEq(t, "[]", string(data))
+	}
+	assert.True(t, found, "notifiers.json should still be present so the archive layout is unchanged")
 }

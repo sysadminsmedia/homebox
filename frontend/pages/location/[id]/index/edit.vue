@@ -5,7 +5,6 @@
   import type { ItemAttachment, EntityFieldData, EntityOut, EntityUpdate } from "~~/lib/api/types/data-contracts";
   import { AttachmentTypes } from "~~/lib/api/types/non-generated";
   import { useTagStore } from "~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
   import MdiLoading from "~icons/mdi/loading";
   import MdiDelete from "~icons/mdi/delete";
   import MdiPencil from "~icons/mdi/pencil";
@@ -29,6 +28,9 @@
   import BaseCard from "@/components/Base/Card.vue";
   import { Card } from "~/components/ui/card";
   import DropZone from "~/components/global/DropZone.vue";
+  import PasteImageButton from "~/components/Form/PasteImageButton.vue";
+  import EntitySelector from "~/components/Entity/Selector.vue";
+  import { useEntityTypeStore } from "~/stores/entityTypes";
 
   const { t } = useI18n();
 
@@ -42,10 +44,9 @@
   const api = useUserApi();
   const preferences = useViewPreferences();
 
-  const locationId = computed<string>(() => route.params.id as string);
+  const entityTypeStore = useEntityTypeStore();
 
-  const locationStore = useLocationStore();
-  const locations = computed(() => locationStore.allLocations);
+  const locationId = computed<string>(() => route.params.id as string);
 
   const tagStore = useTagStore();
   const tags = computed(() => tagStore.tags);
@@ -90,6 +91,8 @@
   async function saveLocation(redirect: boolean) {
     saving.value = true;
 
+    const isConvertingToItem = !item.value.entityType?.isLocation;
+
     const payload: EntityUpdate = {
       ...item.value,
       parentId: parent.value?.id || null,
@@ -99,6 +102,7 @@
       soldPrice: item.value.soldPrice || 0,
       // Date-only fields stay as YYYY-MM-DD strings via the spread above.
       syncChildEntityLocations: item.value.syncChildEntityLocations,
+      entityTypeId: item.value.entityType!.id,
     };
 
     const { error } = await api.items.update(locationId.value, payload);
@@ -111,7 +115,9 @@
     }
 
     toast.success(t("locations.toast.location_updated"));
-    if (redirect) {
+    if (isConvertingToItem) {
+      navigateTo("/item/" + locationId.value);
+    } else if (redirect) {
       navigateTo("/location/" + locationId.value);
     }
   }
@@ -199,15 +205,23 @@
   const dropPhoto = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Photo);
   const dropAttachment = (files: File[] | null) => uploadAttachment(files, AttachmentTypes.Attachment);
 
+  async function pastePhotos(files: File[]) {
+    for (const file of files) {
+      await uploadAttachment([file], AttachmentTypes.Photo);
+    }
+  }
+
+  usePasteImage(pastePhotos);
+
   async function uploadAttachment(files: File[] | null, type: AttachmentTypes | null) {
     if (!files || files.length === 0 || !files[0]) {
       return;
     }
 
-    const { data, error } = await api.items.attachments.add(locationId.value, files[0], files[0].name, type);
+    const { data, error, status } = await api.items.attachments.add(locationId.value, files[0], files[0].name, type);
 
     if (error) {
-      toast.error(t("items.toast.failed_upload_attachment"));
+      toast.error(status === 413 ? t("items.toast.attachment_too_large") : t("items.toast.failed_upload_attachment"));
       return;
     }
 
@@ -315,6 +329,8 @@
 
 <template>
   <div v-if="item" class="pb-8">
+    <Title>{{ $t("global.edit") }}: {{ item.name }}</Title>
+    <h1 class="sr-only">{{ $t("global.edit") }}: {{ item.name }}</h1>
     <Dialog :dialog-id="DialogID.AttachmentEdit">
       <DialogContent>
         <DialogHeader>
@@ -324,8 +340,8 @@
         <FormTextField v-model="editState.title" :label="$t('items.edit.edit_attachment_dialog.attachment_title')" />
         <div>
           <Label for="attachment-type"> {{ $t("items.edit.edit_attachment_dialog.attachment_type") }} </Label>
-          <Select id="attachment-type" v-model:model-value="editState.type">
-            <SelectTrigger>
+          <Select v-model:model-value="editState.type">
+            <SelectTrigger id="attachment-type">
               <SelectValue :placeholder="$t('items.edit.edit_attachment_dialog.select_type')" />
             </SelectTrigger>
             <SelectContent>
@@ -388,6 +404,14 @@
           <div class="mb-6 grid gap-4 border-t px-5 pt-2 md:grid-cols-2">
             <LocationSelector v-model="parent" label="Parent Location" :current-location="item" />
             <TagSelector v-model="item.tagIds" :tags="tags" />
+            <div class="flex flex-col gap-1">
+              <Label class="px-1">{{ $t("global.entity_type") }}</Label>
+              <EntitySelector
+                :entity-types="entityTypeStore.allTypes"
+                :selected-entity-type="item.entityType?.id"
+                @entity-type-changed="id => (item.entityType = entityTypeStore.findById(id))"
+              />
+            </div>
           </div>
 
           <div class="border-t sm:p-0">
@@ -449,7 +473,13 @@
                 <FormTextField v-model="field.textValue" :label="$t('global.value')" :max-length="500" />
                 <Tooltip>
                   <TooltipTrigger as-child>
-                    <Button size="icon" variant="destructive" class="ml-2" @click="item.fields.splice(idx, 1)">
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      class="ml-2"
+                      :aria-label="$t('global.remove')"
+                      @click="item.fields.splice(idx, 1)"
+                    >
                       <MdiDelete />
                     </Button>
                   </TooltipTrigger>
@@ -473,14 +503,16 @@
               <DropZone @drop="dropPhoto"> {{ $t("items.photos") }} </DropZone>
               <DropZone @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
             </div>
-            <button
-              v-else
-              class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
-              @click="clickUpload"
-            >
-              <input ref="refAttachmentInput" hidden type="file" @change="uploadImage" />
-              <p>{{ $t("items.drag_and_drop") }}</p>
-            </button>
+            <div v-else class="flex flex-col items-center gap-2">
+              <button
+                class="grid h-24 w-full place-content-center border-2 border-dashed border-primary"
+                @click="clickUpload"
+              >
+                <input ref="refAttachmentInput" hidden type="file" @change="uploadImage" />
+                <p>{{ $t("items.drag_and_drop_or_paste") }}</p>
+              </button>
+              <PasteImageButton @paste="pastePhotos" />
+            </div>
           </div>
 
           <div class="border-t p-4">
@@ -526,7 +558,12 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button variant="destructive" size="icon" @click="deleteAttachment(attachment.id)">
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        :aria-label="$t('global.delete')"
+                        @click="deleteAttachment(attachment.id)"
+                      >
                         <MdiDelete />
                       </Button>
                     </TooltipTrigger>
@@ -534,7 +571,7 @@
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Button size="icon" @click="openAttachmentEditDialog(attachment)">
+                      <Button size="icon" :aria-label="$t('global.edit')" @click="openAttachmentEditDialog(attachment)">
                         <MdiPencil />
                       </Button>
                     </TooltipTrigger>

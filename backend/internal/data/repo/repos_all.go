@@ -4,6 +4,7 @@ package repo
 import (
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/search"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
 
@@ -13,6 +14,7 @@ type AllRepos struct {
 	AuthTokens          *TokenRepository
 	PasswordResetTokens *PasswordResetTokenRepository
 	APIKeys             *APIKeyRepository
+	FederatedCreds      *FederatedCredentialRepository
 	Groups              *GroupRepository
 	Entities            *EntityRepository
 	EntityTypes         *EntityTypeRepository
@@ -22,17 +24,24 @@ type AllRepos struct {
 	MaintEntry          *MaintenanceEntryRepository
 	Notifiers           *NotifierRepository
 	Exports             *ExportRepository
+	LabelTemplates      *LabelTemplatesRepository
 }
 
-func New(db *ent.Client, bus *eventbus.EventBus, storage config.Storage, pubSubConn string, thumbnail config.Thumbnail) *AllRepos {
+// New constructs the repository container. searchEngine selects the free-text
+// search implementation; nil falls back to the default database engine.
+func New(db *ent.Client, bus *eventbus.EventBus, storage config.Storage, pubSubConn string, thumbnail config.Thumbnail, searchEngine search.Engine) *AllRepos {
+	if searchEngine == nil {
+		searchEngine = search.NewDatabaseEngine(db)
+	}
 	attachments := &AttachmentRepo{db, storage, pubSubConn, thumbnail}
 	return &AllRepos{
 		Users:               &UserRepository{db},
 		AuthTokens:          &TokenRepository{db},
 		PasswordResetTokens: &PasswordResetTokenRepository{db},
 		APIKeys:             NewAPIKeyRepository(db),
-		Groups:              NewGroupRepository(db),
-		Entities:            &EntityRepository{db, bus, attachments},
+		FederatedCreds:      NewFederatedCredentialRepository(db),
+		Groups:              NewGroupRepository(db, attachments),
+		Entities:            &EntityRepository{db, bus, attachments, searchEngine},
 		EntityTypes:         &EntityTypeRepository{db, bus},
 		EntityTemplates:     &EntityTemplatesRepository{db, bus},
 		Tags:                &TagRepository{db, bus},
@@ -40,5 +49,6 @@ func New(db *ent.Client, bus *eventbus.EventBus, storage config.Storage, pubSubC
 		MaintEntry:          &MaintenanceEntryRepository{db},
 		Notifiers:           NewNotifierRepository(db),
 		Exports:             &ExportRepository{db},
+		LabelTemplates:      &LabelTemplatesRepository{db, bus},
 	}
 }

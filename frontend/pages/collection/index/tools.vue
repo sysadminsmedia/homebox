@@ -2,7 +2,7 @@
   <div>
     <AppImportDialog />
     <BaseContainer class="m-0 flex flex-col gap-4 px-0">
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiFileChart class="mr-2" />
@@ -10,7 +10,7 @@
             <template #description> {{ $t("tools.reports_sub") }} </template>
           </BaseSectionHeader>
         </template>
-        <div class="divide-y border-t p-4">
+        <div class="divide-y border-t px-6 pb-3">
           <DetailAction to="/reports/label-generator">
             <template #title>{{ $t("tools.reports_set.asset_labels") }}</template>
             {{ $t("tools.reports_set.asset_labels_sub") }}
@@ -26,7 +26,34 @@
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
+        <template #title>
+          <BaseSectionHeader>
+            <MdiLabel class="mr-2" />
+            <span> {{ $t("tools.labels") }} </span>
+            <template #description> {{ $t("tools.labels_sub") }} </template>
+          </BaseSectionHeader>
+        </template>
+        <div class="divide-y border-t px-6 pb-3">
+          <DetailAction to="/label-templates">
+            <template #title>{{ $t("tools.labels_set.templates") }}</template>
+            {{ $t("tools.labels_set.templates_sub") }}
+            <template #button>
+              {{ $t("tools.labels_set.templates_button") }}
+              <MdiArrowRight class="ml-2" />
+            </template>
+          </DetailAction>
+          <DetailAction to="/label-templates/batch">
+            <template #title>{{ $t("tools.labels_set.batch") }}</template>
+            {{ $t("tools.labels_set.batch_sub") }}
+            <template #button>
+              {{ $t("tools.labels_set.batch_button") }}
+              <MdiArrowRight class="ml-2" />
+            </template>
+          </DetailAction>
+        </div>
+      </BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiDatabase class="mr-2" />
@@ -50,7 +77,7 @@
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiPackageVariant class="mr-2" />
@@ -112,16 +139,24 @@
           <DetailAction>
             <template #title>{{ $t("tools.backups_set.restore") }}</template>
             {{ $t("tools.backups_set.restore_sub") }}
-            <template #button>
-              <input ref="restoreInput" type="file" accept=".zip" class="hidden" @change="onRestoreFile" />
-              <button class="rounded bg-primary px-3 py-1 text-primary-foreground" @click="restoreInput?.click()">
+            <template #action>
+              <input
+                ref="restoreInput"
+                type="file"
+                accept=".zip"
+                class="hidden"
+                tabindex="-1"
+                aria-hidden="true"
+                @change="onRestoreFile"
+              />
+              <Button class="min-w-52 grow" size="lg" @click="restoreInput?.click()">
                 {{ $t("tools.backups_set.restore_button") }}
-              </button>
+              </Button>
             </template>
           </DetailAction>
         </div>
       </BaseCard>
-      <BaseCard>
+      <BaseCard plain-title>
         <template #title>
           <BaseSectionHeader>
             <MdiAlert class="mr-2" />
@@ -177,7 +212,9 @@
   import DOMPurify from "dompurify";
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
+  import { Button } from "@/components/ui/button";
   import MdiFileChart from "~icons/mdi/file-chart";
+  import MdiLabel from "~icons/mdi/label";
   import MdiArrowRight from "~icons/mdi/arrow-right";
   import MdiDatabase from "~icons/mdi/database";
   import MdiAlert from "~icons/mdi/alert";
@@ -328,7 +365,7 @@
   onServerEvent(ServerEvent.ImportMutation, refreshBackups);
 
   function downloadUrl(id: string): string {
-    return api.backups.downloadURL(id);
+    return api.backups.downloadURL(id, prefs.value.collectionId ?? undefined);
   }
 
   function formatBytes(n: number): string {
@@ -343,7 +380,7 @@
     return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
   }
 
-  function formatCreated(iso: string): string {
+  function formatCreated(iso: string | Date): string {
     return new Date(iso).toLocaleString();
   }
 

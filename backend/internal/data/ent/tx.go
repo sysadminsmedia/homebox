@@ -30,10 +30,16 @@ type Tx struct {
 	EntityType *EntityTypeClient
 	// Export is the client for interacting with the Export builders.
 	Export *ExportClient
+	// FederatedCredential is the client for interacting with the FederatedCredential builders.
+	FederatedCredential *FederatedCredentialClient
+	// FederatedToken is the client for interacting with the FederatedToken builders.
+	FederatedToken *FederatedTokenClient
 	// Group is the client for interacting with the Group builders.
 	Group *GroupClient
 	// GroupInvitationToken is the client for interacting with the GroupInvitationToken builders.
 	GroupInvitationToken *GroupInvitationTokenClient
+	// LabelTemplate is the client for interacting with the LabelTemplate builders.
+	LabelTemplate *LabelTemplateClient
 	// MaintenanceEntry is the client for interacting with the MaintenanceEntry builders.
 	MaintenanceEntry *MaintenanceEntryClient
 	// Notifier is the client for interacting with the Notifier builders.
@@ -188,8 +194,11 @@ func (tx *Tx) init() {
 	tx.EntityTemplate = NewEntityTemplateClient(tx.config)
 	tx.EntityType = NewEntityTypeClient(tx.config)
 	tx.Export = NewExportClient(tx.config)
+	tx.FederatedCredential = NewFederatedCredentialClient(tx.config)
+	tx.FederatedToken = NewFederatedTokenClient(tx.config)
 	tx.Group = NewGroupClient(tx.config)
 	tx.GroupInvitationToken = NewGroupInvitationTokenClient(tx.config)
+	tx.LabelTemplate = NewLabelTemplateClient(tx.config)
 	tx.MaintenanceEntry = NewMaintenanceEntryClient(tx.config)
 	tx.Notifier = NewNotifierClient(tx.config)
 	tx.PasswordResetTokens = NewPasswordResetTokensClient(tx.config)

@@ -33,7 +33,7 @@ func (svc *UserService) MailerReady() bool {
 // known accounts from unknown ones. Only the up-front "is the mailer
 // configured" check runs synchronously.
 //
-// baseURL is the absolute URL prefix (scheme + host) the reset link is built
+// baseURL is the absolute URL prefix (scheme + host + app base path) the reset link is built
 // against. The handler MUST resolve it via SecureBaseURL — never via
 // GetHBURL — so a forged Referer or untrusted X-Forwarded-Host can't poison
 // the link in the victim's email.

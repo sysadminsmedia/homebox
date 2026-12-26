@@ -74,6 +74,8 @@ func (Entity) Fields() []ent.Field {
 		field.Text("warranty_details").
 			MaxLen(1000).
 			Optional(),
+		field.Bool("notify_warranty_expiration").
+			Default(false),
 
 		// ------------------------------------
 		// item purchase
@@ -110,6 +112,12 @@ func (Entity) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("children", Entity.Type).
 			From("parent").
+			Unique(),
+		// Location override, only set when "parent" is a non-location entity.
+		// Otherwise NULL and the location comes from walking the parent chain.
+		// See repo.resolveLocationOverride (#1688).
+		edge.To("location_entities", Entity.Type).
+			From("location").
 			Unique(),
 		edge.From("tag", Tag.Type).
 			Ref("entities"),

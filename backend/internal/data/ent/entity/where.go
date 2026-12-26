@@ -141,6 +141,11 @@ func WarrantyDetails(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldWarrantyDetails, v))
 }
 
+// NotifyWarrantyExpiration applies equality check predicate on the "notify_warranty_expiration" field. It's identical to NotifyWarrantyExpirationEQ.
+func NotifyWarrantyExpiration(v bool) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldNotifyWarrantyExpiration, v))
+}
+
 // PurchaseDate applies equality check predicate on the "purchase_date" field. It's identical to PurchaseDateEQ.
 func PurchaseDate(v time.Time) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldPurchaseDate, v))
@@ -1016,6 +1021,16 @@ func WarrantyDetailsContainsFold(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldContainsFold(FieldWarrantyDetails, v))
 }
 
+// NotifyWarrantyExpirationEQ applies the EQ predicate on the "notify_warranty_expiration" field.
+func NotifyWarrantyExpirationEQ(v bool) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldNotifyWarrantyExpiration, v))
+}
+
+// NotifyWarrantyExpirationNEQ applies the NEQ predicate on the "notify_warranty_expiration" field.
+func NotifyWarrantyExpirationNEQ(v bool) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldNotifyWarrantyExpiration, v))
+}
+
 // PurchaseDateEQ applies the EQ predicate on the "purchase_date" field.
 func PurchaseDateEQ(v time.Time) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldPurchaseDate, v))
@@ -1482,6 +1497,52 @@ func HasChildren() predicate.Entity {
 func HasChildrenWith(preds ...predicate.Entity) predicate.Entity {
 	return predicate.Entity(func(s *sql.Selector) {
 		step := newChildrenStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasLocation applies the HasEdge predicate on the "location" edge.
+func HasLocation() predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, LocationTable, LocationColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasLocationWith applies the HasEdge predicate on the "location" edge with a given conditions (other predicates).
+func HasLocationWith(preds ...predicate.Entity) predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := newLocationStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasLocationEntities applies the HasEdge predicate on the "location_entities" edge.
+func HasLocationEntities() predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, LocationEntitiesTable, LocationEntitiesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasLocationEntitiesWith applies the HasEdge predicate on the "location_entities" edge with a given conditions (other predicates).
+func HasLocationEntitiesWith(preds ...predicate.Entity) predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := newLocationEntitiesStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

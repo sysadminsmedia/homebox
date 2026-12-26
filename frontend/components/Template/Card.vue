@@ -85,7 +85,7 @@
 <template>
   <Card>
     <CardHeader>
-      <CardTitle class="truncate">{{ template.name }}</CardTitle>
+      <CardTitle as="h2" class="truncate">{{ template.name }}</CardTitle>
       <CardDescription v-if="template.description" class="line-clamp-2">
         {{ template.description }}
       </CardDescription>

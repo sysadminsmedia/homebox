@@ -52,7 +52,7 @@
 
     <Card class="md:w-[460px]">
       <CardHeader>
-        <CardTitle class="flex items-center gap-2">
+        <CardTitle as="h1" class="flex items-center gap-2">
           <MdiEmailOutline class="size-6" />
           {{ $t("index.forgot_password_title") }}
         </CardTitle>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import { DialogID, type NoParamDialogIDs, type OptionalDialogIDs } from "@/components/ui/dialog-provider/utils";
+  import { DialogID, type NoParamDialogIDs } from "@/components/ui/dialog-provider/utils";
   import {
     CommandDialog,
     CommandEmpty,
@@ -15,7 +15,7 @@
 
   export type QuickMenuAction =
     | { text: string; href: string; type: "navigate" }
-    | { text: string; dialogId: NoParamDialogIDs | OptionalDialogIDs; shortcut: string; type: "create" };
+    | { text: string; dialogId: DialogID; shortcut: string; type: "create"; id?: number };
 
   const props = defineProps({
     actions: {
@@ -29,18 +29,33 @@
   const { closeDialog, openDialog } = useDialog();
 
   useDialogHotkey(DialogID.QuickMenu, { code: "Backquote", ctrl: true });
+
+  // The combobox input must reference its listbox; the generated aria-controls
+  // is empty here, so point it at the rendered list explicitly.
+  const listRef = ref<{ $el?: HTMLElement } | null>(null);
+  const listId = computed(() => listRef.value?.$el?.id || undefined);
 </script>
 
 <template>
-  <CommandDialog :dialog-id="DialogID.QuickMenu">
+  <CommandDialog :dialog-id="DialogID.QuickMenu" :title="t('components.quick_menu.title')">
     <CommandInput
       :placeholder="t('components.quick_menu.shortcut_hint')"
+      :aria-label="t('components.quick_menu.title')"
+      :aria-controls="listId"
       @keydown="
         (e: KeyboardEvent) => {
           const item = props.actions.filter(item => 'shortcut' in item).find(item => item.shortcut === e.key);
           if (item) {
             e.preventDefault();
-            openDialog(item.dialogId as NoParamDialogIDs);
+            if (item.dialogId === DialogID.CreateEntity) {
+              if (item.id === 0) {
+                openDialog(DialogID.CreateEntity, { params: { baseType: 'item' } });
+              } else if (item.id === 1) {
+                openDialog(DialogID.CreateEntity, { params: { baseType: 'location' } });
+              }
+            } else {
+              openDialog(item.dialogId as NoParamDialogIDs);
+            }
           }
           // if esc is pressed, close the dialog
           if (e.key === 'Escape') {
@@ -50,7 +65,7 @@
         }
       "
     />
-    <CommandList>
+    <CommandList ref="listRef" :aria-label="t('components.quick_menu.title')">
       <CommandSeparator />
       <CommandEmpty>{{ t("components.quick_menu.no_results") }}</CommandEmpty>
       <CommandGroup :heading="t('global.create')">

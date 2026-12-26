@@ -11,6 +11,7 @@
   import MdiPlusBoxMultipleOutline from "~icons/mdi/plus-box-multiple-outline";
   import MdiContentSaveEdit from "~icons/mdi/content-save-edit";
   import MdiDotsVertical from "~icons/mdi/dots-vertical";
+  import MdiMapMarkerOutline from "~icons/mdi/map-marker-outline";
   import { Separator } from "@/components/ui/separator";
   import {
     DropdownMenu,
@@ -38,7 +39,8 @@
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import TagChip from "~/components/Tag/Chip.vue";
   import DateTime from "~/components/global/DateTime.vue";
-  import LabelMaker from "~/components/global/LabelMaker.vue";
+  import PageQRCode from "~/components/global/PageQRCode.vue";
+  import LabelTemplatePrintButton from "~/components/LabelTemplate/PrintButton.vue";
   import Markdown from "~/components/global/Markdown.vue";
   import BaseCard from "@/components/Base/Card.vue";
   import CopyText from "@/components/global/CopyText.vue";
@@ -57,7 +59,6 @@
   });
 
   const route = useRoute();
-  const router = useRouter();
   const api = useUserApi();
 
   const itemId = computed<string>(() => route.params.id as string);
@@ -216,6 +217,12 @@
     ];
   });
 
+  // The breadcrumb follows the parent chain, so when the parent is an item it
+  // shows where the parent is, not necessarily where this item is (#1688).
+  const hasParentItem = computed(() => !!item.value?.parent && !item.value.parent.entityType?.isLocation);
+  // locationId is only set when the item has a location of its own.
+  const hasOwnLocation = computed(() => hasParentItem.value && !!item.value?.locationId);
+
   const itemDetails = computed<Details>(() => {
     if (!item.value) {
       return [];
@@ -226,6 +233,11 @@
         name: "items.quantity",
         text: item.value?.quantity,
         slot: "quantity",
+      },
+      {
+        name: "items.location",
+        text: item.value?.location?.name || "",
+        slot: "location",
       },
       {
         name: "items.serial_number",
@@ -244,11 +256,11 @@
       },
       {
         name: "items.insured",
-        text: item.value?.insured ? "Yes" : "No",
+        text: item.value?.insured ? t("global.yes") : t("global.no"),
       },
       {
         name: "items.archived",
-        text: item.value?.archived ? "Yes" : "No",
+        text: item.value?.archived ? t("global.yes") : t("global.no"),
       },
       {
         name: "items.notes",
@@ -338,7 +350,7 @@
     const details: Details = [
       {
         name: "items.lifetime_warranty",
-        text: item.value?.lifetimeWarranty ? "Yes" : "No",
+        text: item.value?.lifetimeWarranty ? t("global.yes") : t("global.no"),
       },
     ];
 
@@ -406,7 +418,9 @@
     if (preferences.value.showEmpty) {
       return true;
     }
-    return item.value?.soldTo || item.value?.soldPrice !== 0 || validDate(item.value?.soldDate);
+    return (
+      item.value?.soldTo || item.value?.soldPrice !== 0 || validDate(item.value?.soldDate) || item.value?.soldNotes
+    );
   });
 
   const soldDetails = computed<Details>(() => {
@@ -425,6 +439,11 @@
         text: item.value?.soldDate || "",
         type: "date",
         date: true,
+      },
+      {
+        name: "items.sold_notes",
+        type: "markdown",
+        text: item.value?.soldNotes || "",
       },
     ];
 
@@ -495,6 +514,20 @@
     return resp.data;
   });
 
+  const ownLocationPath = computedAsync(async () => {
+    const locationId = hasOwnLocation.value ? item.value?.location?.id : undefined;
+    if (!locationId) {
+      return [];
+    }
+
+    const resp = await api.items.fullpath(locationId);
+    if (resp.error) {
+      return [];
+    }
+
+    return resp.data;
+  });
+
   const { data: items, refresh: refreshItemList } = useAsyncData(
     () => itemId.value + "_item_list",
     async () => {
@@ -502,8 +535,9 @@
         return [];
       }
 
+      // parentIds matches by location, which drops children stored elsewhere.
       const resp = await api.items.getAll({
-        parentIds: [itemId.value],
+        parentItemIds: [itemId.value],
       });
 
       if (resp.error) {
@@ -621,14 +655,12 @@
   }
 
   async function createSubitem() {
-    // setting URL Parameter that is read and immidiately removed in the Item-CreateModal
-    await router.push({
-      query: {
-        subItemCreate: "y",
+    openDialog(DialogID.CreateEntity, {
+      params: {
+        baseType: "item",
+        subItem: true,
       },
     });
-
-    openDialog(DialogID.CreateItem);
   }
 </script>
 
@@ -694,6 +726,25 @@
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
+              <div
+                v-if="ownLocationPath && ownLocationPath.length > 0"
+                class="flex flex-wrap items-center gap-1 text-sm text-foreground/70"
+              >
+                <MdiMapMarkerOutline class="size-4 shrink-0" />
+                <Breadcrumb :aria-label="$t('items.location')">
+                  <BreadcrumbList>
+                    <BreadcrumbItem v-for="(part, idx) in ownLocationPath" :key="part.id">
+                      <BreadcrumbLink as-child class="text-foreground/70 hover:underline">
+                        <NuxtLink :to="`/${part.type}/${part.id}`">
+                          {{ part.name }}
+                        </NuxtLink>
+                      </BreadcrumbLink>
+                      <BreadcrumbSeparator v-if="idx < ownLocationPath.length - 1" :key="`sep-${part.id}`" />
+                    </BreadcrumbItem>
+                  </BreadcrumbList>
+                </Breadcrumb>
+                <span>({{ $t("items.own_location") }})</span>
+              </div>
               <h1 class="text-wrap pb-1 text-2xl">
                 {{ item ? item.name : "" }}
               </h1>
@@ -713,12 +764,8 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
-              <LabelMaker
-                v-if="typeof item.assetId === 'string' && item.assetId != ''"
-                :id="item.assetId"
-                type="asset"
-              />
-              <LabelMaker v-else :id="item.id" type="item" />
+              <LabelTemplatePrintButton :id="item.id" type="item" />
+              <PageQRCode />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
                 <MdiPlus />
                 <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>
@@ -793,16 +840,36 @@
             </div>
           </template>
           <DetailsSection :details="itemDetails">
+            <template #location="{ detail }">
+              <NuxtLink v-if="item.location" :to="`/location/${item.location.id}`" class="hover:underline">
+                {{ detail.text }}
+              </NuxtLink>
+              <span v-if="item.location && hasParentItem" class="ml-1 text-foreground/70">
+                ({{ hasOwnLocation ? $t("items.own_location") : $t("items.location_from_parent") }})
+              </span>
+            </template>
             <template #quantity="{ detail }">
               <div class="flex items-center">
                 {{ detail.text }}
                 <span
                   class="my-0 ml-4 inline-flex gap-2 opacity-10 transition-opacity duration-75 group-hover:opacity-100"
                 >
-                  <Button size="icon" variant="outline" class="size-8 rounded-full" @click="adjustQuantity(-1)">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    class="size-8 rounded-full"
+                    :aria-label="$t('items.decrease_quantity')"
+                    @click="adjustQuantity(-1)"
+                  >
                     <MdiMinus class="size-3" />
                   </Button>
-                  <Button size="icon" variant="outline" class="size-8 rounded-full" @click="adjustQuantity(1)">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    class="size-8 rounded-full"
+                    :aria-label="$t('items.increase_quantity')"
+                    @click="adjustQuantity(1)"
+                  >
                     <MdiPlus class="size-3" />
                   </Button>
                 </span>
@@ -817,10 +884,7 @@
             <template #title> {{ $t("items.photos") }} </template>
             <div class="scroll-bg container mx-auto flex max-h-[500px] flex-wrap gap-2 overflow-y-scroll border-t p-4">
               <button v-for="(img, i) in photos" :key="i" @click="openImageDialog(img, item.id)">
-                <picture>
-                  <source :srcset="img.originalSrc" :type="img.originalType" />
-                  <img class="max-h-[200px] rounded" :src="img.thumbnailSrc" alt="attachment image" />
-                </picture>
+                <img class="max-h-[200px] rounded" :src="img.thumbnailSrc" :alt="$t('items.photo')" loading="lazy" />
               </button>
             </div>
           </BaseCard>

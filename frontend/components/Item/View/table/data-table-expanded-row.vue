@@ -16,7 +16,7 @@
 
   const imageUrl = computed(() => {
     if (!props.item.imageId) {
-      return "/no-image.jpg";
+      return "./no-image.jpg";
     }
     if (props.item.thumbnailId) {
       return api.authURL(`/entities/${props.item.id}/attachments/${props.item.thumbnailId}`);
@@ -29,13 +29,13 @@
 <template>
   <div class="flex items-start gap-3">
     <div class="shrink-0">
-      <img :src="imageUrl" class="size-32 rounded-lg bg-muted object-cover" />
+      <img :src="imageUrl" :alt="item.name" class="size-32 rounded-lg bg-muted object-cover" />
     </div>
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       <h2 class="truncate text-xl font-bold">{{ item.name }}</h2>
       <Badge class="w-min text-nowrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline">
-        <NuxtLink v-if="item.location" :to="`/location/${item.location.id}`">
-          {{ item.location.name }}
+        <NuxtLink v-if="item.parent" :to="`/location/${item.parent.id}`">
+          {{ item.parent.name }}
         </NuxtLink>
       </Badge>
       <div class="flex flex-wrap gap-2">

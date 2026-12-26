@@ -230,9 +230,10 @@
             :variant="tab.to === currentPath ? 'default' : 'outline'"
             size="sm"
           >
-            <NuxtLink :to="tab.to" class="flex items-center gap-2">
-              <component :is="tab.icon" v-if="tab.icon" class="size-4" />
-              <span class="hidden sm:block">{{ t(tab.label) }}</span>
+            <!-- aria-label: the text is hidden on small screens -->
+            <NuxtLink :to="tab.to" class="flex items-center gap-2" :aria-label="t(tab.label)">
+              <component :is="tab.icon" v-if="tab.icon" class="size-4" aria-hidden="true" />
+              <span class="hidden lg:block">{{ t(tab.label) }}</span>
             </NuxtLink>
           </Button>
         </ButtonGroup>

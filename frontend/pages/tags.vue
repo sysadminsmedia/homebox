@@ -127,13 +127,19 @@
 <template>
   <BaseContainer>
     <div class="mb-2 flex justify-between">
-      <BaseSectionHeader>{{ $t("global.tags") }}</BaseSectionHeader>
+      <BaseSectionHeader as="h1">{{ $t("global.tags") }}</BaseSectionHeader>
       <div>
         <TooltipProvider :delay-duration="0">
           <ButtonGroup>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="start" @click="openAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="start"
+                  :aria-label="$t('locations.expand_tree')"
+                  @click="openAll"
+                >
                   <MdiExpandAllOutline />
                 </Button>
               </TooltipTrigger>
@@ -142,8 +148,14 @@
               </TooltipContent>
             </Tooltip>
             <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" variant="outline" data-pos="end" @click="closeAll">
+              <TooltipTrigger as-child>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  data-pos="end"
+                  :aria-label="$t('locations.collapse_tree')"
+                  @click="closeAll"
+                >
                   <MdiCollapseAllOutline />
                 </Button>
               </TooltipTrigger>

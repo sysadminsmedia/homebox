@@ -15,7 +15,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/apikey"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/labeltemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
@@ -26,16 +28,18 @@ import (
 // UserQuery is the builder for querying User entities.
 type UserQuery struct {
 	config
-	ctx                     *QueryContext
-	order                   []user.OrderOption
-	inters                  []Interceptor
-	predicates              []predicate.User
-	withGroups              *GroupQuery
-	withAuthTokens          *AuthTokensQuery
-	withPasswordResetTokens *PasswordResetTokensQuery
-	withAPIKeys             *APIKeyQuery
-	withNotifiers           *NotifierQuery
-	withUserGroups          *UserGroupQuery
+	ctx                      *QueryContext
+	order                    []user.OrderOption
+	inters                   []Interceptor
+	predicates               []predicate.User
+	withGroups               *GroupQuery
+	withAuthTokens           *AuthTokensQuery
+	withPasswordResetTokens  *PasswordResetTokensQuery
+	withAPIKeys              *APIKeyQuery
+	withFederatedCredentials *FederatedCredentialQuery
+	withNotifiers            *NotifierQuery
+	withLabelTemplates       *LabelTemplateQuery
+	withUserGroups           *UserGroupQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -160,6 +164,28 @@ func (_q *UserQuery) QueryAPIKeys() *APIKeyQuery {
 	return query
 }
 
+// QueryFederatedCredentials chains the current query on the "federated_credentials" edge.
+func (_q *UserQuery) QueryFederatedCredentials() *FederatedCredentialQuery {
+	query := (&FederatedCredentialClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(federatedcredential.Table, federatedcredential.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.FederatedCredentialsTable, user.FederatedCredentialsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // QueryNotifiers chains the current query on the "notifiers" edge.
 func (_q *UserQuery) QueryNotifiers() *NotifierQuery {
 	query := (&NotifierClient{config: _q.config}).Query()
@@ -175,6 +201,28 @@ func (_q *UserQuery) QueryNotifiers() *NotifierQuery {
 			sqlgraph.From(user.Table, user.FieldID, selector),
 			sqlgraph.To(notifier.Table, notifier.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, user.NotifiersTable, user.NotifiersColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryLabelTemplates chains the current query on the "label_templates" edge.
+func (_q *UserQuery) QueryLabelTemplates() *LabelTemplateQuery {
+	query := (&LabelTemplateClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(labeltemplate.Table, labeltemplate.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.LabelTemplatesTable, user.LabelTemplatesColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -391,17 +439,19 @@ func (_q *UserQuery) Clone() *UserQuery {
 		return nil
 	}
 	return &UserQuery{
-		config:                  _q.config,
-		ctx:                     _q.ctx.Clone(),
-		order:                   append([]user.OrderOption{}, _q.order...),
-		inters:                  append([]Interceptor{}, _q.inters...),
-		predicates:              append([]predicate.User{}, _q.predicates...),
-		withGroups:              _q.withGroups.Clone(),
-		withAuthTokens:          _q.withAuthTokens.Clone(),
-		withPasswordResetTokens: _q.withPasswordResetTokens.Clone(),
-		withAPIKeys:             _q.withAPIKeys.Clone(),
-		withNotifiers:           _q.withNotifiers.Clone(),
-		withUserGroups:          _q.withUserGroups.Clone(),
+		config:                   _q.config,
+		ctx:                      _q.ctx.Clone(),
+		order:                    append([]user.OrderOption{}, _q.order...),
+		inters:                   append([]Interceptor{}, _q.inters...),
+		predicates:               append([]predicate.User{}, _q.predicates...),
+		withGroups:               _q.withGroups.Clone(),
+		withAuthTokens:           _q.withAuthTokens.Clone(),
+		withPasswordResetTokens:  _q.withPasswordResetTokens.Clone(),
+		withAPIKeys:              _q.withAPIKeys.Clone(),
+		withFederatedCredentials: _q.withFederatedCredentials.Clone(),
+		withNotifiers:            _q.withNotifiers.Clone(),
+		withLabelTemplates:       _q.withLabelTemplates.Clone(),
+		withUserGroups:           _q.withUserGroups.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -452,6 +502,17 @@ func (_q *UserQuery) WithAPIKeys(opts ...func(*APIKeyQuery)) *UserQuery {
 	return _q
 }
 
+// WithFederatedCredentials tells the query-builder to eager-load the nodes that are connected to
+// the "federated_credentials" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithFederatedCredentials(opts ...func(*FederatedCredentialQuery)) *UserQuery {
+	query := (&FederatedCredentialClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withFederatedCredentials = query
+	return _q
+}
+
 // WithNotifiers tells the query-builder to eager-load the nodes that are connected to
 // the "notifiers" edge. The optional arguments are used to configure the query builder of the edge.
 func (_q *UserQuery) WithNotifiers(opts ...func(*NotifierQuery)) *UserQuery {
@@ -460,6 +521,17 @@ func (_q *UserQuery) WithNotifiers(opts ...func(*NotifierQuery)) *UserQuery {
 		opt(query)
 	}
 	_q.withNotifiers = query
+	return _q
+}
+
+// WithLabelTemplates tells the query-builder to eager-load the nodes that are connected to
+// the "label_templates" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithLabelTemplates(opts ...func(*LabelTemplateQuery)) *UserQuery {
+	query := (&LabelTemplateClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withLabelTemplates = query
 	return _q
 }
 
@@ -552,12 +624,14 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [8]bool{
 			_q.withGroups != nil,
 			_q.withAuthTokens != nil,
 			_q.withPasswordResetTokens != nil,
 			_q.withAPIKeys != nil,
+			_q.withFederatedCredentials != nil,
 			_q.withNotifiers != nil,
+			_q.withLabelTemplates != nil,
 			_q.withUserGroups != nil,
 		}
 	)
@@ -609,10 +683,26 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 			return nil, err
 		}
 	}
+	if query := _q.withFederatedCredentials; query != nil {
+		if err := _q.loadFederatedCredentials(ctx, query, nodes,
+			func(n *User) { n.Edges.FederatedCredentials = []*FederatedCredential{} },
+			func(n *User, e *FederatedCredential) {
+				n.Edges.FederatedCredentials = append(n.Edges.FederatedCredentials, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
 	if query := _q.withNotifiers; query != nil {
 		if err := _q.loadNotifiers(ctx, query, nodes,
 			func(n *User) { n.Edges.Notifiers = []*Notifier{} },
 			func(n *User, e *Notifier) { n.Edges.Notifiers = append(n.Edges.Notifiers, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withLabelTemplates; query != nil {
+		if err := _q.loadLabelTemplates(ctx, query, nodes,
+			func(n *User) { n.Edges.LabelTemplates = []*LabelTemplate{} },
+			func(n *User, e *LabelTemplate) { n.Edges.LabelTemplates = append(n.Edges.LabelTemplates, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -728,7 +818,9 @@ func (_q *UserQuery) loadPasswordResetTokens(ctx context.Context, query *Passwor
 			init(nodes[i])
 		}
 	}
-	query.withFKs = true
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(passwordresettokens.FieldUserID)
+	}
 	query.Where(predicate.PasswordResetTokens(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(user.PasswordResetTokensColumn), fks...))
 	}))
@@ -737,13 +829,10 @@ func (_q *UserQuery) loadPasswordResetTokens(ctx context.Context, query *Passwor
 		return err
 	}
 	for _, n := range neighbors {
-		fk := n.user_password_reset_tokens
-		if fk == nil {
-			return fmt.Errorf(`foreign-key "user_password_reset_tokens" is nil for node %v`, n.ID)
-		}
-		node, ok := nodeids[*fk]
+		fk := n.UserID
+		node, ok := nodeids[fk]
 		if !ok {
-			return fmt.Errorf(`unexpected referenced foreign-key "user_password_reset_tokens" returned %v for node %v`, *fk, n.ID)
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}
@@ -764,6 +853,36 @@ func (_q *UserQuery) loadAPIKeys(ctx context.Context, query *APIKeyQuery, nodes 
 	}
 	query.Where(predicate.APIKey(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(user.APIKeysColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.UserID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadFederatedCredentials(ctx context.Context, query *FederatedCredentialQuery, nodes []*User, init func(*User), assign func(*User, *FederatedCredential)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(federatedcredential.FieldUserID)
+	}
+	query.Where(predicate.FederatedCredential(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.FederatedCredentialsColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {
@@ -804,6 +923,37 @@ func (_q *UserQuery) loadNotifiers(ctx context.Context, query *NotifierQuery, no
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "user_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadLabelTemplates(ctx context.Context, query *LabelTemplateQuery, nodes []*User, init func(*User), assign func(*User, *LabelTemplate)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(labeltemplate.FieldOwnerID)
+	}
+	query.Where(predicate.LabelTemplate(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.LabelTemplatesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.OwnerID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "owner_id" returned %v for node %v`, fk, n.ID)
 		}
 		assign(node, n)
 	}

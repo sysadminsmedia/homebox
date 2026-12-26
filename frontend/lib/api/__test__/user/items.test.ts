@@ -13,10 +13,20 @@ describe("user should be able to create an item and add an attachment", () => {
    * that can be used to delete the location from the backend server.
    */
   async function useLocation(api: UserClient): Promise<[EntityOut, () => Promise<void>]> {
+    // Locations must carry the group's location entity type; without an
+    // entityTypeId the backend defaults new entities to the item type.
+    const { response: typesResponse, data: entityTypes } = await api.entityTypes.getAll();
+    expect(typesResponse.status).toBe(200);
+    const locationType = entityTypes.find(t => t.isLocation);
+    expect(locationType).toBeTruthy();
+
     const { response, data } = await api.items.createLocation({
       parentId: null,
       name: `__test__.location.name_${increment}`,
       description: `__test__.location.description_${increment}`,
+      entityTypeId: locationType!.id,
+      quantity: 1,
+      tagIds: [],
     });
     expect(response.status).toBe(201);
     increment++;
@@ -34,7 +44,6 @@ describe("user should be able to create an item and add an attachment", () => {
     const [location, cleanup] = await useLocation(api);
 
     const { response, data: item } = await api.items.create({
-      parentId: null,
       name: "test-item",
       tagIds: [],
       description: "test-description",
@@ -69,7 +78,6 @@ describe("user should be able to create an item and add an attachment", () => {
     const [location, cleanup] = await useLocation(api);
 
     const { response, data: item } = await api.items.create({
-      parentId: null,
       name: faker.vehicle.model(),
       tagIds: [],
       description: faker.lorem.paragraph(1),
@@ -123,7 +131,6 @@ describe("user should be able to create an item and add an attachment", () => {
     const api = await sharedUserClient();
     const [location, cleanup] = await useLocation(api);
     const { response, data: item } = await api.items.create({
-      parentId: null,
       name: faker.vehicle.model(),
       tagIds: [],
       description: faker.lorem.paragraph(1),
@@ -169,6 +176,8 @@ describe("user should be able to create an item and add an attachment", () => {
         parentId: lastLocationId,
         name: locations[i]!,
         description: "",
+        quantity: 1,
+        tagIds: [],
       });
       expect(response.status).toBe(201);
 
@@ -251,15 +260,56 @@ describe("user should be able to create an item and add an attachment", () => {
     const { response: updateResponse } = await api.items.update(parent.id, itemUpdate);
     expect(updateResponse.status).toBe(200);
 
+    // Children stay attached to the parent item (#1591) and derive their
+    // location from the ancestor chain, so it follows the parent's location.
     const { response: child1FinalResponse, data: child1FinalData } = await api.items.get(child1Item.id);
     expect(child1FinalResponse.status).toBe(200);
-    expect(child1FinalData.parent?.id).toBe(parentLocation.id);
+    expect(child1FinalData.parent?.id).toBe(parent.id);
+    expect(child1FinalData.location?.id).toBe(parentLocation.id);
 
     const { response: child2FinalResponse, data: child2FinalData } = await api.items.get(child2Item.id);
     expect(child2FinalResponse.status).toBe(200);
-    expect(child2FinalData.parent?.id).toBe(parentLocation.id);
+    expect(child2FinalData.parent?.id).toBe(parent.id);
+    expect(child2FinalData.location?.id).toBe(parentLocation.id);
 
     parentCleanup();
     childsCleanup();
+  });
+
+  test("child items stored elsewhere are listed under their parent item", async () => {
+    const api = await sharedUserClient();
+    const [parentLocation, parentCleanup] = await useLocation(api);
+    const [storageLocation, storageCleanup] = await useLocation(api);
+
+    const { response: parentResponse, data: parent } = await api.items.create({
+      name: "parent-item",
+      tagIds: [],
+      description: "test-description",
+      quantity: 1,
+      parentId: parentLocation.id,
+    });
+    expect(parentResponse.status).toBe(201);
+
+    const { response: childResponse, data: child } = await api.items.create({
+      name: "child-item",
+      tagIds: [],
+      description: "test-description",
+      quantity: 1,
+      parentId: parent.id,
+      locationId: storageLocation.id,
+    });
+    expect(childResponse.status).toBe(201);
+
+    // parentIds matches by location, so it only finds the child under the
+    // location it's stored in; parentItemIds finds it under its parent item.
+    const { response, data } = await api.items.getAll({ parentItemIds: [parent.id] });
+    expect(response.status).toBe(200);
+    expect(data.items.map(i => i.id)).toEqual([child.id]);
+    expect(data.items[0]?.location?.id).toBe(storageLocation.id);
+
+    await api.items.delete(child.id);
+    await api.items.delete(parent.id);
+    await parentCleanup();
+    await storageCleanup();
   });
 });

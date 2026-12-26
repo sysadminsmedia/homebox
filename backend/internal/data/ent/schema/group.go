@@ -53,6 +53,7 @@ func (Group) Edges() []ent.Edge {
 		owned("notifiers", Notifier.Type),
 		owned("entity_templates", EntityTemplate.Type),
 		owned("exports", Export.Type),
+		owned("label_templates", LabelTemplate.Type),
 		// $scaffold_edge
 	}
 }
@@ -60,9 +61,9 @@ func (Group) Edges() []ent.Edge {
 // GroupMixin when embedded in an ent.Schema, adds a reference to
 // the Group entity.
 type GroupMixin struct {
+	mixin.Schema
 	ref   string
 	field string
-	mixin.Schema
 }
 
 func (g GroupMixin) Fields() []ent.Field {
