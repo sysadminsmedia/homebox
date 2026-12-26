@@ -2874,7 +2874,11 @@ func (r *EntityRepository) GetAllContainers(ctx context.Context, gid uuid.UUID, 
 					AND child.archived = false
 					AND ct.is_location = false
 			) as item_count,
-			et
+			et.id,
+			et.name,
+			et.is_location,
+			et.color,
+			et.icon
 		FROM
 			entities e
 		JOIN
@@ -2905,8 +2909,12 @@ func (r *EntityRepository) GetAllContainers(ctx context.Context, gid uuid.UUID, 
 		var ct EntityOutCount
 
 		var maybeCount *float64
+		var et EntityTypeSummary
 
-		err := rows.Scan(&ct.ID, &ct.Name, &ct.Description, &ct.CreatedAt, &ct.UpdatedAt, &maybeCount, &ct.EntityType)
+		err := rows.Scan(
+			&ct.ID, &ct.Name, &ct.Description, &ct.CreatedAt, &ct.UpdatedAt, &maybeCount,
+			&et.ID, &et.Name, &et.IsLocation, &et.Color, &et.Icon,
+		)
 		if err != nil {
 			recordSpanError(span, err)
 			return nil, err
@@ -2915,6 +2923,7 @@ func (r *EntityRepository) GetAllContainers(ctx context.Context, gid uuid.UUID, 
 		if maybeCount != nil {
 			ct.ItemCount = *maybeCount
 		}
+		ct.EntityType = &et
 
 		list = append(list, ct)
 	}
@@ -3131,8 +3140,8 @@ type TreeItem struct {
 	ID       uuid.UUID   `json:"id"`
 	Name     string      `json:"name"`
 	Type     string      `json:"type"`
-	Color    *string      `json:"color,omitempty"`
-	Icon     *string      `json:"icon,omitempty"`
+	Color    *string     `json:"color,omitempty" extensions:"x-nullable,x-omitempty"`
+	Icon     *string     `json:"icon,omitempty" extensions:"x-nullable,x-omitempty"`
 	Children []*TreeItem `json:"children"`
 }
 
@@ -3140,8 +3149,8 @@ type FlatTreeItem struct {
 	ID       uuid.UUID
 	Name     string
 	Type     string
-	Color	 *string
-	Icon	 *string
+	Color    *string
+	Icon     *string
 	ParentID uuid.UUID
 	Level    int
 }

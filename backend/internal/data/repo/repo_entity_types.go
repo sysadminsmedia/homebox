@@ -22,8 +22,8 @@ type (
 	EntityTypeCreate struct {
 		Name              string     `json:"name"`
 		IsLocation        bool       `json:"isLocation"`
-		Color             *string    `json:"color,omitempty"`
-		Icon              *string    `json:"icon,omitempty"`
+		Color             *string    `json:"color,omitempty" extensions:"x-nullable,x-omitempty"`
+		Icon              *string    `json:"icon,omitempty" extensions:"x-nullable,x-omitempty"`
 		DefaultTemplateID *uuid.UUID `json:"defaultTemplateId,omitempty"`
 	}
 
@@ -31,8 +31,8 @@ type (
 		ID                uuid.UUID  `json:"id"`
 		Name              string     `json:"name"`
 		IsLocation        bool       `json:"isLocation"`
-		Color             *string    `json:"color,omitempty"`
-		Icon              *string    `json:"icon,omitempty"`
+		Color             *string    `json:"color,omitempty" extensions:"x-nullable,x-omitempty"`
+		Icon              *string    `json:"icon,omitempty" extensions:"x-nullable,x-omitempty"`
 		DefaultTemplateID *uuid.UUID `json:"defaultTemplateId,omitempty"`
 	}
 
@@ -41,8 +41,8 @@ type (
 		Name              string                 `json:"name"`
 		Description       string                 `json:"description"`
 		IsLocation        bool                   `json:"isLocation"`
-		Color             *string                `json:"color,omitempty"`
-		Icon              *string                `json:"icon,omitempty"`
+		Color             *string                `json:"color,omitempty" extensions:"x-nullable,x-omitempty"`
+		Icon              *string                `json:"icon,omitempty" extensions:"x-nullable,x-omitempty"`
 		DefaultTemplateID *uuid.UUID             `json:"defaultTemplateId,omitempty"`
 		DefaultTemplate   *EntityTemplateSummary `json:"defaultTemplate,omitempty"`
 		CreatedAt         time.Time              `json:"createdAt"`

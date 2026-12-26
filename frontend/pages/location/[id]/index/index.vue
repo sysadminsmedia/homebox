@@ -251,7 +251,7 @@
             <div
               class="mb-auto flex size-12 items-center justify-center rounded-full"
               :style="
-                location.entityType.color
+                location.entityType?.color
                   ? {
                       backgroundColor: location.entityType.color,
                       color: getContrastTextColor(location.entityType.color),
@@ -259,7 +259,7 @@
                   : { backgroundColor: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }
               "
             >
-              <component :is="getIconComponent(location.entityType.icon, MdiMapMarker)" class="size-7" />
+              <component :is="getIconComponent(location.entityType?.icon, MdiMapMarker)" class="size-7" />
             </div>
             <div>
               <Breadcrumb v-if="location?.parent">

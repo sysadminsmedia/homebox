@@ -9,15 +9,18 @@ import (
 var hexColorPattern = regexp.MustCompile(`^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // NormalizeHexColor validates and canonicalizes a nullable hex color.
-// Accepted inputs are #RGB, #RRGGBB, RGB, and RRGGBB.
+// Accepted inputs are #RGB, #RRGGBB, RGB, and RRGGBB. Empty means no color.
 func NormalizeHexColor(value *string) (*string, error) {
 	if value == nil {
 		return nil, nil
 	}
 
 	input := strings.TrimSpace(*value)
+	if input == "" {
+		return nil, nil
+	}
 	if !hexColorPattern.MatchString(input) {
-		return nil, fmt.Errorf("invalid color %q: expected #RGB or #RRGGBB", *value)
+		return nil, NewFieldErrors(NewFieldError("color", fmt.Sprintf("invalid color %q: expected #RGB or #RRGGBB", *value)))
 	}
 
 	input = strings.TrimPrefix(input, "#")

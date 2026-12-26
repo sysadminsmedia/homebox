@@ -96,8 +96,8 @@
   function openEdit(et: EntityTypeSummary) {
     updateForm.id = et.id;
     updateForm.name = et.name;
-    updateForm.icon = et.icon;
-    updateForm.color = et.color;
+    updateForm.icon = et.icon ?? "";
+    updateForm.color = et.color ?? "";
     updateForm.isLocation = et.isLocation;
     updateForm.originalIsItem = !et.isLocation;
     updateTemplate.value = et.defaultTemplate
@@ -178,8 +178,12 @@
             v-model="createForm.isLocation"
             :label="t('components.entityTypes.create_dialog.is_container_location_type_label')"
           />
-          <ColorSelector v-model="createForm.color" label="Entity Type Color" :show-hex="true" />
-          <IconSelector v-model="createForm.icon" label="Entity Type Icon" />
+          <ColorSelector
+            v-model="createForm.color"
+            :label="t('components.entityTypes.create_dialog.color_label')"
+            :show-hex="true"
+          />
+          <IconSelector v-model="createForm.icon" :label="t('components.entityTypes.create_dialog.icon_label')" />
           <TemplateSelector v-if="!createForm.isLocation" v-model="createTemplate" />
 
           <DialogFooter>
@@ -207,8 +211,12 @@
             v-model="updateForm.isLocation"
             :label="t('components.entityTypes.update_dialog.is_container_location_type_label')"
           />
-          <ColorSelector v-model="updateForm.color" label="Entity Type Color" :show-hex="true" />
-          <IconSelector v-model="updateForm.icon" label="Entity Type Icon" />
+          <ColorSelector
+            v-model="updateForm.color"
+            :label="t('components.entityTypes.update_dialog.color_label')"
+            :show-hex="true"
+          />
+          <IconSelector v-model="updateForm.icon" :label="t('components.entityTypes.update_dialog.icon_label')" />
           <TemplateSelector v-if="!updateForm.isLocation" v-model="updateTemplate" />
 
           <DialogFooter>

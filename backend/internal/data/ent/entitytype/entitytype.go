@@ -25,10 +25,10 @@ const (
 	FieldDescription = "description"
 	// FieldIsLocation holds the string denoting the is_location field in the database.
 	FieldIsLocation = "is_location"
-	// FieldColor holds the string denoting the color field in the database.
-	FieldColor = "color"
 	// FieldIcon holds the string denoting the icon field in the database.
 	FieldIcon = "icon"
+	// FieldColor holds the string denoting the color field in the database.
+	FieldColor = "color"
 	// EdgeGroup holds the string denoting the group edge name in mutations.
 	EdgeGroup = "group"
 	// EdgeEntities holds the string denoting the entities edge name in mutations.
@@ -68,8 +68,8 @@ var Columns = []string{
 	FieldName,
 	FieldDescription,
 	FieldIsLocation,
-	FieldColor,
 	FieldIcon,
+	FieldColor,
 }
 
 // ForeignKeys holds the SQL foreign-keys that are owned by the "entity_types"
@@ -107,10 +107,10 @@ var (
 	DescriptionValidator func(string) error
 	// DefaultIsLocation holds the default value on creation for the "is_location" field.
 	DefaultIsLocation bool
-	// ColorValidator is a validator for the "color" field. It is called by the builders before save.
-	ColorValidator func(string) error
 	// IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	IconValidator func(string) error
+	// ColorValidator is a validator for the "color" field. It is called by the builders before save.
+	ColorValidator func(string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -148,14 +148,14 @@ func ByIsLocation(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIsLocation, opts...).ToFunc()
 }
 
-// ByColor orders the results by the color field.
-func ByColor(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldColor, opts...).ToFunc()
-}
-
 // ByIcon orders the results by the icon field.
 func ByIcon(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIcon, opts...).ToFunc()
+}
+
+// ByColor orders the results by the color field.
+func ByColor(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldColor, opts...).ToFunc()
 }
 
 // ByGroupField orders the results by group field.

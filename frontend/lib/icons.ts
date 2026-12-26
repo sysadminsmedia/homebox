@@ -16,7 +16,6 @@ import MdiSofaOutline from "~icons/mdi/sofa-outline";
 import MdiPalleteOutline from "~icons/mdi/palette-outline";
 import MdiBathtubOutline from "~icons/mdi/bathtub-outline";
 import MdiMapMarkerOutline from "~icons/mdi/map-marker-outline";
-import MdiBunkBedOutline from "~icons/mdi/bunk-bed-outline";
 import MdiGarageVariant from "~icons/mdi/garage-variant";
 import MdiPackageVariant from "~icons/mdi/package-variant";
 import MdiPackageVariantClosed from "~icons/mdi/package-variant-closed";
@@ -26,7 +25,6 @@ export const availableIcons = [
   { name: "tree-outline", component: MdiTreeOutline },
   { name: "bag-suitcase-outline", component: MdiBagSuitcaseOutline },
   { name: "bed-outline", component: MdiBedOutline },
-  { name: "bunk-bed-outline", component: MdiBunkBedOutline },
   { name: "bathtub-outline", component: MdiBathtubOutline },
   { name: "kitchen-counter-outline", component: MdiKitchenCounterOutline },
   { name: "sofa-outline", component: MdiSofaOutline },
@@ -49,12 +47,10 @@ export const availableIcons = [
 export type IconName = (typeof availableIcons)[number]["name"];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function getIconComponent(iconName: string | undefined, defaultIcon: any | undefined): any {
+export function getIconComponent(iconName: string | null | undefined, defaultIcon: any = MdiTagOutline): any {
   if (!iconName) {
-    return defaultIcon || defaultTagIcon;
+    return defaultIcon;
   }
   const icon = availableIcons.find(i => i.name === iconName);
-  return icon ? icon.component : defaultIcon || defaultTagIcon;
+  return icon ? icon.component : defaultIcon;
 }
-
-export const defaultTagIcon = MdiTagOutline;

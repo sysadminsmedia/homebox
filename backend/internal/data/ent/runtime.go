@@ -425,14 +425,14 @@ func init() {
 	entitytypeDescIsLocation := entitytypeFields[0].Descriptor()
 	// entitytype.DefaultIsLocation holds the default value on creation for the is_location field.
 	entitytype.DefaultIsLocation = entitytypeDescIsLocation.Default.(bool)
-	// entitytypeDescColor is the schema descriptor for color field.
-	entitytypeDescColor := entitytypeFields[2].Descriptor()
-	// entitytype.ColorValidator is a validator for the "color" field. It is called by the builders before save.
-	entitytype.ColorValidator = entitytypeDescColor.Validators[0].(func(string) error)
 	// entitytypeDescIcon is the schema descriptor for icon field.
 	entitytypeDescIcon := entitytypeFields[1].Descriptor()
 	// entitytype.IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	entitytype.IconValidator = entitytypeDescIcon.Validators[0].(func(string) error)
+	// entitytypeDescColor is the schema descriptor for color field.
+	entitytypeDescColor := entitytypeFields[2].Descriptor()
+	// entitytype.ColorValidator is a validator for the "color" field. It is called by the builders before save.
+	entitytype.ColorValidator = entitytypeDescColor.Validators[0].(func(string) error)
 	// entitytypeDescID is the schema descriptor for id field.
 	entitytypeDescID := entitytypeMixinFields0[0].Descriptor()
 	// entitytype.DefaultID holds the default value on creation for the id field.

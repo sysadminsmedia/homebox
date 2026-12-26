@@ -696,7 +696,7 @@
             <div
               class="mb-auto flex size-12 items-center justify-center rounded-full"
               :style="
-                item.entityType.color
+                item.entityType?.color
                   ? {
                       backgroundColor: item.entityType.color,
                       color: getContrastTextColor(item.entityType.color),
@@ -704,7 +704,7 @@
                   : { backgroundColor: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }
               "
             >
-              <component :is="getIconComponent(item.entityType.icon, MdiPackageVariant)" class="size-7" />
+              <component :is="getIconComponent(item.entityType?.icon, MdiPackageVariant)" class="size-7" />
             </div>
             <div>
               <Breadcrumb v-if="fullpath && fullpath.length > 0">
