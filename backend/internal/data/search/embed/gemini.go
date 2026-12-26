@@ -92,17 +92,23 @@ func (p *GeminiImageProvider) embed(ctx context.Context, input any) ([]float32, 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+p.key)
+	return runInference(ctx, geminiEndpoint, p.key, geminiModel, ErrImageProvider, func() ([]float32, error) {
+		return p.send(copyInferenceRequest(req))
+	})
+}
+
+func (p *GeminiImageProvider) send(req *http.Request) ([]float32, error) {
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: Gemini request failed", ErrImageProvider)
+		return nil, inferenceTransportError(fmt.Errorf("%w: Gemini request failed", ErrImageProvider), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: Gemini HTTP %d", ErrImageProvider, resp.StatusCode)
+		return nil, inferenceHTTPError(resp, fmt.Errorf("%w: Gemini HTTP %d", ErrImageProvider, resp.StatusCode), false, false)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return nil, fmt.Errorf("%w: Gemini response read failed", ErrImageProvider)
+		return nil, inferenceTransportError(fmt.Errorf("%w: Gemini response read failed", ErrImageProvider), err)
 	}
 	var result openAIEmbedResponse
 	if err = json.Unmarshal(raw, &result); err != nil || len(result.Data) != 1 || result.Data[0].Index != 0 || len(result.Data[0].Embedding) != p.dimensions {

@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
@@ -39,6 +40,17 @@ type Provider interface {
 	SupportsMRL() bool
 	EmbedQuery(ctx context.Context, query string) ([]float32, error)
 	EmbedDocuments(ctx context.Context, texts []string) ([][]float32, error)
+}
+
+// IndexDocuments keeps an attempt bound for non-HTTP providers. HTTP clients
+// start their own timeout after admission so backoff does not spend it.
+func IndexDocuments(ctx context.Context, provider Provider, timeout time.Duration, texts []string) ([][]float32, error) {
+	if _, managed := provider.(*openAICompatProvider); !managed {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	return provider.EmbedDocuments(ctx, texts)
 }
 
 type providerDefaults struct {

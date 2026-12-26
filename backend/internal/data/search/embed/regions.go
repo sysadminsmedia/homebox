@@ -161,16 +161,22 @@ func CropImage(data []byte, region Region) ([]byte, error) {
 // RegionImages returns the whole original and at most maxCrops distinct
 // valid bounded crops. An unavailable detector degrades to local geometry.
 func RegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
-	return regionImages(ctx, data, maxCrops, detector, false)
+	return regionImages(ctx, data, maxCrops, detector, false, BackgroundInference(ctx))
 }
 
 // PersistentRegionImages leaves transient detector errors retryable rather
 // than permanently caching fallback regions under a detector's model identity.
 func PersistentRegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
-	return regionImages(ctx, data, maxCrops, detector, true)
+	return regionImages(ctx, data, maxCrops, detector, true, true)
 }
 
-func regionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider, requireDetector bool) ([][]byte, error) {
+// GroundedRegionImages retains geometric fallback for unavailable custom
+// detectors, but leaves a rate-limited photo pending for a later pass.
+func GroundedRegionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider) ([][]byte, error) {
+	return regionImages(ctx, data, maxCrops, detector, false, true)
+}
+
+func regionImages(ctx context.Context, data []byte, maxCrops int, detector RegionProvider, requireDetector, preserveRateLimit bool) ([][]byte, error) {
 	im, err := decodeBoundedImage(data)
 	if err != nil {
 		return nil, err
@@ -183,7 +189,7 @@ func regionImages(ctx context.Context, data []byte, maxCrops int, detector Regio
 	var regions []Region
 	if detector != nil {
 		regions, err = detector.Regions(ctx, data)
-		if err != nil && requireDetector {
+		if err != nil && (requireDetector || preserveRateLimit && IsRateLimited(err)) {
 			return nil, err
 		}
 	}

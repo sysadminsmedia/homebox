@@ -86,17 +86,23 @@ func (p *HTTPImageProvider) embed(ctx context.Context, input map[string]string) 
 	if p.key != "" {
 		req.Header.Set("Authorization", "Bearer "+p.key)
 	}
+	return runInference(ctx, p.endpoint, p.key, p.model, ErrImageProvider, func() ([]float32, error) {
+		return p.send(copyInferenceRequest(req))
+	})
+}
+
+func (p *HTTPImageProvider) send(req *http.Request) ([]float32, error) {
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: image provider request failed", ErrImageProvider)
+		return nil, inferenceTransportError(fmt.Errorf("%w: image provider request failed", ErrImageProvider), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: HTTP %d", ErrImageProvider, resp.StatusCode)
+		return nil, inferenceHTTPError(resp, fmt.Errorf("%w: HTTP %d", ErrImageProvider, resp.StatusCode), false, false)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, fmt.Errorf("%w: image provider response failed", ErrImageProvider)
+		return nil, inferenceTransportError(fmt.Errorf("%w: image provider response failed", ErrImageProvider), err)
 	}
 	var result struct {
 		Model     string    `json:"model"`

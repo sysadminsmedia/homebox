@@ -52,13 +52,20 @@ func (p *HTTPRegionProvider) regions(ctx context.Context, data []byte, identity 
 	if t.key != "" {
 		req.Header.Set("Authorization", "Bearer "+t.key)
 	}
+	return runInference(ctx, t.endpoint, t.key, t.model, fmt.Errorf("region provider cooling down"), func() ([]Region, error) {
+		return p.send(copyInferenceRequest(req))
+	})
+}
+
+func (p *HTTPRegionProvider) send(req *http.Request) ([]Region, error) {
+	t := p.transport
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("region provider unavailable")
+		return nil, inferenceTransportError(fmt.Errorf("region provider unavailable"), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("region provider HTTP %d", resp.StatusCode)
+		return nil, inferenceHTTPError(resp, fmt.Errorf("region provider HTTP %d", resp.StatusCode), false, false)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 65536))
 	if err != nil {

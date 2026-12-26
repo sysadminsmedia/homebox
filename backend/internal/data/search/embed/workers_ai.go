@@ -22,10 +22,10 @@ import (
 // WorkersAIClient uses a fixed account/model endpoint and Cloudflare's
 // result envelope. No raw error text, photo or query is logged.
 type WorkersAIClient struct {
-	endpoint, key string
-	client        *http.Client
-	mu            sync.Mutex
-	blockedUntil  time.Time
+	endpoint, key, model string
+	client               *http.Client
+	mu                   sync.Mutex
+	blockedUntil         time.Time
 }
 
 var errWorkersAICooldown = errors.New("workers AI quota/capacity cooldown")
@@ -38,14 +38,14 @@ func NewWorkersAIClient(cfg config.EmbeddingConf, model string, timeout time.Dur
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	return &WorkersAIClient{endpoint: endpoint, key: key, client: httputil.NewHardenedClient(endpoint, timeout, config.IsLocalNetworkIP)}, nil
+	return &WorkersAIClient{endpoint: endpoint, key: key, model: model, client: httputil.NewHardenedClient(endpoint, timeout, config.IsLocalNetworkIP)}, nil
 }
 
 func (c *WorkersAIClient) Call(ctx context.Context, input, output any) error {
 	c.mu.Lock()
 	blocked := time.Now().Before(c.blockedUntil)
 	c.mu.Unlock()
-	if blocked {
+	if blocked && !BackgroundInference(ctx) {
 		return errWorkersAICooldown
 	}
 	body, err := json.Marshal(input)
@@ -58,42 +58,44 @@ func (c *WorkersAIClient) Call(ctx context.Context, input, output any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.key)
+	_, err = runInference(ctx, c.endpoint, c.key, c.model, errWorkersAICooldown, func() (struct{}, error) {
+		return struct{}{}, c.send(copyInferenceRequest(req), output)
+	})
+	return err
+}
+
+func (c *WorkersAIClient) send(req *http.Request, output any) error {
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("workers AI request failed")
+		return inferenceTransportError(fmt.Errorf("workers AI request failed"), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	const maxReply = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
-	if err != nil || len(data) > maxReply {
-		return fmt.Errorf("workers AI invalid response size")
-	}
-	var envelope struct {
-		Success bool            `json:"success"`
-		Result  json.RawMessage `json:"result"`
-		Errors  []struct {
-			Code int `json:"code"`
-		} `json:"errors"`
-	}
-	err = json.Unmarshal(data, &envelope)
 	if resp.StatusCode == http.StatusTooManyRequests {
-		now := time.Now().UTC()
-		until := now.Add(time.Minute)
-		for _, e := range envelope.Errors {
-			if e.Code == 3036 { // daily free allocation resets at midnight UTC
-				until = now.Truncate(24 * time.Hour).Add(24 * time.Hour)
-				break
-			}
+		daily := dailyQuotaReached(data)
+		limitErr := inferenceHTTPError(resp, errWorkersAICooldown, daily, false)
+		until := time.Now().Add(time.Minute)
+		if daily {
+			until = RetryAt(limitErr)
 		}
 		c.mu.Lock()
 		if until.After(c.blockedUntil) {
 			c.blockedUntil = until
 		}
 		c.mu.Unlock()
-		return errWorkersAICooldown
+		return limitErr
 	}
+	if err != nil || len(data) > maxReply {
+		return inferenceHTTPError(resp, inferenceTransportError(fmt.Errorf("workers AI invalid response size"), err), false, false)
+	}
+	var envelope struct {
+		Success bool            `json:"success"`
+		Result  json.RawMessage `json:"result"`
+	}
+	err = json.Unmarshal(data, &envelope)
 	if resp.StatusCode != http.StatusOK || err != nil || !envelope.Success || len(envelope.Result) == 0 || string(envelope.Result) == "null" {
-		return fmt.Errorf("workers AI inference failed (HTTP %d)", resp.StatusCode)
+		return inferenceHTTPError(resp, fmt.Errorf("workers AI inference failed (HTTP %d)", resp.StatusCode), false, false)
 	}
 	if err = json.Unmarshal(envelope.Result, output); err != nil {
 		return fmt.Errorf("workers AI invalid result")

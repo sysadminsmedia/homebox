@@ -139,6 +139,12 @@ func (p *openAICompatProvider) embed(ctx context.Context, client *http.Client, t
 		}
 	}
 
+	return runInference(ctx, p.opts.endpoint, p.opts.apiKey, p.opts.model, fmt.Errorf("embed(%s): provider cooling down", p.opts.name), func() ([][]float32, error) {
+		return p.send(client, copyInferenceRequest(req), len(texts))
+	})
+}
+
+func (p *openAICompatProvider) send(client *http.Client, req *http.Request, count int) ([][]float32, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("embed(%s): request failed: %w", p.opts.name, err)
@@ -147,31 +153,33 @@ func (p *openAICompatProvider) embed(ctx context.Context, client *http.Client, t
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return nil, fmt.Errorf("embed(%s): read response: %w", p.opts.name, err)
+		return nil, inferenceHTTPError(resp, inferenceTransportError(fmt.Errorf("embed(%s): read response failed", p.opts.name), err), false, false)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Never log arbitrary response bodies: providers may echo submitted
 		// inventory text, queries, or credentials. Extract only structured type/code.
 		code := sanitizedErrorCode(body)
+		cause := fmt.Errorf("embed(%s): HTTP %d", p.opts.name, resp.StatusCode)
 		if code != "" {
-			return nil, fmt.Errorf("embed(%s): HTTP %d (%s)", p.opts.name, resp.StatusCode, code)
+			cause = fmt.Errorf("%w (%s)", cause, code)
 		}
-		return nil, fmt.Errorf("embed(%s): HTTP %d", p.opts.name, resp.StatusCode)
+		daily := inferenceKey(p.opts.endpoint, "", p.opts.model).account != "" && dailyQuotaReached(body)
+		return nil, inferenceHTTPError(resp, cause, daily, strings.Contains(code, "insufficient_quota"))
 	}
 
 	var parsed openAIEmbedResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("embed(%s): decode response: %w", p.opts.name, err)
 	}
-	if len(parsed.Data) != len(texts) {
-		return nil, fmt.Errorf("embed(%s): expected %d vectors, got %d", p.opts.name, len(texts), len(parsed.Data))
+	if len(parsed.Data) != count {
+		return nil, fmt.Errorf("embed(%s): expected %d vectors, got %d", p.opts.name, count, len(parsed.Data))
 	}
 
-	out := make([][]float32, len(texts))
-	seen := make([]bool, len(texts))
+	out := make([][]float32, count)
+	seen := make([]bool, count)
 	targetDims := p.opts.dimensions
 	for _, item := range parsed.Data {
-		if item.Index < 0 || item.Index >= len(texts) {
+		if item.Index < 0 || item.Index >= count {
 			return nil, fmt.Errorf("embed(%s): invalid vector index %d", p.opts.name, item.Index)
 		}
 		if seen[item.Index] {
