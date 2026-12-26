@@ -3141,7 +3141,7 @@ type TreeItem struct {
 	Name     string      `json:"name"`
 	Type     string      `json:"type"`
 	Color    *string     `json:"color,omitempty" extensions:"x-nullable,x-omitempty"`
-	Icon     *string     `json:"icon,omitempty" extensions:"x-nullable,x-omitempty"`
+	Icon     *string     `json:"icon,omitempty"  extensions:"x-nullable,x-omitempty"`
 	Children []*TreeItem `json:"children"`
 }
 
