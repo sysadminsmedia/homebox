@@ -32,6 +32,8 @@ type EntityType struct {
 	IsLocation bool `json:"is_location,omitempty"`
 	// Icon holds the value of the "icon" field.
 	Icon string `json:"icon,omitempty"`
+	// Color holds the value of the "color" field.
+	Color string `json:"color,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the EntityTypeQuery when eager-loading is set.
 	Edges                        EntityTypeEdges `json:"edges"`
@@ -91,7 +93,7 @@ func (*EntityType) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case entitytype.FieldIsLocation:
 			values[i] = new(sql.NullBool)
-		case entitytype.FieldName, entitytype.FieldDescription, entitytype.FieldIcon:
+		case entitytype.FieldName, entitytype.FieldDescription, entitytype.FieldIcon, entitytype.FieldColor:
 			values[i] = new(sql.NullString)
 		case entitytype.FieldCreatedAt, entitytype.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -157,6 +159,12 @@ func (_m *EntityType) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field icon", values[i])
 			} else if value.Valid {
 				_m.Icon = value.String
+			}
+		case entitytype.FieldColor:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field color", values[i])
+			} else if value.Valid {
+				_m.Color = value.String
 			}
 		case entitytype.ForeignKeys[0]:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -240,6 +248,9 @@ func (_m *EntityType) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("icon=")
 	builder.WriteString(_m.Icon)
+	builder.WriteString(", ")
+	builder.WriteString("color=")
+	builder.WriteString(_m.Color)
 	builder.WriteByte(')')
 	return builder.String()
 }

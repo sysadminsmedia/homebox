@@ -100,6 +100,20 @@ func (_c *EntityTypeCreate) SetNillableIcon(v *string) *EntityTypeCreate {
 	return _c
 }
 
+// SetColor sets the "color" field.
+func (_c *EntityTypeCreate) SetColor(v string) *EntityTypeCreate {
+	_c.mutation.SetColor(v)
+	return _c
+}
+
+// SetNillableColor sets the "color" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableColor(v *string) *EntityTypeCreate {
+	if v != nil {
+		_c.SetColor(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *EntityTypeCreate) SetID(v uuid.UUID) *EntityTypeCreate {
 	_c.mutation.SetID(v)
@@ -241,6 +255,11 @@ func (_c *EntityTypeCreate) check() error {
 			return &ValidationError{Name: "icon", err: fmt.Errorf(`ent: validator failed for field "EntityType.icon": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.Color(); ok {
+		if err := entitytype.ColorValidator(v); err != nil {
+			return &ValidationError{Name: "color", err: fmt.Errorf(`ent: validator failed for field "EntityType.color": %w`, err)}
+		}
+	}
 	if len(_c.mutation.GroupIDs()) == 0 {
 		return &ValidationError{Name: "group", err: errors.New(`ent: missing required edge "EntityType.group"`)}
 	}
@@ -302,6 +321,10 @@ func (_c *EntityTypeCreate) createSpec() (*EntityType, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Icon(); ok {
 		_spec.SetField(entitytype.FieldIcon, field.TypeString, value)
 		_node.Icon = value
+	}
+	if value, ok := _c.mutation.Color(); ok {
+		_spec.SetField(entitytype.FieldColor, field.TypeString, value)
+		_node.Color = value
 	}
 	if nodes := _c.mutation.GroupIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

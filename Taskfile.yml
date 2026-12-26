@@ -252,7 +252,18 @@ tasks:
       - task: go:ci:with-frontend
       - pnpm exec playwright install-deps
       - pnpm exec playwright install
-      - sleep 30
+      - |
+        i=0
+        while [ "$i" -lt 180 ]; do
+          if curl -sf --max-time 5 http://localhost:7745/api/v1/status > /dev/null; then exit 0; fi
+          i=$((i + 1))
+          sleep 1
+        done
+        echo "Homebox did not become ready on :7745 within 180s" >&2
+        exit 1
+      # Demo data is seeded after the server starts listening; SetupDemo gives up
+      # after 10s, so this covers it.
+      - sleep 10
       - TEST_SHUTDOWN_API_SERVER=true E2E_BASE_URL=http://localhost:7745 pnpm exec playwright test -c ./test/playwright.config.ts {{ .CLI_ARGS }}
 
   pr:

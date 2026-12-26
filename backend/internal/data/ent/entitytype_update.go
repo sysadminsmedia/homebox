@@ -106,6 +106,26 @@ func (_u *EntityTypeUpdate) ClearIcon() *EntityTypeUpdate {
 	return _u
 }
 
+// SetColor sets the "color" field.
+func (_u *EntityTypeUpdate) SetColor(v string) *EntityTypeUpdate {
+	_u.mutation.SetColor(v)
+	return _u
+}
+
+// SetNillableColor sets the "color" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableColor(v *string) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetColor(*v)
+	}
+	return _u
+}
+
+// ClearColor clears the value of the "color" field.
+func (_u *EntityTypeUpdate) ClearColor() *EntityTypeUpdate {
+	_u.mutation.ClearColor()
+	return _u
+}
+
 // SetGroupID sets the "group" edge to the Group entity by ID.
 func (_u *EntityTypeUpdate) SetGroupID(id uuid.UUID) *EntityTypeUpdate {
 	_u.mutation.SetGroupID(id)
@@ -242,6 +262,11 @@ func (_u *EntityTypeUpdate) check() error {
 			return &ValidationError{Name: "icon", err: fmt.Errorf(`ent: validator failed for field "EntityType.icon": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Color(); ok {
+		if err := entitytype.ColorValidator(v); err != nil {
+			return &ValidationError{Name: "color", err: fmt.Errorf(`ent: validator failed for field "EntityType.color": %w`, err)}
+		}
+	}
 	if _u.mutation.GroupCleared() && len(_u.mutation.GroupIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "EntityType.group"`)
 	}
@@ -280,6 +305,12 @@ func (_u *EntityTypeUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.IconCleared() {
 		_spec.ClearField(entitytype.FieldIcon, field.TypeString)
+	}
+	if value, ok := _u.mutation.Color(); ok {
+		_spec.SetField(entitytype.FieldColor, field.TypeString, value)
+	}
+	if _u.mutation.ColorCleared() {
+		_spec.ClearField(entitytype.FieldColor, field.TypeString)
 	}
 	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -478,6 +509,26 @@ func (_u *EntityTypeUpdateOne) ClearIcon() *EntityTypeUpdateOne {
 	return _u
 }
 
+// SetColor sets the "color" field.
+func (_u *EntityTypeUpdateOne) SetColor(v string) *EntityTypeUpdateOne {
+	_u.mutation.SetColor(v)
+	return _u
+}
+
+// SetNillableColor sets the "color" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableColor(v *string) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetColor(*v)
+	}
+	return _u
+}
+
+// ClearColor clears the value of the "color" field.
+func (_u *EntityTypeUpdateOne) ClearColor() *EntityTypeUpdateOne {
+	_u.mutation.ClearColor()
+	return _u
+}
+
 // SetGroupID sets the "group" edge to the Group entity by ID.
 func (_u *EntityTypeUpdateOne) SetGroupID(id uuid.UUID) *EntityTypeUpdateOne {
 	_u.mutation.SetGroupID(id)
@@ -627,6 +678,11 @@ func (_u *EntityTypeUpdateOne) check() error {
 			return &ValidationError{Name: "icon", err: fmt.Errorf(`ent: validator failed for field "EntityType.icon": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Color(); ok {
+		if err := entitytype.ColorValidator(v); err != nil {
+			return &ValidationError{Name: "color", err: fmt.Errorf(`ent: validator failed for field "EntityType.color": %w`, err)}
+		}
+	}
 	if _u.mutation.GroupCleared() && len(_u.mutation.GroupIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "EntityType.group"`)
 	}
@@ -682,6 +738,12 @@ func (_u *EntityTypeUpdateOne) sqlSave(ctx context.Context) (_node *EntityType, 
 	}
 	if _u.mutation.IconCleared() {
 		_spec.ClearField(entitytype.FieldIcon, field.TypeString)
+	}
+	if value, ok := _u.mutation.Color(); ok {
+		_spec.SetField(entitytype.FieldColor, field.TypeString, value)
+	}
+	if _u.mutation.ColorCleared() {
+		_spec.ClearField(entitytype.FieldColor, field.TypeString)
 	}
 	if _u.mutation.GroupCleared() {
 		edge := &sqlgraph.EdgeSpec{

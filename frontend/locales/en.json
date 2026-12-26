@@ -176,6 +176,8 @@
             },
             "create_dialog": {
                 "button": "Create",
+                "color_label": "Color",
+                "icon_label": "Icon",
                 "is_container_location_type_label": "Is a container / location type",
                 "name_label": "Name",
                 "title": "Create Entity Type"
@@ -197,6 +199,8 @@
             },
             "update_dialog": {
                 "button": "Update",
+                "color_label": "Color",
+                "icon_label": "Icon",
                 "is_container_location_type_label": "Is a container / location type",
                 "name_label": "Name",
                 "title": "Update Entity Type"

@@ -7927,6 +7927,7 @@ type EntityTypeMutation struct {
 	description             *string
 	is_location             *bool
 	icon                    *string
+	color                   *string
 	clearedFields           map[string]struct{}
 	group                   *uuid.UUID
 	clearedgroup            bool
@@ -8286,6 +8287,55 @@ func (m *EntityTypeMutation) ResetIcon() {
 	delete(m.clearedFields, entitytype.FieldIcon)
 }
 
+// SetColor sets the "color" field.
+func (m *EntityTypeMutation) SetColor(s string) {
+	m.color = &s
+}
+
+// Color returns the value of the "color" field in the mutation.
+func (m *EntityTypeMutation) Color() (r string, exists bool) {
+	v := m.color
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldColor returns the old "color" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldColor(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldColor is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldColor requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldColor: %w", err)
+	}
+	return oldValue.Color, nil
+}
+
+// ClearColor clears the value of the "color" field.
+func (m *EntityTypeMutation) ClearColor() {
+	m.color = nil
+	m.clearedFields[entitytype.FieldColor] = struct{}{}
+}
+
+// ColorCleared returns if the "color" field was cleared in this mutation.
+func (m *EntityTypeMutation) ColorCleared() bool {
+	_, ok := m.clearedFields[entitytype.FieldColor]
+	return ok
+}
+
+// ResetColor resets all changes to the "color" field.
+func (m *EntityTypeMutation) ResetColor() {
+	m.color = nil
+	delete(m.clearedFields, entitytype.FieldColor)
+}
+
 // SetGroupID sets the "group" edge to the Group entity by id.
 func (m *EntityTypeMutation) SetGroupID(id uuid.UUID) {
 	m.group = &id
@@ -8452,7 +8502,7 @@ func (m *EntityTypeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityTypeMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.created_at != nil {
 		fields = append(fields, entitytype.FieldCreatedAt)
 	}
@@ -8470,6 +8520,9 @@ func (m *EntityTypeMutation) Fields() []string {
 	}
 	if m.icon != nil {
 		fields = append(fields, entitytype.FieldIcon)
+	}
+	if m.color != nil {
+		fields = append(fields, entitytype.FieldColor)
 	}
 	return fields
 }
@@ -8491,6 +8544,8 @@ func (m *EntityTypeMutation) Field(name string) (ent.Value, bool) {
 		return m.IsLocation()
 	case entitytype.FieldIcon:
 		return m.Icon()
+	case entitytype.FieldColor:
+		return m.Color()
 	}
 	return nil, false
 }
@@ -8512,6 +8567,8 @@ func (m *EntityTypeMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldIsLocation(ctx)
 	case entitytype.FieldIcon:
 		return m.OldIcon(ctx)
+	case entitytype.FieldColor:
+		return m.OldColor(ctx)
 	}
 	return nil, fmt.Errorf("unknown EntityType field %s", name)
 }
@@ -8563,6 +8620,13 @@ func (m *EntityTypeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetIcon(v)
 		return nil
+	case entitytype.FieldColor:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetColor(v)
+		return nil
 	}
 	return fmt.Errorf("unknown EntityType field %s", name)
 }
@@ -8599,6 +8663,9 @@ func (m *EntityTypeMutation) ClearedFields() []string {
 	if m.FieldCleared(entitytype.FieldIcon) {
 		fields = append(fields, entitytype.FieldIcon)
 	}
+	if m.FieldCleared(entitytype.FieldColor) {
+		fields = append(fields, entitytype.FieldColor)
+	}
 	return fields
 }
 
@@ -8618,6 +8685,9 @@ func (m *EntityTypeMutation) ClearField(name string) error {
 		return nil
 	case entitytype.FieldIcon:
 		m.ClearIcon()
+		return nil
+	case entitytype.FieldColor:
+		m.ClearColor()
 		return nil
 	}
 	return fmt.Errorf("unknown EntityType nullable field %s", name)
@@ -8644,6 +8714,9 @@ func (m *EntityTypeMutation) ResetField(name string) error {
 		return nil
 	case entitytype.FieldIcon:
 		m.ResetIcon()
+		return nil
+	case entitytype.FieldColor:
+		m.ResetColor()
 		return nil
 	}
 	return fmt.Errorf("unknown EntityType field %s", name)
