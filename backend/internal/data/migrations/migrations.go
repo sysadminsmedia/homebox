@@ -2,9 +2,12 @@
 package migrations
 
 import (
+	"context"
+	"database/sql"
 	"embed"
 	"fmt"
 
+	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog/log"
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/config"
 )
@@ -31,4 +34,29 @@ func Migrations(dialect string) (embed.FS, error) {
 		return embed.FS{}, fmt.Errorf("unknown sql dialect: %s", dialect)
 	}
 	// This should never get hit, but just in case
+}
+
+// Up brings the database to the latest schema by applying all pending goose
+// migrations for the given driver. Always use it instead of calling goose
+// directly, since old SQLite databases need preparing first.
+//
+// The Go migrations must be registered by importing the postgres and sqlite3
+// subpackages.
+func Up(ctx context.Context, db *sql.DB, driver string) error {
+	migrationsFs, err := Migrations(driver)
+	if err != nil {
+		return fmt.Errorf("failed to get migrations for %s: %w", driver, err)
+	}
+	goose.SetBaseFS(migrationsFs)
+	if err := goose.SetDialect(driver); err != nil {
+		return fmt.Errorf("unsupported database driver: %s: %w", driver, err)
+	}
+
+	if driver == config.DriverSqlite3 {
+		if err := prepareLegacySqlite(ctx, db); err != nil {
+			return fmt.Errorf("failed to prepare legacy sqlite database: %w", err)
+		}
+	}
+
+	return goose.UpContext(ctx, db, driver)
 }
