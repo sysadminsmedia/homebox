@@ -13,6 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	v1 "github.com/sysadminsmedia/homebox/backend/app/api/handlers/v1"
+	"github.com/sysadminsmedia/homebox/backend/app/api/providers"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authroles"
@@ -500,6 +501,9 @@ type authAttempt struct {
 	attempts    int
 	lastAttempt time.Time
 	lockedUntil time.Time
+	// byAccount splits attempts by the account each one targeted ("" when the
+	// endpoint has none), so a success only forgives failures for that account.
+	byAccount map[string]int
 }
 
 // newAuthRateLimiter creates a new authRateLimiter instance.
@@ -604,8 +608,9 @@ func (a *app) mwAuthRateLimit(next errchain.Handler) errchain.Handler {
 			return validate.NewRequestError(errors.New("too many authentication attempts"), http.StatusTooManyRequests)
 		}
 
-		err := next.ServeHTTP(w, r.WithContext(spanCtx))
-		limiter.record(key, now, err == nil)
+		loginCtx, loginAccount := providers.WithLoginAccount(spanCtx)
+		err := next.ServeHTTP(w, r.WithContext(loginCtx))
+		limiter.record(key, loginAccount(), now, err == nil)
 		span.SetAttributes(
 			attribute.String("rate_limit.outcome", "allowed"),
 			attribute.Bool("rate_limit.recorded_success", err == nil),
@@ -648,27 +653,41 @@ func (l *authRateLimiter) shouldAllow(key string, now time.Time) (time.Duration,
 }
 
 // record updates the authentication attempt state for the given client.
-func (l *authRateLimiter) record(key string, now time.Time, success bool) {
+//
+// A success only clears the failures recorded against the same account. Clearing
+// the client's whole entry would let anyone with an account of their own log into
+// it between guesses and never be locked out of guessing someone else's password.
+func (l *authRateLimiter) record(key, account string, now time.Time, success bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	attempt, ok := l.state[key]
+
 	if success {
-		delete(l.state, key)
+		if !ok {
+			return
+		}
+		attempt.attempts -= attempt.byAccount[account]
+		delete(attempt.byAccount, account)
+		if attempt.attempts <= 0 {
+			delete(l.state, key)
+		}
 		return
 	}
 
-	attempt, ok := l.state[key]
 	if !ok {
-		l.state[key] = &authAttempt{attempts: 1, lastAttempt: now}
+		l.state[key] = &authAttempt{attempts: 1, lastAttempt: now, byAccount: map[string]int{account: 1}}
 		return
 	}
 
 	if now.Sub(attempt.lastAttempt) > l.cfg.Window {
 		attempt.attempts = 0
 		attempt.lockedUntil = time.Time{}
+		attempt.byAccount = make(map[string]int)
 	}
 
 	attempt.attempts++
+	attempt.byAccount[account]++
 	attempt.lastAttempt = now
 
 	if attempt.attempts > l.cfg.MaxAttempts {
@@ -709,9 +728,10 @@ func extractClientIP(r *http.Request, trustProxy bool) string {
 	return r.RemoteAddr
 }
 
-// keyForRequest returns a unique key for the given request.
+// keyForRequest returns a unique key for the given request. Trailing slashes are
+// dropped because the router serves both forms, which must share one counter.
 func (l *authRateLimiter) keyForRequest(r *http.Request, trustProxy bool) string {
-	return extractClientIP(r, trustProxy) + "|" + r.URL.Path
+	return extractClientIP(r, trustProxy) + "|" + strings.TrimRight(r.URL.Path, "/")
 }
 
 // simpleRateLimiter provides token bucket rate limiting per client IP.

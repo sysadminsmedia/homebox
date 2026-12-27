@@ -386,7 +386,7 @@ func TestAuthRateLimiterCleanup(t *testing.T) {
 	now := time.Now()
 
 	for _, key := range keys {
-		limiter.record(key, now, false)
+		limiter.record(key, "", now, false)
 	}
 
 	// Verify entries exist
@@ -432,11 +432,11 @@ func TestAuthRateLimiterCleanupPreservesLocked(t *testing.T) {
 
 	// Create a locked entry (exceed max attempts)
 	for i := 0; i < cfg.MaxAttempts+1; i++ {
-		limiter.record(lockedKey, now, false)
+		limiter.record(lockedKey, "", now, false)
 	}
 
 	// Create a stale entry
-	limiter.record(staleKey, now, false)
+	limiter.record(staleKey, "", now, false)
 
 	// Wait for entries to be outside the window but locked entry still locked
 	time.Sleep(100 * time.Millisecond)

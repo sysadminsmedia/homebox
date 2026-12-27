@@ -1,8 +1,10 @@
 package providers
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/hay-kot/httpkit/server"
 	"github.com/rs/zerolog/log"
@@ -13,6 +15,22 @@ type LoginForm struct {
 	Username     string `json:"username"`
 	Password     string `json:"password"`
 	StayLoggedIn bool   `json:"stayLoggedIn"`
+}
+
+type loginAccountKey struct{}
+
+// WithLoginAccount returns a context that captures which account a login request
+// targets, and a function reading it once the handler has run. The auth rate
+// limiter needs the account name, but only the provider parses the request body.
+func WithLoginAccount(ctx context.Context) (context.Context, func() string) {
+	account := new(string)
+	return context.WithValue(ctx, loginAccountKey{}, account), func() string { return *account }
+}
+
+func recordLoginAccount(ctx context.Context, username string) {
+	if account, ok := ctx.Value(loginAccountKey{}).(*string); ok {
+		*account = strings.ToLower(strings.TrimSpace(username))
+	}
 }
 
 func getLoginForm(r *http.Request) (LoginForm, error) {
@@ -37,6 +55,8 @@ func getLoginForm(r *http.Request) (LoginForm, error) {
 	default:
 		return loginForm, errors.New("invalid content type")
 	}
+
+	recordLoginAccount(r.Context(), loginForm.Username)
 
 	if loginForm.Username == "" || loginForm.Password == "" {
 		return loginForm, validate.NewFieldErrors(

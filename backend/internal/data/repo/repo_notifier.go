@@ -4,9 +4,12 @@ import (
 	"context"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/notifier"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
 )
 
 type NotifierRepository struct {
@@ -78,9 +81,27 @@ func (r *NotifierRepository) GetByGroup(ctx context.Context, groupID uuid.UUID) 
 	return r.mapper.MapEachErr(notifier, err)
 }
 
+// ownerIsMember matches notifiers whose user still belongs to the notifier's
+// group. Removing a member deletes their notifiers, but rows orphaned before that
+// was the case still exist and must not deliver to, or be editable by, someone
+// who has lost access.
+func ownerIsMember() predicate.Notifier {
+	return func(s *sql.Selector) {
+		ug := sql.Table(usergroup.Table)
+		s.Where(sql.Exists(
+			sql.Select(ug.C(usergroup.FieldUserID)).From(ug).Where(sql.And(
+				sql.ColumnsEQ(ug.C(usergroup.FieldUserID), s.C(notifier.FieldUserID)),
+				sql.ColumnsEQ(ug.C(usergroup.FieldGroupID), s.C(notifier.FieldGroupID)),
+			)),
+		))
+	}
+}
+
+// GetActiveByGroup returns the group's active notifiers that belong to current
+// members of the group.
 func (r *NotifierRepository) GetActiveByGroup(ctx context.Context, groupID uuid.UUID) ([]NotifierOut, error) {
 	notifier, err := r.db.Notifier.Query().
-		Where(notifier.GroupID(groupID), notifier.IsActive(true)).
+		Where(notifier.GroupID(groupID), notifier.IsActive(true), ownerIsMember()).
 		Order(ent.Asc(notifier.FieldName)).
 		All(ctx)
 
@@ -101,7 +122,7 @@ func (r *NotifierRepository) Create(ctx context.Context, groupID, userID uuid.UU
 }
 
 func (r *NotifierRepository) Update(ctx context.Context, userID uuid.UUID, id uuid.UUID, input NotifierUpdate) (NotifierOut, error) {
-	owned, err := r.db.Notifier.Query().Where(notifier.ID(id), notifier.UserID(userID)).Exist(ctx)
+	owned, err := r.db.Notifier.Query().Where(notifier.ID(id), notifier.UserID(userID), ownerIsMember()).Exist(ctx)
 	if err != nil {
 		return NotifierOut{}, err
 	}

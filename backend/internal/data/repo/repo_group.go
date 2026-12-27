@@ -500,8 +500,8 @@ func (r *GroupRepository) IsOwnerOf(ctx context.Context, userID, groupID uuid.UU
 		Exist(ctx)
 }
 
-// RemoveMember removes userID from groupID and, in the same transaction, moves
-// the user's default group off groupID. A user left with no memberships gets a
+// RemoveMember removes userID from groupID and, in the same transaction, deletes
+// the notifiers they created in it and moves their default group off groupID. A user left with no memberships gets a
 // fresh personal collection: with zero groups every tenant-scoped route —
 // including logout and self-deletion — rejects them, and only database surgery
 // could restore the account. It returns the IDs of any collections it created
@@ -522,6 +522,15 @@ func (r *GroupRepository) RemoveMember(ctx context.Context, groupID, userID uuid
 	if n == 0 {
 		_ = tx.Rollback()
 		return nil, &ent.NotFoundError{}
+	}
+
+	// The member's notifiers would otherwise keep delivering this group's
+	// notifications to them, and the owner can neither see nor delete them.
+	if _, err := tx.Notifier.Delete().
+		Where(notifier.UserID(userID), notifier.GroupID(groupID)).
+		Exec(ctx); err != nil {
+		_ = tx.Rollback()
+		return nil, err
 	}
 
 	created, err := reassignDefaultGroups(ctx, tx, groupID, []uuid.UUID{userID})
