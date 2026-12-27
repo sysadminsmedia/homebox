@@ -71,12 +71,15 @@ func TestAttachmentRepo_Create(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, _ := tRepos.Attachments.Create(tt.args.ctx, tt.args.entityID, ItemCreateAttachment{Title: "Test", Content: strings.NewReader("This is a test")}, tt.args.typ, false)
+			got, err := tRepos.Attachments.Create(tt.args.ctx, tt.args.entityID, ItemCreateAttachment{Title: "Test", Content: strings.NewReader("This is a test")}, tt.args.typ, false)
 
 			if tt.wantErr {
+				require.Error(t, err)
+				assert.Nil(t, got)
 				return
 			}
 
+			require.NoError(t, err)
 			assert.Equal(t, tt.want.Type, got.Type)
 
 			withEntity, err := tRepos.Attachments.Get(tt.args.ctx, tGroup.ID, got.ID)
