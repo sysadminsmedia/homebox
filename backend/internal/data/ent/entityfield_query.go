@@ -14,18 +14,20 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 )
 
 // EntityFieldQuery is the builder for querying EntityField entities.
 type EntityFieldQuery struct {
 	config
-	ctx        *QueryContext
-	order      []entityfield.OrderOption
-	inters     []Interceptor
-	predicates []predicate.EntityField
-	withEntity *EntityQuery
-	withFKs    bool
+	ctx            *QueryContext
+	order          []entityfield.OrderOption
+	inters         []Interceptor
+	predicates     []predicate.EntityField
+	withEntity     *EntityQuery
+	withDefinition *EntityTypeFieldQuery
+	withFKs        bool
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -77,6 +79,28 @@ func (_q *EntityFieldQuery) QueryEntity() *EntityQuery {
 			sqlgraph.From(entityfield.Table, entityfield.FieldID, selector),
 			sqlgraph.To(entity.Table, entity.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, true, entityfield.EntityTable, entityfield.EntityColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryDefinition chains the current query on the "definition" edge.
+func (_q *EntityFieldQuery) QueryDefinition() *EntityTypeFieldQuery {
+	query := (&EntityTypeFieldClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityfield.Table, entityfield.FieldID, selector),
+			sqlgraph.To(entitytypefield.Table, entitytypefield.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, entityfield.DefinitionTable, entityfield.DefinitionColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -271,12 +295,13 @@ func (_q *EntityFieldQuery) Clone() *EntityFieldQuery {
 		return nil
 	}
 	return &EntityFieldQuery{
-		config:     _q.config,
-		ctx:        _q.ctx.Clone(),
-		order:      append([]entityfield.OrderOption{}, _q.order...),
-		inters:     append([]Interceptor{}, _q.inters...),
-		predicates: append([]predicate.EntityField{}, _q.predicates...),
-		withEntity: _q.withEntity.Clone(),
+		config:         _q.config,
+		ctx:            _q.ctx.Clone(),
+		order:          append([]entityfield.OrderOption{}, _q.order...),
+		inters:         append([]Interceptor{}, _q.inters...),
+		predicates:     append([]predicate.EntityField{}, _q.predicates...),
+		withEntity:     _q.withEntity.Clone(),
+		withDefinition: _q.withDefinition.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -291,6 +316,17 @@ func (_q *EntityFieldQuery) WithEntity(opts ...func(*EntityQuery)) *EntityFieldQ
 		opt(query)
 	}
 	_q.withEntity = query
+	return _q
+}
+
+// WithDefinition tells the query-builder to eager-load the nodes that are connected to
+// the "definition" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *EntityFieldQuery) WithDefinition(opts ...func(*EntityTypeFieldQuery)) *EntityFieldQuery {
+	query := (&EntityTypeFieldClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDefinition = query
 	return _q
 }
 
@@ -373,11 +409,12 @@ func (_q *EntityFieldQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 		nodes       = []*EntityField{}
 		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
-		loadedTypes = [1]bool{
+		loadedTypes = [2]bool{
 			_q.withEntity != nil,
+			_q.withDefinition != nil,
 		}
 	)
-	if _q.withEntity != nil {
+	if _q.withEntity != nil || _q.withDefinition != nil {
 		withFKs = true
 	}
 	if withFKs {
@@ -404,6 +441,12 @@ func (_q *EntityFieldQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	if query := _q.withEntity; query != nil {
 		if err := _q.loadEntity(ctx, query, nodes, nil,
 			func(n *EntityField, e *Entity) { n.Edges.Entity = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withDefinition; query != nil {
+		if err := _q.loadDefinition(ctx, query, nodes, nil,
+			func(n *EntityField, e *EntityTypeField) { n.Edges.Definition = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -435,6 +478,38 @@ func (_q *EntityFieldQuery) loadEntity(ctx context.Context, query *EntityQuery, 
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "entity_fields" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *EntityFieldQuery) loadDefinition(ctx context.Context, query *EntityTypeFieldQuery, nodes []*EntityField, init func(*EntityField), assign func(*EntityField, *EntityTypeField)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*EntityField)
+	for i := range nodes {
+		if nodes[i].entity_type_field_entity_fields == nil {
+			continue
+		}
+		fk := *nodes[i].entity_type_field_entity_fields
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(entitytypefield.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "entity_type_field_entity_fields" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)

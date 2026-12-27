@@ -12,24 +12,22 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/sys/validate"
 )
 
-// Two columns say where an entity lives. entity_children is containment; since
-// 0.26 it was also the only source of location, which is why an item couldn't be
-// a child of one item and stored somewhere else (#1688).
+// Two columns say where an entity lives. entity_children is its parent, which
+// can be anything that contains others. entity_location_entities is an optional
+// "stored in" override for something that belongs to one container but is kept
+// in another (#1688).
 //
-// entity_location_entities is a sparse override, only valid when the parent is a
-// non-location entity. NULL means inherit from the parent chain, so an item in a
-// location is still just parent=<location>, and the two never both claim one.
+// An entity's location is the override, or else its parent. The two never name
+// the same entity, so there is one way to say "it is where its parent is".
 
 const locationField = "locationId"
 
 // resolveLocationOverride normalizes a (parent, location) pair. Returns what to
 // persist; a uuid.Nil override means clear it. subjectID is Nil on create.
 //
-//   - no location: parent as given, override cleared (the old behavior)
-//   - location, no parent or same-location parent: location becomes the parent
-//   - location + parent item: override stored, the #1688 case
-//   - location + a different location as parent: rejected, since both claim to
-//     say where this lives and picking one silently loses data
+//   - no location: parent as given, override cleared
+//   - location, no parent or the same parent: location becomes the parent
+//   - location and another parent: override stored
 func resolveLocationOverride(
 	ctx context.Context,
 	c *ent.EntityClient,
@@ -44,62 +42,63 @@ func resolveLocationOverride(
 			validate.NewFieldError(locationField, "an entity cannot be its own location"),
 		)
 	}
+	if locationID == parentID {
+		return parentID, uuid.Nil, nil
+	}
 
 	// One query, so a cross-group UUID can't be probed by the difference between
-	// "not a location" and "not found".
-	isLocation, err := c.Query().
+	// "can't contain" and "not found".
+	canContain, err := c.Query().
 		Where(
 			entity.ID(locationID),
 			entity.HasGroupWith(group.ID(gid)),
-			entity.HasEntityTypeWith(entitytype.IsLocation(true)),
+			entity.HasEntityTypeWith(entitytype.CanContain(true)),
 		).
 		Exist(ctx)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
-	if !isLocation {
-		return uuid.Nil, uuid.Nil, validate.NewFieldErrors(
-			validate.NewFieldError(locationField, "location must reference an existing location in this group"),
-		)
+	if !canContain {
+		// Turning a type's canContain off must not block saving what it holds
+		kept, err := c.Query().
+			Where(
+				entity.ID(subjectID),
+				entity.HasGroupWith(group.ID(gid)),
+				entity.HasLocationWith(entity.ID(locationID), entity.HasGroupWith(group.ID(gid))),
+			).
+			Exist(ctx)
+		if err != nil {
+			return uuid.Nil, uuid.Nil, err
+		}
+		if !kept {
+			return uuid.Nil, uuid.Nil, validate.NewFieldErrors(
+				validate.NewFieldError(locationField, "location must reference an entity in this group that can contain others"),
+			)
+		}
 	}
 
-	if parentID == uuid.Nil || parentID == locationID {
+	if parentID == uuid.Nil {
 		return locationID, uuid.Nil, nil
 	}
-
-	parentIsLocation, err := c.Query().
-		Where(
-			entity.ID(parentID),
-			entity.HasGroupWith(group.ID(gid)),
-			entity.HasEntityTypeWith(entitytype.IsLocation(true)),
-		).
-		Exist(ctx)
-	if err != nil {
-		return uuid.Nil, uuid.Nil, err
-	}
-	if parentIsLocation {
-		return uuid.Nil, uuid.Nil, validate.NewFieldErrors(
-			validate.NewFieldError(locationField,
-				"cannot set a location while the parent is a different location; move the entity by changing its parent instead"),
-		)
-	}
-
 	return parentID, locationID, nil
 }
 
-// resolveEntityLocation returns e's override if set, else the nearest location
-// ancestor. Needs the Location and Parent edges loaded.
-func resolveEntityLocation(ctx context.Context, c *ent.EntityClient, e *ent.Entity) (*EntitySummary, error) {
-	if e.Edges.Location != nil {
-		s := mapEntitySummary(e.Edges.Location)
-		return &s, nil
+// entityLocation needs the Location and Parent edges loaded.
+func entityLocation(e *ent.Entity) *EntitySummary {
+	loc := e.Edges.Location
+	if loc == nil {
+		loc = e.Edges.Parent
 	}
-	return nearestLocationAncestor(ctx, c, e.Edges.Parent)
+	if loc == nil {
+		return nil
+	}
+	s := mapEntitySummary(loc)
+	return &s
 }
 
-// effectiveLocationIn is the query-side twin of resolveEntityLocation:
-// entities parented directly to one of ids, plus entities elsewhere in the
-// tree that name it explicitly.
+// effectiveLocationIn is the query-side twin of entityLocation: entities
+// parented directly to one of ids, plus entities elsewhere in the tree that
+// name it explicitly.
 func effectiveLocationIn(ids []uuid.UUID) predicate.Entity {
 	return entity.Or(
 		entity.And(
@@ -122,22 +121,6 @@ func clearChildLocationOverrides(ctx context.Context, c *ent.EntityClient, gid, 
 		).
 		ClearLocation().
 		Save(ctx)
-}
-
-// reconcileChildLocationOverrides drops direct children's overrides when an
-// entity's type becomes a location, since overrides are only valid under
-// non-location parents.
-func reconcileChildLocationOverrides(ctx context.Context, c *ent.EntityClient, tClient *ent.EntityTypeClient, gid, entityID, entityTypeID uuid.UUID) (int, error) {
-	if entityTypeID == uuid.Nil {
-		return 0, nil
-	}
-	isLocation, err := tClient.Query().
-		Where(entitytype.ID(entityTypeID), entitytype.IsLocation(true)).
-		Exist(ctx)
-	if err != nil || !isLocation {
-		return 0, err
-	}
-	return clearChildLocationOverrides(ctx, c, gid, entityID)
 }
 
 // locationOrParentColumn is the effective-location expression for the raw SQL

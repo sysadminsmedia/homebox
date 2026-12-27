@@ -16,6 +16,7 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import { formatValueAsCsvField } from "~/lib/utils";
+  import { entityPath } from "~/lib/entities";
 
   const { t } = useI18n();
   const api = useUserApi();
@@ -77,7 +78,7 @@
       preferences.value.shownMultiTabWarning = true;
     }
 
-    items.forEach(item => window.open(`/${item.entityType?.isLocation ? "location" : "item"}/${item.id}`, "_blank"));
+    items.forEach(item => window.open(entityPath(item.id), "_blank"));
   };
 
   const downloadCsv = (items: Row<EntitySummary>[], columns: Column<EntitySummary>[]) => {
@@ -189,7 +190,7 @@
       <DropdownMenuLabel>{{ t("components.item.view.table.dropdown.actions") }}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem v-if="item" as-child>
-        <NuxtLink :to="`/${item.entityType?.isLocation ? 'location' : 'item'}/${item.id}`" class="hover:underline">
+        <NuxtLink :to="entityPath(item.id)" class="hover:underline">
           {{ t("components.item.view.table.dropdown.view_item") }}
         </NuxtLink>
       </DropdownMenuItem>

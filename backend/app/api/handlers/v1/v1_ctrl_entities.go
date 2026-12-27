@@ -55,7 +55,9 @@ func startEntityCtrlSpan(ctx context.Context, name string, attrs ...attribute.Ke
 //	@Param		matchAllTags	query		bool		false	"require all selected tags to match (AND) instead of any (OR)"
 //	@Param		parentIds		query		[]string	false	"parent Ids"																	collectionFormat(multi)
 //	@Param		parentItemIds	query		[]string	false	"parent item IDs; matches direct children wherever they are stored"				collectionFormat(multi)
+//	@Param		contentsOf		query		[]string	false	"entity IDs; matches their direct children and everything stored in them"		collectionFormat(multi)
 //	@Param		entityTypeIds	query		[]string	false	"entity type IDs; when provided this filter takes precedence over isLocation"	collectionFormat(multi)
+//	@Param		allTypes		query		bool		false	"include every entity type; without it or entityTypeIds, only items are returned"
 //	@Param		orderBy			query		string		false	"field to order by; valid values: name, createdAt, updatedAt, assetId"
 //	@Param		orderDirection	query		string		false	"order direction; valid values: asc, desc. Defaults to desc for createdAt and updatedAt, asc otherwise"
 //	@Success	200				{object}	repo.EntityListResult
@@ -84,7 +86,9 @@ func (ctrl *V1Controller) HandleEntitiesGetAll() errchain.HandlerFunc {
 			Search:           params.Get("q"),
 			ParentIDs:        queryUUIDList(params, "parentIds"),
 			ParentItemIDs:    queryUUIDList(params, "parentItemIds"),
+			ContentsOf:       queryUUIDList(params, "contentsOf"),
 			EntityTypeIDs:    queryUUIDList(params, "entityTypeIds"),
+			AllTypes:         queryBool(params.Get("allTypes")),
 			TagIDs:           queryUUIDList(params, "tags"),
 			NegateTags:       queryBool(params.Get("negateTags")),
 			MatchAllTags:     queryBool(params.Get("matchAllTags")),
@@ -233,6 +237,18 @@ func (ctrl *V1Controller) HandleEntitiesCreate() errchain.HandlerFunc {
 
 		ctx := services.NewContext(spanCtx)
 		span.SetAttributes(attribute.String("group.id", ctx.GID.String()))
+		if body.Fields == nil {
+			fields, err := ctrl.repo.Entities.PrepareNewFields(ctx, ctx.GID, body.EntityTypeID, nil)
+			if err != nil {
+				recordCtrlSpanError(span, err)
+				return repo.EntityOut{}, err
+			}
+			body.Fields = fields
+		}
+		if err := ctrl.repo.Entities.ValidateRequiredFields(ctx, ctx.GID, uuid.Nil, body.EntityTypeID, body.Fields); err != nil {
+			recordCtrlSpanError(span, err)
+			return repo.EntityOut{}, err
+		}
 		out, err := ctrl.svc.Entities.Create(ctx, body)
 		if err != nil {
 			recordCtrlSpanError(span, err)
@@ -331,6 +347,10 @@ func (ctrl *V1Controller) HandleEntityUpdate() errchain.HandlerFunc {
 		span.SetAttributes(attribute.String("group.id", auth.GID.String()))
 
 		body.ID = ID
+		if err := ctrl.repo.Entities.ValidateRequiredFields(auth, auth.GID, ID, body.EntityTypeID, body.Fields); err != nil {
+			recordCtrlSpanError(span, err)
+			return repo.EntityOut{}, err
+		}
 		out, err := ctrl.repo.Entities.UpdateByGroup(auth, auth.GID, body)
 		if err != nil {
 			recordCtrlSpanError(span, err)
@@ -534,10 +554,11 @@ func (ctrl *V1Controller) HandleEntitiesImport() errchain.HandlerFunc {
 
 // HandleLocationTreeQuery godoc
 //
-//	@Summary	Get Locations Tree
+//	@Summary	Get the entity tree
 //	@Tags		Entities
 //	@Produce	json
-//	@Param		withItems	query		bool	false	"include items in response tree"
+//	@Param		allTypes	query		bool	false	"return every entity nested by parent; without it, only locations are returned"
+//	@Param		withItems	query		bool	false	"include items under the location they are stored in; ignored with allTypes"
 //	@Success	200			{object}	[]repo.TreeItem
 //	@Router		/v1/entities/tree [GET]
 //	@Security	Bearer

@@ -3,6 +3,7 @@
   import type { EntitySummary } from "~/lib/api/types/data-contracts";
   import TagChip from "@/components/Tag/Chip.vue";
   import Badge from "~/components/ui/badge/Badge.vue";
+  import { entityPath } from "~/lib/entities";
 
   const props = defineProps<{
     item: EntitySummary;
@@ -34,7 +35,7 @@
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       <h2 class="truncate text-xl font-bold">{{ item.name }}</h2>
       <Badge class="w-min text-nowrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline">
-        <NuxtLink v-if="item.parent" :to="`/location/${item.parent.id}`">
+        <NuxtLink v-if="item.parent" :to="entityPath(item.parent.id)">
           {{ item.parent.name }}
         </NuxtLink>
       </Badge>

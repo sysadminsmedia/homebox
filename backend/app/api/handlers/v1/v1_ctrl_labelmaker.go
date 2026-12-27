@@ -57,7 +57,7 @@ func (ctrl *V1Controller) HandleGetLocationLabel() errchain.HandlerFunc {
 		}
 
 		hbURL := ctrl.appURL(r)
-		return generateOrPrint(ctrl, w, r, location.Name, "Homebox Location", fmt.Sprintf("%s/location/%s", hbURL, location.ID))
+		return generateOrPrint(ctrl, w, r, location.Name, "Homebox Location", fmt.Sprintf("%s/entity/%s", hbURL, location.ID))
 	}
 }
 
@@ -91,7 +91,7 @@ func (ctrl *V1Controller) HandleGetItemLabel() errchain.HandlerFunc {
 		}
 
 		hbURL := ctrl.appURL(r)
-		return generateOrPrint(ctrl, w, r, item.Name, description, fmt.Sprintf("%s/item/%s", hbURL, item.ID))
+		return generateOrPrint(ctrl, w, r, item.Name, description, fmt.Sprintf("%s/entity/%s", hbURL, item.ID))
 	}
 }
 

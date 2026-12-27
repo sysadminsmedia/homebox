@@ -20,6 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
@@ -54,6 +55,7 @@ const (
 	TypeEntityField          = "EntityField"
 	TypeEntityTemplate       = "EntityTemplate"
 	TypeEntityType           = "EntityType"
+	TypeEntityTypeField      = "EntityTypeField"
 	TypeExport               = "Export"
 	TypeFederatedCredential  = "FederatedCredential"
 	TypeFederatedToken       = "FederatedToken"
@@ -5375,25 +5377,27 @@ func (m *EntityMutation) ResetEdge(name string) error {
 // EntityFieldMutation represents an operation that mutates the EntityField nodes in the graph.
 type EntityFieldMutation struct {
 	config
-	op              Op
-	typ             string
-	id              *uuid.UUID
-	created_at      *time.Time
-	updated_at      *time.Time
-	name            *string
-	description     *string
-	_type           *entityfield.Type
-	text_value      *string
-	number_value    *int
-	addnumber_value *int
-	boolean_value   *bool
-	time_value      *time.Time
-	clearedFields   map[string]struct{}
-	entity          *uuid.UUID
-	clearedentity   bool
-	done            bool
-	oldValue        func(context.Context) (*EntityField, error)
-	predicates      []predicate.EntityField
+	op                Op
+	typ               string
+	id                *uuid.UUID
+	created_at        *time.Time
+	updated_at        *time.Time
+	name              *string
+	description       *string
+	_type             *entityfield.Type
+	text_value        *string
+	number_value      *float64
+	addnumber_value   *float64
+	boolean_value     *bool
+	time_value        *time.Time
+	clearedFields     map[string]struct{}
+	entity            *uuid.UUID
+	clearedentity     bool
+	definition        *uuid.UUID
+	cleareddefinition bool
+	done              bool
+	oldValue          func(context.Context) (*EntityField, error)
+	predicates        []predicate.EntityField
 }
 
 var _ ent.Mutation = (*EntityFieldMutation)(nil)
@@ -5743,13 +5747,13 @@ func (m *EntityFieldMutation) ResetTextValue() {
 }
 
 // SetNumberValue sets the "number_value" field.
-func (m *EntityFieldMutation) SetNumberValue(i int) {
-	m.number_value = &i
+func (m *EntityFieldMutation) SetNumberValue(f float64) {
+	m.number_value = &f
 	m.addnumber_value = nil
 }
 
 // NumberValue returns the value of the "number_value" field in the mutation.
-func (m *EntityFieldMutation) NumberValue() (r int, exists bool) {
+func (m *EntityFieldMutation) NumberValue() (r float64, exists bool) {
 	v := m.number_value
 	if v == nil {
 		return
@@ -5760,7 +5764,7 @@ func (m *EntityFieldMutation) NumberValue() (r int, exists bool) {
 // OldNumberValue returns the old "number_value" field's value of the EntityField entity.
 // If the EntityField object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *EntityFieldMutation) OldNumberValue(ctx context.Context) (v int, err error) {
+func (m *EntityFieldMutation) OldNumberValue(ctx context.Context) (v float64, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldNumberValue is only allowed on UpdateOne operations")
 	}
@@ -5774,17 +5778,17 @@ func (m *EntityFieldMutation) OldNumberValue(ctx context.Context) (v int, err er
 	return oldValue.NumberValue, nil
 }
 
-// AddNumberValue adds i to the "number_value" field.
-func (m *EntityFieldMutation) AddNumberValue(i int) {
+// AddNumberValue adds f to the "number_value" field.
+func (m *EntityFieldMutation) AddNumberValue(f float64) {
 	if m.addnumber_value != nil {
-		*m.addnumber_value += i
+		*m.addnumber_value += f
 	} else {
-		m.addnumber_value = &i
+		m.addnumber_value = &f
 	}
 }
 
 // AddedNumberValue returns the value that was added to the "number_value" field in this mutation.
-func (m *EntityFieldMutation) AddedNumberValue() (r int, exists bool) {
+func (m *EntityFieldMutation) AddedNumberValue() (r float64, exists bool) {
 	v := m.addnumber_value
 	if v == nil {
 		return
@@ -5921,6 +5925,45 @@ func (m *EntityFieldMutation) EntityIDs() (ids []uuid.UUID) {
 func (m *EntityFieldMutation) ResetEntity() {
 	m.entity = nil
 	m.clearedentity = false
+}
+
+// SetDefinitionID sets the "definition" edge to the EntityTypeField entity by id.
+func (m *EntityFieldMutation) SetDefinitionID(id uuid.UUID) {
+	m.definition = &id
+}
+
+// ClearDefinition clears the "definition" edge to the EntityTypeField entity.
+func (m *EntityFieldMutation) ClearDefinition() {
+	m.cleareddefinition = true
+}
+
+// DefinitionCleared reports if the "definition" edge to the EntityTypeField entity was cleared.
+func (m *EntityFieldMutation) DefinitionCleared() bool {
+	return m.cleareddefinition
+}
+
+// DefinitionID returns the "definition" edge ID in the mutation.
+func (m *EntityFieldMutation) DefinitionID() (id uuid.UUID, exists bool) {
+	if m.definition != nil {
+		return *m.definition, true
+	}
+	return
+}
+
+// DefinitionIDs returns the "definition" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DefinitionID instead. It exists only for internal usage by the builders.
+func (m *EntityFieldMutation) DefinitionIDs() (ids []uuid.UUID) {
+	if id := m.definition; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDefinition resets all changes to the "definition" edge.
+func (m *EntityFieldMutation) ResetDefinition() {
+	m.definition = nil
+	m.cleareddefinition = false
 }
 
 // Where appends a list predicates to the EntityFieldMutation builder.
@@ -6090,7 +6133,7 @@ func (m *EntityFieldMutation) SetField(name string, value ent.Value) error {
 		m.SetTextValue(v)
 		return nil
 	case entityfield.FieldNumberValue:
-		v, ok := value.(int)
+		v, ok := value.(float64)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -6141,7 +6184,7 @@ func (m *EntityFieldMutation) AddedField(name string) (ent.Value, bool) {
 func (m *EntityFieldMutation) AddField(name string, value ent.Value) error {
 	switch name {
 	case entityfield.FieldNumberValue:
-		v, ok := value.(int)
+		v, ok := value.(float64)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -6228,9 +6271,12 @@ func (m *EntityFieldMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *EntityFieldMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.entity != nil {
 		edges = append(edges, entityfield.EdgeEntity)
+	}
+	if m.definition != nil {
+		edges = append(edges, entityfield.EdgeDefinition)
 	}
 	return edges
 }
@@ -6243,13 +6289,17 @@ func (m *EntityFieldMutation) AddedIDs(name string) []ent.Value {
 		if id := m.entity; id != nil {
 			return []ent.Value{*id}
 		}
+	case entityfield.EdgeDefinition:
+		if id := m.definition; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *EntityFieldMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	return edges
 }
 
@@ -6261,9 +6311,12 @@ func (m *EntityFieldMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *EntityFieldMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.clearedentity {
 		edges = append(edges, entityfield.EdgeEntity)
+	}
+	if m.cleareddefinition {
+		edges = append(edges, entityfield.EdgeDefinition)
 	}
 	return edges
 }
@@ -6274,6 +6327,8 @@ func (m *EntityFieldMutation) EdgeCleared(name string) bool {
 	switch name {
 	case entityfield.EdgeEntity:
 		return m.clearedentity
+	case entityfield.EdgeDefinition:
+		return m.cleareddefinition
 	}
 	return false
 }
@@ -6285,6 +6340,9 @@ func (m *EntityFieldMutation) ClearEdge(name string) error {
 	case entityfield.EdgeEntity:
 		m.ClearEntity()
 		return nil
+	case entityfield.EdgeDefinition:
+		m.ClearDefinition()
+		return nil
 	}
 	return fmt.Errorf("unknown EntityField unique edge %s", name)
 }
@@ -6295,6 +6353,9 @@ func (m *EntityFieldMutation) ResetEdge(name string) error {
 	switch name {
 	case entityfield.EdgeEntity:
 		m.ResetEntity()
+		return nil
+	case entityfield.EdgeDefinition:
+		m.ResetDefinition()
 		return nil
 	}
 	return fmt.Errorf("unknown EntityField edge %s", name)
@@ -7925,7 +7986,16 @@ type EntityTypeMutation struct {
 	updated_at              *time.Time
 	name                    *string
 	description             *string
-	is_location             *bool
+	can_contain             *bool
+	needs_parent            *bool
+	has_quantity            *bool
+	has_identification      *bool
+	has_purchase            *bool
+	has_warranty            *bool
+	has_sold                *bool
+	has_maintenance         *bool
+	menu_position           *int
+	addmenu_position        *int
 	icon                    *string
 	color                   *string
 	clearedFields           map[string]struct{}
@@ -7936,6 +8006,9 @@ type EntityTypeMutation struct {
 	clearedentities         bool
 	default_template        *uuid.UUID
 	cleareddefault_template bool
+	fields                  map[uuid.UUID]struct{}
+	removedfields           map[uuid.UUID]struct{}
+	clearedfields           bool
 	done                    bool
 	oldValue                func(context.Context) (*EntityType, error)
 	predicates              []predicate.EntityType
@@ -8202,40 +8275,362 @@ func (m *EntityTypeMutation) ResetDescription() {
 	delete(m.clearedFields, entitytype.FieldDescription)
 }
 
-// SetIsLocation sets the "is_location" field.
-func (m *EntityTypeMutation) SetIsLocation(b bool) {
-	m.is_location = &b
+// SetCanContain sets the "can_contain" field.
+func (m *EntityTypeMutation) SetCanContain(b bool) {
+	m.can_contain = &b
 }
 
-// IsLocation returns the value of the "is_location" field in the mutation.
-func (m *EntityTypeMutation) IsLocation() (r bool, exists bool) {
-	v := m.is_location
+// CanContain returns the value of the "can_contain" field in the mutation.
+func (m *EntityTypeMutation) CanContain() (r bool, exists bool) {
+	v := m.can_contain
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldIsLocation returns the old "is_location" field's value of the EntityType entity.
+// OldCanContain returns the old "can_contain" field's value of the EntityType entity.
 // If the EntityType object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *EntityTypeMutation) OldIsLocation(ctx context.Context) (v bool, err error) {
+func (m *EntityTypeMutation) OldCanContain(ctx context.Context) (v bool, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldIsLocation is only allowed on UpdateOne operations")
+		return v, errors.New("OldCanContain is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldIsLocation requires an ID field in the mutation")
+		return v, errors.New("OldCanContain requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldIsLocation: %w", err)
+		return v, fmt.Errorf("querying old value for OldCanContain: %w", err)
 	}
-	return oldValue.IsLocation, nil
+	return oldValue.CanContain, nil
 }
 
-// ResetIsLocation resets all changes to the "is_location" field.
-func (m *EntityTypeMutation) ResetIsLocation() {
-	m.is_location = nil
+// ResetCanContain resets all changes to the "can_contain" field.
+func (m *EntityTypeMutation) ResetCanContain() {
+	m.can_contain = nil
+}
+
+// SetNeedsParent sets the "needs_parent" field.
+func (m *EntityTypeMutation) SetNeedsParent(b bool) {
+	m.needs_parent = &b
+}
+
+// NeedsParent returns the value of the "needs_parent" field in the mutation.
+func (m *EntityTypeMutation) NeedsParent() (r bool, exists bool) {
+	v := m.needs_parent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNeedsParent returns the old "needs_parent" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldNeedsParent(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNeedsParent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNeedsParent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNeedsParent: %w", err)
+	}
+	return oldValue.NeedsParent, nil
+}
+
+// ResetNeedsParent resets all changes to the "needs_parent" field.
+func (m *EntityTypeMutation) ResetNeedsParent() {
+	m.needs_parent = nil
+}
+
+// SetHasQuantity sets the "has_quantity" field.
+func (m *EntityTypeMutation) SetHasQuantity(b bool) {
+	m.has_quantity = &b
+}
+
+// HasQuantity returns the value of the "has_quantity" field in the mutation.
+func (m *EntityTypeMutation) HasQuantity() (r bool, exists bool) {
+	v := m.has_quantity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasQuantity returns the old "has_quantity" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasQuantity(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasQuantity is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasQuantity requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasQuantity: %w", err)
+	}
+	return oldValue.HasQuantity, nil
+}
+
+// ResetHasQuantity resets all changes to the "has_quantity" field.
+func (m *EntityTypeMutation) ResetHasQuantity() {
+	m.has_quantity = nil
+}
+
+// SetHasIdentification sets the "has_identification" field.
+func (m *EntityTypeMutation) SetHasIdentification(b bool) {
+	m.has_identification = &b
+}
+
+// HasIdentification returns the value of the "has_identification" field in the mutation.
+func (m *EntityTypeMutation) HasIdentification() (r bool, exists bool) {
+	v := m.has_identification
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasIdentification returns the old "has_identification" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasIdentification(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasIdentification is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasIdentification requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasIdentification: %w", err)
+	}
+	return oldValue.HasIdentification, nil
+}
+
+// ResetHasIdentification resets all changes to the "has_identification" field.
+func (m *EntityTypeMutation) ResetHasIdentification() {
+	m.has_identification = nil
+}
+
+// SetHasPurchase sets the "has_purchase" field.
+func (m *EntityTypeMutation) SetHasPurchase(b bool) {
+	m.has_purchase = &b
+}
+
+// HasPurchase returns the value of the "has_purchase" field in the mutation.
+func (m *EntityTypeMutation) HasPurchase() (r bool, exists bool) {
+	v := m.has_purchase
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasPurchase returns the old "has_purchase" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasPurchase(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasPurchase is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasPurchase requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasPurchase: %w", err)
+	}
+	return oldValue.HasPurchase, nil
+}
+
+// ResetHasPurchase resets all changes to the "has_purchase" field.
+func (m *EntityTypeMutation) ResetHasPurchase() {
+	m.has_purchase = nil
+}
+
+// SetHasWarranty sets the "has_warranty" field.
+func (m *EntityTypeMutation) SetHasWarranty(b bool) {
+	m.has_warranty = &b
+}
+
+// HasWarranty returns the value of the "has_warranty" field in the mutation.
+func (m *EntityTypeMutation) HasWarranty() (r bool, exists bool) {
+	v := m.has_warranty
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasWarranty returns the old "has_warranty" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasWarranty(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasWarranty is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasWarranty requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasWarranty: %w", err)
+	}
+	return oldValue.HasWarranty, nil
+}
+
+// ResetHasWarranty resets all changes to the "has_warranty" field.
+func (m *EntityTypeMutation) ResetHasWarranty() {
+	m.has_warranty = nil
+}
+
+// SetHasSold sets the "has_sold" field.
+func (m *EntityTypeMutation) SetHasSold(b bool) {
+	m.has_sold = &b
+}
+
+// HasSold returns the value of the "has_sold" field in the mutation.
+func (m *EntityTypeMutation) HasSold() (r bool, exists bool) {
+	v := m.has_sold
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasSold returns the old "has_sold" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasSold(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasSold is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasSold requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasSold: %w", err)
+	}
+	return oldValue.HasSold, nil
+}
+
+// ResetHasSold resets all changes to the "has_sold" field.
+func (m *EntityTypeMutation) ResetHasSold() {
+	m.has_sold = nil
+}
+
+// SetHasMaintenance sets the "has_maintenance" field.
+func (m *EntityTypeMutation) SetHasMaintenance(b bool) {
+	m.has_maintenance = &b
+}
+
+// HasMaintenance returns the value of the "has_maintenance" field in the mutation.
+func (m *EntityTypeMutation) HasMaintenance() (r bool, exists bool) {
+	v := m.has_maintenance
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHasMaintenance returns the old "has_maintenance" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldHasMaintenance(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHasMaintenance is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHasMaintenance requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHasMaintenance: %w", err)
+	}
+	return oldValue.HasMaintenance, nil
+}
+
+// ResetHasMaintenance resets all changes to the "has_maintenance" field.
+func (m *EntityTypeMutation) ResetHasMaintenance() {
+	m.has_maintenance = nil
+}
+
+// SetMenuPosition sets the "menu_position" field.
+func (m *EntityTypeMutation) SetMenuPosition(i int) {
+	m.menu_position = &i
+	m.addmenu_position = nil
+}
+
+// MenuPosition returns the value of the "menu_position" field in the mutation.
+func (m *EntityTypeMutation) MenuPosition() (r int, exists bool) {
+	v := m.menu_position
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMenuPosition returns the old "menu_position" field's value of the EntityType entity.
+// If the EntityType object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeMutation) OldMenuPosition(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMenuPosition is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMenuPosition requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMenuPosition: %w", err)
+	}
+	return oldValue.MenuPosition, nil
+}
+
+// AddMenuPosition adds i to the "menu_position" field.
+func (m *EntityTypeMutation) AddMenuPosition(i int) {
+	if m.addmenu_position != nil {
+		*m.addmenu_position += i
+	} else {
+		m.addmenu_position = &i
+	}
+}
+
+// AddedMenuPosition returns the value that was added to the "menu_position" field in this mutation.
+func (m *EntityTypeMutation) AddedMenuPosition() (r int, exists bool) {
+	v := m.addmenu_position
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearMenuPosition clears the value of the "menu_position" field.
+func (m *EntityTypeMutation) ClearMenuPosition() {
+	m.menu_position = nil
+	m.addmenu_position = nil
+	m.clearedFields[entitytype.FieldMenuPosition] = struct{}{}
+}
+
+// MenuPositionCleared returns if the "menu_position" field was cleared in this mutation.
+func (m *EntityTypeMutation) MenuPositionCleared() bool {
+	_, ok := m.clearedFields[entitytype.FieldMenuPosition]
+	return ok
+}
+
+// ResetMenuPosition resets all changes to the "menu_position" field.
+func (m *EntityTypeMutation) ResetMenuPosition() {
+	m.menu_position = nil
+	m.addmenu_position = nil
+	delete(m.clearedFields, entitytype.FieldMenuPosition)
 }
 
 // SetIcon sets the "icon" field.
@@ -8468,6 +8863,60 @@ func (m *EntityTypeMutation) ResetDefaultTemplate() {
 	m.cleareddefault_template = false
 }
 
+// AddFieldIDs adds the "fields" edge to the EntityTypeField entity by ids.
+func (m *EntityTypeMutation) AddFieldIDs(ids ...uuid.UUID) {
+	if m.fields == nil {
+		m.fields = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.fields[ids[i]] = struct{}{}
+	}
+}
+
+// ClearFields clears the "fields" edge to the EntityTypeField entity.
+func (m *EntityTypeMutation) ClearFields() {
+	m.clearedfields = true
+}
+
+// FieldsCleared reports if the "fields" edge to the EntityTypeField entity was cleared.
+func (m *EntityTypeMutation) FieldsCleared() bool {
+	return m.clearedfields
+}
+
+// RemoveFieldIDs removes the "fields" edge to the EntityTypeField entity by IDs.
+func (m *EntityTypeMutation) RemoveFieldIDs(ids ...uuid.UUID) {
+	if m.removedfields == nil {
+		m.removedfields = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.fields, ids[i])
+		m.removedfields[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedFields returns the removed IDs of the "fields" edge to the EntityTypeField entity.
+func (m *EntityTypeMutation) RemovedFieldsIDs() (ids []uuid.UUID) {
+	for id := range m.removedfields {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// FieldsIDs returns the "fields" edge IDs in the mutation.
+func (m *EntityTypeMutation) FieldsIDs() (ids []uuid.UUID) {
+	for id := range m.fields {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetFields resets all changes to the "fields" edge.
+func (m *EntityTypeMutation) ResetFields() {
+	m.fields = nil
+	m.clearedfields = false
+	m.removedfields = nil
+}
+
 // Where appends a list predicates to the EntityTypeMutation builder.
 func (m *EntityTypeMutation) Where(ps ...predicate.EntityType) {
 	m.predicates = append(m.predicates, ps...)
@@ -8502,7 +8951,7 @@ func (m *EntityTypeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *EntityTypeMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 15)
 	if m.created_at != nil {
 		fields = append(fields, entitytype.FieldCreatedAt)
 	}
@@ -8515,8 +8964,32 @@ func (m *EntityTypeMutation) Fields() []string {
 	if m.description != nil {
 		fields = append(fields, entitytype.FieldDescription)
 	}
-	if m.is_location != nil {
-		fields = append(fields, entitytype.FieldIsLocation)
+	if m.can_contain != nil {
+		fields = append(fields, entitytype.FieldCanContain)
+	}
+	if m.needs_parent != nil {
+		fields = append(fields, entitytype.FieldNeedsParent)
+	}
+	if m.has_quantity != nil {
+		fields = append(fields, entitytype.FieldHasQuantity)
+	}
+	if m.has_identification != nil {
+		fields = append(fields, entitytype.FieldHasIdentification)
+	}
+	if m.has_purchase != nil {
+		fields = append(fields, entitytype.FieldHasPurchase)
+	}
+	if m.has_warranty != nil {
+		fields = append(fields, entitytype.FieldHasWarranty)
+	}
+	if m.has_sold != nil {
+		fields = append(fields, entitytype.FieldHasSold)
+	}
+	if m.has_maintenance != nil {
+		fields = append(fields, entitytype.FieldHasMaintenance)
+	}
+	if m.menu_position != nil {
+		fields = append(fields, entitytype.FieldMenuPosition)
 	}
 	if m.icon != nil {
 		fields = append(fields, entitytype.FieldIcon)
@@ -8540,8 +9013,24 @@ func (m *EntityTypeMutation) Field(name string) (ent.Value, bool) {
 		return m.Name()
 	case entitytype.FieldDescription:
 		return m.Description()
-	case entitytype.FieldIsLocation:
-		return m.IsLocation()
+	case entitytype.FieldCanContain:
+		return m.CanContain()
+	case entitytype.FieldNeedsParent:
+		return m.NeedsParent()
+	case entitytype.FieldHasQuantity:
+		return m.HasQuantity()
+	case entitytype.FieldHasIdentification:
+		return m.HasIdentification()
+	case entitytype.FieldHasPurchase:
+		return m.HasPurchase()
+	case entitytype.FieldHasWarranty:
+		return m.HasWarranty()
+	case entitytype.FieldHasSold:
+		return m.HasSold()
+	case entitytype.FieldHasMaintenance:
+		return m.HasMaintenance()
+	case entitytype.FieldMenuPosition:
+		return m.MenuPosition()
 	case entitytype.FieldIcon:
 		return m.Icon()
 	case entitytype.FieldColor:
@@ -8563,8 +9052,24 @@ func (m *EntityTypeMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldName(ctx)
 	case entitytype.FieldDescription:
 		return m.OldDescription(ctx)
-	case entitytype.FieldIsLocation:
-		return m.OldIsLocation(ctx)
+	case entitytype.FieldCanContain:
+		return m.OldCanContain(ctx)
+	case entitytype.FieldNeedsParent:
+		return m.OldNeedsParent(ctx)
+	case entitytype.FieldHasQuantity:
+		return m.OldHasQuantity(ctx)
+	case entitytype.FieldHasIdentification:
+		return m.OldHasIdentification(ctx)
+	case entitytype.FieldHasPurchase:
+		return m.OldHasPurchase(ctx)
+	case entitytype.FieldHasWarranty:
+		return m.OldHasWarranty(ctx)
+	case entitytype.FieldHasSold:
+		return m.OldHasSold(ctx)
+	case entitytype.FieldHasMaintenance:
+		return m.OldHasMaintenance(ctx)
+	case entitytype.FieldMenuPosition:
+		return m.OldMenuPosition(ctx)
 	case entitytype.FieldIcon:
 		return m.OldIcon(ctx)
 	case entitytype.FieldColor:
@@ -8606,12 +9111,68 @@ func (m *EntityTypeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetDescription(v)
 		return nil
-	case entitytype.FieldIsLocation:
+	case entitytype.FieldCanContain:
 		v, ok := value.(bool)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetIsLocation(v)
+		m.SetCanContain(v)
+		return nil
+	case entitytype.FieldNeedsParent:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNeedsParent(v)
+		return nil
+	case entitytype.FieldHasQuantity:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasQuantity(v)
+		return nil
+	case entitytype.FieldHasIdentification:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasIdentification(v)
+		return nil
+	case entitytype.FieldHasPurchase:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasPurchase(v)
+		return nil
+	case entitytype.FieldHasWarranty:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasWarranty(v)
+		return nil
+	case entitytype.FieldHasSold:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasSold(v)
+		return nil
+	case entitytype.FieldHasMaintenance:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHasMaintenance(v)
+		return nil
+	case entitytype.FieldMenuPosition:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMenuPosition(v)
 		return nil
 	case entitytype.FieldIcon:
 		v, ok := value.(string)
@@ -8634,13 +9195,21 @@ func (m *EntityTypeMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *EntityTypeMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addmenu_position != nil {
+		fields = append(fields, entitytype.FieldMenuPosition)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *EntityTypeMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case entitytype.FieldMenuPosition:
+		return m.AddedMenuPosition()
+	}
 	return nil, false
 }
 
@@ -8649,6 +9218,13 @@ func (m *EntityTypeMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *EntityTypeMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case entitytype.FieldMenuPosition:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMenuPosition(v)
+		return nil
 	}
 	return fmt.Errorf("unknown EntityType numeric field %s", name)
 }
@@ -8659,6 +9235,9 @@ func (m *EntityTypeMutation) ClearedFields() []string {
 	var fields []string
 	if m.FieldCleared(entitytype.FieldDescription) {
 		fields = append(fields, entitytype.FieldDescription)
+	}
+	if m.FieldCleared(entitytype.FieldMenuPosition) {
+		fields = append(fields, entitytype.FieldMenuPosition)
 	}
 	if m.FieldCleared(entitytype.FieldIcon) {
 		fields = append(fields, entitytype.FieldIcon)
@@ -8682,6 +9261,9 @@ func (m *EntityTypeMutation) ClearField(name string) error {
 	switch name {
 	case entitytype.FieldDescription:
 		m.ClearDescription()
+		return nil
+	case entitytype.FieldMenuPosition:
+		m.ClearMenuPosition()
 		return nil
 	case entitytype.FieldIcon:
 		m.ClearIcon()
@@ -8709,8 +9291,32 @@ func (m *EntityTypeMutation) ResetField(name string) error {
 	case entitytype.FieldDescription:
 		m.ResetDescription()
 		return nil
-	case entitytype.FieldIsLocation:
-		m.ResetIsLocation()
+	case entitytype.FieldCanContain:
+		m.ResetCanContain()
+		return nil
+	case entitytype.FieldNeedsParent:
+		m.ResetNeedsParent()
+		return nil
+	case entitytype.FieldHasQuantity:
+		m.ResetHasQuantity()
+		return nil
+	case entitytype.FieldHasIdentification:
+		m.ResetHasIdentification()
+		return nil
+	case entitytype.FieldHasPurchase:
+		m.ResetHasPurchase()
+		return nil
+	case entitytype.FieldHasWarranty:
+		m.ResetHasWarranty()
+		return nil
+	case entitytype.FieldHasSold:
+		m.ResetHasSold()
+		return nil
+	case entitytype.FieldHasMaintenance:
+		m.ResetHasMaintenance()
+		return nil
+	case entitytype.FieldMenuPosition:
+		m.ResetMenuPosition()
 		return nil
 	case entitytype.FieldIcon:
 		m.ResetIcon()
@@ -8724,7 +9330,7 @@ func (m *EntityTypeMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *EntityTypeMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.group != nil {
 		edges = append(edges, entitytype.EdgeGroup)
 	}
@@ -8733,6 +9339,9 @@ func (m *EntityTypeMutation) AddedEdges() []string {
 	}
 	if m.default_template != nil {
 		edges = append(edges, entitytype.EdgeDefaultTemplate)
+	}
+	if m.fields != nil {
+		edges = append(edges, entitytype.EdgeFields)
 	}
 	return edges
 }
@@ -8755,15 +9364,24 @@ func (m *EntityTypeMutation) AddedIDs(name string) []ent.Value {
 		if id := m.default_template; id != nil {
 			return []ent.Value{*id}
 		}
+	case entitytype.EdgeFields:
+		ids := make([]ent.Value, 0, len(m.fields))
+		for id := range m.fields {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *EntityTypeMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.removedentities != nil {
 		edges = append(edges, entitytype.EdgeEntities)
+	}
+	if m.removedfields != nil {
+		edges = append(edges, entitytype.EdgeFields)
 	}
 	return edges
 }
@@ -8778,13 +9396,19 @@ func (m *EntityTypeMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case entitytype.EdgeFields:
+		ids := make([]ent.Value, 0, len(m.removedfields))
+		for id := range m.removedfields {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *EntityTypeMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedgroup {
 		edges = append(edges, entitytype.EdgeGroup)
 	}
@@ -8793,6 +9417,9 @@ func (m *EntityTypeMutation) ClearedEdges() []string {
 	}
 	if m.cleareddefault_template {
 		edges = append(edges, entitytype.EdgeDefaultTemplate)
+	}
+	if m.clearedfields {
+		edges = append(edges, entitytype.EdgeFields)
 	}
 	return edges
 }
@@ -8807,6 +9434,8 @@ func (m *EntityTypeMutation) EdgeCleared(name string) bool {
 		return m.clearedentities
 	case entitytype.EdgeDefaultTemplate:
 		return m.cleareddefault_template
+	case entitytype.EdgeFields:
+		return m.clearedfields
 	}
 	return false
 }
@@ -8838,8 +9467,950 @@ func (m *EntityTypeMutation) ResetEdge(name string) error {
 	case entitytype.EdgeDefaultTemplate:
 		m.ResetDefaultTemplate()
 		return nil
+	case entitytype.EdgeFields:
+		m.ResetFields()
+		return nil
 	}
 	return fmt.Errorf("unknown EntityType edge %s", name)
+}
+
+// EntityTypeFieldMutation represents an operation that mutates the EntityTypeField nodes in the graph.
+type EntityTypeFieldMutation struct {
+	config
+	op                   Op
+	typ                  string
+	id                   *uuid.UUID
+	created_at           *time.Time
+	updated_at           *time.Time
+	name                 *string
+	description          *string
+	_type                *entitytypefield.Type
+	position             *int
+	addposition          *int
+	required             *bool
+	default_value        *string
+	clearedFields        map[string]struct{}
+	entity_type          *uuid.UUID
+	clearedentity_type   bool
+	entity_fields        map[uuid.UUID]struct{}
+	removedentity_fields map[uuid.UUID]struct{}
+	clearedentity_fields bool
+	done                 bool
+	oldValue             func(context.Context) (*EntityTypeField, error)
+	predicates           []predicate.EntityTypeField
+}
+
+var _ ent.Mutation = (*EntityTypeFieldMutation)(nil)
+
+// entitytypefieldOption allows management of the mutation configuration using functional options.
+type entitytypefieldOption func(*EntityTypeFieldMutation)
+
+// newEntityTypeFieldMutation creates new mutation for the EntityTypeField entity.
+func newEntityTypeFieldMutation(c config, op Op, opts ...entitytypefieldOption) *EntityTypeFieldMutation {
+	m := &EntityTypeFieldMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeEntityTypeField,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withEntityTypeFieldID sets the ID field of the mutation.
+func withEntityTypeFieldID(id uuid.UUID) entitytypefieldOption {
+	return func(m *EntityTypeFieldMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *EntityTypeField
+		)
+		m.oldValue = func(ctx context.Context) (*EntityTypeField, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().EntityTypeField.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withEntityTypeField sets the old EntityTypeField of the mutation.
+func withEntityTypeField(node *EntityTypeField) entitytypefieldOption {
+	return func(m *EntityTypeFieldMutation) {
+		m.oldValue = func(context.Context) (*EntityTypeField, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m EntityTypeFieldMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m EntityTypeFieldMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of EntityTypeField entities.
+func (m *EntityTypeFieldMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *EntityTypeFieldMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *EntityTypeFieldMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().EntityTypeField.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *EntityTypeFieldMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *EntityTypeFieldMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *EntityTypeFieldMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *EntityTypeFieldMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *EntityTypeFieldMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *EntityTypeFieldMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetName sets the "name" field.
+func (m *EntityTypeFieldMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *EntityTypeFieldMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *EntityTypeFieldMutation) ResetName() {
+	m.name = nil
+}
+
+// SetDescription sets the "description" field.
+func (m *EntityTypeFieldMutation) SetDescription(s string) {
+	m.description = &s
+}
+
+// Description returns the value of the "description" field in the mutation.
+func (m *EntityTypeFieldMutation) Description() (r string, exists bool) {
+	v := m.description
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDescription returns the old "description" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldDescription(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDescription is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDescription requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDescription: %w", err)
+	}
+	return oldValue.Description, nil
+}
+
+// ClearDescription clears the value of the "description" field.
+func (m *EntityTypeFieldMutation) ClearDescription() {
+	m.description = nil
+	m.clearedFields[entitytypefield.FieldDescription] = struct{}{}
+}
+
+// DescriptionCleared returns if the "description" field was cleared in this mutation.
+func (m *EntityTypeFieldMutation) DescriptionCleared() bool {
+	_, ok := m.clearedFields[entitytypefield.FieldDescription]
+	return ok
+}
+
+// ResetDescription resets all changes to the "description" field.
+func (m *EntityTypeFieldMutation) ResetDescription() {
+	m.description = nil
+	delete(m.clearedFields, entitytypefield.FieldDescription)
+}
+
+// SetType sets the "type" field.
+func (m *EntityTypeFieldMutation) SetType(e entitytypefield.Type) {
+	m._type = &e
+}
+
+// GetType returns the value of the "type" field in the mutation.
+func (m *EntityTypeFieldMutation) GetType() (r entitytypefield.Type, exists bool) {
+	v := m._type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldType returns the old "type" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldType(ctx context.Context) (v entitytypefield.Type, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldType: %w", err)
+	}
+	return oldValue.Type, nil
+}
+
+// ResetType resets all changes to the "type" field.
+func (m *EntityTypeFieldMutation) ResetType() {
+	m._type = nil
+}
+
+// SetPosition sets the "position" field.
+func (m *EntityTypeFieldMutation) SetPosition(i int) {
+	m.position = &i
+	m.addposition = nil
+}
+
+// Position returns the value of the "position" field in the mutation.
+func (m *EntityTypeFieldMutation) Position() (r int, exists bool) {
+	v := m.position
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPosition returns the old "position" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldPosition(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPosition is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPosition requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPosition: %w", err)
+	}
+	return oldValue.Position, nil
+}
+
+// AddPosition adds i to the "position" field.
+func (m *EntityTypeFieldMutation) AddPosition(i int) {
+	if m.addposition != nil {
+		*m.addposition += i
+	} else {
+		m.addposition = &i
+	}
+}
+
+// AddedPosition returns the value that was added to the "position" field in this mutation.
+func (m *EntityTypeFieldMutation) AddedPosition() (r int, exists bool) {
+	v := m.addposition
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetPosition resets all changes to the "position" field.
+func (m *EntityTypeFieldMutation) ResetPosition() {
+	m.position = nil
+	m.addposition = nil
+}
+
+// SetRequired sets the "required" field.
+func (m *EntityTypeFieldMutation) SetRequired(b bool) {
+	m.required = &b
+}
+
+// Required returns the value of the "required" field in the mutation.
+func (m *EntityTypeFieldMutation) Required() (r bool, exists bool) {
+	v := m.required
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRequired returns the old "required" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldRequired(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRequired is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRequired requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRequired: %w", err)
+	}
+	return oldValue.Required, nil
+}
+
+// ResetRequired resets all changes to the "required" field.
+func (m *EntityTypeFieldMutation) ResetRequired() {
+	m.required = nil
+}
+
+// SetDefaultValue sets the "default_value" field.
+func (m *EntityTypeFieldMutation) SetDefaultValue(s string) {
+	m.default_value = &s
+}
+
+// DefaultValue returns the value of the "default_value" field in the mutation.
+func (m *EntityTypeFieldMutation) DefaultValue() (r string, exists bool) {
+	v := m.default_value
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultValue returns the old "default_value" field's value of the EntityTypeField entity.
+// If the EntityTypeField object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *EntityTypeFieldMutation) OldDefaultValue(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultValue is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultValue requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultValue: %w", err)
+	}
+	return oldValue.DefaultValue, nil
+}
+
+// ClearDefaultValue clears the value of the "default_value" field.
+func (m *EntityTypeFieldMutation) ClearDefaultValue() {
+	m.default_value = nil
+	m.clearedFields[entitytypefield.FieldDefaultValue] = struct{}{}
+}
+
+// DefaultValueCleared returns if the "default_value" field was cleared in this mutation.
+func (m *EntityTypeFieldMutation) DefaultValueCleared() bool {
+	_, ok := m.clearedFields[entitytypefield.FieldDefaultValue]
+	return ok
+}
+
+// ResetDefaultValue resets all changes to the "default_value" field.
+func (m *EntityTypeFieldMutation) ResetDefaultValue() {
+	m.default_value = nil
+	delete(m.clearedFields, entitytypefield.FieldDefaultValue)
+}
+
+// SetEntityTypeID sets the "entity_type" edge to the EntityType entity by id.
+func (m *EntityTypeFieldMutation) SetEntityTypeID(id uuid.UUID) {
+	m.entity_type = &id
+}
+
+// ClearEntityType clears the "entity_type" edge to the EntityType entity.
+func (m *EntityTypeFieldMutation) ClearEntityType() {
+	m.clearedentity_type = true
+}
+
+// EntityTypeCleared reports if the "entity_type" edge to the EntityType entity was cleared.
+func (m *EntityTypeFieldMutation) EntityTypeCleared() bool {
+	return m.clearedentity_type
+}
+
+// EntityTypeID returns the "entity_type" edge ID in the mutation.
+func (m *EntityTypeFieldMutation) EntityTypeID() (id uuid.UUID, exists bool) {
+	if m.entity_type != nil {
+		return *m.entity_type, true
+	}
+	return
+}
+
+// EntityTypeIDs returns the "entity_type" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EntityTypeID instead. It exists only for internal usage by the builders.
+func (m *EntityTypeFieldMutation) EntityTypeIDs() (ids []uuid.UUID) {
+	if id := m.entity_type; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEntityType resets all changes to the "entity_type" edge.
+func (m *EntityTypeFieldMutation) ResetEntityType() {
+	m.entity_type = nil
+	m.clearedentity_type = false
+}
+
+// AddEntityFieldIDs adds the "entity_fields" edge to the EntityField entity by ids.
+func (m *EntityTypeFieldMutation) AddEntityFieldIDs(ids ...uuid.UUID) {
+	if m.entity_fields == nil {
+		m.entity_fields = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.entity_fields[ids[i]] = struct{}{}
+	}
+}
+
+// ClearEntityFields clears the "entity_fields" edge to the EntityField entity.
+func (m *EntityTypeFieldMutation) ClearEntityFields() {
+	m.clearedentity_fields = true
+}
+
+// EntityFieldsCleared reports if the "entity_fields" edge to the EntityField entity was cleared.
+func (m *EntityTypeFieldMutation) EntityFieldsCleared() bool {
+	return m.clearedentity_fields
+}
+
+// RemoveEntityFieldIDs removes the "entity_fields" edge to the EntityField entity by IDs.
+func (m *EntityTypeFieldMutation) RemoveEntityFieldIDs(ids ...uuid.UUID) {
+	if m.removedentity_fields == nil {
+		m.removedentity_fields = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.entity_fields, ids[i])
+		m.removedentity_fields[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedEntityFields returns the removed IDs of the "entity_fields" edge to the EntityField entity.
+func (m *EntityTypeFieldMutation) RemovedEntityFieldsIDs() (ids []uuid.UUID) {
+	for id := range m.removedentity_fields {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// EntityFieldsIDs returns the "entity_fields" edge IDs in the mutation.
+func (m *EntityTypeFieldMutation) EntityFieldsIDs() (ids []uuid.UUID) {
+	for id := range m.entity_fields {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetEntityFields resets all changes to the "entity_fields" edge.
+func (m *EntityTypeFieldMutation) ResetEntityFields() {
+	m.entity_fields = nil
+	m.clearedentity_fields = false
+	m.removedentity_fields = nil
+}
+
+// Where appends a list predicates to the EntityTypeFieldMutation builder.
+func (m *EntityTypeFieldMutation) Where(ps ...predicate.EntityTypeField) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the EntityTypeFieldMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *EntityTypeFieldMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.EntityTypeField, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *EntityTypeFieldMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *EntityTypeFieldMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (EntityTypeField).
+func (m *EntityTypeFieldMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *EntityTypeFieldMutation) Fields() []string {
+	fields := make([]string, 0, 8)
+	if m.created_at != nil {
+		fields = append(fields, entitytypefield.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, entitytypefield.FieldUpdatedAt)
+	}
+	if m.name != nil {
+		fields = append(fields, entitytypefield.FieldName)
+	}
+	if m.description != nil {
+		fields = append(fields, entitytypefield.FieldDescription)
+	}
+	if m._type != nil {
+		fields = append(fields, entitytypefield.FieldType)
+	}
+	if m.position != nil {
+		fields = append(fields, entitytypefield.FieldPosition)
+	}
+	if m.required != nil {
+		fields = append(fields, entitytypefield.FieldRequired)
+	}
+	if m.default_value != nil {
+		fields = append(fields, entitytypefield.FieldDefaultValue)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *EntityTypeFieldMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case entitytypefield.FieldCreatedAt:
+		return m.CreatedAt()
+	case entitytypefield.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case entitytypefield.FieldName:
+		return m.Name()
+	case entitytypefield.FieldDescription:
+		return m.Description()
+	case entitytypefield.FieldType:
+		return m.GetType()
+	case entitytypefield.FieldPosition:
+		return m.Position()
+	case entitytypefield.FieldRequired:
+		return m.Required()
+	case entitytypefield.FieldDefaultValue:
+		return m.DefaultValue()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *EntityTypeFieldMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case entitytypefield.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case entitytypefield.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case entitytypefield.FieldName:
+		return m.OldName(ctx)
+	case entitytypefield.FieldDescription:
+		return m.OldDescription(ctx)
+	case entitytypefield.FieldType:
+		return m.OldType(ctx)
+	case entitytypefield.FieldPosition:
+		return m.OldPosition(ctx)
+	case entitytypefield.FieldRequired:
+		return m.OldRequired(ctx)
+	case entitytypefield.FieldDefaultValue:
+		return m.OldDefaultValue(ctx)
+	}
+	return nil, fmt.Errorf("unknown EntityTypeField field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityTypeFieldMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case entitytypefield.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case entitytypefield.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case entitytypefield.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case entitytypefield.FieldDescription:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDescription(v)
+		return nil
+	case entitytypefield.FieldType:
+		v, ok := value.(entitytypefield.Type)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetType(v)
+		return nil
+	case entitytypefield.FieldPosition:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPosition(v)
+		return nil
+	case entitytypefield.FieldRequired:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRequired(v)
+		return nil
+	case entitytypefield.FieldDefaultValue:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultValue(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *EntityTypeFieldMutation) AddedFields() []string {
+	var fields []string
+	if m.addposition != nil {
+		fields = append(fields, entitytypefield.FieldPosition)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *EntityTypeFieldMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case entitytypefield.FieldPosition:
+		return m.AddedPosition()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *EntityTypeFieldMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case entitytypefield.FieldPosition:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPosition(v)
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *EntityTypeFieldMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(entitytypefield.FieldDescription) {
+		fields = append(fields, entitytypefield.FieldDescription)
+	}
+	if m.FieldCleared(entitytypefield.FieldDefaultValue) {
+		fields = append(fields, entitytypefield.FieldDefaultValue)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *EntityTypeFieldMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *EntityTypeFieldMutation) ClearField(name string) error {
+	switch name {
+	case entitytypefield.FieldDescription:
+		m.ClearDescription()
+		return nil
+	case entitytypefield.FieldDefaultValue:
+		m.ClearDefaultValue()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *EntityTypeFieldMutation) ResetField(name string) error {
+	switch name {
+	case entitytypefield.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case entitytypefield.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case entitytypefield.FieldName:
+		m.ResetName()
+		return nil
+	case entitytypefield.FieldDescription:
+		m.ResetDescription()
+		return nil
+	case entitytypefield.FieldType:
+		m.ResetType()
+		return nil
+	case entitytypefield.FieldPosition:
+		m.ResetPosition()
+		return nil
+	case entitytypefield.FieldRequired:
+		m.ResetRequired()
+		return nil
+	case entitytypefield.FieldDefaultValue:
+		m.ResetDefaultValue()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *EntityTypeFieldMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.entity_type != nil {
+		edges = append(edges, entitytypefield.EdgeEntityType)
+	}
+	if m.entity_fields != nil {
+		edges = append(edges, entitytypefield.EdgeEntityFields)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *EntityTypeFieldMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case entitytypefield.EdgeEntityType:
+		if id := m.entity_type; id != nil {
+			return []ent.Value{*id}
+		}
+	case entitytypefield.EdgeEntityFields:
+		ids := make([]ent.Value, 0, len(m.entity_fields))
+		for id := range m.entity_fields {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *EntityTypeFieldMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.removedentity_fields != nil {
+		edges = append(edges, entitytypefield.EdgeEntityFields)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *EntityTypeFieldMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case entitytypefield.EdgeEntityFields:
+		ids := make([]ent.Value, 0, len(m.removedentity_fields))
+		for id := range m.removedentity_fields {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *EntityTypeFieldMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedentity_type {
+		edges = append(edges, entitytypefield.EdgeEntityType)
+	}
+	if m.clearedentity_fields {
+		edges = append(edges, entitytypefield.EdgeEntityFields)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *EntityTypeFieldMutation) EdgeCleared(name string) bool {
+	switch name {
+	case entitytypefield.EdgeEntityType:
+		return m.clearedentity_type
+	case entitytypefield.EdgeEntityFields:
+		return m.clearedentity_fields
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *EntityTypeFieldMutation) ClearEdge(name string) error {
+	switch name {
+	case entitytypefield.EdgeEntityType:
+		m.ClearEntityType()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *EntityTypeFieldMutation) ResetEdge(name string) error {
+	switch name {
+	case entitytypefield.EdgeEntityType:
+		m.ResetEntityType()
+		return nil
+	case entitytypefield.EdgeEntityFields:
+		m.ResetEntityFields()
+		return nil
+	}
+	return fmt.Errorf("unknown EntityTypeField edge %s", name)
 }
 
 // ExportMutation represents an operation that mutates the Export nodes in the graph.

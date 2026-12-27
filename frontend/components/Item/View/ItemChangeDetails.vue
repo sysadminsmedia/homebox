@@ -4,7 +4,7 @@
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
   import type { EntityPatch, EntitySummary, TagOut } from "~/lib/api/types/data-contracts";
-  import LocationSelector from "~/components/Location/Selector.vue";
+  import ParentSelector from "~/components/Entity/ParentSelector.vue";
   import MdiLoading from "~icons/mdi/loading";
   import { toast } from "~/components/ui/sonner";
   import { useI18n } from "vue-i18n";
@@ -27,7 +27,7 @@
     removeTags: false,
   });
 
-  const newLocation = ref<EntitySummary | null>(null);
+  const newLocation = ref<FlatTreeItem | null>(null);
   const addTags = ref<string[]>([]);
   const removeTags = ref<string[]>([]);
 
@@ -57,9 +57,6 @@
       enabled.changeLocation = params.changeLocation ?? false;
       enabled.addTags = params.addTags ?? false;
       enabled.removeTags = params.removeTags ?? false;
-
-      // No preselected location: EntitySummary carries only the direct parent,
-      // which may itself be an item, not the resolved location.
 
       if (params.addTags && params.items.length > 0) {
         const intersection = intersectTagIds(params.items);
@@ -137,7 +134,7 @@
       <DialogHeader>
         <DialogTitle>{{ $t("components.item.view.change_details.title") }}</DialogTitle>
       </DialogHeader>
-      <LocationSelector v-if="enabled.changeLocation" v-model="newLocation" />
+      <ParentSelector v-if="enabled.changeLocation" v-model="newLocation" />
       <TagSelector
         v-if="enabled.addTags"
         v-model="addTags"

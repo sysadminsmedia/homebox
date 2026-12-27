@@ -4,7 +4,7 @@
   import { Input } from "~/components/ui/input";
   import type { EntitySummary, EntityTypeSummary, TagSummary } from "~~/lib/api/types/data-contracts";
   import { useTagStore } from "~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
+  import { useContainers, type FlatTreeItem } from "~~/composables/use-containers";
   import MdiLoading from "~icons/mdi/loading";
   import MdiMagnify from "~icons/mdi/magnify";
   import MdiDelete from "~icons/mdi/delete";
@@ -103,13 +103,14 @@
   onMounted(async () => {
     loading.value = true;
     searchLocked.value = true;
-    await Promise.all([
-      locationsStore.ensureLocationsFetched(),
+    // search works without these, only their filters need them
+    await Promise.allSettled([
+      treeStore.ensureFetched(),
       tagStore.ensureAllTagsFetched(),
       entityTypeStore.ensureFetched(),
     ]);
     if (qLoc) {
-      selectedLocations.value = locations.value.filter(l => qLoc.value.includes(l.id));
+      selectedLocations.value = containers.value.filter(l => qLoc.value.includes(l.id));
     }
 
     if (qTag) {
@@ -147,11 +148,8 @@
     });
   });
 
-  const locationsStore = useLocationStore();
-
-  const locationFlatTree = useFlatLocations();
-
-  const locations = computed(() => locationsStore.allLocations);
+  const treeStore = useEntityTreeStore();
+  const containers = useContainers();
 
   const tagStore = useTagStore();
   const tags = computed(() => tagStore.tags);
@@ -159,20 +157,13 @@
   const entityTypeStore = useEntityTypeStore();
   const entityTypes = computed(() => entityTypeStore.allTypes);
 
-  const selectedLocations = ref<EntitySummary[]>([]);
+  const selectedLocations = ref<FlatTreeItem[]>([]);
   const selectedTags = ref<TagSummary[]>([]);
   const selectedEntityTypes = ref<EntityTypeSummary[]>([]);
 
   const locIDs = computed(() => selectedLocations.value.map(l => l.id));
   const tagIDs = computed(() => selectedTags.value.map(l => l.id));
   const entityTypeIDs = computed(() => selectedEntityTypes.value.map(t => t.id));
-  const effectiveEntityTypeIDs = computed(() => {
-    if (entityTypeIDs.value.length > 0) {
-      return entityTypeIDs.value;
-    }
-
-    return entityTypes.value.map(t => t.id);
-  });
 
   function parseAssetIDString(d: string) {
     d = d.replace(/"/g, "").replace(/-/g, "");
@@ -348,7 +339,8 @@
     const { data, error } = await api.items.getAll({
       q: query.value || "",
       parentIds: locIDs.value,
-      entityTypeIds: effectiveEntityTypeIDs.value,
+      entityTypeIds: entityTypeIDs.value,
+      allTypes: entityTypeIDs.value.length === 0,
       tags: tagIDs.value,
       negateTags: negateTags.value,
       matchAllTags: matchAllTags.value,
@@ -471,7 +463,7 @@
 <template>
   <BaseContainer>
     <h1 class="sr-only">{{ $t("menu.search") }}</h1>
-    <div v-if="locations && tags">
+    <div v-if="tags">
       <div class="flex flex-wrap items-end gap-4 md:flex-nowrap">
         <div class="w-full">
           <Input v-model:model-value="query" :placeholder="$t('global.search')" class="h-12" />
@@ -487,7 +479,7 @@
       </div>
 
       <div class="flex w-full flex-wrap gap-2 py-2 md:flex-nowrap">
-        <SearchFilter v-model="selectedLocations" :label="$t('global.locations')" :options="locationFlatTree" />
+        <SearchFilter v-model="selectedLocations" :label="$t('items.inside')" :options="containers" />
         <SearchFilter v-model="selectedTags" :label="$t('global.tags')" :options="tags" />
         <SearchFilter v-model="selectedEntityTypes" :label="$t('global.entity_types')" :options="entityTypes" />
         <Popover>
@@ -673,7 +665,7 @@
       <ItemViewSelectable
         :title="$t('global.results')"
         :items="items"
-        :location-flat-tree="locationFlatTree"
+        :location-flat-tree="containers"
         :pagination="pagination"
         disable-sort
         @refresh="async () => search()"

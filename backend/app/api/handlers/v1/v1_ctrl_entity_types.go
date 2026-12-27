@@ -65,6 +65,29 @@ func (ctrl *V1Controller) HandleEntityTypeUpdate() errchain.HandlerFunc {
 	return adapters.ActionID("id", fn, http.StatusOK)
 }
 
+type EntityTypeMenu struct {
+	IDs []uuid.UUID `json:"ids"`
+}
+
+// HandleEntityTypeMenuUpdate godoc
+//
+//	@Summary		Set the Create menu
+//	@Description	Puts these entity types in the collection's Create menu, in this order. Types left out are not in the menu.
+//	@Tags			Entity Types
+//	@Produce		json
+//	@Param			payload	body	EntityTypeMenu	true	"Entity type IDs"
+//	@Success		200		{array}	repo.EntityTypeSummary
+//	@Router			/v1/entity-types/menu [PUT]
+//	@Security		Bearer
+func (ctrl *V1Controller) HandleEntityTypeMenuUpdate() errchain.HandlerFunc {
+	fn := func(r *http.Request, body EntityTypeMenu) ([]repo.EntityTypeSummary, error) {
+		auth := services.NewContext(r.Context())
+		return ctrl.repo.EntityTypes.SetMenu(r.Context(), auth.GID, body.IDs)
+	}
+
+	return adapters.Action(fn, http.StatusOK)
+}
+
 // HandleEntityTypeDelete godoc
 //
 //	@Summary	Delete Entity Type

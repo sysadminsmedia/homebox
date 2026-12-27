@@ -17,7 +17,7 @@
   import BaseContainer from "@/components/Base/Container.vue";
   import DateTime from "~/components/global/DateTime.vue";
   import Markdown from "~/components/global/Markdown.vue";
-  import LocationSelector from "~/components/Location/Selector.vue";
+  import ParentSelector from "~/components/Entity/ParentSelector.vue";
   import TagSelector from "~/components/Tag/Selector.vue";
   import { useTagStore } from "~/stores/tags";
   import type { EntityOut } from "~~/lib/api/types/data-contracts";
@@ -190,7 +190,7 @@
             :label="$t('components.template.form.manufacturer')"
             :max-length="255"
           />
-          <LocationSelector
+          <ParentSelector
             v-model="updateData.defaultLocation"
             :label="$t('components.template.form.default_location')"
           />

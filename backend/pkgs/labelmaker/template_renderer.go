@@ -1401,8 +1401,8 @@ func (r *TemplateRenderer) RenderPreview(template *TemplateData) ([]byte, error)
 		ItemCount:   1,
 		Quantity:    1,
 		Notes:       "Sample notes for preview",
-		ItemURL:     "https://example.com/item/sample",
-		LocationURL: "https://example.com/location/sample",
+		ItemURL:     "https://example.com/entity/sample",
+		LocationURL: "https://example.com/entity/sample",
 		AssetURL:    "https://example.com/a/000-001",
 	}
 

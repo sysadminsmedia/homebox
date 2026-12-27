@@ -30,6 +30,9 @@ type EntityTemplate func(*sql.Selector)
 // EntityType is the predicate function for entitytype builders.
 type EntityType func(*sql.Selector)
 
+// EntityTypeField is the predicate function for entitytypefield builders.
+type EntityTypeField func(*sql.Selector)
+
 // Export is the predicate function for export builders.
 type Export func(*sql.Selector)
 

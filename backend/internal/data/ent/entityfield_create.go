@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 )
 
 // EntityFieldCreate is the builder for creating a EntityField entity.
@@ -91,13 +92,13 @@ func (_c *EntityFieldCreate) SetNillableTextValue(v *string) *EntityFieldCreate 
 }
 
 // SetNumberValue sets the "number_value" field.
-func (_c *EntityFieldCreate) SetNumberValue(v int) *EntityFieldCreate {
+func (_c *EntityFieldCreate) SetNumberValue(v float64) *EntityFieldCreate {
 	_c.mutation.SetNumberValue(v)
 	return _c
 }
 
 // SetNillableNumberValue sets the "number_value" field if the given value is not nil.
-func (_c *EntityFieldCreate) SetNillableNumberValue(v *int) *EntityFieldCreate {
+func (_c *EntityFieldCreate) SetNillableNumberValue(v *float64) *EntityFieldCreate {
 	if v != nil {
 		_c.SetNumberValue(*v)
 	}
@@ -163,6 +164,25 @@ func (_c *EntityFieldCreate) SetNillableEntityID(id *uuid.UUID) *EntityFieldCrea
 // SetEntity sets the "entity" edge to the Entity entity.
 func (_c *EntityFieldCreate) SetEntity(v *Entity) *EntityFieldCreate {
 	return _c.SetEntityID(v.ID)
+}
+
+// SetDefinitionID sets the "definition" edge to the EntityTypeField entity by ID.
+func (_c *EntityFieldCreate) SetDefinitionID(id uuid.UUID) *EntityFieldCreate {
+	_c.mutation.SetDefinitionID(id)
+	return _c
+}
+
+// SetNillableDefinitionID sets the "definition" edge to the EntityTypeField entity by ID if the given value is not nil.
+func (_c *EntityFieldCreate) SetNillableDefinitionID(id *uuid.UUID) *EntityFieldCreate {
+	if id != nil {
+		_c = _c.SetDefinitionID(*id)
+	}
+	return _c
+}
+
+// SetDefinition sets the "definition" edge to the EntityTypeField entity.
+func (_c *EntityFieldCreate) SetDefinition(v *EntityTypeField) *EntityFieldCreate {
+	return _c.SetDefinitionID(v.ID)
 }
 
 // Mutation returns the EntityFieldMutation object of the builder.
@@ -322,7 +342,7 @@ func (_c *EntityFieldCreate) createSpec() (*EntityField, *sqlgraph.CreateSpec) {
 		_node.TextValue = value
 	}
 	if value, ok := _c.mutation.NumberValue(); ok {
-		_spec.SetField(entityfield.FieldNumberValue, field.TypeInt, value)
+		_spec.SetField(entityfield.FieldNumberValue, field.TypeFloat64, value)
 		_node.NumberValue = value
 	}
 	if value, ok := _c.mutation.BooleanValue(); ok {
@@ -348,6 +368,23 @@ func (_c *EntityFieldCreate) createSpec() (*EntityField, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.entity_fields = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.DefinitionIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entityfield.DefinitionTable,
+			Columns: []string{entityfield.DefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.entity_type_field_entity_fields = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

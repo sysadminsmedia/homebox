@@ -28,8 +28,24 @@ type EntityType struct {
 	Name string `json:"name,omitempty"`
 	// Description holds the value of the "description" field.
 	Description string `json:"description,omitempty"`
-	// IsLocation holds the value of the "is_location" field.
-	IsLocation bool `json:"is_location,omitempty"`
+	// CanContain holds the value of the "can_contain" field.
+	CanContain bool `json:"can_contain,omitempty"`
+	// NeedsParent holds the value of the "needs_parent" field.
+	NeedsParent bool `json:"needs_parent,omitempty"`
+	// HasQuantity holds the value of the "has_quantity" field.
+	HasQuantity bool `json:"has_quantity,omitempty"`
+	// HasIdentification holds the value of the "has_identification" field.
+	HasIdentification bool `json:"has_identification,omitempty"`
+	// HasPurchase holds the value of the "has_purchase" field.
+	HasPurchase bool `json:"has_purchase,omitempty"`
+	// HasWarranty holds the value of the "has_warranty" field.
+	HasWarranty bool `json:"has_warranty,omitempty"`
+	// HasSold holds the value of the "has_sold" field.
+	HasSold bool `json:"has_sold,omitempty"`
+	// HasMaintenance holds the value of the "has_maintenance" field.
+	HasMaintenance bool `json:"has_maintenance,omitempty"`
+	// MenuPosition holds the value of the "menu_position" field.
+	MenuPosition *int `json:"menu_position,omitempty"`
 	// Icon holds the value of the "icon" field.
 	Icon string `json:"icon,omitempty"`
 	// Color holds the value of the "color" field.
@@ -50,9 +66,11 @@ type EntityTypeEdges struct {
 	Entities []*Entity `json:"entities,omitempty"`
 	// DefaultTemplate holds the value of the default_template edge.
 	DefaultTemplate *EntityTemplate `json:"default_template,omitempty"`
+	// Fields holds the value of the fields edge.
+	Fields []*EntityTypeField `json:"fields,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // GroupOrErr returns the Group value or an error if the edge
@@ -86,13 +104,24 @@ func (e EntityTypeEdges) DefaultTemplateOrErr() (*EntityTemplate, error) {
 	return nil, &NotLoadedError{edge: "default_template"}
 }
 
+// FieldsOrErr returns the Fields value or an error if the edge
+// was not loaded in eager-loading.
+func (e EntityTypeEdges) FieldsOrErr() ([]*EntityTypeField, error) {
+	if e.loadedTypes[3] {
+		return e.Fields, nil
+	}
+	return nil, &NotLoadedError{edge: "fields"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*EntityType) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case entitytype.FieldIsLocation:
+		case entitytype.FieldCanContain, entitytype.FieldNeedsParent, entitytype.FieldHasQuantity, entitytype.FieldHasIdentification, entitytype.FieldHasPurchase, entitytype.FieldHasWarranty, entitytype.FieldHasSold, entitytype.FieldHasMaintenance:
 			values[i] = new(sql.NullBool)
+		case entitytype.FieldMenuPosition:
+			values[i] = new(sql.NullInt64)
 		case entitytype.FieldName, entitytype.FieldDescription, entitytype.FieldIcon, entitytype.FieldColor:
 			values[i] = new(sql.NullString)
 		case entitytype.FieldCreatedAt, entitytype.FieldUpdatedAt:
@@ -148,11 +177,60 @@ func (_m *EntityType) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Description = value.String
 			}
-		case entitytype.FieldIsLocation:
+		case entitytype.FieldCanContain:
 			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field is_location", values[i])
+				return fmt.Errorf("unexpected type %T for field can_contain", values[i])
 			} else if value.Valid {
-				_m.IsLocation = value.Bool
+				_m.CanContain = value.Bool
+			}
+		case entitytype.FieldNeedsParent:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field needs_parent", values[i])
+			} else if value.Valid {
+				_m.NeedsParent = value.Bool
+			}
+		case entitytype.FieldHasQuantity:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_quantity", values[i])
+			} else if value.Valid {
+				_m.HasQuantity = value.Bool
+			}
+		case entitytype.FieldHasIdentification:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_identification", values[i])
+			} else if value.Valid {
+				_m.HasIdentification = value.Bool
+			}
+		case entitytype.FieldHasPurchase:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_purchase", values[i])
+			} else if value.Valid {
+				_m.HasPurchase = value.Bool
+			}
+		case entitytype.FieldHasWarranty:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_warranty", values[i])
+			} else if value.Valid {
+				_m.HasWarranty = value.Bool
+			}
+		case entitytype.FieldHasSold:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_sold", values[i])
+			} else if value.Valid {
+				_m.HasSold = value.Bool
+			}
+		case entitytype.FieldHasMaintenance:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field has_maintenance", values[i])
+			} else if value.Valid {
+				_m.HasMaintenance = value.Bool
+			}
+		case entitytype.FieldMenuPosition:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field menu_position", values[i])
+			} else if value.Valid {
+				_m.MenuPosition = new(int)
+				*_m.MenuPosition = int(value.Int64)
 			}
 		case entitytype.FieldIcon:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -208,6 +286,11 @@ func (_m *EntityType) QueryDefaultTemplate() *EntityTemplateQuery {
 	return NewEntityTypeClient(_m.config).QueryDefaultTemplate(_m)
 }
 
+// QueryFields queries the "fields" edge of the EntityType entity.
+func (_m *EntityType) QueryFields() *EntityTypeFieldQuery {
+	return NewEntityTypeClient(_m.config).QueryFields(_m)
+}
+
 // Update returns a builder for updating this EntityType.
 // Note that you need to call EntityType.Unwrap() before calling this method if this EntityType
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -243,8 +326,34 @@ func (_m *EntityType) String() string {
 	builder.WriteString("description=")
 	builder.WriteString(_m.Description)
 	builder.WriteString(", ")
-	builder.WriteString("is_location=")
-	builder.WriteString(fmt.Sprintf("%v", _m.IsLocation))
+	builder.WriteString("can_contain=")
+	builder.WriteString(fmt.Sprintf("%v", _m.CanContain))
+	builder.WriteString(", ")
+	builder.WriteString("needs_parent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.NeedsParent))
+	builder.WriteString(", ")
+	builder.WriteString("has_quantity=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasQuantity))
+	builder.WriteString(", ")
+	builder.WriteString("has_identification=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasIdentification))
+	builder.WriteString(", ")
+	builder.WriteString("has_purchase=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasPurchase))
+	builder.WriteString(", ")
+	builder.WriteString("has_warranty=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasWarranty))
+	builder.WriteString(", ")
+	builder.WriteString("has_sold=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasSold))
+	builder.WriteString(", ")
+	builder.WriteString("has_maintenance=")
+	builder.WriteString(fmt.Sprintf("%v", _m.HasMaintenance))
+	builder.WriteString(", ")
+	if v := _m.MenuPosition; v != nil {
+		builder.WriteString("menu_position=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("icon=")
 	builder.WriteString(_m.Icon)

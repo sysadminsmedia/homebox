@@ -108,13 +108,14 @@
   import { solveHomography, homographyToMatrix3d } from "@/composables/use-barcode-detector";
   import { Badge } from "@/components/ui/badge";
   import { Skeleton } from "@/components/ui/skeleton";
+  import { entityPath } from "~/lib/entities";
 
   const props = defineProps<{
     position: DOMRect;
     pose: Pose3D;
     cornerPoints: Point2D[];
     entity: EntityData | null;
-    entityType: "item" | "location" | "asset";
+    entityType: "entity" | "asset";
     loading: boolean;
     error: boolean;
   }>();
@@ -251,9 +252,9 @@
 
   function handleClick() {
     if (props.entity?.item?.id) {
-      navigateTo(`/item/${props.entity.item.id}`);
+      navigateTo(entityPath(props.entity.item.id));
     } else if (props.entity?.location?.id) {
-      navigateTo(`/location/${props.entity.location.id}`);
+      navigateTo(entityPath(props.entity.location.id));
     } else if (props.entity?.childItems && props.entity.childItems.length > 0) {
       navigateTo(`/assets/${props.entity.childItems[0]!.assetId}`);
     }

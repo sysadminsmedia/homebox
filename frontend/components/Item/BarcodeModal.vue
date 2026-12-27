@@ -209,7 +209,6 @@
       const p = products.value![selectedRow.value];
       openDialog(DialogID.CreateEntity, {
         params: {
-          baseType: "item",
           product: p,
         },
       });

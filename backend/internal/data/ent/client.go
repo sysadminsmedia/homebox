@@ -24,6 +24,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
@@ -60,6 +61,8 @@ type Client struct {
 	EntityTemplate *EntityTemplateClient
 	// EntityType is the client for interacting with the EntityType builders.
 	EntityType *EntityTypeClient
+	// EntityTypeField is the client for interacting with the EntityTypeField builders.
+	EntityTypeField *EntityTypeFieldClient
 	// Export is the client for interacting with the Export builders.
 	Export *ExportClient
 	// FederatedCredential is the client for interacting with the FederatedCredential builders.
@@ -105,6 +108,7 @@ func (c *Client) init() {
 	c.EntityField = NewEntityFieldClient(c.config)
 	c.EntityTemplate = NewEntityTemplateClient(c.config)
 	c.EntityType = NewEntityTypeClient(c.config)
+	c.EntityTypeField = NewEntityTypeFieldClient(c.config)
 	c.Export = NewExportClient(c.config)
 	c.FederatedCredential = NewFederatedCredentialClient(c.config)
 	c.FederatedToken = NewFederatedTokenClient(c.config)
@@ -218,6 +222,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EntityField:          NewEntityFieldClient(cfg),
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
+		EntityTypeField:      NewEntityTypeFieldClient(cfg),
 		Export:               NewExportClient(cfg),
 		FederatedCredential:  NewFederatedCredentialClient(cfg),
 		FederatedToken:       NewFederatedTokenClient(cfg),
@@ -258,6 +263,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EntityField:          NewEntityFieldClient(cfg),
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
+		EntityTypeField:      NewEntityTypeFieldClient(cfg),
 		Export:               NewExportClient(cfg),
 		FederatedCredential:  NewFederatedCredentialClient(cfg),
 		FederatedToken:       NewFederatedTokenClient(cfg),
@@ -301,10 +307,10 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.EntityTemplate, c.EntityType, c.EntityTypeField, c.Export,
+		c.FederatedCredential, c.FederatedToken, c.Group, c.GroupInvitationToken,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
+		c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Use(hooks...)
 	}
@@ -315,10 +321,10 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.EntityTemplate, c.EntityType, c.EntityTypeField, c.Export,
+		c.FederatedCredential, c.FederatedToken, c.Group, c.GroupInvitationToken,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
+		c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -343,6 +349,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EntityTemplate.mutate(ctx, m)
 	case *EntityTypeMutation:
 		return c.EntityType.mutate(ctx, m)
+	case *EntityTypeFieldMutation:
+		return c.EntityTypeField.mutate(ctx, m)
 	case *ExportMutation:
 		return c.Export.mutate(ctx, m)
 	case *FederatedCredentialMutation:
@@ -1419,6 +1427,22 @@ func (c *EntityFieldClient) QueryEntity(_m *EntityField) *EntityQuery {
 	return query
 }
 
+// QueryDefinition queries the definition edge of a EntityField.
+func (c *EntityFieldClient) QueryDefinition(_m *EntityField) *EntityTypeFieldQuery {
+	query := (&EntityTypeFieldClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityfield.Table, entityfield.FieldID, id),
+			sqlgraph.To(entitytypefield.Table, entitytypefield.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, entityfield.DefinitionTable, entityfield.DefinitionColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *EntityFieldClient) Hooks() []Hook {
 	return c.hooks.EntityField
@@ -1781,6 +1805,22 @@ func (c *EntityTypeClient) QueryDefaultTemplate(_m *EntityType) *EntityTemplateQ
 	return query
 }
 
+// QueryFields queries the fields edge of a EntityType.
+func (c *EntityTypeClient) QueryFields(_m *EntityType) *EntityTypeFieldQuery {
+	query := (&EntityTypeFieldClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitytype.Table, entitytype.FieldID, id),
+			sqlgraph.To(entitytypefield.Table, entitytypefield.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entitytype.FieldsTable, entitytype.FieldsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *EntityTypeClient) Hooks() []Hook {
 	return c.hooks.EntityType
@@ -1803,6 +1843,171 @@ func (c *EntityTypeClient) mutate(ctx context.Context, m *EntityTypeMutation) (V
 		return (&EntityTypeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown EntityType mutation op: %q", m.Op())
+	}
+}
+
+// EntityTypeFieldClient is a client for the EntityTypeField schema.
+type EntityTypeFieldClient struct {
+	config
+}
+
+// NewEntityTypeFieldClient returns a client for the EntityTypeField from the given config.
+func NewEntityTypeFieldClient(c config) *EntityTypeFieldClient {
+	return &EntityTypeFieldClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entitytypefield.Hooks(f(g(h())))`.
+func (c *EntityTypeFieldClient) Use(hooks ...Hook) {
+	c.hooks.EntityTypeField = append(c.hooks.EntityTypeField, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entitytypefield.Intercept(f(g(h())))`.
+func (c *EntityTypeFieldClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityTypeField = append(c.inters.EntityTypeField, interceptors...)
+}
+
+// Create returns a builder for creating a EntityTypeField entity.
+func (c *EntityTypeFieldClient) Create() *EntityTypeFieldCreate {
+	mutation := newEntityTypeFieldMutation(c.config, OpCreate)
+	return &EntityTypeFieldCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityTypeField entities.
+func (c *EntityTypeFieldClient) CreateBulk(builders ...*EntityTypeFieldCreate) *EntityTypeFieldCreateBulk {
+	return &EntityTypeFieldCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityTypeFieldClient) MapCreateBulk(slice any, setFunc func(*EntityTypeFieldCreate, int)) *EntityTypeFieldCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityTypeFieldCreateBulk{err: fmt.Errorf("calling to EntityTypeFieldClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityTypeFieldCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityTypeFieldCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityTypeField.
+func (c *EntityTypeFieldClient) Update() *EntityTypeFieldUpdate {
+	mutation := newEntityTypeFieldMutation(c.config, OpUpdate)
+	return &EntityTypeFieldUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityTypeFieldClient) UpdateOne(_m *EntityTypeField) *EntityTypeFieldUpdateOne {
+	mutation := newEntityTypeFieldMutation(c.config, OpUpdateOne, withEntityTypeField(_m))
+	return &EntityTypeFieldUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityTypeFieldClient) UpdateOneID(id uuid.UUID) *EntityTypeFieldUpdateOne {
+	mutation := newEntityTypeFieldMutation(c.config, OpUpdateOne, withEntityTypeFieldID(id))
+	return &EntityTypeFieldUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityTypeField.
+func (c *EntityTypeFieldClient) Delete() *EntityTypeFieldDelete {
+	mutation := newEntityTypeFieldMutation(c.config, OpDelete)
+	return &EntityTypeFieldDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityTypeFieldClient) DeleteOne(_m *EntityTypeField) *EntityTypeFieldDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityTypeFieldClient) DeleteOneID(id uuid.UUID) *EntityTypeFieldDeleteOne {
+	builder := c.Delete().Where(entitytypefield.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityTypeFieldDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityTypeField.
+func (c *EntityTypeFieldClient) Query() *EntityTypeFieldQuery {
+	return &EntityTypeFieldQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityTypeField},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityTypeField entity by its id.
+func (c *EntityTypeFieldClient) Get(ctx context.Context, id uuid.UUID) (*EntityTypeField, error) {
+	return c.Query().Where(entitytypefield.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityTypeFieldClient) GetX(ctx context.Context, id uuid.UUID) *EntityTypeField {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEntityType queries the entity_type edge of a EntityTypeField.
+func (c *EntityTypeFieldClient) QueryEntityType(_m *EntityTypeField) *EntityTypeQuery {
+	query := (&EntityTypeClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitytypefield.Table, entitytypefield.FieldID, id),
+			sqlgraph.To(entitytype.Table, entitytype.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, entitytypefield.EntityTypeTable, entitytypefield.EntityTypeColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEntityFields queries the entity_fields edge of a EntityTypeField.
+func (c *EntityTypeFieldClient) QueryEntityFields(_m *EntityTypeField) *EntityFieldQuery {
+	query := (&EntityFieldClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitytypefield.Table, entitytypefield.FieldID, id),
+			sqlgraph.To(entityfield.Table, entityfield.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entitytypefield.EntityFieldsTable, entitytypefield.EntityFieldsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityTypeFieldClient) Hooks() []Hook {
+	return c.hooks.EntityTypeField
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityTypeFieldClient) Interceptors() []Interceptor {
+	return c.inters.EntityTypeField
+}
+
+func (c *EntityTypeFieldClient) mutate(ctx context.Context, m *EntityTypeFieldMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityTypeFieldCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityTypeFieldUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityTypeFieldUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityTypeFieldDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityTypeField mutation op: %q", m.Op())
 	}
 }
 
@@ -4066,14 +4271,14 @@ func (c *UserGroupClient) mutate(ctx context.Context, m *UserGroupMutation) (Val
 type (
 	hooks struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
+		EntityType, EntityTypeField, Export, FederatedCredential, FederatedToken,
+		Group, GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
 		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
 	}
 	inters struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
+		EntityType, EntityTypeField, Export, FederatedCredential, FederatedToken,
+		Group, GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
 		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
 	}
 )

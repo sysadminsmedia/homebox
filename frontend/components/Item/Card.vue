@@ -8,7 +8,7 @@
         @update:model-value="tableRow.toggleSelected()"
       />
     </div>
-    <NuxtLink :to="`/${item.entityType?.isLocation ? 'location' : 'item'}/${item.id}`">
+    <NuxtLink :to="entityPath(item.id)">
       <div class="relative h-[200px]">
         <img
           v-if="imageUrl && objectContain"
@@ -48,7 +48,7 @@
               </TooltipContent>
             </Tooltip>
             <div class="grow" />
-            <Tooltip>
+            <Tooltip v-if="capabilitiesOf(item.entityType).quantity">
               <TooltipTrigger :aria-label="`${$t('global.quantity')}: ${item.quantity}`">
                 <Badge>
                   {{ item.quantity }}
@@ -73,17 +73,17 @@
           v-if="item.parent"
           class="pointer-events-auto text-wrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline"
         >
-          <NuxtLink class="inline-flex min-h-6 items-center" :to="parentLink">
+          <NuxtLink class="inline-flex min-h-6 items-center" :to="entityPath(item.parent.id)">
             {{ locationString }}
           </NuxtLink>
         </Badge>
         <Badge
           v-if="item.location"
           class="pointer-events-auto gap-1 text-wrap bg-secondary text-secondary-foreground hover:bg-secondary/70 hover:underline"
-          :title="$t('items.own_location')"
+          :title="$t('items.stored_in')"
         >
           <MdiMapMarkerOutline class="size-3 shrink-0" aria-hidden="true" />
-          <NuxtLink class="inline-flex min-h-6 items-center" :to="`/location/${item.location.id}`">
+          <NuxtLink class="inline-flex min-h-6 items-center" :to="entityPath(item.location.id)">
             {{ ownLocationString }}
           </NuxtLink>
         </Badge>
@@ -104,6 +104,7 @@
   import Markdown from "@/components/global/Markdown.vue";
   import TagChip from "@/components/Tag/Chip.vue";
   import type { Row } from "@tanstack/vue-table";
+  import { capabilitiesOf, entityPath } from "~/lib/entities";
   import { Checkbox } from "@/components/ui/checkbox";
 
   const api = useUserApi();
@@ -145,11 +146,6 @@
 
   const locationString = computed(
     () => props.locationFlatTree.find(l => l.id === props.item.parent?.id)?.treeString || props.item.parent?.name
-  );
-
-  // The parent can be an item, which lives under /item, not /location.
-  const parentLink = computed(
-    () => `/${props.item.parent?.entityType?.isLocation === false ? "item" : "location"}/${props.item.parent?.id}`
   );
 
   // Only set when the item is stored somewhere other than its parent item.

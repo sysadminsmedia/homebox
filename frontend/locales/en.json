@@ -130,8 +130,6 @@
                 "entity_photo": "{type} Photo 📷",
                 "entity_quantity": "{type} Quantity",
                 "item_photo": "Item Photo 📷",
-                "item_selector_no_results_text": "Type to search…",
-                "parent_item": "Parent Item",
                 "product_tooltip_input_barcode": "Autofill with a manually provided barcode",
                 "product_tooltip_scan_barcode": "Autofill with a barcode from 📷",
                 "rotate_photo": "Rotate photo",
@@ -140,10 +138,9 @@
                     "already_creating": "Already creating an {type}",
                     "create_failed": "Couldn't create {type}",
                     "create_success": "{type} created",
-                    "failed_load_parent": "Failed to load parent item - please select manually",
                     "no_canvas_support": "Your browser doesn't support canvas operations",
                     "please_select_entity_type": "Please select an entity type.",
-                    "please_select_location": "Please select a location.",
+                    "please_select_parent": "Please select what it is in.",
                     "rotate_failed": "Failed to rotate image: { error }",
                     "rotate_process_failed": "Failed to process rotated image",
                     "some_photos_failed": "{count, plural, =0 {No photos to upload.} =1 {1 photo failed to upload.} other {Some photos failed to upload.}}",
@@ -154,33 +151,76 @@
                 "upload_photos": "Upload Photos",
                 "uploaded": "Uploaded Photo"
             },
+            "fields": {
+                "invalid": "Missing or invalid value: {names}"
+            },
+            "parent_selector": {
+                "clear": "Clear selection",
+                "label": "Inside",
+                "no_results": "Nothing found",
+                "placeholder": "Select what it is in",
+                "search": "Search by name, path or #asset ID"
+            },
             "selector": {
                 "placeholder": "Select a type…"
             }
         },
         "entityTypes": {
+            "capabilities": {
+                "can_contain": "Can contain other entities",
+                "hint": "Turning a section off hides its data, nothing is deleted.",
+                "identification": "Serial, model and manufacturer",
+                "maintenance": "Maintenance",
+                "needs_parent": "Must be inside something",
+                "purchase": "Purchase and insurance",
+                "quantity": "Quantity",
+                "sections": "Sections",
+                "sold": "Sale",
+                "title": "Behaviour",
+                "warranty": "Warranty"
+            },
             "card": {
                 "actions": {
                     "delete": "Delete"
                 },
-                "badge_container": "Container",
                 "default_template": "Default template: {name}",
+                "fields": "Fields: {names}",
                 "tooltip": {
                     "delete": "Delete",
                     "edit": "Edit"
                 }
             },
             "confirm": {
-                "convert_item_to_location": "Converting an item type to a location type will result in a loss of fields for entities using this type. Are you sure you want to continue?",
                 "delete_entity_type": "Are you sure you want to delete \"{name}\"?"
             },
             "create_dialog": {
                 "button": "Create",
                 "color_label": "Color",
                 "icon_label": "Icon",
-                "is_container_location_type_label": "Is a container / location type",
                 "name_label": "Name",
                 "title": "Create Entity Type"
+            },
+            "fields": {
+                "add": "Add Field",
+                "default": "Default",
+                "hint": "Removing a field keeps its values as free-form custom fields.",
+                "kind": "Type",
+                "kinds": {
+                    "boolean": "Yes / No",
+                    "number": "Number",
+                    "text": "Text",
+                    "time": "Date"
+                },
+                "move_down": "Move down",
+                "move_up": "Move up",
+                "required": "Required",
+                "title": "Custom Fields"
+            },
+            "menu": {
+                "description": "What the Create button offers in this collection, in this order. The first type is the default.",
+                "move_down": "Move { name } down",
+                "move_up": "Move { name } up",
+                "title": "Create menu"
             },
             "page": {
                 "create": "Create",
@@ -193,16 +233,14 @@
                 "create_success": "Entity type created",
                 "delete_confirm_failed": "Failed to delete entity type. Make sure no entities are using it.",
                 "delete_success": "Entity type deleted",
+                "field_names": "Every field needs its own name",
+                "menu_failed": "Failed to save the Create menu",
                 "name_required": "Name is required",
                 "update_failed": "Failed to update entity type",
                 "update_success": "Entity type updated"
             },
             "update_dialog": {
                 "button": "Update",
-                "color_label": "Color",
-                "icon_label": "Icon",
-                "is_container_location_type_label": "Is a container / location type",
-                "name_label": "Name",
                 "title": "Update Entity Type"
             }
         },
@@ -335,19 +373,6 @@
                     "table_settings": "Table Settings",
                     "view_item": "View Item"
                 }
-            }
-        },
-        "location": {
-            "create_item": "Create Item",
-            "selector": {
-                "clear": "Clear Location Selection",
-                "no_location_found": "No location found",
-                "parent_location": "Parent Location",
-                "search_location": "Search Locations",
-                "select_location": "Select a Location"
-            },
-            "tree": {
-                "no_locations": "No locations available. Use the Create button to add a new location."
             }
         },
         "quick_menu": {
@@ -572,11 +597,11 @@
                     "location_path": "Location Path",
                     "id": "ID",
                     "no_compatible": "No compatible data sources for this format",
-                "fixed_value": "Fixed value…",
-                "fixed_value_option": "Fixed value",
-                "fixed_value_hint": "Printed as typed on every label",
-                "digits_only": "Digits only",
-                "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
+                    "fixed_value": "Fixed value…",
+                    "fixed_value_option": "Fixed value",
+                    "fixed_value_hint": "Printed as typed on every label",
+                    "digits_only": "Digits only",
+                    "density_warning": "About {dots} printer dots per bar at {dpi} dpi; a barcode needs at least {min} to scan reliably. Widen it or choose a shorter data source."
                 },
                 "properties": {
                     "title": "Properties",
@@ -598,9 +623,9 @@
                     "entity_fields": "Fields",
                     "link_fields": "Links",
                     "barcode_format": "Format",
-                "barcode_source": "Data source",
-                "barcode_value": "Value",
-                "common_fields": "Common Fields"
+                    "barcode_source": "Data source",
+                    "barcode_value": "Value",
+                    "common_fields": "Common Fields"
                 },
                 "settings": {
                     "title": "Template Settings",
@@ -804,7 +829,8 @@
         }
     },
     "errors": {
-        "api_failure": "Backend API call failed: "
+        "api_failure": "Backend API call failed: ",
+        "entity_types_not_loaded": "Failed to load entity types"
     },
     "global": {
         "actions": "Actions",
@@ -816,7 +842,7 @@
         "confirm": "Confirm",
         "create": "Create",
         "create_and_add": "Create and Add Another",
-        "create_subitem": "Create Subitem",
+        "create_inside": "Create Inside",
         "created": "Created",
         "delete": "Delete",
         "delete_confirm": "Are you sure you want to delete this item? ",
@@ -880,10 +906,9 @@
     "home": {
         "quick_statistics": "Quick Statistics",
         "recently_added": "Recently Added",
-        "storage_locations": "Storage Locations",
         "tags": "Tags",
-        "total_items": "Total Items",
-        "total_locations": "Total Locations",
+        "top_level": "Top Level",
+        "top_level_empty": "Nothing at the top level yet",
         "total_tags": "Total Tags",
         "total_value": "Total Value"
     },
@@ -940,11 +965,13 @@
         "attachment": "Attachment",
         "attachments": "Attachments",
         "changes_persisted_immediately": "Changes to attachments will be saved immediately",
+        "contents": "Contents",
         "created_at": "Created At",
         "custom_fields": "Custom Fields",
         "decrease_quantity": "Decrease quantity",
         "delete_attachment_confirm": "Are you sure you want to delete this attachment?",
-        "delete_item_confirm": "Are you sure you want to delete this item?",
+        "delete_confirm": "Are you sure you want to delete { name }?",
+        "delete_with_contents_confirm": "Are you sure you want to delete { name }? What is inside it is kept, but will no longer be inside anything.",
         "desc": "Descending",
         "description": "Description",
         "details": "Details",
@@ -963,7 +990,6 @@
             "title": "Duplicate Settings"
         },
         "edit": {
-            "change_entity_type_confirm": "Changing the entity type may cause loss of data in fields that are not shared between the current and new entity types. Are you sure you want to change the entity type?",
             "edit_attachment_dialog": {
                 "attachment_title": "Attachment Title",
                 "attachment_type": "Attachment Type",
@@ -982,14 +1008,12 @@
         "first": "First",
         "include_archive": "Include Archived Items",
         "increase_quantity": "Increase quantity",
+        "inside": "Inside",
         "insured": "Insured",
         "invalid_asset_id": "Invalid Asset ID",
         "last": "Last",
         "lifetime_warranty": "Lifetime Warranty",
         "location": "Location",
-        "location_from_parent": "from parent item",
-        "location_hint_inherited": "Follows the parent item's location. Pick a location to store it elsewhere.",
-        "location_hint_own": "Own location: stays here when the parent item moves.",
         "manual": "Manual",
         "manuals": "Manuals",
         "manufacturer": "Manufacturer",
@@ -1008,18 +1032,20 @@
         "options": "Options",
         "order_by": "Order By",
         "order_direction": "Order Direction",
-        "own_location": "own location",
         "pages": "Page { page } of { totalPages }",
-        "parent_item": "Parent Item",
         "photo": "Photo",
         "photos": "Photos",
         "prev_page": "Previous Page",
+        "print_custom_label": "Print Custom Label",
         "purchase_date": "Purchase Date",
         "purchase_details": "Purchase Details",
         "purchase_price": "Purchase Price",
         "purchased_from": "Purchased From",
         "quantity": "Quantity",
         "query_id": "Querying Asset ID Number: { id }",
+        "quick_print": "Quick Print",
+        "quick_print_failed": "Failed to print label",
+        "quick_print_success": "Label sent to printer",
         "receipt": "Receipt",
         "receipts": "Receipts",
         "remove_field_filter": "Remove filter {name}",
@@ -1034,9 +1060,12 @@
         "show_empty": "Show Empty",
         "sold_at": "Sold At",
         "sold_details": "Sold Details",
+        "sold_notes": "Sold Notes",
         "sold_price": "Sold Price",
         "sold_to": "Sold To",
-        "sold_notes": "Sold Notes",
+        "stored_in": "Stored in",
+        "stored_in_hint": "Only for something kept away from what it belongs to.",
+        "stored_in_parent": "Same place as what it is in",
         "sync_child_locations": "Sync child items' locations",
         "tip_1": "Location and tag filters use the 'OR' operation. If more than one is selected only one will be\n required for a match.",
         "tip_2": "Searches prefixed with '#'' will query for a asset ID (example '#000-001')",
@@ -1054,6 +1083,7 @@
             "child_items_location_synced": "Child items' locations have been synced with this item",
             "child_location_desync": "Parent item cleared — the item now lives directly in the selected location",
             "clipboard_read_failed": "Couldn't read the clipboard — check your browser's clipboard permissions",
+            "deleted": "{ name } deleted",
             "error_loading_parent_data": "Something went wrong trying to load parent data",
             "failed_adjust_quantity": "Failed to adjust quantity",
             "failed_delete_attachment": "Failed to delete attachment",
@@ -1063,29 +1093,23 @@
             "failed_load_item": "Failed to load item",
             "failed_load_items": "Failed to load items",
             "failed_save": "Failed to save item",
-            "failed_save_no_location": "Failed to save item: no location selected",
+            "failed_save_no_parent": "Failed to save: select what it is in",
             "failed_search_items": "Failed to search items",
             "failed_to_load_asset": "Failed to load asset",
             "failed_update_attachment": "Failed to update attachment",
             "failed_upload_attachment": "Failed to upload attachment",
-            "item_deleted": "Item deleted",
             "item_saved": "Item saved",
-            "location_follows_parent": "Location changed to { location } to match the parent item. Pick a different location to store it elsewhere.",
             "no_image_in_clipboard": "No image found in the clipboard",
             "quantity_cannot_negative": "Quantity cannot be negative",
             "saved_search_deleted": "Saved search deleted",
             "saved_search_name_required": "Saved search name is required",
             "saved_search_saved": "Search saved",
-            "sync_child_location": "Selected parent syncs its children's locations to its own. The location has been updated."
+            "sync_child_location": "What it is in keeps its contents together, so Stored in was cleared."
         },
         "updated_at": "Updated At",
         "warranty": "Warranty",
         "warranty_details": "Warranty Details",
-        "warranty_expires": "Warranty Expires",
-        "print_custom_label": "Print Custom Label",
-        "quick_print": "Quick Print",
-        "quick_print_success": "Label sent to printer",
-        "quick_print_failed": "Failed to print label"
+        "warranty_expires": "Warranty Expires"
     },
     "languages": {
         "bs-BA": "Bosnian (Bosnia and Herzegovina)",
@@ -1129,25 +1153,8 @@
     "languages.en@pirate": "English (Pirate)",
     "languages.sr-RS": "Serbian (Serbia)",
     "locations": {
-        "child_locations": "Child Locations",
         "collapse_tree": "Collapse Tree",
-        "expand_tree": "Expand Tree",
-        "hide_items": "Hide Items",
-        "location_items_delete_confirm": "Are you sure you want to delete this location and all of its items? This action cannot be undone.",
-        "no_results": "No Locations Found",
-        "show_items": "Show Items",
-        "toast": {
-            "failed_delete_location": "Failed to delete location",
-            "failed_load_location": "Failed to load location",
-            "failed_update_location": "Failed to update location",
-            "location_deleted": "Location deleted",
-            "location_updated": "Location updated"
-        },
-        "update_location": "Update Location",
-        "print_label_template": "Print Label",
-        "quick_print": "Quick Print",
-        "quick_print_success": "Label sent to printer",
-        "quick_print_failed": "Failed to print label"
+        "expand_tree": "Expand Tree"
     },
     "maintenance": {
         "filter": {
@@ -1187,17 +1194,15 @@
     "menu": {
         "collection": "Collection",
         "collection_options": "Collection Options",
-        "create_item": "Item / Asset",
-        "create_location": "Location",
         "create_tag": "Tag",
         "home": "Home",
-        "locations": "Locations",
         "maintenance": "Maintenance",
         "profile": "Profile",
         "scanner": "Scanner",
         "search": "Search",
         "templates": "Templates",
-        "label_templates": "Label Templates"
+        "label_templates": "Label Templates",
+        "tree": "Tree"
     },
     "pages": {
         "templates": {
@@ -1220,7 +1225,6 @@
                 "deselect_all": "Deselect All",
                 "selected_count": "{count} selected",
                 "no_items": "No items found. Try adjusting your search.",
-                "no_location": "No location",
                 "print_labels": "Print {count} Labels",
                 "output_options": "3. Output Options",
                 "output_format": "Output Format",
@@ -1235,11 +1239,8 @@
                 "send_to_printer": "Send {count} to Printer",
                 "direct_print_success": "Sent {count} labels to printer",
                 "direct_print_failed": "Failed to print labels",
-                "kind_items": "Items",
-                "kind_locations": "Locations",
                 "results_selected": "{results} results, {selected} selected",
                 "drag_hint": "Drag selected rows to set the print order",
-                "item_count": "{count} items",
                 "preview_hint": "Select items and a template to preview the first label or sheet.",
                 "sheet_preview": "First sheet · {per} per sheet · {sheets} sheet(s)",
                 "skip_first": "Skip first",
@@ -1563,5 +1564,10 @@
             "batch_sub": "Pick many items or locations, choose a template and print to a label printer, a PDF or a sheet.",
             "batch_button": "Batch print"
         }
+    },
+    "tree": {
+        "all_hidden": "Every type here is hidden by the filter.",
+        "empty": "Nothing here yet.",
+        "types": "Types"
     }
 }

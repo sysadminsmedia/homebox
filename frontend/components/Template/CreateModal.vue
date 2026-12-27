@@ -42,10 +42,7 @@
           :label="$t('components.template.form.manufacturer')"
           :max-length="255"
         />
-        <LocationSelector
-          v-model="form.defaultLocationObject"
-          :label="$t('components.template.form.default_location')"
-        />
+        <ParentSelector v-model="form.defaultLocationObject" :label="$t('components.template.form.default_location')" />
         <TagSelector v-model="form.defaultTagIds" :tags="tags ?? []" />
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-2">
@@ -116,7 +113,7 @@
   import { Separator } from "@/components/ui/separator";
   import { Switch } from "@/components/ui/switch";
   import { Label } from "@/components/ui/label";
-  import LocationSelector from "~/components/Location/Selector.vue";
+  import ParentSelector from "~/components/Entity/ParentSelector.vue";
   import TagSelector from "~/components/Tag/Selector.vue";
   import { useTagStore } from "~/stores/tags";
   import type { EntitySummary } from "~~/lib/api/types/data-contracts";

@@ -305,8 +305,24 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "multi",
+                        "description": "entity IDs; matches their direct children and everything stored in them",
+                        "name": "contentsOf",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
                         "description": "entity type IDs; when provided this filter takes precedence over isLocation",
                         "name": "entityTypeIds",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "include every entity type; without it or entityTypeIds, only items are returned",
+                        "name": "allTypes",
                         "in": "query"
                     },
                     {
@@ -495,11 +511,17 @@ const docTemplate = `{
                 "tags": [
                     "Entities"
                 ],
-                "summary": "Get Locations Tree",
+                "summary": "Get the entity tree",
                 "parameters": [
                     {
                         "type": "boolean",
-                        "description": "include items in response tree",
+                        "description": "return every entity nested by parent; without it, only locations are returned",
+                        "name": "allTypes",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "include items under the location they are stored in; ignored with allTypes",
                         "name": "withItems",
                         "in": "query"
                     }
@@ -1120,6 +1142,45 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/repo.EntityTypeSummary"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/entity-types/menu": {
+            "put": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Puts these entity types in the collection's Create menu, in this order. Types left out are not in the menu.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Entity Types"
+                ],
+                "summary": "Set the Create menu",
+                "parameters": [
+                    {
+                        "description": "Entity type IDs",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v1.EntityTypeMenu"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/repo.EntityTypeSummary"
+                            }
                         }
                     }
                 }
@@ -4487,7 +4548,7 @@ const docTemplate = `{
                 },
                 "number_value": {
                     "description": "NumberValue holds the value of the \"number_value\" field.",
-                    "type": "integer"
+                    "type": "number"
                 },
                 "text_value": {
                     "description": "TextValue holds the value of the \"text_value\" field.",
@@ -4514,6 +4575,14 @@ const docTemplate = `{
         "ent.EntityFieldEdges": {
             "type": "object",
             "properties": {
+                "definition": {
+                    "description": "Definition holds the value of the definition edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.EntityTypeField"
+                        }
+                    ]
+                },
                 "entity": {
                     "description": "Entity holds the value of the entity edge.",
                     "allOf": [
@@ -4643,6 +4712,10 @@ const docTemplate = `{
         "ent.EntityType": {
             "type": "object",
             "properties": {
+                "can_contain": {
+                    "description": "CanContain holds the value of the \"can_contain\" field.",
+                    "type": "boolean"
+                },
                 "color": {
                     "description": "Color holds the value of the \"color\" field.",
                     "type": "string"
@@ -4663,6 +4736,30 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "has_identification": {
+                    "description": "HasIdentification holds the value of the \"has_identification\" field.",
+                    "type": "boolean"
+                },
+                "has_maintenance": {
+                    "description": "HasMaintenance holds the value of the \"has_maintenance\" field.",
+                    "type": "boolean"
+                },
+                "has_purchase": {
+                    "description": "HasPurchase holds the value of the \"has_purchase\" field.",
+                    "type": "boolean"
+                },
+                "has_quantity": {
+                    "description": "HasQuantity holds the value of the \"has_quantity\" field.",
+                    "type": "boolean"
+                },
+                "has_sold": {
+                    "description": "HasSold holds the value of the \"has_sold\" field.",
+                    "type": "boolean"
+                },
+                "has_warranty": {
+                    "description": "HasWarranty holds the value of the \"has_warranty\" field.",
+                    "type": "boolean"
+                },
                 "icon": {
                     "description": "Icon holds the value of the \"icon\" field.",
                     "type": "string"
@@ -4671,13 +4768,17 @@ const docTemplate = `{
                     "description": "ID of the ent.",
                     "type": "string"
                 },
-                "is_location": {
-                    "description": "IsLocation holds the value of the \"is_location\" field.",
-                    "type": "boolean"
+                "menu_position": {
+                    "description": "MenuPosition holds the value of the \"menu_position\" field.",
+                    "type": "integer"
                 },
                 "name": {
                     "description": "Name holds the value of the \"name\" field.",
                     "type": "string"
+                },
+                "needs_parent": {
+                    "description": "NeedsParent holds the value of the \"needs_parent\" field.",
+                    "type": "boolean"
                 },
                 "updated_at": {
                     "description": "UpdatedAt holds the value of the \"updated_at\" field.",
@@ -4703,11 +4804,91 @@ const docTemplate = `{
                         "$ref": "#/definitions/ent.Entity"
                     }
                 },
+                "fields": {
+                    "description": "Fields holds the value of the fields edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.EntityTypeField"
+                    }
+                },
                 "group": {
                     "description": "Group holds the value of the group edge.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/ent.Group"
+                        }
+                    ]
+                }
+            }
+        },
+        "ent.EntityTypeField": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt holds the value of the \"created_at\" field.",
+                    "type": "string"
+                },
+                "default_value": {
+                    "description": "DefaultValue holds the value of the \"default_value\" field.",
+                    "type": "string"
+                },
+                "description": {
+                    "description": "Description holds the value of the \"description\" field.",
+                    "type": "string"
+                },
+                "edges": {
+                    "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the EntityTypeFieldQuery when eager-loading is set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.EntityTypeFieldEdges"
+                        }
+                    ]
+                },
+                "id": {
+                    "description": "ID of the ent.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name holds the value of the \"name\" field.",
+                    "type": "string"
+                },
+                "position": {
+                    "description": "Position holds the value of the \"position\" field.",
+                    "type": "integer"
+                },
+                "required": {
+                    "description": "Required holds the value of the \"required\" field.",
+                    "type": "boolean"
+                },
+                "type": {
+                    "description": "Type holds the value of the \"type\" field.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entitytypefield.Type"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                    "type": "string"
+                }
+            }
+        },
+        "ent.EntityTypeFieldEdges": {
+            "type": "object",
+            "properties": {
+                "entity_fields": {
+                    "description": "EntityFields holds the value of the entity_fields edge.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ent.EntityField"
+                    }
+                },
+                "entity_type": {
+                    "description": "EntityType holds the value of the entity_type edge.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ent.EntityType"
                         }
                     ]
                 }
@@ -5688,6 +5869,21 @@ const docTemplate = `{
                 "TypeTime"
             ]
         },
+        "entitytypefield.Type": {
+            "type": "string",
+            "enum": [
+                "text",
+                "number",
+                "boolean",
+                "time"
+            ],
+            "x-enum-varnames": [
+                "TypeText",
+                "TypeNumber",
+                "TypeBoolean",
+                "TypeTime"
+            ]
+        },
         "export.Kind": {
             "type": "string",
             "enum": [
@@ -6081,6 +6277,12 @@ const docTemplate = `{
                 "booleanValue": {
                     "type": "boolean"
                 },
+                "definitionId": {
+                    "description": "DefinitionID is the entity type's field this value belongs to, unset for\nfree-form fields. Read-only, values are matched by name.",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "id": {
                     "type": "string"
                 },
@@ -6088,7 +6290,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "numberValue": {
-                    "type": "integer"
+                    "type": "number"
                 },
                 "textValue": {
                     "type": "string"
@@ -6138,7 +6340,7 @@ const docTemplate = `{
                     }
                 },
                 "children": {
-                    "description": "Container-specific fields (for entities whose entity_type.is_location = true)",
+                    "description": "Container-specific fields (for entities whose type can contain others)",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/repo.EntitySummary"
@@ -6706,9 +6908,51 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.EntityTypeCapabilities": {
+            "type": "object",
+            "properties": {
+                "canContain": {
+                    "type": "boolean"
+                },
+                "identification": {
+                    "type": "boolean"
+                },
+                "maintenance": {
+                    "type": "boolean"
+                },
+                "needsParent": {
+                    "description": "NeedsParent makes the forms ask for a parent, the API doesn't enforce it",
+                    "type": "boolean"
+                },
+                "purchase": {
+                    "description": "Purchase also decides whether the price counts towards totals",
+                    "type": "boolean"
+                },
+                "quantity": {
+                    "description": "Quantity also decides whether entities count towards their parent's itemCount",
+                    "type": "boolean"
+                },
+                "sold": {
+                    "type": "boolean"
+                },
+                "warranty": {
+                    "type": "boolean"
+                }
+            }
+        },
         "repo.EntityTypeCreate": {
             "type": "object",
             "properties": {
+                "capabilities": {
+                    "description": "Capabilities win over isLocation when both are sent",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/repo.EntityTypeCapabilities"
+                        }
+                    ],
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "color": {
                     "type": "string",
                     "x-nullable": true,
@@ -6716,6 +6960,14 @@ const docTemplate = `{
                 },
                 "defaultTemplateId": {
                     "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.EntityTypeFieldData"
+                    },
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "icon": {
                     "type": "string",
@@ -6730,9 +6982,37 @@ const docTemplate = `{
                 }
             }
         },
+        "repo.EntityTypeFieldData": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "defaultValue": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "required": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "repo.EntityTypeSummary": {
             "type": "object",
             "properties": {
+                "capabilities": {
+                    "$ref": "#/definitions/repo.EntityTypeCapabilities"
+                },
                 "color": {
                     "type": "string",
                     "x-nullable": true,
@@ -6750,6 +7030,13 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "fields": {
+                    "description": "only set by the entity type endpoints",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.EntityTypeFieldData"
+                    }
+                },
                 "icon": {
                     "type": "string",
                     "x-nullable": true,
@@ -6759,7 +7046,13 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "isLocation": {
+                    "description": "for older clients, derived from the capabilities",
                     "type": "boolean"
+                },
+                "menuPosition": {
+                    "description": "place in the Create menu, null when not in it",
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "name": {
                     "type": "string"
@@ -6772,6 +7065,16 @@ const docTemplate = `{
         "repo.EntityTypeUpdate": {
             "type": "object",
             "properties": {
+                "capabilities": {
+                    "description": "Capabilities win over isLocation when both are sent. Left out, they only\nchange when isLocation does.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/repo.EntityTypeCapabilities"
+                        }
+                    ],
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "color": {
                     "type": "string",
                     "x-nullable": true,
@@ -6779,6 +7082,15 @@ const docTemplate = `{
                 },
                 "defaultTemplateId": {
                     "type": "string"
+                },
+                "fields": {
+                    "description": "Fields replaces all field definitions, leave it out to keep them",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.EntityTypeFieldData"
+                    },
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "icon": {
                     "type": "string",
@@ -7066,6 +7378,13 @@ const docTemplate = `{
         "repo.GroupStatistics": {
             "type": "object",
             "properties": {
+                "byType": {
+                    "description": "ByType counts entities that aren't archived, by entity type ID",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "totalItemPrice": {
                     "type": "number"
                 },
@@ -7795,6 +8114,9 @@ const docTemplate = `{
         "repo.TreeItem": {
             "type": "object",
             "properties": {
+                "assetId": {
+                    "type": "string"
+                },
                 "children": {
                     "type": "array",
                     "items": {
@@ -7814,10 +8136,20 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "locationId": {
+                    "description": "LocationID is where the entity is stored when that isn't its parent",
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
+                },
                 "name": {
                     "type": "string"
                 },
                 "type": {
+                    "description": "\"location\" or \"item\", for older clients",
+                    "type": "string"
+                },
+                "typeId": {
                     "type": "string"
                 }
             }
@@ -8081,8 +8413,7 @@ const docTemplate = `{
         "v1.EntityTemplateCreateItemRequest": {
             "type": "object",
             "required": [
-                "name",
-                "parentId"
+                "name"
             ],
             "properties": {
                 "description": {
@@ -8124,12 +8455,25 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "parentId": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true,
+                    "x-omitempty": true
                 },
                 "quantity": {
                     "type": "number"
                 },
                 "tagIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "v1.EntityTypeMenu": {
+            "type": "object",
+            "properties": {
+                "ids": {
                     "type": "array",
                     "items": {
                         "type": "string"

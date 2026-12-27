@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 )
 
 // EntityField is the model entity for the EntityField schema.
@@ -32,25 +33,28 @@ type EntityField struct {
 	// TextValue holds the value of the "text_value" field.
 	TextValue string `json:"text_value,omitempty"`
 	// NumberValue holds the value of the "number_value" field.
-	NumberValue int `json:"number_value,omitempty"`
+	NumberValue float64 `json:"number_value,omitempty"`
 	// BooleanValue holds the value of the "boolean_value" field.
 	BooleanValue bool `json:"boolean_value,omitempty"`
 	// TimeValue holds the value of the "time_value" field.
 	TimeValue time.Time `json:"time_value,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the EntityFieldQuery when eager-loading is set.
-	Edges         EntityFieldEdges `json:"edges"`
-	entity_fields *uuid.UUID
-	selectValues  sql.SelectValues
+	Edges                           EntityFieldEdges `json:"edges"`
+	entity_fields                   *uuid.UUID
+	entity_type_field_entity_fields *uuid.UUID
+	selectValues                    sql.SelectValues
 }
 
 // EntityFieldEdges holds the relations/edges for other nodes in the graph.
 type EntityFieldEdges struct {
 	// Entity holds the value of the entity edge.
 	Entity *Entity `json:"entity,omitempty"`
+	// Definition holds the value of the definition edge.
+	Definition *EntityTypeField `json:"definition,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // EntityOrErr returns the Entity value or an error if the edge
@@ -64,6 +68,17 @@ func (e EntityFieldEdges) EntityOrErr() (*Entity, error) {
 	return nil, &NotLoadedError{edge: "entity"}
 }
 
+// DefinitionOrErr returns the Definition value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e EntityFieldEdges) DefinitionOrErr() (*EntityTypeField, error) {
+	if e.Definition != nil {
+		return e.Definition, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: entitytypefield.Label}
+	}
+	return nil, &NotLoadedError{edge: "definition"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*EntityField) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
@@ -72,7 +87,7 @@ func (*EntityField) scanValues(columns []string) ([]any, error) {
 		case entityfield.FieldBooleanValue:
 			values[i] = new(sql.NullBool)
 		case entityfield.FieldNumberValue:
-			values[i] = new(sql.NullInt64)
+			values[i] = new(sql.NullFloat64)
 		case entityfield.FieldName, entityfield.FieldDescription, entityfield.FieldType, entityfield.FieldTextValue:
 			values[i] = new(sql.NullString)
 		case entityfield.FieldCreatedAt, entityfield.FieldUpdatedAt, entityfield.FieldTimeValue:
@@ -80,6 +95,8 @@ func (*EntityField) scanValues(columns []string) ([]any, error) {
 		case entityfield.FieldID:
 			values[i] = new(uuid.UUID)
 		case entityfield.ForeignKeys[0]: // entity_fields
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
+		case entityfield.ForeignKeys[1]: // entity_type_field_entity_fields
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		default:
 			values[i] = new(sql.UnknownType)
@@ -139,10 +156,10 @@ func (_m *EntityField) assignValues(columns []string, values []any) error {
 				_m.TextValue = value.String
 			}
 		case entityfield.FieldNumberValue:
-			if value, ok := values[i].(*sql.NullInt64); !ok {
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
 				return fmt.Errorf("unexpected type %T for field number_value", values[i])
 			} else if value.Valid {
-				_m.NumberValue = int(value.Int64)
+				_m.NumberValue = value.Float64
 			}
 		case entityfield.FieldBooleanValue:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -163,6 +180,13 @@ func (_m *EntityField) assignValues(columns []string, values []any) error {
 				_m.entity_fields = new(uuid.UUID)
 				*_m.entity_fields = *value.S.(*uuid.UUID)
 			}
+		case entityfield.ForeignKeys[1]:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field entity_type_field_entity_fields", values[i])
+			} else if value.Valid {
+				_m.entity_type_field_entity_fields = new(uuid.UUID)
+				*_m.entity_type_field_entity_fields = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -179,6 +203,11 @@ func (_m *EntityField) Value(name string) (ent.Value, error) {
 // QueryEntity queries the "entity" edge of the EntityField entity.
 func (_m *EntityField) QueryEntity() *EntityQuery {
 	return NewEntityFieldClient(_m.config).QueryEntity(_m)
+}
+
+// QueryDefinition queries the "definition" edge of the EntityField entity.
+func (_m *EntityField) QueryDefinition() *EntityTypeFieldQuery {
+	return NewEntityFieldClient(_m.config).QueryDefinition(_m)
 }
 
 // Update returns a builder for updating this EntityField.

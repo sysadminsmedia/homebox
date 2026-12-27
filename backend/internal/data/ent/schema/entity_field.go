@@ -29,7 +29,7 @@ func (EntityField) Fields() []ent.Field {
 		field.String("text_value").
 			MaxLen(500).
 			Optional(),
-		field.Int("number_value").
+		field.Float("number_value").
 			Optional(),
 		field.Bool("boolean_value").
 			Default(false),
@@ -43,6 +43,10 @@ func (EntityField) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("entity", Entity.Type).
 			Ref("fields").
+			Unique(),
+		// Unset for free-form fields
+		edge.From("definition", EntityTypeField.Type).
+			Ref("entity_fields").
 			Unique(),
 	}
 }

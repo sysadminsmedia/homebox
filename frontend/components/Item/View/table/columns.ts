@@ -9,6 +9,7 @@ import type { EntitySummary } from "~/lib/api/types/data-contracts";
 import Currency from "~/components/global/Currency.vue";
 import DateTime from "~/components/global/DateTime.vue";
 import { cn } from "~/lib/utils";
+import { capabilitiesOf, entityPath } from "~/lib/entities";
 
 /**
  * Create columns with i18n support.
@@ -103,7 +104,10 @@ export function makeColumns({
           },
           () => sortable(column, "items.quantity")
         ),
-      cell: ({ row }) => h("div", { class: "text-center" }, String(row.getValue("quantity") ?? "")),
+      cell: ({ row }) =>
+        capabilitiesOf(row.original.entityType).quantity
+          ? h("div", { class: "text-center" }, String(row.getValue("quantity") ?? ""))
+          : null,
     },
     {
       id: "insured",
@@ -118,6 +122,7 @@ export function makeColumns({
           () => sortable(column, "items.insured")
         ),
       cell: ({ row }) => {
+        if (!capabilitiesOf(row.original.entityType).purchase) return null;
         const val = row.getValue("insured");
         return h(
           "div",
@@ -139,7 +144,9 @@ export function makeColumns({
           () => sortable(column, "items.purchase_price")
         ),
       cell: ({ row }) =>
-        h("div", { class: "text-center" }, h(Currency, { amount: Number(row.getValue("purchasePrice")) })),
+        capabilitiesOf(row.original.entityType).purchase
+          ? h("div", { class: "text-center" }, h(Currency, { amount: Number(row.getValue("purchasePrice")) }))
+          : null,
     },
     {
       id: "location",
@@ -157,9 +164,7 @@ export function makeColumns({
         const item = row.original as EntitySummary;
         const loc = item.location || item.parent;
         if (loc) {
-          // The parent can be an item, which lives under /item, not /location.
-          const type = loc.entityType?.isLocation === false ? "item" : "location";
-          return h("a", { href: `/${type}/${loc.id}`, class: "hover:underline text-sm" }, loc.name);
+          return h("a", { href: entityPath(loc.id), class: "hover:underline text-sm" }, loc.name);
         }
         return h("div", { class: "text-sm text-muted-foreground" }, "");
       },

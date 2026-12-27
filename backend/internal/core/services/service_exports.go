@@ -129,6 +129,12 @@ var exportTables = []tableSpec{
 		deferCols: map[string]string{"entity_type_default_template": "entity_templates"},
 	},
 	{
+		name:   "entity_type_fields",
+		scope:  "entity_type_fields IN (SELECT id FROM entity_types WHERE group_entity_types = ?)",
+		pkCol:  "id",
+		fkCols: map[string]string{"entity_type_fields": "entity_types"},
+	},
+	{
 		name:      "entity_templates",
 		scope:     "group_entity_templates = ?",
 		pkCol:     "id",
@@ -160,10 +166,13 @@ var exportTables = []tableSpec{
 		},
 	},
 	{
-		name:   "entity_fields",
-		scope:  "entity_fields IN (SELECT id FROM entities WHERE group_entities = ?)",
-		pkCol:  "id",
-		fkCols: map[string]string{"entity_fields": entitiesTable},
+		name:  "entity_fields",
+		scope: "entity_fields IN (SELECT id FROM entities WHERE group_entities = ?)",
+		pkCol: "id",
+		fkCols: map[string]string{
+			"entity_fields":                   entitiesTable,
+			"entity_type_field_entity_fields": "entity_type_fields",
+		},
 	},
 	{
 		name:   "maintenance_entries",
@@ -297,7 +306,7 @@ func (s *ExportService) EnqueueImport(ctx context.Context, gid uuid.UUID, userID
 func (s *ExportService) IsGroupReadyForImport(ctx context.Context, gid uuid.UUID) (bool, error) {
 	items, err := s.db.Entity.Query().Where(
 		entity.HasGroupWith(group.ID(gid)),
-		entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+		entity.Not(entity.HasEntityTypeWith(repo.LocationTypes())),
 	).Count(ctx)
 	if err != nil {
 		return false, err
@@ -308,7 +317,7 @@ func (s *ExportService) IsGroupReadyForImport(ctx context.Context, gid uuid.UUID
 
 	locations, err := s.db.Entity.Query().Where(
 		entity.HasGroupWith(group.ID(gid)),
-		entity.HasEntityTypeWith(entitytype.IsLocation(true)),
+		entity.HasEntityTypeWith(repo.LocationTypes()),
 	).Count(ctx)
 	if err != nil {
 		return false, err
@@ -1219,6 +1228,38 @@ func rejectUnmappedFKColumns(row map[string]any, table string, dbFKCols, knownFK
 	return nil
 }
 
+// upgradeRows translates archives from before types had capabilities, the same
+// way the database migration does.
+func upgradeRows(table string, rows []map[string]any) {
+	if table != "entity_types" {
+		return
+	}
+	oldest := map[bool]map[string]any{}
+	for _, row := range rows {
+		v, ok := row["is_location"]
+		if !ok {
+			continue
+		}
+		delete(row, "is_location")
+		isLocation, _ := valueToBool(v)
+		row["needs_parent"] = !isLocation
+		if isLocation {
+			for _, col := range []string{"quantity", "identification", "purchase", "warranty", "sold", "maintenance"} {
+				row["has_"+col] = false
+			}
+		}
+		if first := oldest[isLocation]; first == nil || fmt.Sprint(row["created_at"]) < fmt.Sprint(first["created_at"]) {
+			oldest[isLocation] = row
+		}
+	}
+	if row := oldest[false]; row != nil {
+		row["menu_position"] = 0
+	}
+	if row := oldest[true]; row != nil {
+		row["menu_position"] = 1
+	}
+}
+
 // coerceBoolColumns rewrites the boolean-typed entries of row in place so the
 // driver is handed a real bool regardless of how the source engine encoded it.
 func coerceBoolColumns(row map[string]any, boolCols map[string]struct{}) error {
@@ -1465,6 +1506,7 @@ func (s *ExportService) replayImportRows(ctx context.Context, tx *sql.Tx, zr *zi
 		if len(rows) == 0 {
 			continue
 		}
+		upgradeRows(spec.name, rows)
 		// Introspected once per table, not per row: the shape is fixed for the
 		// whole file and an inventory can carry tens of thousands of entities.
 		dbCols, err := tableColumns(ctx, tx, s.dialect, spec.name)

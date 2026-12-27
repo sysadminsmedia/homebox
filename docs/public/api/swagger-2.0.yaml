@@ -349,7 +349,7 @@ definitions:
         type: string
       number_value:
         description: NumberValue holds the value of the "number_value" field.
-        type: integer
+        type: number
       text_value:
         description: TextValue holds the value of the "text_value" field.
         type: string
@@ -366,6 +366,10 @@ definitions:
     type: object
   ent.EntityFieldEdges:
     properties:
+      definition:
+        allOf:
+        - $ref: '#/definitions/ent.EntityTypeField'
+        description: Definition holds the value of the definition edge.
       entity:
         allOf:
         - $ref: '#/definitions/ent.Entity'
@@ -459,6 +463,9 @@ definitions:
     type: object
   ent.EntityType:
     properties:
+      can_contain:
+        description: CanContain holds the value of the "can_contain" field.
+        type: boolean
       color:
         description: Color holds the value of the "color" field.
         type: string
@@ -474,18 +481,40 @@ definitions:
         description: |-
           Edges holds the relations/edges for other nodes in the graph.
           The values are being populated by the EntityTypeQuery when eager-loading is set.
+      has_identification:
+        description: HasIdentification holds the value of the "has_identification"
+          field.
+        type: boolean
+      has_maintenance:
+        description: HasMaintenance holds the value of the "has_maintenance" field.
+        type: boolean
+      has_purchase:
+        description: HasPurchase holds the value of the "has_purchase" field.
+        type: boolean
+      has_quantity:
+        description: HasQuantity holds the value of the "has_quantity" field.
+        type: boolean
+      has_sold:
+        description: HasSold holds the value of the "has_sold" field.
+        type: boolean
+      has_warranty:
+        description: HasWarranty holds the value of the "has_warranty" field.
+        type: boolean
       icon:
         description: Icon holds the value of the "icon" field.
         type: string
       id:
         description: ID of the ent.
         type: string
-      is_location:
-        description: IsLocation holds the value of the "is_location" field.
-        type: boolean
+      menu_position:
+        description: MenuPosition holds the value of the "menu_position" field.
+        type: integer
       name:
         description: Name holds the value of the "name" field.
         type: string
+      needs_parent:
+        description: NeedsParent holds the value of the "needs_parent" field.
+        type: boolean
       updated_at:
         description: UpdatedAt holds the value of the "updated_at" field.
         type: string
@@ -501,10 +530,64 @@ definitions:
         items:
           $ref: '#/definitions/ent.Entity'
         type: array
+      fields:
+        description: Fields holds the value of the fields edge.
+        items:
+          $ref: '#/definitions/ent.EntityTypeField'
+        type: array
       group:
         allOf:
         - $ref: '#/definitions/ent.Group'
         description: Group holds the value of the group edge.
+    type: object
+  ent.EntityTypeField:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      default_value:
+        description: DefaultValue holds the value of the "default_value" field.
+        type: string
+      description:
+        description: Description holds the value of the "description" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.EntityTypeFieldEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the EntityTypeFieldQuery when eager-loading is set.
+      id:
+        description: ID of the ent.
+        type: string
+      name:
+        description: Name holds the value of the "name" field.
+        type: string
+      position:
+        description: Position holds the value of the "position" field.
+        type: integer
+      required:
+        description: Required holds the value of the "required" field.
+        type: boolean
+      type:
+        allOf:
+        - $ref: '#/definitions/entitytypefield.Type'
+        description: Type holds the value of the "type" field.
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+    type: object
+  ent.EntityTypeFieldEdges:
+    properties:
+      entity_fields:
+        description: EntityFields holds the value of the entity_fields edge.
+        items:
+          $ref: '#/definitions/ent.EntityField'
+        type: array
+      entity_type:
+        allOf:
+        - $ref: '#/definitions/ent.EntityType'
+        description: EntityType holds the value of the entity_type edge.
     type: object
   ent.Export:
     properties:
@@ -1176,6 +1259,18 @@ definitions:
     - TypeNumber
     - TypeBoolean
     - TypeTime
+  entitytypefield.Type:
+    enum:
+    - text
+    - number
+    - boolean
+    - time
+    type: string
+    x-enum-varnames:
+    - TypeText
+    - TypeNumber
+    - TypeBoolean
+    - TypeTime
   export.Kind:
     enum:
     - export
@@ -1465,12 +1560,19 @@ definitions:
     properties:
       booleanValue:
         type: boolean
+      definitionId:
+        description: |-
+          DefinitionID is the entity type's field this value belongs to, unset for
+          free-form fields. Read-only, values are matched by name.
+        type: string
+        x-nullable: true
+        x-omitempty: true
       id:
         type: string
       name:
         type: string
       numberValue:
-        type: integer
+        type: number
       textValue:
         type: string
       type:
@@ -1505,8 +1607,8 @@ definitions:
           $ref: '#/definitions/repo.ItemAttachment'
         type: array
       children:
-        description: Container-specific fields (for entities whose entity_type.is_location
-          = true)
+        description: Container-specific fields (for entities whose type can contain
+          others)
         items:
           $ref: '#/definitions/repo.EntitySummary'
         type: array
@@ -1909,14 +2011,50 @@ definitions:
     required:
     - name
     type: object
+  repo.EntityTypeCapabilities:
+    properties:
+      canContain:
+        type: boolean
+      identification:
+        type: boolean
+      maintenance:
+        type: boolean
+      needsParent:
+        description: NeedsParent makes the forms ask for a parent, the API doesn't
+          enforce it
+        type: boolean
+      purchase:
+        description: Purchase also decides whether the price counts towards totals
+        type: boolean
+      quantity:
+        description: Quantity also decides whether entities count towards their parent's
+          itemCount
+        type: boolean
+      sold:
+        type: boolean
+      warranty:
+        type: boolean
+    type: object
   repo.EntityTypeCreate:
     properties:
+      capabilities:
+        allOf:
+        - $ref: '#/definitions/repo.EntityTypeCapabilities'
+        description: Capabilities win over isLocation when both are sent
+        x-nullable: true
+        x-omitempty: true
       color:
         type: string
         x-nullable: true
         x-omitempty: true
       defaultTemplateId:
         type: string
+      fields:
+        items:
+          $ref: '#/definitions/repo.EntityTypeFieldData'
+        type: array
+        x-nullable: true
+        x-omitempty: true
       icon:
         type: string
         x-nullable: true
@@ -1926,8 +2064,27 @@ definitions:
       name:
         type: string
     type: object
+  repo.EntityTypeFieldData:
+    properties:
+      defaultValue:
+        type: string
+      id:
+        type: string
+        x-nullable: true
+        x-omitempty: true
+      name:
+        type: string
+      required:
+        type: boolean
+      type:
+        type: string
+    required:
+    - name
+    type: object
   repo.EntityTypeSummary:
     properties:
+      capabilities:
+        $ref: '#/definitions/repo.EntityTypeCapabilities'
       color:
         type: string
         x-nullable: true
@@ -1940,6 +2097,11 @@ definitions:
         type: string
       description:
         type: string
+      fields:
+        description: only set by the entity type endpoints
+        items:
+          $ref: '#/definitions/repo.EntityTypeFieldData'
+        type: array
       icon:
         type: string
         x-nullable: true
@@ -1947,7 +2109,12 @@ definitions:
       id:
         type: string
       isLocation:
+        description: for older clients, derived from the capabilities
         type: boolean
+      menuPosition:
+        description: place in the Create menu, null when not in it
+        type: integer
+        x-nullable: true
       name:
         type: string
       updatedAt:
@@ -1955,12 +2122,27 @@ definitions:
     type: object
   repo.EntityTypeUpdate:
     properties:
+      capabilities:
+        allOf:
+        - $ref: '#/definitions/repo.EntityTypeCapabilities'
+        description: |-
+          Capabilities win over isLocation when both are sent. Left out, they only
+          change when isLocation does.
+        x-nullable: true
+        x-omitempty: true
       color:
         type: string
         x-nullable: true
         x-omitempty: true
       defaultTemplateId:
         type: string
+      fields:
+        description: Fields replaces all field definitions, leave it out to keep them
+        items:
+          $ref: '#/definitions/repo.EntityTypeFieldData'
+        type: array
+        x-nullable: true
+        x-omitempty: true
       icon:
         type: string
         x-nullable: true
@@ -2169,6 +2351,11 @@ definitions:
     type: object
   repo.GroupStatistics:
     properties:
+      byType:
+        additionalProperties:
+          type: integer
+        description: ByType counts entities that aren't archived, by entity type ID
+        type: object
       totalItemPrice:
         type: number
       totalItems:
@@ -2666,6 +2853,8 @@ definitions:
     type: object
   repo.TreeItem:
     properties:
+      assetId:
+        type: string
       children:
         items:
           $ref: '#/definitions/repo.TreeItem'
@@ -2680,9 +2869,18 @@ definitions:
         x-omitempty: true
       id:
         type: string
+      locationId:
+        description: LocationID is where the entity is stored when that isn't its
+          parent
+        type: string
+        x-nullable: true
+        x-omitempty: true
       name:
         type: string
       type:
+        description: '"location" or "item", for older clients'
+        type: string
+      typeId:
         type: string
     type: object
   repo.UserOut:
@@ -2892,6 +3090,8 @@ definitions:
         type: string
       parentId:
         type: string
+        x-nullable: true
+        x-omitempty: true
       quantity:
         type: number
       tagIds:
@@ -2900,7 +3100,13 @@ definitions:
         type: array
     required:
     - name
-    - parentId
+    type: object
+  v1.EntityTypeMenu:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
     type: object
   v1.ForgotPasswordRequest:
     properties:
@@ -3358,6 +3564,14 @@ paths:
         name: parentItemIds
         type: array
       - collectionFormat: multi
+        description: entity IDs; matches their direct children and everything stored
+          in them
+        in: query
+        items:
+          type: string
+        name: contentsOf
+        type: array
+      - collectionFormat: multi
         description: entity type IDs; when provided this filter takes precedence over
           isLocation
         in: query
@@ -3365,6 +3579,11 @@ paths:
           type: string
         name: entityTypeIds
         type: array
+      - description: include every entity type; without it or entityTypeIds, only
+          items are returned
+        in: query
+        name: allTypes
+        type: boolean
       - description: 'field to order by; valid values: name, createdAt, updatedAt,
           assetId'
         in: query
@@ -3833,7 +4052,13 @@ paths:
   /v1/entities/tree:
     get:
       parameters:
-      - description: include items in response tree
+      - description: return every entity nested by parent; without it, only locations
+          are returned
+        in: query
+        name: allTypes
+        type: boolean
+      - description: include items under the location they are stored in; ignored
+          with allTypes
         in: query
         name: withItems
         type: boolean
@@ -3848,7 +4073,7 @@ paths:
             type: array
       security:
       - Bearer: []
-      summary: Get Locations Tree
+      summary: Get the entity tree
       tags:
       - Entities
   /v1/entity-types:
@@ -3928,6 +4153,31 @@ paths:
       security:
       - Bearer: []
       summary: Update Entity Type
+      tags:
+      - Entity Types
+  /v1/entity-types/menu:
+    put:
+      description: Puts these entity types in the collection's Create menu, in this
+        order. Types left out are not in the menu.
+      parameters:
+      - description: Entity type IDs
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.EntityTypeMenu'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.EntityTypeSummary'
+            type: array
+      security:
+      - Bearer: []
+      summary: Set the Create menu
       tags:
       - Entity Types
   /v1/group/exports:

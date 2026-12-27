@@ -1,14 +1,14 @@
 <template>
   <div class="flex flex-col gap-1">
     <Label :for="id" class="px-1">
-      {{ $t("components.location.selector.parent_location") }}
+      {{ label || $t("components.entity.parent_selector.label") }}
     </Label>
 
     <Popover v-model:open="open">
       <PopoverTrigger as-child>
         <Button :id="id" variant="outline" role="combobox" :aria-expanded="open" class="w-full justify-between">
           <span class="min-w-0 flex-auto truncate text-left">
-            {{ value && value.name ? value.name : $t("components.location.selector.select_location") }}
+            {{ value && value.name ? value.name : placeholder || $t("components.entity.parent_selector.placeholder") }}
           </span>
 
           <span class="ml-2 flex items-center">
@@ -16,7 +16,7 @@
               v-if="value"
               type="button"
               class="shrink-0 rounded p-1 hover:bg-primary/20"
-              :aria-label="$t('components.location.selector.clear')"
+              :aria-label="$t('components.entity.parent_selector.clear')"
               @click.stop.prevent="clearSelection"
             >
               <X class="size-4" />
@@ -30,25 +30,25 @@
         <Command :ignore-filter="true">
           <CommandInput
             v-model="search"
-            :placeholder="$t('components.location.selector.search_location')"
+            :placeholder="$t('components.entity.parent_selector.search')"
             :display-value="_ => ''"
           />
-          <CommandEmpty>{{ $t("components.location.selector.no_location_found") }}</CommandEmpty>
+          <CommandEmpty>{{ $t("components.entity.parent_selector.no_results") }}</CommandEmpty>
           <CommandList>
             <CommandGroup>
               <CommandItem
-                v-for="location in filteredLocations"
-                :key="location.id"
-                :value="location.id"
-                @select="selectLocation(location as unknown as EntitySummary)"
+                v-for="container in filteredContainers"
+                :key="container.id"
+                :value="container.id"
+                @select="select(container)"
               >
-                <Check :class="cn('mr-2 h-4 w-4', value?.id === location.id ? 'opacity-100' : 'opacity-0')" />
+                <Check :class="cn('mr-2 h-4 w-4', value?.id === container.id ? 'opacity-100' : 'opacity-0')" />
                 <div>
                   <div class="flex w-full">
-                    {{ location.name }}
+                    {{ container.name }}
                   </div>
-                  <div v-if="location.name !== location.treeString" class="mt-1 text-xs text-muted-foreground">
-                    {{ location.treeString }}
+                  <div v-if="container.name !== container.treeString" class="mt-1 text-xs text-muted-foreground">
+                    {{ container.treeString }}
                   </div>
                 </div>
               </CommandItem>
@@ -67,49 +67,42 @@
   import { Label } from "~/components/ui/label";
   import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
   import { cn } from "~/lib/utils";
-  import type { EntitySummary } from "~~/lib/api/types/data-contracts";
-  import { filterLocations, useFlatLocations } from "~~/composables/use-location-helpers";
+  import { filterContainers, useContainers, type FlatTreeItem } from "~~/composables/use-containers";
 
-  type Props = {
-    modelValue?: EntitySummary | null;
-    currentLocation?: EntitySummary;
-  };
+  type Parent = { id: string; name: string };
 
-  const props = defineProps<Props>();
-  const emit = defineEmits(["update:modelValue"]);
+  const props = defineProps<{
+    modelValue?: Parent | null;
+    label?: string;
+    placeholder?: string;
+    /** Leaves out this entity and everything in it */
+    excludeId?: string;
+  }>();
+  const emit = defineEmits<{ "update:modelValue": [value: FlatTreeItem | null] }>();
 
   const open = ref(false);
   const search = ref("");
   const id = useId();
-  const locations = useFlatLocations(props.currentLocation);
-  const value = useVModel(props, "modelValue", emit);
+  const containers = useContainers(() => props.excludeId);
+  const value = computed(() => props.modelValue);
 
-  function selectLocation(location: EntitySummary) {
-    if (value.value?.id !== location.id) {
-      value.value = location;
-    } else {
-      value.value = null;
-    }
+  function select(container: FlatTreeItem) {
+    emit("update:modelValue", value.value?.id === container.id ? null : container);
     open.value = false;
   }
 
   function clearSelection() {
-    value.value = null;
+    emit("update:modelValue", null);
     search.value = "";
     open.value = false;
   }
 
-  const filteredLocations = computed(() => {
-    return filterLocations(search.value, locations.value);
-  });
+  const filteredContainers = computed(() => filterContainers(search.value, containers.value));
 
   // Reset search when value is cleared
-  watch(
-    () => value.value,
-    () => {
-      if (!value.value) {
-        search.value = "";
-      }
+  watch(value, () => {
+    if (!value.value) {
+      search.value = "";
     }
-  );
+  });
 </script>

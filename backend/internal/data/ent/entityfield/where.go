@@ -82,7 +82,7 @@ func TextValue(v string) predicate.EntityField {
 }
 
 // NumberValue applies equality check predicate on the "number_value" field. It's identical to NumberValueEQ.
-func NumberValue(v int) predicate.EntityField {
+func NumberValue(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldEQ(FieldNumberValue, v))
 }
 
@@ -412,42 +412,42 @@ func TextValueContainsFold(v string) predicate.EntityField {
 }
 
 // NumberValueEQ applies the EQ predicate on the "number_value" field.
-func NumberValueEQ(v int) predicate.EntityField {
+func NumberValueEQ(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldEQ(FieldNumberValue, v))
 }
 
 // NumberValueNEQ applies the NEQ predicate on the "number_value" field.
-func NumberValueNEQ(v int) predicate.EntityField {
+func NumberValueNEQ(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldNEQ(FieldNumberValue, v))
 }
 
 // NumberValueIn applies the In predicate on the "number_value" field.
-func NumberValueIn(vs ...int) predicate.EntityField {
+func NumberValueIn(vs ...float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldIn(FieldNumberValue, vs...))
 }
 
 // NumberValueNotIn applies the NotIn predicate on the "number_value" field.
-func NumberValueNotIn(vs ...int) predicate.EntityField {
+func NumberValueNotIn(vs ...float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldNotIn(FieldNumberValue, vs...))
 }
 
 // NumberValueGT applies the GT predicate on the "number_value" field.
-func NumberValueGT(v int) predicate.EntityField {
+func NumberValueGT(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldGT(FieldNumberValue, v))
 }
 
 // NumberValueGTE applies the GTE predicate on the "number_value" field.
-func NumberValueGTE(v int) predicate.EntityField {
+func NumberValueGTE(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldGTE(FieldNumberValue, v))
 }
 
 // NumberValueLT applies the LT predicate on the "number_value" field.
-func NumberValueLT(v int) predicate.EntityField {
+func NumberValueLT(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldLT(FieldNumberValue, v))
 }
 
 // NumberValueLTE applies the LTE predicate on the "number_value" field.
-func NumberValueLTE(v int) predicate.EntityField {
+func NumberValueLTE(v float64) predicate.EntityField {
 	return predicate.EntityField(sql.FieldLTE(FieldNumberValue, v))
 }
 
@@ -526,6 +526,29 @@ func HasEntity() predicate.EntityField {
 func HasEntityWith(preds ...predicate.Entity) predicate.EntityField {
 	return predicate.EntityField(func(s *sql.Selector) {
 		step := newEntityStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasDefinition applies the HasEdge predicate on the "definition" edge.
+func HasDefinition() predicate.EntityField {
+	return predicate.EntityField(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, DefinitionTable, DefinitionColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDefinitionWith applies the HasEdge predicate on the "definition" edge with a given conditions (other predicates).
+func HasDefinitionWith(preds ...predicate.EntityTypeField) predicate.EntityField {
+	return predicate.EntityField(func(s *sql.Selector) {
+		step := newDefinitionStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

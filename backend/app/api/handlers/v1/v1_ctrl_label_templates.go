@@ -397,8 +397,8 @@ func (ctrl *V1Controller) buildEntityData(ctx context.Context, gid, id uuid.UUID
 		ItemCount:    itemCount,
 		Quantity:     e.Quantity,
 		Notes:        e.Notes,
-		ItemURL:      fmt.Sprintf("%s/item/%s", baseURL, e.ID.String()),
-		LocationURL:  fmt.Sprintf("%s/location/%s", baseURL, e.ID.String()),
+		ItemURL:      fmt.Sprintf("%s/entity/%s", baseURL, e.ID.String()),
+		LocationURL:  fmt.Sprintf("%s/entity/%s", baseURL, e.ID.String()),
 		AssetURL:     assetURL(baseURL, e.AssetID),
 	}, nil
 }

@@ -25,7 +25,10 @@ export type ItemsQuery = {
   pageSize?: number;
   parentIds?: string[];
   parentItemIds?: string[];
+  contentsOf?: string[];
   entityTypeIds?: string[];
+  allTypes?: boolean;
+  filterChildren?: boolean;
   tags?: string[];
   negateTags?: boolean;
   matchAllTags?: boolean;
@@ -40,7 +43,8 @@ export type LocationsQuery = {
 };
 
 export type TreeQuery = {
-  withItems: boolean;
+  allTypes?: boolean;
+  withItems?: boolean;
 };
 
 export class AttachmentsAPI extends BaseAPI {

@@ -1,6 +1,6 @@
 <template>
   <Card>
-    <NuxtLink :to="`/location/${location.id}`" class="group/location-card transition duration-300">
+    <NuxtLink :to="entityPath(entity.id)" class="group/entity-card transition duration-300">
       <div
         :class="{
           'p-4': !dense,
@@ -10,18 +10,18 @@
         <h2 class="flex items-center justify-between gap-2">
           <div class="relative size-6">
             <div
-              class="absolute inset-0 flex items-center justify-center transition-transform duration-300 group-hover/location-card:-rotate-90"
+              class="absolute inset-0 flex items-center justify-center transition-transform duration-300 group-hover/entity-card:-rotate-90"
             >
               <component
-                :is="getIconComponent(location.entityType?.icon, MdiMapMarkerOutline)"
-                class="size-6 group-hover/location-card:hidden"
-                :style="location.entityType?.color ? { color: location.entityType.color } : undefined"
+                :is="entityIcon(entity.entityType?.icon, !!entity.entityType?.isLocation)"
+                class="size-6 group-hover/entity-card:hidden"
+                :style="entity.entityType?.color ? { color: entity.entityType.color } : undefined"
               />
-              <MdiArrowUp class="hidden size-6 group-hover/location-card:block" />
+              <MdiArrowUp class="hidden size-6 group-hover/entity-card:block" />
             </div>
           </div>
           <span class="mx-auto">
-            {{ location.name }}
+            {{ entity.name }}
           </span>
           <Badge :class="{ 'opacity-0': !hasCount }">
             {{ count }}
@@ -35,13 +35,13 @@
 <script lang="ts" setup>
   import type { EntityOut, EntitySummary } from "~~/lib/api/types/data-contracts";
   import MdiArrowUp from "~icons/mdi/arrow-down";
-  import MdiMapMarkerOutline from "~icons/mdi/map-marker-outline";
   import { Card } from "@/components/ui/card";
   import { Badge } from "@/components/ui/badge";
-  import { getIconComponent } from "~/lib/icons";
+  import { entityIcon } from "~/lib/icons";
+  import { entityPath } from "~/lib/entities";
 
   const props = defineProps({
-    location: {
+    entity: {
       type: Object as () => EntitySummary | EntityOut,
       required: true,
     },
@@ -52,10 +52,10 @@
   });
 
   const hasCount = computed(() => {
-    return !!(props.location as EntitySummary).itemCount;
+    return !!(props.entity as EntitySummary).itemCount;
   });
 
   const count = computed(() => {
-    return hasCount.value ? (props.location as EntitySummary).itemCount : undefined;
+    return hasCount.value ? (props.entity as EntitySummary).itemCount : undefined;
   });
 </script>

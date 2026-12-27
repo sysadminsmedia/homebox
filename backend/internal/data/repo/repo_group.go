@@ -90,6 +90,8 @@ type (
 		TotalTags         int     `json:"totalTags"`
 		TotalItemPrice    float64 `json:"totalItemPrice"`
 		TotalWithWarranty int     `json:"totalWithWarranty"`
+		// ByType counts entities that aren't archived, by entity type ID
+		ByType map[uuid.UUID]int `json:"byType"`
 	}
 
 	ValueOverTimeEntry struct {
@@ -124,17 +126,18 @@ func (r *GroupRepository) GetAllGroups(ctx context.Context, userID uuid.UUID) ([
 func (r *GroupRepository) StatsLocationsByPurchasePrice(ctx context.Context, gid uuid.UUID) ([]TotalsByOrganizer, error) {
 	var v []TotalsByOrganizer
 
-	// Query entities that are containers (is_location=true) and sum purchase prices of their children
+	// Sum purchase prices by where things are stored
 	q := `
-		SELECT parent.id, parent.name,
-			COALESCE(SUM(child.purchase_price), 0) AS total
-		FROM entities parent
-		JOIN entity_types et ON et.id = parent.entity_type_entities
-		LEFT JOIN entities child ON child.entity_children = parent.id
-			AND child.entity_type_entities IN (SELECT id FROM entity_types WHERE is_location = false)
-		WHERE parent.group_entities = $1 AND et.is_location = true
-		GROUP BY parent.id, parent.name
-		HAVING COALESCE(SUM(child.purchase_price), 0) > 0
+		SELECT parent.id, parent.name, t.total
+		FROM (
+			SELECT ` + locationOrParentColumn("child") + ` AS location_id, SUM(child.purchase_price) AS total
+			FROM entities child
+			JOIN entity_types et ON et.id = child.entity_type_entities
+			WHERE child.group_entities = $1 AND et.has_purchase = true
+			GROUP BY ` + locationOrParentColumn("child") + `
+		) t
+		JOIN entities parent ON parent.id = t.location_id
+		WHERE parent.group_entities = $1 AND t.total > 0
 	`
 
 	rows, err := r.db.Sql().QueryContext(ctx, q, gid)
@@ -188,7 +191,7 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 		SUM(CASE WHEN e.created_at < $2 THEN e.purchase_price ELSE 0 END) AS price_at_end
 	FROM entities e
 	JOIN entity_types et ON et.id = e.entity_type_entities
-	WHERE e.group_entities = $3 AND e.archived = false AND et.is_location = false
+	WHERE e.group_entities = $3 AND e.archived = false AND et.has_purchase = true
 `
 	stats := ValueOverTime{
 		Start: start,
@@ -222,7 +225,7 @@ func (r *GroupRepository) StatsPurchasePrice(ctx context.Context, gid uuid.UUID,
 			entity.CreatedAtGTE(start),
 			entity.CreatedAtLTE(end),
 			entity.Archived(false),
-			entity.HasEntityTypeWith(entitytype.IsLocation(false)),
+			entity.HasEntityTypeWith(entitytype.HasPurchase(true)),
 		).
 		Select(
 			entity.FieldName,
@@ -249,16 +252,16 @@ func (r *GroupRepository) StatsGroup(ctx context.Context, gid uuid.UUID) (GroupS
 	q := `
 		SELECT
             (SELECT COUNT(*) FROM user_groups WHERE group_id = $2) AS total_users,
-            (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.is_location = false) AS total_items,
-            (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND et.is_location = true) AS total_locations,
+            (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND NOT ` + locationTypeSQL("et") + `) AS total_items,
+            (SELECT COUNT(*) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND ` + locationTypeSQL("et") + `) AS total_locations,
             (SELECT COUNT(*) FROM tags WHERE group_tags = $2) AS total_tags,
-            (SELECT SUM(e.purchase_price*e.quantity) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.is_location = false) AS total_item_price,
+            (SELECT SUM(e.purchase_price*e.quantity) FROM entities e JOIN entity_types et ON et.id = e.entity_type_entities WHERE e.group_entities = $2 AND e.archived = false AND et.has_purchase = true) AS total_item_price,
             (SELECT COUNT(*)
                 FROM entities e
                 JOIN entity_types et ON et.id = e.entity_type_entities
                     WHERE e.group_entities = $2
                     AND e.archived = false
-                    AND et.is_location = false
+                    AND et.has_warranty = true
                     AND (e.lifetime_warranty = true OR e.warranty_expires > $1)
                 ) AS total_with_warranty;
 `
@@ -276,7 +279,27 @@ func (r *GroupRepository) StatsGroup(ctx context.Context, gid uuid.UUID) (GroupS
 	stats.TotalItemPrice = orDefault(maybeTotalItemPrice, 0)
 	stats.TotalWithWarranty = orDefault(maybeTotalWithWarranty, 0)
 
-	return stats, nil
+	rows, err := r.db.Sql().QueryContext(ctx, `
+		SELECT entity_type_entities, COUNT(*)
+		FROM entities
+		WHERE group_entities = $1 AND archived = false
+		GROUP BY entity_type_entities`, gid)
+	if err != nil {
+		return GroupStatistics{}, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	stats.ByType = map[uuid.UUID]int{}
+	for rows.Next() {
+		var typeID uuid.UUID
+		var count int
+		if err := rows.Scan(&typeID, &count); err != nil {
+			return GroupStatistics{}, err
+		}
+		stats.ByType[typeID] = count
+	}
+
+	return stats, rows.Err()
 }
 
 func (r *GroupRepository) GroupCreate(ctx context.Context, name string, userID uuid.UUID) (Group, error) {

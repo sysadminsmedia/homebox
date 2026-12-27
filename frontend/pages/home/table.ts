@@ -5,6 +5,7 @@ export function itemsTable(api: UserClient) {
     "items",
     async () => {
       const { data } = await api.items.getAll({
+        allTypes: true,
         page: 1,
         pageSize: 5,
         orderBy: "createdAt",

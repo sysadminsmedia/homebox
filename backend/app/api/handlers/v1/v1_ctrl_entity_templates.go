@@ -109,7 +109,7 @@ type EntityTemplateCreateItemRequest struct {
 	Manufacturer string                 `json:"manufacturer"     validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
 	ModelNumber  string                 `json:"modelNumber"      validate:"max=255"                  extensions:"x-nullable,x-omitempty"`
 	Fields       []repo.EntityFieldData `json:"fields,omitempty" validate:"dive"                     extensions:"x-nullable,x-omitempty"`
-	ParentID     uuid.UUID              `json:"parentId"         validate:"required"`
+	ParentID     uuid.UUID              `json:"parentId"         extensions:"x-nullable,x-omitempty"`
 	LocationID   uuid.UUID              `json:"locationId"       extensions:"x-nullable,x-omitempty"`
 	// EntityTypeID is the entity type selected by the user. When set it takes
 	// precedence; when empty the repository falls back to the group's default.
@@ -166,11 +166,18 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreateItem() errchain.HandlerFunc
 				Type:         f.Type,
 				Name:         f.Name,
 				TextValue:    f.TextValue,
-				NumberValue:  f.NumberValue,
+				NumberValue:  float64(f.NumberValue),
 				BooleanValue: f.BooleanValue,
 			}
 		})
 		fields = mergeTemplateAndImportedFields(fields, body.Fields)
+		fields, err = ctrl.repo.Entities.PrepareTemplateFields(r.Context(), auth.GID, body.EntityTypeID, fields, body.Fields)
+		if err != nil {
+			return repo.EntityOut{}, err
+		}
+		if err := ctrl.repo.Entities.ValidateRequiredFields(r.Context(), auth.GID, uuid.Nil, body.EntityTypeID, fields); err != nil {
+			return repo.EntityOut{}, err
+		}
 
 		manufacturer := template.DefaultManufacturer
 		if body.Manufacturer != "" {

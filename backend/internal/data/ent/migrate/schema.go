@@ -235,10 +235,11 @@ var (
 		{Name: "description", Type: field.TypeString, Nullable: true, Size: 1000},
 		{Name: "type", Type: field.TypeEnum, Enums: []string{"text", "number", "boolean", "time"}},
 		{Name: "text_value", Type: field.TypeString, Nullable: true, Size: 500},
-		{Name: "number_value", Type: field.TypeInt, Nullable: true},
+		{Name: "number_value", Type: field.TypeFloat64, Nullable: true},
 		{Name: "boolean_value", Type: field.TypeBool, Default: false},
 		{Name: "time_value", Type: field.TypeTime},
 		{Name: "entity_fields", Type: field.TypeUUID, Nullable: true},
+		{Name: "entity_type_field_entity_fields", Type: field.TypeUUID, Nullable: true},
 	}
 	// EntityFieldsTable holds the schema information for the "entity_fields" table.
 	EntityFieldsTable = &schema.Table{
@@ -251,6 +252,12 @@ var (
 				Columns:    []*schema.Column{EntityFieldsColumns[10]},
 				RefColumns: []*schema.Column{EntitiesColumns[0]},
 				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_fields_entity_type_fields_entity_fields",
+				Columns:    []*schema.Column{EntityFieldsColumns[11]},
+				RefColumns: []*schema.Column{EntityTypeFieldsColumns[0]},
+				OnDelete:   schema.SetNull,
 			},
 		},
 	}
@@ -311,7 +318,15 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "name", Type: field.TypeString, Size: 255},
 		{Name: "description", Type: field.TypeString, Nullable: true, Size: 1000},
-		{Name: "is_location", Type: field.TypeBool, Default: false},
+		{Name: "can_contain", Type: field.TypeBool, Default: true},
+		{Name: "needs_parent", Type: field.TypeBool, Default: false},
+		{Name: "has_quantity", Type: field.TypeBool, Default: true},
+		{Name: "has_identification", Type: field.TypeBool, Default: true},
+		{Name: "has_purchase", Type: field.TypeBool, Default: true},
+		{Name: "has_warranty", Type: field.TypeBool, Default: true},
+		{Name: "has_sold", Type: field.TypeBool, Default: true},
+		{Name: "has_maintenance", Type: field.TypeBool, Default: true},
+		{Name: "menu_position", Type: field.TypeInt, Nullable: true},
 		{Name: "icon", Type: field.TypeString, Nullable: true, Size: 255},
 		{Name: "color", Type: field.TypeString, Nullable: true, Size: 255},
 		{Name: "entity_type_default_template", Type: field.TypeUUID, Nullable: true},
@@ -325,14 +340,41 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "entity_types_entity_templates_default_template",
-				Columns:    []*schema.Column{EntityTypesColumns[8]},
+				Columns:    []*schema.Column{EntityTypesColumns[16]},
 				RefColumns: []*schema.Column{EntityTemplatesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "entity_types_groups_entity_types",
-				Columns:    []*schema.Column{EntityTypesColumns[9]},
+				Columns:    []*schema.Column{EntityTypesColumns[17]},
 				RefColumns: []*schema.Column{GroupsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+	}
+	// EntityTypeFieldsColumns holds the columns for the "entity_type_fields" table.
+	EntityTypeFieldsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString, Size: 255},
+		{Name: "description", Type: field.TypeString, Nullable: true, Size: 1000},
+		{Name: "type", Type: field.TypeEnum, Enums: []string{"text", "number", "boolean", "time"}},
+		{Name: "position", Type: field.TypeInt, Default: 0},
+		{Name: "required", Type: field.TypeBool, Default: false},
+		{Name: "default_value", Type: field.TypeString, Nullable: true, Size: 500},
+		{Name: "entity_type_fields", Type: field.TypeUUID},
+	}
+	// EntityTypeFieldsTable holds the schema information for the "entity_type_fields" table.
+	EntityTypeFieldsTable = &schema.Table{
+		Name:       "entity_type_fields",
+		Columns:    EntityTypeFieldsColumns,
+		PrimaryKey: []*schema.Column{EntityTypeFieldsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_type_fields_entity_types_fields",
+				Columns:    []*schema.Column{EntityTypeFieldsColumns[9]},
+				RefColumns: []*schema.Column{EntityTypesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 		},
@@ -800,6 +842,7 @@ var (
 		EntityFieldsTable,
 		EntityTemplatesTable,
 		EntityTypesTable,
+		EntityTypeFieldsTable,
 		ExportsTable,
 		FederatedCredentialsTable,
 		FederatedTokensTable,
@@ -828,10 +871,12 @@ func init() {
 	EntitiesTable.ForeignKeys[2].RefTable = EntityTypesTable
 	EntitiesTable.ForeignKeys[3].RefTable = GroupsTable
 	EntityFieldsTable.ForeignKeys[0].RefTable = EntitiesTable
+	EntityFieldsTable.ForeignKeys[1].RefTable = EntityTypeFieldsTable
 	EntityTemplatesTable.ForeignKeys[0].RefTable = EntitiesTable
 	EntityTemplatesTable.ForeignKeys[1].RefTable = GroupsTable
 	EntityTypesTable.ForeignKeys[0].RefTable = EntityTemplatesTable
 	EntityTypesTable.ForeignKeys[1].RefTable = GroupsTable
+	EntityTypeFieldsTable.ForeignKeys[0].RefTable = EntityTypesTable
 	ExportsTable.ForeignKeys[0].RefTable = GroupsTable
 	FederatedCredentialsTable.ForeignKeys[0].RefTable = UsersTable
 	FederatedTokensTable.ForeignKeys[0].RefTable = FederatedCredentialsTable

@@ -76,9 +76,49 @@ func Description(v string) predicate.EntityType {
 	return predicate.EntityType(sql.FieldEQ(FieldDescription, v))
 }
 
-// IsLocation applies equality check predicate on the "is_location" field. It's identical to IsLocationEQ.
-func IsLocation(v bool) predicate.EntityType {
-	return predicate.EntityType(sql.FieldEQ(FieldIsLocation, v))
+// CanContain applies equality check predicate on the "can_contain" field. It's identical to CanContainEQ.
+func CanContain(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldCanContain, v))
+}
+
+// NeedsParent applies equality check predicate on the "needs_parent" field. It's identical to NeedsParentEQ.
+func NeedsParent(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldNeedsParent, v))
+}
+
+// HasQuantity applies equality check predicate on the "has_quantity" field. It's identical to HasQuantityEQ.
+func HasQuantity(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasQuantity, v))
+}
+
+// HasIdentification applies equality check predicate on the "has_identification" field. It's identical to HasIdentificationEQ.
+func HasIdentification(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasIdentification, v))
+}
+
+// HasPurchase applies equality check predicate on the "has_purchase" field. It's identical to HasPurchaseEQ.
+func HasPurchase(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasPurchase, v))
+}
+
+// HasWarranty applies equality check predicate on the "has_warranty" field. It's identical to HasWarrantyEQ.
+func HasWarranty(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasWarranty, v))
+}
+
+// HasSold applies equality check predicate on the "has_sold" field. It's identical to HasSoldEQ.
+func HasSold(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasSold, v))
+}
+
+// HasMaintenance applies equality check predicate on the "has_maintenance" field. It's identical to HasMaintenanceEQ.
+func HasMaintenance(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasMaintenance, v))
+}
+
+// MenuPosition applies equality check predicate on the "menu_position" field. It's identical to MenuPositionEQ.
+func MenuPosition(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldMenuPosition, v))
 }
 
 // Icon applies equality check predicate on the "icon" field. It's identical to IconEQ.
@@ -311,14 +351,134 @@ func DescriptionContainsFold(v string) predicate.EntityType {
 	return predicate.EntityType(sql.FieldContainsFold(FieldDescription, v))
 }
 
-// IsLocationEQ applies the EQ predicate on the "is_location" field.
-func IsLocationEQ(v bool) predicate.EntityType {
-	return predicate.EntityType(sql.FieldEQ(FieldIsLocation, v))
+// CanContainEQ applies the EQ predicate on the "can_contain" field.
+func CanContainEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldCanContain, v))
 }
 
-// IsLocationNEQ applies the NEQ predicate on the "is_location" field.
-func IsLocationNEQ(v bool) predicate.EntityType {
-	return predicate.EntityType(sql.FieldNEQ(FieldIsLocation, v))
+// CanContainNEQ applies the NEQ predicate on the "can_contain" field.
+func CanContainNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldCanContain, v))
+}
+
+// NeedsParentEQ applies the EQ predicate on the "needs_parent" field.
+func NeedsParentEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldNeedsParent, v))
+}
+
+// NeedsParentNEQ applies the NEQ predicate on the "needs_parent" field.
+func NeedsParentNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldNeedsParent, v))
+}
+
+// HasQuantityEQ applies the EQ predicate on the "has_quantity" field.
+func HasQuantityEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasQuantity, v))
+}
+
+// HasQuantityNEQ applies the NEQ predicate on the "has_quantity" field.
+func HasQuantityNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasQuantity, v))
+}
+
+// HasIdentificationEQ applies the EQ predicate on the "has_identification" field.
+func HasIdentificationEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasIdentification, v))
+}
+
+// HasIdentificationNEQ applies the NEQ predicate on the "has_identification" field.
+func HasIdentificationNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasIdentification, v))
+}
+
+// HasPurchaseEQ applies the EQ predicate on the "has_purchase" field.
+func HasPurchaseEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasPurchase, v))
+}
+
+// HasPurchaseNEQ applies the NEQ predicate on the "has_purchase" field.
+func HasPurchaseNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasPurchase, v))
+}
+
+// HasWarrantyEQ applies the EQ predicate on the "has_warranty" field.
+func HasWarrantyEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasWarranty, v))
+}
+
+// HasWarrantyNEQ applies the NEQ predicate on the "has_warranty" field.
+func HasWarrantyNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasWarranty, v))
+}
+
+// HasSoldEQ applies the EQ predicate on the "has_sold" field.
+func HasSoldEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasSold, v))
+}
+
+// HasSoldNEQ applies the NEQ predicate on the "has_sold" field.
+func HasSoldNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasSold, v))
+}
+
+// HasMaintenanceEQ applies the EQ predicate on the "has_maintenance" field.
+func HasMaintenanceEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldHasMaintenance, v))
+}
+
+// HasMaintenanceNEQ applies the NEQ predicate on the "has_maintenance" field.
+func HasMaintenanceNEQ(v bool) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldHasMaintenance, v))
+}
+
+// MenuPositionEQ applies the EQ predicate on the "menu_position" field.
+func MenuPositionEQ(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldEQ(FieldMenuPosition, v))
+}
+
+// MenuPositionNEQ applies the NEQ predicate on the "menu_position" field.
+func MenuPositionNEQ(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNEQ(FieldMenuPosition, v))
+}
+
+// MenuPositionIn applies the In predicate on the "menu_position" field.
+func MenuPositionIn(vs ...int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldIn(FieldMenuPosition, vs...))
+}
+
+// MenuPositionNotIn applies the NotIn predicate on the "menu_position" field.
+func MenuPositionNotIn(vs ...int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldNotIn(FieldMenuPosition, vs...))
+}
+
+// MenuPositionGT applies the GT predicate on the "menu_position" field.
+func MenuPositionGT(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldGT(FieldMenuPosition, v))
+}
+
+// MenuPositionGTE applies the GTE predicate on the "menu_position" field.
+func MenuPositionGTE(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldGTE(FieldMenuPosition, v))
+}
+
+// MenuPositionLT applies the LT predicate on the "menu_position" field.
+func MenuPositionLT(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldLT(FieldMenuPosition, v))
+}
+
+// MenuPositionLTE applies the LTE predicate on the "menu_position" field.
+func MenuPositionLTE(v int) predicate.EntityType {
+	return predicate.EntityType(sql.FieldLTE(FieldMenuPosition, v))
+}
+
+// MenuPositionIsNil applies the IsNil predicate on the "menu_position" field.
+func MenuPositionIsNil() predicate.EntityType {
+	return predicate.EntityType(sql.FieldIsNull(FieldMenuPosition))
+}
+
+// MenuPositionNotNil applies the NotNil predicate on the "menu_position" field.
+func MenuPositionNotNil() predicate.EntityType {
+	return predicate.EntityType(sql.FieldNotNull(FieldMenuPosition))
 }
 
 // IconEQ applies the EQ predicate on the "icon" field.
@@ -532,6 +692,29 @@ func HasDefaultTemplate() predicate.EntityType {
 func HasDefaultTemplateWith(preds ...predicate.EntityTemplate) predicate.EntityType {
 	return predicate.EntityType(func(s *sql.Selector) {
 		step := newDefaultTemplateStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasFields applies the HasEdge predicate on the "fields" edge.
+func HasFields() predicate.EntityType {
+	return predicate.EntityType(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, FieldsTable, FieldsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasFieldsWith applies the HasEdge predicate on the "fields" edge with a given conditions (other predicates).
+func HasFieldsWith(preds ...predicate.EntityTypeField) predicate.EntityType {
+	return predicate.EntityType(func(s *sql.Selector) {
+		step := newFieldsStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

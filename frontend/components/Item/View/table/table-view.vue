@@ -3,6 +3,7 @@
   import DataTableExpandedRow from "./data-table-expanded-row.vue";
   import { FlexRender, type Column, type ColumnDef, type Table as TableType } from "@tanstack/vue-table";
   import type { EntitySummary } from "~/lib/api/types/data-contracts";
+  import { entityPath } from "~/lib/entities";
 
   const props = defineProps<{
     table: TableType<EntitySummary>;
@@ -55,11 +56,7 @@
             <TableCell
               v-for="cell in row.getVisibleCells()"
               :key="cell.id"
-              :href="
-                !UNLINKED_COLUMNS.includes(cell.column.id)
-                  ? `/${cell.row.original.entityType?.isLocation ? 'location' : 'item'}/${row.original.id}`
-                  : undefined
-              "
+              :href="!UNLINKED_COLUMNS.includes(cell.column.id) ? entityPath(row.original.id) : undefined"
               :link-hidden="cell.column.id !== primaryLinkColumn"
               :link-label="
                 cell.column.id === primaryLinkColumn && cell.column.id !== 'name' ? row.original.name : undefined

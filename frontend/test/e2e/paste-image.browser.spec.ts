@@ -168,7 +168,7 @@ test.describe("paste image from clipboard", () => {
     await login(page, fixture);
 
     await page.getByRole("button", { name: "Create", exact: true }).first().click();
-    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("menuitem", { name: "Item", exact: true }).click();
     // The upload button is aria-hidden - the file input stacked on top of it is the
     // real control - so anchor on the input itself.
     await expect(page.locator("input#photo-uploader")).toBeAttached();
@@ -180,14 +180,14 @@ test.describe("paste image from clipboard", () => {
 
     const itemName = `Pasted Photo Item ${Date.now()}`;
     await page.getByLabel(/^Item Name/).fill(itemName);
-    await page.getByRole("combobox", { name: /Parent Location/ }).click();
-    await page.getByPlaceholder("Search Locations").fill("Paste Test Location");
-    await expect(page.getByRole("option", { name: "Paste Test Location" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Inside" }).click();
+    await page.getByPlaceholder("Search by name, path or #asset ID").fill("Paste Test Location");
+    await expect(page.getByRole("option", { name: "Paste Test Location" }).first()).toBeVisible();
     // The option list re-renders as results settle, so drive it from the keyboard
     // rather than racing a click against a moving target.
-    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option").first()).toHaveAttribute("data-highlighted");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: /Parent Location/ })).toContainText("Paste Test Location");
+    await expect(page.getByRole("combobox", { name: "Inside" })).toContainText("Paste Test Location");
 
     const upload = page.waitForResponse(r => /\/attachments$/.test(r.url()) && r.request().method() === "POST");
     await page.getByRole("button", { name: "Create", exact: true }).last().click();
@@ -209,7 +209,7 @@ test.describe("paste image from clipboard", () => {
 
     expect(await attachmentCount(request, fixture, fixture.itemId)).toBe(0);
 
-    await page.goto(`/item/${fixture.itemId}/edit`);
+    await page.goto(`/entity/${fixture.itemId}/edit`);
     await expect(page.getByText("Attachments").first()).toBeVisible();
 
     await pasteImage(page);
@@ -226,7 +226,7 @@ test.describe("paste image from clipboard", () => {
 
     expect(await attachmentCount(request, fixture, fixture.locationId)).toBe(0);
 
-    await page.goto(`/location/${fixture.locationId}/edit`);
+    await page.goto(`/entity/${fixture.locationId}/edit`);
     await expect(page.getByText("Attachments").first()).toBeVisible();
 
     await pasteImage(page);
@@ -244,7 +244,7 @@ test.describe("paste image from clipboard", () => {
     const fixture = await seed(request);
     await login(page, fixture);
 
-    await page.goto(`/item/${fixture.itemId}/edit`);
+    await page.goto(`/entity/${fixture.itemId}/edit`);
     await expect(page.getByTestId("paste-image-button")).toBeVisible();
 
     await page.evaluate(async base64 => {
@@ -266,7 +266,7 @@ test.describe("paste image from clipboard", () => {
     const fixture = await seed(request);
     await login(page, fixture);
 
-    await page.goto(`/item/${fixture.itemId}/edit`);
+    await page.goto(`/entity/${fixture.itemId}/edit`);
 
     // The label carries a trailing character counter, hence the prefix match.
     const name = page.getByLabel(/^Name/);
@@ -323,27 +323,27 @@ test.describe("barcode product images", () => {
       route.fulfill({ json: [product(recordName)] })
     );
     await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
-    const openSubitem = page.getByRole("button", { name: "Create Subitem" });
-    await expect(openSubitem).toBeVisible();
+    await page.goto(`/entity/${fixture.itemId}`);
+    const openInside = page.getByRole("button", { name: "Create Inside" });
+    await expect(openInside).toBeVisible();
 
-    const delayedPath = `/api/v1/entities/${fixture.itemId}`;
-    const parentStarted = page.waitForRequest(req => new URL(req.url()).pathname === delayedPath);
-    const releaseParent = Promise.withResolvers<void>();
+    const delayedPath = `/api/v1/templates/${template.id}`;
+    const templateStarted = page.waitForRequest(req => new URL(req.url()).pathname === delayedPath);
+    const releaseTemplate = Promise.withResolvers<void>();
     await page.route(
       `**${delayedPath}`,
       async route => {
-        await releaseParent.promise;
+        await releaseTemplate.promise;
         await route.continue();
       },
       { times: 1 }
     );
 
     await page.evaluate(id => localStorage.setItem("homebox:lastUsedTemplate", id), template.id);
-    await openSubitem.click();
-    await parentStarted;
-    const subitemDialog = page.getByRole("dialog");
-    await subitemDialog.locator('button[data-pos="end"]').click();
+    await openInside.click();
+    await templateStarted;
+    const insideDialog = page.getByRole("dialog");
+    await insideDialog.locator('button[data-pos="end"]').click();
 
     try {
       const lookup = await searchBarcode(page);
@@ -353,18 +353,18 @@ test.describe("barcode product images", () => {
       const name = createDialog.getByLabel(/ Name/);
       await expect(name).toHaveValue(recordName);
 
-      const parentResponse = page.waitForResponse(response => new URL(response.url()).pathname === delayedPath);
-      releaseParent.resolve();
-      await parentResponse;
+      const templateResponse = page.waitForResponse(response => new URL(response.url()).pathname === delayedPath);
+      releaseTemplate.resolve();
+      await templateResponse;
       await page.waitForLoadState("networkidle");
       await expect(name).toHaveValue(recordName);
 
-      // The cancelled subitem flow must not supply a location to this new item.
-      const location = createDialog.getByRole("combobox", { name: /Parent Location/ });
+      // The cancelled dialog must not say where this new item goes.
+      const location = createDialog.getByRole("combobox", { name: "Inside" });
       await location.click();
-      await page.getByPlaceholder("Search Locations").fill("Paste Test Location");
+      await page.getByPlaceholder("Search by name, path or #asset ID").fill("Paste Test Location");
       await expect(page.getByRole("option", { name: "Paste Test Location" }).first()).toBeVisible();
-      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("option").first()).toHaveAttribute("data-highlighted");
       await page.keyboard.press("Enter");
       await expect(location).toContainText("Paste Test Location");
 
@@ -382,7 +382,7 @@ test.describe("barcode product images", () => {
         expect.arrayContaining([expect.objectContaining({ name: "Discogs Release ID", textValue: releaseID })])
       );
     } finally {
-      releaseParent.resolve();
+      releaseTemplate.resolve();
     }
   });
 
@@ -403,8 +403,8 @@ test.describe("barcode product images", () => {
     });
 
     await login(page, fixture);
-    await page.goto(`/item/${fixture.itemId}`);
-    await page.getByRole("button", { name: "Create Subitem" }).click();
+    await page.goto(`/entity/${fixture.itemId}`);
+    await page.getByRole("button", { name: "Create Inside" }).click();
     await page.getByRole("dialog").locator('button[data-pos="end"]').click();
 
     try {
@@ -440,9 +440,9 @@ test.describe("barcode product images", () => {
       route.fulfill({ json: [product(recordName)] })
     );
     await login(page, fixture);
-    await page.goto(`/location/${fixture.locationId}`);
+    await page.goto(`/entity/${fixture.locationId}`);
     await page.getByRole("button", { name: "Create", exact: true }).first().click();
-    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("menuitem", { name: "Item", exact: true }).click();
     await page.getByRole("dialog").locator('button[data-pos="end"]').click();
 
     const lookup = await searchBarcode(page);
@@ -504,12 +504,12 @@ test.describe("barcode product images", () => {
 
     const fixture = await seed(request);
     await login(page, fixture);
-    await page.goto(`/location/${fixture.locationId}`);
+    await page.goto(`/entity/${fixture.locationId}`);
 
     await page.getByRole("button", { name: "Create", exact: true }).first().click();
-    await page.getByRole("menuitem", { name: "Item / Asset" }).click();
+    await page.getByRole("menuitem", { name: "Item", exact: true }).click();
     const initialDialog = page.getByRole("dialog");
-    await initialDialog.getByRole("button", { name: "Clear Location Selection" }).click();
+    await initialDialog.getByRole("button", { name: "Clear selection" }).click();
     await initialDialog.locator('button[data-pos="end"]').click();
 
     const barcodeDialog = page.getByRole("dialog", { name: "Import product" });
@@ -526,111 +526,66 @@ test.describe("barcode product images", () => {
   });
 });
 
-test.describe("subitem locations", () => {
-  // Playwright must see the selected parent's detail request to hold it open.
-  test.use({ serviceWorkers: "block" });
-
-  const cases = [
-    { name: "without a template", withTemplate: false, lookupFails: false },
-    { name: "with a template", withTemplate: true, lookupFails: false },
-    { name: "when its lookup fails", withTemplate: true, lookupFails: true },
-    { name: "when the parent has its own override", withTemplate: true, parentHasOverride: true },
-  ];
-  for (const { name, withTemplate, lookupFails, parentHasOverride } of cases) {
-    test(`preserves the chosen location after switching parents ${name}`, async ({ page, request }) => {
+test.describe("creating inside something", () => {
+  for (const withTemplate of [false, true]) {
+    test(`keeps where it is stored after switching parents ${withTemplate ? "with" : "without"} a template`, async ({
+      page,
+      request,
+    }) => {
       const fixture = await seed(request);
       const token = fixture.token;
-      const originalParent = await api(request, token, "get", `/entities/${fixture.itemId}`);
-      const originalLocation = await api(request, token, "get", `/entities/${fixture.locationId}`);
-      const destination = await api(request, token, "post", "/entities", {
-        name: "Other Parent Location",
-        entityTypeId: originalLocation.entityType.id,
+      const item = await api(request, token, "get", `/entities/${fixture.itemId}`);
+      const newParent = await api(request, token, "post", "/entities", {
+        name: `Other Container ${withTemplate ? "with" : "without"} template`,
+        entityTypeId: item.entityType.id,
+        parentId: fixture.locationId,
         quantity: 1,
       });
-      // A separate physical location can only be set on an item whose
-      // immediate parent is another item, not when it is itself a location.
-      const container = parentHasOverride
-        ? await api(request, token, "post", "/entities", {
-            name: "Outer Container",
-            entityTypeId: originalParent.entityType.id,
-            parentId: destination.id,
-            quantity: 1,
-          })
-        : destination;
-      const newParent = await api(request, token, "post", "/entities", {
-        name: `Other Container Item ${name}`,
-        entityTypeId: originalParent.entityType.id,
-        parentId: container.id,
-        locationId: parentHasOverride ? fixture.locationId : null,
+      const shelf = await api(request, token, "post", "/entities", {
+        name: `Shelf ${withTemplate ? "with" : "without"} template`,
+        entityTypeId: (await api(request, token, "get", `/entities/${fixture.locationId}`)).entityType.id,
         quantity: 1,
       });
       const template = withTemplate
-        ? await api(request, token, "post", "/templates", { name: `Location Regression Template ${name}`, fields: [] })
+        ? await api(request, token, "post", "/templates", { name: "Location Regression Template", fields: [] })
         : null;
 
       await login(page, fixture);
-      await page.goto(`/item/${fixture.itemId}`);
-      await page.getByRole("button", { name: "Create Subitem" }).click();
+      await page.goto(`/entity/${fixture.itemId}`);
+      await page.getByRole("button", { name: "Create Inside" }).click();
       const dialog = page.getByRole("dialog");
-      const create = dialog.getByRole("button", { name: "Create", exact: true });
-      const createAnother = dialog.getByRole("button", { name: "Create and Add Another" });
-      const location = dialog.getByRole("combobox", { name: "Parent Location" });
-      const parent = dialog.getByRole("combobox", { name: "Parent Item" });
-      await expect(location).toContainText("Paste Test Location");
+      const parent = dialog.getByRole("combobox", { name: "Inside" });
+      const storedIn = dialog.getByRole("combobox", { name: "Stored in" });
       await expect(parent).toContainText("Paste Test Item");
       if (template) {
         await dialog.getByRole("combobox", { name: "Apply a template" }).click();
         await page.getByRole("option", { name: template.name }).click();
         await expect(dialog.getByText(`Using template: ${template.name}`)).toBeVisible();
       }
-      await dialog.getByLabel(/ Name/).fill("Subitem with its own location");
-      await expect(create).toBeEnabled();
+      await dialog.getByLabel(/ Name/).fill("Accessory with its own location");
 
-      const detailPath = `/api/v1/entities/${newParent.id}`;
-      const started = page.waitForRequest(req => new URL(req.url()).pathname === detailPath);
-      const release = Promise.withResolvers<void>();
-      await page.route(
-        `**${detailPath}`,
-        async route => {
-          await release.promise;
-          if (lookupFails) {
-            await route.abort("failed");
-          } else {
-            await route.continue();
-          }
-        },
-        { times: 1 }
-      );
-
-      try {
-        await parent.click();
-        await page.getByPlaceholder("Type to search…").fill(newParent.name);
-        await page.getByRole("option", { name: newParent.name, exact: true }).click();
-        await started;
-        await expect(parent).toContainText(newParent.name);
-        await expect(location).toContainText("Paste Test Location");
-        await expect(create).toBeDisabled({ timeout: 3000 });
-        await expect(createAnother).toBeDisabled();
-      } finally {
-        release.resolve();
+      for (const [picker, name] of [
+        [storedIn, shelf.name],
+        [parent, newParent.name],
+      ] as const) {
+        await picker.click();
+        await page.getByPlaceholder("Search by name, path or #asset ID").fill(name);
+        await expect(page.getByRole("option").first()).toContainText(name);
+        await expect(page.getByRole("option").first()).toHaveAttribute("data-highlighted");
+        await page.keyboard.press("Enter");
+        await expect(picker).toContainText(name);
       }
+      await expect(storedIn).toContainText(shelf.name);
 
       const createPath = template ? `/api/v1/templates/${template.id}/create-item` : "/api/v1/entities";
       const submitted = page.waitForResponse(
         response => response.request().method() === "POST" && new URL(response.url()).pathname === createPath
       );
-      await expect(create).toBeEnabled();
-      await create.click();
-      const response = await submitted;
-      expect(response.status()).toBe(201);
-      expect(response.request().postDataJSON()).toMatchObject({
-        parentId: newParent.id,
-        locationId: fixture.locationId,
-      });
-      const item = await response.json();
-      const saved = await api(request, token, "get", `/entities/${item.id}`);
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+      const created = await (await submitted).json();
+      const saved = await api(request, token, "get", `/entities/${created.id}`);
       expect(saved.parent.id).toBe(newParent.id);
-      expect(saved.location.id).toBe(fixture.locationId);
+      expect(saved.location.id).toBe(shelf.id);
     });
   }
 });

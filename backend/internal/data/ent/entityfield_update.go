@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 )
 
@@ -105,14 +106,14 @@ func (_u *EntityFieldUpdate) ClearTextValue() *EntityFieldUpdate {
 }
 
 // SetNumberValue sets the "number_value" field.
-func (_u *EntityFieldUpdate) SetNumberValue(v int) *EntityFieldUpdate {
+func (_u *EntityFieldUpdate) SetNumberValue(v float64) *EntityFieldUpdate {
 	_u.mutation.ResetNumberValue()
 	_u.mutation.SetNumberValue(v)
 	return _u
 }
 
 // SetNillableNumberValue sets the "number_value" field if the given value is not nil.
-func (_u *EntityFieldUpdate) SetNillableNumberValue(v *int) *EntityFieldUpdate {
+func (_u *EntityFieldUpdate) SetNillableNumberValue(v *float64) *EntityFieldUpdate {
 	if v != nil {
 		_u.SetNumberValue(*v)
 	}
@@ -120,7 +121,7 @@ func (_u *EntityFieldUpdate) SetNillableNumberValue(v *int) *EntityFieldUpdate {
 }
 
 // AddNumberValue adds value to the "number_value" field.
-func (_u *EntityFieldUpdate) AddNumberValue(v int) *EntityFieldUpdate {
+func (_u *EntityFieldUpdate) AddNumberValue(v float64) *EntityFieldUpdate {
 	_u.mutation.AddNumberValue(v)
 	return _u
 }
@@ -178,6 +179,25 @@ func (_u *EntityFieldUpdate) SetEntity(v *Entity) *EntityFieldUpdate {
 	return _u.SetEntityID(v.ID)
 }
 
+// SetDefinitionID sets the "definition" edge to the EntityTypeField entity by ID.
+func (_u *EntityFieldUpdate) SetDefinitionID(id uuid.UUID) *EntityFieldUpdate {
+	_u.mutation.SetDefinitionID(id)
+	return _u
+}
+
+// SetNillableDefinitionID sets the "definition" edge to the EntityTypeField entity by ID if the given value is not nil.
+func (_u *EntityFieldUpdate) SetNillableDefinitionID(id *uuid.UUID) *EntityFieldUpdate {
+	if id != nil {
+		_u = _u.SetDefinitionID(*id)
+	}
+	return _u
+}
+
+// SetDefinition sets the "definition" edge to the EntityTypeField entity.
+func (_u *EntityFieldUpdate) SetDefinition(v *EntityTypeField) *EntityFieldUpdate {
+	return _u.SetDefinitionID(v.ID)
+}
+
 // Mutation returns the EntityFieldMutation object of the builder.
 func (_u *EntityFieldUpdate) Mutation() *EntityFieldMutation {
 	return _u.mutation
@@ -186,6 +206,12 @@ func (_u *EntityFieldUpdate) Mutation() *EntityFieldMutation {
 // ClearEntity clears the "entity" edge to the Entity entity.
 func (_u *EntityFieldUpdate) ClearEntity() *EntityFieldUpdate {
 	_u.mutation.ClearEntity()
+	return _u
+}
+
+// ClearDefinition clears the "definition" edge to the EntityTypeField entity.
+func (_u *EntityFieldUpdate) ClearDefinition() *EntityFieldUpdate {
+	_u.mutation.ClearDefinition()
 	return _u
 }
 
@@ -284,13 +310,13 @@ func (_u *EntityFieldUpdate) sqlSave(ctx context.Context) (_node int, err error)
 		_spec.ClearField(entityfield.FieldTextValue, field.TypeString)
 	}
 	if value, ok := _u.mutation.NumberValue(); ok {
-		_spec.SetField(entityfield.FieldNumberValue, field.TypeInt, value)
+		_spec.SetField(entityfield.FieldNumberValue, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.AddedNumberValue(); ok {
-		_spec.AddField(entityfield.FieldNumberValue, field.TypeInt, value)
+		_spec.AddField(entityfield.FieldNumberValue, field.TypeFloat64, value)
 	}
 	if _u.mutation.NumberValueCleared() {
-		_spec.ClearField(entityfield.FieldNumberValue, field.TypeInt)
+		_spec.ClearField(entityfield.FieldNumberValue, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.BooleanValue(); ok {
 		_spec.SetField(entityfield.FieldBooleanValue, field.TypeBool, value)
@@ -320,6 +346,35 @@ func (_u *EntityFieldUpdate) sqlSave(ctx context.Context) (_node int, err error)
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(entity.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DefinitionCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entityfield.DefinitionTable,
+			Columns: []string{entityfield.DefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DefinitionIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entityfield.DefinitionTable,
+			Columns: []string{entityfield.DefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
@@ -422,14 +477,14 @@ func (_u *EntityFieldUpdateOne) ClearTextValue() *EntityFieldUpdateOne {
 }
 
 // SetNumberValue sets the "number_value" field.
-func (_u *EntityFieldUpdateOne) SetNumberValue(v int) *EntityFieldUpdateOne {
+func (_u *EntityFieldUpdateOne) SetNumberValue(v float64) *EntityFieldUpdateOne {
 	_u.mutation.ResetNumberValue()
 	_u.mutation.SetNumberValue(v)
 	return _u
 }
 
 // SetNillableNumberValue sets the "number_value" field if the given value is not nil.
-func (_u *EntityFieldUpdateOne) SetNillableNumberValue(v *int) *EntityFieldUpdateOne {
+func (_u *EntityFieldUpdateOne) SetNillableNumberValue(v *float64) *EntityFieldUpdateOne {
 	if v != nil {
 		_u.SetNumberValue(*v)
 	}
@@ -437,7 +492,7 @@ func (_u *EntityFieldUpdateOne) SetNillableNumberValue(v *int) *EntityFieldUpdat
 }
 
 // AddNumberValue adds value to the "number_value" field.
-func (_u *EntityFieldUpdateOne) AddNumberValue(v int) *EntityFieldUpdateOne {
+func (_u *EntityFieldUpdateOne) AddNumberValue(v float64) *EntityFieldUpdateOne {
 	_u.mutation.AddNumberValue(v)
 	return _u
 }
@@ -495,6 +550,25 @@ func (_u *EntityFieldUpdateOne) SetEntity(v *Entity) *EntityFieldUpdateOne {
 	return _u.SetEntityID(v.ID)
 }
 
+// SetDefinitionID sets the "definition" edge to the EntityTypeField entity by ID.
+func (_u *EntityFieldUpdateOne) SetDefinitionID(id uuid.UUID) *EntityFieldUpdateOne {
+	_u.mutation.SetDefinitionID(id)
+	return _u
+}
+
+// SetNillableDefinitionID sets the "definition" edge to the EntityTypeField entity by ID if the given value is not nil.
+func (_u *EntityFieldUpdateOne) SetNillableDefinitionID(id *uuid.UUID) *EntityFieldUpdateOne {
+	if id != nil {
+		_u = _u.SetDefinitionID(*id)
+	}
+	return _u
+}
+
+// SetDefinition sets the "definition" edge to the EntityTypeField entity.
+func (_u *EntityFieldUpdateOne) SetDefinition(v *EntityTypeField) *EntityFieldUpdateOne {
+	return _u.SetDefinitionID(v.ID)
+}
+
 // Mutation returns the EntityFieldMutation object of the builder.
 func (_u *EntityFieldUpdateOne) Mutation() *EntityFieldMutation {
 	return _u.mutation
@@ -503,6 +577,12 @@ func (_u *EntityFieldUpdateOne) Mutation() *EntityFieldMutation {
 // ClearEntity clears the "entity" edge to the Entity entity.
 func (_u *EntityFieldUpdateOne) ClearEntity() *EntityFieldUpdateOne {
 	_u.mutation.ClearEntity()
+	return _u
+}
+
+// ClearDefinition clears the "definition" edge to the EntityTypeField entity.
+func (_u *EntityFieldUpdateOne) ClearDefinition() *EntityFieldUpdateOne {
+	_u.mutation.ClearDefinition()
 	return _u
 }
 
@@ -631,13 +711,13 @@ func (_u *EntityFieldUpdateOne) sqlSave(ctx context.Context) (_node *EntityField
 		_spec.ClearField(entityfield.FieldTextValue, field.TypeString)
 	}
 	if value, ok := _u.mutation.NumberValue(); ok {
-		_spec.SetField(entityfield.FieldNumberValue, field.TypeInt, value)
+		_spec.SetField(entityfield.FieldNumberValue, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.AddedNumberValue(); ok {
-		_spec.AddField(entityfield.FieldNumberValue, field.TypeInt, value)
+		_spec.AddField(entityfield.FieldNumberValue, field.TypeFloat64, value)
 	}
 	if _u.mutation.NumberValueCleared() {
-		_spec.ClearField(entityfield.FieldNumberValue, field.TypeInt)
+		_spec.ClearField(entityfield.FieldNumberValue, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.BooleanValue(); ok {
 		_spec.SetField(entityfield.FieldBooleanValue, field.TypeBool, value)
@@ -667,6 +747,35 @@ func (_u *EntityFieldUpdateOne) sqlSave(ctx context.Context) (_node *EntityField
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(entity.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DefinitionCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entityfield.DefinitionTable,
+			Columns: []string{entityfield.DefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DefinitionIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   entityfield.DefinitionTable,
+			Columns: []string{entityfield.DefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

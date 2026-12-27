@@ -12,7 +12,8 @@ const defaultLocationGarage = "Garage"
 // ensureDefaultEntityTypes guarantees a freshly created group has the two
 // baseline entity types ("Item" and "Location"). The frontend create dialogs
 // require selecting an existing type, so without these a brand-new group can't
-// create items or locations at all. GetDefault creates each type if missing.
+// create items or locations at all. They are ordinary types from then on, which
+// people can rename, change or delete.
 func ensureDefaultEntityTypes(ctx context.Context, repos *repo.AllRepos, gid uuid.UUID) error {
 	for _, isLocation := range []bool{false, true} {
 		if _, err := repos.EntityTypes.GetDefault(ctx, gid, isLocation); err != nil {

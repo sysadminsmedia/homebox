@@ -37,6 +37,8 @@ export type LocationViewPreferences = {
     query: string;
     id: string;
   }[];
+  // Entity types left out of the tree
+  hiddenTreeTypes: string[];
   // Label template preferences
   defaultTemplateId: string | null;
   // Unit for label dimensions; null follows the locale
@@ -72,6 +74,7 @@ const DEFAULT_PREFERENCES: LocationViewPreferences = {
     enabled: true,
   },
   savedSearches: [],
+  hiddenTreeTypes: [],
   defaultTemplateId: null,
   measurementSystem: null,
 };

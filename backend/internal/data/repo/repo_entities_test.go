@@ -602,7 +602,7 @@ func TestEntityRepository_CreateFromTemplate_PreservesTypedFieldValues(t *testin
 	for _, field := range out.Fields {
 		fieldsByName[field.Name] = field
 	}
-	assert.Equal(t, 45, fieldsByName["Rating"].NumberValue)
+	assert.InDelta(t, 45, fieldsByName["Rating"].NumberValue, 0)
 	assert.True(t, fieldsByName["Sealed"].BooleanValue)
 
 	err = tRepos.Entities.Delete(context.Background(), out.ID)
@@ -1011,8 +1011,8 @@ func TestEntityRepository_SyncChildLocations_KeepsChildrenAttached(t *testing.T)
 }
 
 // TestEntityRepository_GetOne_DerivedLocation covers the Location field used
-// by the frontend to show where an item lives (#1589): the nearest ancestor
-// whose entity type is a location, however deeply the item is nested.
+// by the frontend to show where an item lives (#1589): whatever it is directly
+// in, unless it has a location of its own.
 func TestEntityRepository_GetOne_DerivedLocation(t *testing.T) {
 	ctx := context.Background()
 	containerET := useContainerEntityType(t)
@@ -1026,7 +1026,7 @@ func TestEntityRepository_GetOne_DerivedLocation(t *testing.T) {
 	out, err := tRepos.Entities.GetOne(ctx, nested.ID)
 	require.NoError(t, err)
 	require.NotNil(t, out.Location, "nested item must derive a location")
-	assert.Equal(t, loc.ID, out.Location.ID, "nested item's location is the box's location")
+	assert.Equal(t, box.ID, out.Location.ID, "nested item's location is the box")
 	require.NotNil(t, out.Parent)
 	assert.Equal(t, box.ID, out.Parent.ID, "parent stays the box itself")
 
@@ -1172,10 +1172,8 @@ func TestEntityRepository_GetWarrantyExpiringOn(t *testing.T) {
 }
 
 // TestEntityRepository_QueryByGroup_OrderByLocation verifies that ordering by
-// "location" uses the nearest location ancestor rather than the direct parent:
-// an item nested inside another item must sort under the location that item
-// ultimately lives in, and items without any location ancestor sort last in
-// both directions.
+// "location" uses the name of what an item is directly in, and items that
+// aren't in anything sort last in both directions.
 func TestEntityRepository_QueryByGroup_OrderByLocation(t *testing.T) {
 	ctx := context.Background()
 	containerET := useContainerEntityType(t)
@@ -1212,9 +1210,8 @@ func TestEntityRepository_QueryByGroup_OrderByLocation(t *testing.T) {
 		return ids
 	}
 
-	// Alpha Room, then Zulu Room (nested-box and nested-item tie on location
-	// and fall back to their own name), then the location-less item.
-	assert.Equal(t, []uuid.UUID{direct.ID, box.ID, nested.ID, orphan.ID}, order("asc"))
+	// Alpha Room, nested-box, Zulu Room, then the location-less item.
+	assert.Equal(t, []uuid.UUID{direct.ID, nested.ID, box.ID, orphan.ID}, order("asc"))
 	assert.Equal(t, []uuid.UUID{box.ID, nested.ID, direct.ID, orphan.ID}, order("desc"))
 }
 

@@ -172,6 +172,63 @@ func serializeLocation[T ~[]string](location T) string {
 	return strings.Join(location, "/")
 }
 
+// keepFieldDefaults keeps the type's defaults on a new entity for fields its row
+// leaves out.
+func keepFieldDefaults(created bool, fields, defaults []repo.EntityFieldData) []repo.EntityFieldData {
+	if !created {
+		return fields
+	}
+	names := lo.SliceToMap(fields, func(f repo.EntityFieldData) (string, bool) { return f.Name, true })
+	return append(fields, lo.Reject(defaults, func(f repo.EntityFieldData, _ int) bool { return names[f.Name] })...)
+}
+
+// containerPaths maps the full path of everything that can contain others, its
+// names joined by slashes, to its ID. A location wins over an item with the
+// same path.
+func (svc *EntityService) containerPaths(ctx context.Context, gid uuid.UUID) (map[string]uuid.UUID, error) {
+	ctx, span := entityServiceTracer().Start(ctx, "service.EntityService.CsvImport.loadLocations")
+	defer span.End()
+
+	tree, err := svc.repo.Entities.Tree(ctx, gid, repo.TreeQuery{AllTypes: true})
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return nil, err
+	}
+
+	types, err := svc.repo.EntityTypes.GetAll(ctx, gid)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return nil, err
+	}
+	canContain := lo.SliceToMap(types, func(et repo.EntityTypeSummary) (uuid.UUID, bool) {
+		return et.ID, et.Capabilities.CanContain
+	})
+
+	paths := make(map[string]uuid.UUID)
+	var traverse func(node *repo.TreeItem, path []string)
+	traverse = func(node *repo.TreeItem, path []string) {
+		path = append(path, node.Name)
+
+		key := serializeLocation(path)
+		if _, taken := paths[key]; canContain[node.TypeID] && (!taken || node.Type == "location") {
+			paths[key] = node.ID
+		}
+
+		for _, child := range node.Children {
+			traverse(child, path)
+		}
+	}
+	for i := range tree {
+		traverse(&tree[i], []string{})
+	}
+
+	span.SetAttributes(
+		attribute.Int("locations.tree.count", len(tree)),
+		attribute.Int("locations.flat.count", len(paths)),
+	)
+	return paths, nil
+}
+
 // CsvImport imports entities from a CSV file using the standard defined format.
 //
 // CsvImport applies the following rules/operations
@@ -222,38 +279,10 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 	// ========================================
 	// Locations
 
-	locationMap := make(map[string]uuid.UUID)
-	{
-		locsCtx, locsSpan := entityServiceTracer().Start(ctx, "service.EntityService.CsvImport.loadLocations")
-		locations, err := svc.repo.Entities.Tree(locsCtx, gid, repo.TreeQuery{WithItems: false})
-		if err != nil {
-			recordServiceSpanError(locsSpan, err)
-			locsSpan.End()
-			recordServiceSpanError(span, err)
-			return 0, err
-		}
-
-		// Traverse the tree and build a map of location full paths to IDs
-		// where the full path is the location name joined by slashes.
-		var traverse func(location *repo.TreeItem, path []string)
-		traverse = func(location *repo.TreeItem, path []string) {
-			path = append(path, location.Name)
-
-			locationMap[serializeLocation(path)] = location.ID
-
-			for _, child := range location.Children {
-				traverse(child, path)
-			}
-		}
-
-		for _, location := range locations {
-			traverse(&location, []string{})
-		}
-		locsSpan.SetAttributes(
-			attribute.Int("locations.tree.count", len(locations)),
-			attribute.Int("locations.flat.count", len(locationMap)),
-		)
-		locsSpan.End()
+	locationMap, err := svc.containerPaths(ctx, gid)
+	if err != nil {
+		recordServiceSpanError(span, err)
+		return 0, err
 	}
 
 	// ========================================
@@ -424,6 +453,8 @@ func (svc *EntityService) CsvImport(ctx context.Context, gid uuid.UUID, data io.
 			}
 		})
 
+		fields = keepFieldDefaults(createRequired, fields, entity.Fields)
+
 		parentID, locationOverrideID := resolveCSVUpdateLocations(createRequired, hasLocationCol, locationID, entity)
 
 		updateEntity := repo.EntityUpdate{
@@ -491,8 +522,7 @@ func resolveCSVUpdateLocations(createRequired, hasLocationCol bool, resolvedLoca
 	if existing.Parent != nil {
 		parentID = existing.Parent.ID
 	}
-	parentIsLocation := existing.Parent != nil && existing.Parent.EntityType != nil && existing.Parent.EntityType.IsLocation
-	if existing.LocationID != nil && !parentIsLocation {
+	if existing.LocationID != nil {
 		locationID = *existing.LocationID
 	}
 	return parentID, locationID
@@ -578,7 +608,10 @@ func (svc *EntityService) patchCSVParentRefs(ctx context.Context, gid uuid.UUID,
 			return fmt.Errorf("invalid parent relationship: entity %q cannot be its own parent", row.ImportRef)
 		}
 
-		if err := svc.repo.Entities.Patch(ctx, gid, child.ID, repo.EntityPatch{ParentID: parent.ID}); err != nil {
+		if err := svc.repo.Entities.Patch(ctx, gid, child.ID, repo.EntityPatch{
+			ParentID:   parent.ID,
+			LocationID: lo.FromPtr(child.LocationID),
+		}); err != nil {
 			return err
 		}
 	}

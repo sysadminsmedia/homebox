@@ -2,7 +2,14 @@ import { describe, expect, test, vi } from "vitest";
 import { createLiveTree } from "./live-tree";
 import type { TreeItem } from "~~/lib/api/types/data-contracts";
 
-const loc = (id: string, children: TreeItem[] = []): TreeItem => ({ id, name: id, type: "location", children });
+const loc = (id: string, children: TreeItem[] = []): TreeItem => ({
+  id,
+  name: id,
+  assetId: "",
+  type: "location",
+  typeId: "location",
+  children,
+});
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -16,7 +23,7 @@ function setup(load: () => Promise<TreeItem[] | null>) {
   return { ...live, emit: () => emit() };
 }
 
-describe("live location tree", () => {
+describe("live entity tree", () => {
   test("a server change event reloads the tree", async () => {
     let server = [loc("keller")];
     const load = vi.fn(async () => server);

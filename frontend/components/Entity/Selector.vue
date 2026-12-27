@@ -6,8 +6,7 @@
     <SelectContent>
       <SelectItem v-for="type in entityTypes" :key="type.id" :value="type.id">
         <div class="flex items-center gap-2">
-          <MdiMapMarkerOutline v-if="type.isLocation" class="size-4" />
-          <MdiPackageVariantClosed v-else class="size-4" />
+          <component :is="entityIcon(type.icon, type.isLocation)" class="size-4" />
           <span>{{ t(type.name) }}</span>
         </div>
       </SelectItem>
@@ -17,8 +16,7 @@
 
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import MdiMapMarkerOutline from "~icons/mdi/map-marker-outline";
-  import MdiPackageVariantClosed from "~icons/mdi/package-variant-closed";
+  import { entityIcon } from "~/lib/icons";
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
   import type { EntityTypeSummary } from "~/lib/api/types/data-contracts";
 

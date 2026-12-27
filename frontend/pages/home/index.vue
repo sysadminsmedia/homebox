@@ -3,13 +3,12 @@
   import { statCardData } from "./statistics";
   import { itemsTable } from "./table";
   import { useTagStore } from "~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
   import BaseContainer from "@/components/Base/Container.vue";
   import BaseCard from "@/components/Base/Card.vue";
   import Subtitle from "~/components/global/Subtitle.vue";
   import StatCard from "~/components/global/StatCard/StatCard.vue";
   import ItemCard from "~/components/Item/Card.vue";
-  import LocationCard from "~/components/Location/Card.vue";
+  import EntityCard from "~/components/Entity/Card.vue";
   import TagChip from "~/components/Tag/Chip.vue";
   import Table from "~/components/Item/View/Table.vue";
 
@@ -25,8 +24,23 @@
   const api = useUserApi();
   const breakpoints = useBreakpoints();
 
-  const locationStore = useLocationStore();
-  const locations = computed(() => locationStore.parentLocations);
+  // What stands on its own and has other things in it
+  const typeStore = useEntityTypeStore();
+  const placeTypeIds = computed(() =>
+    typeStore.allTypes
+      .filter(type => type.capabilities.canContain && !type.capabilities.needsParent)
+      .map(type => type.id)
+  );
+  const { data: places, refresh: refreshPlaces } = useAsyncData(
+    "places",
+    async () => {
+      if (placeTypeIds.value.length === 0) return [];
+      const { data } = await api.items.getAll({ entityTypeIds: placeTypeIds.value, filterChildren: true });
+      return data?.items ?? [];
+    },
+    { watch: [placeTypeIds] }
+  );
+  onServerEvent(ServerEvent.EntityMutation, () => refreshPlaces());
 
   const tagsStore = useTagStore();
   const tags = computed(() => tagsStore.tags);
@@ -59,10 +73,10 @@
       </section>
 
       <section>
-        <Subtitle> {{ $t("home.storage_locations") }} </Subtitle>
-        <p v-if="locations.length === 0" class="ml-2 text-sm">{{ $t("locations.no_results") }}</p>
+        <Subtitle> {{ $t("home.top_level") }} </Subtitle>
+        <p v-if="!places?.length" class="ml-2 text-sm">{{ $t("home.top_level_empty") }}</p>
         <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-          <LocationCard v-for="location in locations" :key="location.id" :location="location" />
+          <EntityCard v-for="place in places" :key="place.id" :entity="place" />
         </div>
       </section>
 

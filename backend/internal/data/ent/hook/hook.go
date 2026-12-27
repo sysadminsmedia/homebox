@@ -105,6 +105,18 @@ func (f EntityTypeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityTypeMutation", m)
 }
 
+// The EntityTypeFieldFunc type is an adapter to allow the use of ordinary
+// function as EntityTypeField mutator.
+type EntityTypeFieldFunc func(context.Context, *ent.EntityTypeFieldMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityTypeFieldFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityTypeFieldMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityTypeFieldMutation", m)
+}
+
 // The ExportFunc type is an adapter to allow the use of ordinary
 // function as Export mutator.
 type ExportFunc func(context.Context, *ent.ExportMutation) (ent.Value, error)

@@ -4,6 +4,7 @@
   import BaseContainer from "@/components/Base/Container.vue";
   import BaseSectionHeader from "@/components/Base/SectionHeader.vue";
   import ItemCard from "~/components/Item/Card.vue";
+  import { entityPath } from "~/lib/entities";
 
   const { t } = useI18n();
 
@@ -29,7 +30,7 @@
         navigateTo("/home");
         break;
       case 1:
-        navigateTo(`/item/${data.items[0]!.id}`, { replace: true, redirectCode: 302 });
+        navigateTo(entityPath(data.items[0]!.id), { replace: true, redirectCode: 302 });
         break;
       default:
         return data.items;

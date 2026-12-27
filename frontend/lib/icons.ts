@@ -54,3 +54,8 @@ export function getIconComponent(iconName: string | null | undefined, defaultIco
   const icon = availableIcons.find(i => i.name === iconName);
   return icon ? icon.component : defaultIcon;
 }
+
+// Types without an icon of their own look like what they were before types
+export function entityIcon(icon: string | null | undefined, isLocation: boolean) {
+  return getIconComponent(icon, isLocation ? MdiMapMarkerOutline : MdiPackageVariant);
+}

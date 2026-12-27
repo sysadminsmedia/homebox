@@ -16,6 +16,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 )
@@ -30,6 +31,7 @@ type EntityTypeQuery struct {
 	withGroup           *GroupQuery
 	withEntities        *EntityQuery
 	withDefaultTemplate *EntityTemplateQuery
+	withFields          *EntityTypeFieldQuery
 	withFKs             bool
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -126,6 +128,28 @@ func (_q *EntityTypeQuery) QueryDefaultTemplate() *EntityTemplateQuery {
 			sqlgraph.From(entitytype.Table, entitytype.FieldID, selector),
 			sqlgraph.To(entitytemplate.Table, entitytemplate.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, entitytype.DefaultTemplateTable, entitytype.DefaultTemplateColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryFields chains the current query on the "fields" edge.
+func (_q *EntityTypeQuery) QueryFields() *EntityTypeFieldQuery {
+	query := (&EntityTypeFieldClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitytype.Table, entitytype.FieldID, selector),
+			sqlgraph.To(entitytypefield.Table, entitytypefield.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entitytype.FieldsTable, entitytype.FieldsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -328,6 +352,7 @@ func (_q *EntityTypeQuery) Clone() *EntityTypeQuery {
 		withGroup:           _q.withGroup.Clone(),
 		withEntities:        _q.withEntities.Clone(),
 		withDefaultTemplate: _q.withDefaultTemplate.Clone(),
+		withFields:          _q.withFields.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -364,6 +389,17 @@ func (_q *EntityTypeQuery) WithDefaultTemplate(opts ...func(*EntityTemplateQuery
 		opt(query)
 	}
 	_q.withDefaultTemplate = query
+	return _q
+}
+
+// WithFields tells the query-builder to eager-load the nodes that are connected to
+// the "fields" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *EntityTypeQuery) WithFields(opts ...func(*EntityTypeFieldQuery)) *EntityTypeQuery {
+	query := (&EntityTypeFieldClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withFields = query
 	return _q
 }
 
@@ -446,10 +482,11 @@ func (_q *EntityTypeQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*E
 		nodes       = []*EntityType{}
 		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [4]bool{
 			_q.withGroup != nil,
 			_q.withEntities != nil,
 			_q.withDefaultTemplate != nil,
+			_q.withFields != nil,
 		}
 	)
 	if _q.withGroup != nil || _q.withDefaultTemplate != nil {
@@ -492,6 +529,13 @@ func (_q *EntityTypeQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*E
 	if query := _q.withDefaultTemplate; query != nil {
 		if err := _q.loadDefaultTemplate(ctx, query, nodes, nil,
 			func(n *EntityType, e *EntityTemplate) { n.Edges.DefaultTemplate = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withFields; query != nil {
+		if err := _q.loadFields(ctx, query, nodes,
+			func(n *EntityType) { n.Edges.Fields = []*EntityTypeField{} },
+			func(n *EntityType, e *EntityTypeField) { n.Edges.Fields = append(n.Edges.Fields, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -590,6 +634,37 @@ func (_q *EntityTypeQuery) loadDefaultTemplate(ctx context.Context, query *Entit
 		for i := range nodes {
 			assign(nodes[i], n)
 		}
+	}
+	return nil
+}
+func (_q *EntityTypeQuery) loadFields(ctx context.Context, query *EntityTypeFieldQuery, nodes []*EntityType, init func(*EntityType), assign func(*EntityType, *EntityTypeField)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*EntityType)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	query.Where(predicate.EntityTypeField(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(entitytype.FieldsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.entity_type_fields
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "entity_type_fields" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "entity_type_fields" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }

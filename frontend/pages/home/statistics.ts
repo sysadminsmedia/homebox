@@ -9,6 +9,7 @@ type StatCard = {
 
 export function statCardData(api: UserClient) {
   const { t } = useI18n();
+  const typeStore = useEntityTypeStore();
 
   const { data: statistics } = useAsyncData(
     "statistics",
@@ -28,16 +29,11 @@ export function statCardData(api: UserClient) {
         value: statistics.value?.totalItemPrice || 0,
         type: "currency",
       },
-      {
-        label: t("home.total_items"),
-        value: statistics.value?.totalItems || 0,
+      ...typeStore.menuTypes.map(type => ({
+        label: t(type.name),
+        value: statistics.value?.byType[type.id] || 0,
         type: "number",
-      },
-      {
-        label: t("home.total_locations"),
-        value: statistics.value?.totalLocations || 0,
-        type: "number",
-      },
+      })),
       {
         label: t("home.total_tags"),
         value: statistics.value?.totalTags || 0,

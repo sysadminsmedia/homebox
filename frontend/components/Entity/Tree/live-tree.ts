@@ -1,8 +1,8 @@
-import { ref } from "vue";
+import { shallowRef } from "vue";
 import type { TreeItem } from "~~/lib/api/types/data-contracts";
 
 /**
- * Holds the location tree and reloads it whenever `subscribe` reports a change,
+ * Holds the entity tree and reloads it whenever `subscribe` reports a change,
  * so entities created or moved elsewhere (another tab, the create dialog's
  * "create and add another", API clients) show up without a page reload.
  *
@@ -11,8 +11,8 @@ import type { TreeItem } from "~~/lib/api/types/data-contracts";
  * refreshes are coalesced: a change that arrives mid-load triggers exactly one
  * more load afterwards, and a slow, older response can never overwrite a newer one.
  */
-export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe: (onChange: () => void) => void) {
-  const tree = ref<TreeItem[] | null>(null);
+export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe?: (onChange: () => void) => void) {
+  const tree = shallowRef<TreeItem[] | null>(null);
 
   let pending: Promise<void> | null = null;
   let again = false;
@@ -45,7 +45,7 @@ export function createLiveTree(load: () => Promise<TreeItem[] | null>, subscribe
     return pending;
   }
 
-  subscribe(() => {
+  subscribe?.(() => {
     void refresh();
   });
 

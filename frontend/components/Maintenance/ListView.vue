@@ -23,6 +23,7 @@
   import { toast } from "@/components/ui/sonner";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { toDateOnlyString } from "~/lib/datelib/dateOnly";
+  import { entityPath } from "~/lib/entities";
   import { DialogID } from "../ui/dialog-provider/utils";
 
   const maintenanceFilterStatus = ref(MaintenanceFilterStatus.MaintenanceFilterStatusScheduled);
@@ -182,7 +183,10 @@
         <BaseSectionHeader class="border-b p-6">
           <span class="mb-2">
             <span v-if="!props.currentItemId">
-              <NuxtLink class="hover:underline" :to="`/item/${(e as MaintenanceEntryWithDetails).itemID}/maintenance`">
+              <NuxtLink
+                class="hover:underline"
+                :to="entityPath((e as MaintenanceEntryWithDetails).itemID, 'maintenance')"
+              >
                 {{ (e as MaintenanceEntryWithDetails).itemName }}
               </NuxtLink>
               -

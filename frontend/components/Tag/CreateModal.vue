@@ -39,6 +39,7 @@
   import { toast } from "@/components/ui/sonner";
   import BaseModal from "@/components/App/CreateModal.vue";
   import { useDialog, useDialogHotkey } from "~/components/ui/dialog-provider";
+  import { createTagKey } from "~/lib/entities";
   import ColorSelector from "@/components/Form/ColorSelector.vue";
   import IconSelector from "@/components/Form/IconSelector.vue";
   import FormTextField from "~/components/Form/TextField.vue";
@@ -53,7 +54,7 @@
   const { closeDialog } = useDialog();
   const tagStore = useTagStore();
 
-  useDialogHotkey(DialogID.CreateTag, { code: "Digit3", shift: true });
+  useDialogHotkey(DialogID.CreateTag, { code: `Digit${createTagKey}`, shift: true });
 
   const loading = ref(false);
   const focused = ref(false);

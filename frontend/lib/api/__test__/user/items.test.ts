@@ -260,17 +260,17 @@ describe("user should be able to create an item and add an attachment", () => {
     const { response: updateResponse } = await api.items.update(parent.id, itemUpdate);
     expect(updateResponse.status).toBe(200);
 
-    // Children stay attached to the parent item (#1591) and derive their
-    // location from the ancestor chain, so it follows the parent's location.
+    // Children stay attached to the parent item (#1591), which is where they are
+    // once their own location is cleared.
     const { response: child1FinalResponse, data: child1FinalData } = await api.items.get(child1Item.id);
     expect(child1FinalResponse.status).toBe(200);
     expect(child1FinalData.parent?.id).toBe(parent.id);
-    expect(child1FinalData.location?.id).toBe(parentLocation.id);
+    expect(child1FinalData.location?.id).toBe(parent.id);
 
     const { response: child2FinalResponse, data: child2FinalData } = await api.items.get(child2Item.id);
     expect(child2FinalResponse.status).toBe(200);
     expect(child2FinalData.parent?.id).toBe(parent.id);
-    expect(child2FinalData.location?.id).toBe(parentLocation.id);
+    expect(child2FinalData.location?.id).toBe(parent.id);
 
     parentCleanup();
     childsCleanup();

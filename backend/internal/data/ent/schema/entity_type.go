@@ -24,8 +24,26 @@ func (EntityType) Mixin() []ent.Mixin {
 // Fields of the EntityType.
 func (EntityType) Fields() []ent.Field {
 	return []ent.Field{
-		field.Bool("is_location").
+		field.Bool("can_contain").
+			Default(true),
+		field.Bool("needs_parent").
 			Default(false),
+		field.Bool("has_quantity").
+			Default(true),
+		field.Bool("has_identification").
+			Default(true),
+		field.Bool("has_purchase").
+			Default(true),
+		field.Bool("has_warranty").
+			Default(true),
+		field.Bool("has_sold").
+			Default(true),
+		field.Bool("has_maintenance").
+			Default(true),
+		// Place in the Create menu, null when it isn't in the menu
+		field.Int("menu_position").
+			Optional().
+			Nillable(),
 		field.String("icon").
 			MaxLen(255).
 			Optional(),
@@ -44,5 +62,9 @@ func (EntityType) Edges() []ent.Edge {
 			}),
 		edge.To("default_template", EntityTemplate.Type).
 			Unique(),
+		edge.To("fields", EntityTypeField.Type).
+			Annotations(entsql.Annotation{
+				OnDelete: entsql.Cascade,
+			}),
 	}
 }

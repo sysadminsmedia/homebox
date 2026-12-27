@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gocloud.dev/blob"
@@ -45,7 +46,10 @@ func TestExportRoundTrip(t *testing.T) {
 
 	containerET, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, true)
 	require.NoError(t, err)
-	itemET, err := tRepos.EntityTypes.GetDefault(ctx, src.ID, false)
+	itemET, err := tRepos.EntityTypes.Create(ctx, src.ID, repo.EntityTypeCreate{
+		Name:   "Tool",
+		Fields: []repo.EntityTypeFieldData{{Name: "Voltage", Type: "number", Required: true}},
+	})
 	require.NoError(t, err)
 
 	// One location, one item nested in it.
@@ -61,6 +65,7 @@ func TestExportRoundTrip(t *testing.T) {
 		Description:  "cordless",
 		ParentID:     loc.ID,
 		EntityTypeID: itemET.ID,
+		Fields:       []repo.EntityFieldData{{Name: "Voltage", Type: "number", TextValue: "18"}},
 	})
 	require.NoError(t, err)
 
@@ -170,6 +175,17 @@ func TestExportRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, tags, 1, "tag_entities junction must round-trip")
 	assert.Equal(t, "tools", tags[0].Name)
+
+	dstTypes, err := tRepos.EntityTypes.GetAll(ctx, dst.ID)
+	require.NoError(t, err)
+	tool, ok := lo.Find(dstTypes, func(et repo.EntityTypeSummary) bool { return et.Name == "Tool" })
+	require.True(t, ok)
+	require.Len(t, tool.Fields, 1)
+	assert.NotEqual(t, itemET.Fields[0].ID, tool.Fields[0].ID, "import should remap PKs")
+	imported, err := tRepos.Entities.GetOne(ctx, gotItem.ID)
+	require.NoError(t, err)
+	require.Len(t, imported.Fields, 1)
+	assert.Equal(t, tool.Fields[0].ID, *imported.Fields[0].DefinitionID)
 
 	// Seeded tags must be gone — only the imported "tools" tag should remain.
 	allTags, err := tClient.Tag.Query().Where(tagInGroup(dst.ID)).All(ctx)
@@ -692,6 +708,27 @@ func TestExportTablesCoverAllForeignKeys(t *testing.T) {
 			assert.True(t, ok, "table %s: FK column %q is not covered by exportTables", spec.name, col)
 		}
 	}
+}
+
+func TestUpgradeEntityTypeRows(t *testing.T) {
+	const createdAt, needsParent = "created_at", "needs_parent"
+	const older, newer = "2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z"
+	book := map[string]any{"name": "Book", "is_location": float64(0), createdAt: newer}
+	item := map[string]any{"name": "Item", "is_location": false, createdAt: older}
+	location := map[string]any{"name": "Location", "is_location": float64(1), createdAt: older}
+	upgradeRows("entity_types", []map[string]any{book, item, location})
+
+	assert.Equal(t, map[string]any{"name": "Book", needsParent: true, createdAt: newer}, book)
+	assert.Equal(t, map[string]any{"name": "Item", needsParent: true, "menu_position": 0, createdAt: older}, item)
+	assert.Equal(t, map[string]any{
+		"name": "Location", needsParent: false, "menu_position": 1, createdAt: older,
+		"has_quantity": false, "has_identification": false, "has_purchase": false,
+		"has_warranty": false, "has_sold": false, "has_maintenance": false,
+	}, location)
+
+	current := map[string]any{"name": "Shelf", needsParent: false, "has_purchase": true}
+	upgradeRows("entity_types", []map[string]any{current})
+	assert.Equal(t, map[string]any{"name": "Shelf", needsParent: false, "has_purchase": true}, current)
 }
 
 func TestRejectUnmappedFKColumns(t *testing.T) {

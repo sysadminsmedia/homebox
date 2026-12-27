@@ -332,11 +332,7 @@ func generateEntityURL(entity repo.EntityOut, d string) string {
 	if entity.ID == uuid.Nil {
 		return ""
 	}
-	prefix := "item"
-	if entity.EntityType != nil && entity.EntityType.IsLocation {
-		prefix = "location"
-	}
-	return fmt.Sprintf("%s/%s/%s", d, prefix, entity.ID.String())
+	return fmt.Sprintf("%s/entity/%s", d, entity.ID.String())
 }
 
 // CSV writes the current sheet to a 2d array, for compatibility with TSV/CSV files.

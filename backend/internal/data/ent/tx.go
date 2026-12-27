@@ -28,6 +28,8 @@ type Tx struct {
 	EntityTemplate *EntityTemplateClient
 	// EntityType is the client for interacting with the EntityType builders.
 	EntityType *EntityTypeClient
+	// EntityTypeField is the client for interacting with the EntityTypeField builders.
+	EntityTypeField *EntityTypeFieldClient
 	// Export is the client for interacting with the Export builders.
 	Export *ExportClient
 	// FederatedCredential is the client for interacting with the FederatedCredential builders.
@@ -193,6 +195,7 @@ func (tx *Tx) init() {
 	tx.EntityField = NewEntityFieldClient(tx.config)
 	tx.EntityTemplate = NewEntityTemplateClient(tx.config)
 	tx.EntityType = NewEntityTypeClient(tx.config)
+	tx.EntityTypeField = NewEntityTypeFieldClient(tx.config)
 	tx.Export = NewExportClient(tx.config)
 	tx.FederatedCredential = NewFederatedCredentialClient(tx.config)
 	tx.FederatedToken = NewFederatedTokenClient(tx.config)

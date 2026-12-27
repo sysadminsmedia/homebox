@@ -15,6 +15,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 )
@@ -72,17 +73,142 @@ func (_u *EntityTypeUpdate) ClearDescription() *EntityTypeUpdate {
 	return _u
 }
 
-// SetIsLocation sets the "is_location" field.
-func (_u *EntityTypeUpdate) SetIsLocation(v bool) *EntityTypeUpdate {
-	_u.mutation.SetIsLocation(v)
+// SetCanContain sets the "can_contain" field.
+func (_u *EntityTypeUpdate) SetCanContain(v bool) *EntityTypeUpdate {
+	_u.mutation.SetCanContain(v)
 	return _u
 }
 
-// SetNillableIsLocation sets the "is_location" field if the given value is not nil.
-func (_u *EntityTypeUpdate) SetNillableIsLocation(v *bool) *EntityTypeUpdate {
+// SetNillableCanContain sets the "can_contain" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableCanContain(v *bool) *EntityTypeUpdate {
 	if v != nil {
-		_u.SetIsLocation(*v)
+		_u.SetCanContain(*v)
 	}
+	return _u
+}
+
+// SetNeedsParent sets the "needs_parent" field.
+func (_u *EntityTypeUpdate) SetNeedsParent(v bool) *EntityTypeUpdate {
+	_u.mutation.SetNeedsParent(v)
+	return _u
+}
+
+// SetNillableNeedsParent sets the "needs_parent" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableNeedsParent(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetNeedsParent(*v)
+	}
+	return _u
+}
+
+// SetHasQuantity sets the "has_quantity" field.
+func (_u *EntityTypeUpdate) SetHasQuantity(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasQuantity(v)
+	return _u
+}
+
+// SetNillableHasQuantity sets the "has_quantity" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasQuantity(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasQuantity(*v)
+	}
+	return _u
+}
+
+// SetHasIdentification sets the "has_identification" field.
+func (_u *EntityTypeUpdate) SetHasIdentification(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasIdentification(v)
+	return _u
+}
+
+// SetNillableHasIdentification sets the "has_identification" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasIdentification(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasIdentification(*v)
+	}
+	return _u
+}
+
+// SetHasPurchase sets the "has_purchase" field.
+func (_u *EntityTypeUpdate) SetHasPurchase(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasPurchase(v)
+	return _u
+}
+
+// SetNillableHasPurchase sets the "has_purchase" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasPurchase(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasPurchase(*v)
+	}
+	return _u
+}
+
+// SetHasWarranty sets the "has_warranty" field.
+func (_u *EntityTypeUpdate) SetHasWarranty(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasWarranty(v)
+	return _u
+}
+
+// SetNillableHasWarranty sets the "has_warranty" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasWarranty(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasWarranty(*v)
+	}
+	return _u
+}
+
+// SetHasSold sets the "has_sold" field.
+func (_u *EntityTypeUpdate) SetHasSold(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasSold(v)
+	return _u
+}
+
+// SetNillableHasSold sets the "has_sold" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasSold(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasSold(*v)
+	}
+	return _u
+}
+
+// SetHasMaintenance sets the "has_maintenance" field.
+func (_u *EntityTypeUpdate) SetHasMaintenance(v bool) *EntityTypeUpdate {
+	_u.mutation.SetHasMaintenance(v)
+	return _u
+}
+
+// SetNillableHasMaintenance sets the "has_maintenance" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableHasMaintenance(v *bool) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetHasMaintenance(*v)
+	}
+	return _u
+}
+
+// SetMenuPosition sets the "menu_position" field.
+func (_u *EntityTypeUpdate) SetMenuPosition(v int) *EntityTypeUpdate {
+	_u.mutation.ResetMenuPosition()
+	_u.mutation.SetMenuPosition(v)
+	return _u
+}
+
+// SetNillableMenuPosition sets the "menu_position" field if the given value is not nil.
+func (_u *EntityTypeUpdate) SetNillableMenuPosition(v *int) *EntityTypeUpdate {
+	if v != nil {
+		_u.SetMenuPosition(*v)
+	}
+	return _u
+}
+
+// AddMenuPosition adds value to the "menu_position" field.
+func (_u *EntityTypeUpdate) AddMenuPosition(v int) *EntityTypeUpdate {
+	_u.mutation.AddMenuPosition(v)
+	return _u
+}
+
+// ClearMenuPosition clears the value of the "menu_position" field.
+func (_u *EntityTypeUpdate) ClearMenuPosition() *EntityTypeUpdate {
+	_u.mutation.ClearMenuPosition()
 	return _u
 }
 
@@ -171,6 +297,21 @@ func (_u *EntityTypeUpdate) SetDefaultTemplate(v *EntityTemplate) *EntityTypeUpd
 	return _u.SetDefaultTemplateID(v.ID)
 }
 
+// AddFieldIDs adds the "fields" edge to the EntityTypeField entity by IDs.
+func (_u *EntityTypeUpdate) AddFieldIDs(ids ...uuid.UUID) *EntityTypeUpdate {
+	_u.mutation.AddFieldIDs(ids...)
+	return _u
+}
+
+// AddFields adds the "fields" edges to the EntityTypeField entity.
+func (_u *EntityTypeUpdate) AddFields(v ...*EntityTypeField) *EntityTypeUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddFieldIDs(ids...)
+}
+
 // Mutation returns the EntityTypeMutation object of the builder.
 func (_u *EntityTypeUpdate) Mutation() *EntityTypeMutation {
 	return _u.mutation
@@ -207,6 +348,27 @@ func (_u *EntityTypeUpdate) RemoveEntities(v ...*Entity) *EntityTypeUpdate {
 func (_u *EntityTypeUpdate) ClearDefaultTemplate() *EntityTypeUpdate {
 	_u.mutation.ClearDefaultTemplate()
 	return _u
+}
+
+// ClearFields clears all "fields" edges to the EntityTypeField entity.
+func (_u *EntityTypeUpdate) ClearFields() *EntityTypeUpdate {
+	_u.mutation.ClearFields()
+	return _u
+}
+
+// RemoveFieldIDs removes the "fields" edge to EntityTypeField entities by IDs.
+func (_u *EntityTypeUpdate) RemoveFieldIDs(ids ...uuid.UUID) *EntityTypeUpdate {
+	_u.mutation.RemoveFieldIDs(ids...)
+	return _u
+}
+
+// RemoveFields removes "fields" edges to EntityTypeField entities.
+func (_u *EntityTypeUpdate) RemoveFields(v ...*EntityTypeField) *EntityTypeUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveFieldIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -297,8 +459,38 @@ func (_u *EntityTypeUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entitytype.FieldDescription, field.TypeString)
 	}
-	if value, ok := _u.mutation.IsLocation(); ok {
-		_spec.SetField(entitytype.FieldIsLocation, field.TypeBool, value)
+	if value, ok := _u.mutation.CanContain(); ok {
+		_spec.SetField(entitytype.FieldCanContain, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.NeedsParent(); ok {
+		_spec.SetField(entitytype.FieldNeedsParent, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasQuantity(); ok {
+		_spec.SetField(entitytype.FieldHasQuantity, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasIdentification(); ok {
+		_spec.SetField(entitytype.FieldHasIdentification, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasPurchase(); ok {
+		_spec.SetField(entitytype.FieldHasPurchase, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasWarranty(); ok {
+		_spec.SetField(entitytype.FieldHasWarranty, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasSold(); ok {
+		_spec.SetField(entitytype.FieldHasSold, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasMaintenance(); ok {
+		_spec.SetField(entitytype.FieldHasMaintenance, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MenuPosition(); ok {
+		_spec.SetField(entitytype.FieldMenuPosition, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMenuPosition(); ok {
+		_spec.AddField(entitytype.FieldMenuPosition, field.TypeInt, value)
+	}
+	if _u.mutation.MenuPositionCleared() {
+		_spec.ClearField(entitytype.FieldMenuPosition, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Icon(); ok {
 		_spec.SetField(entitytype.FieldIcon, field.TypeString, value)
@@ -415,6 +607,51 @@ func (_u *EntityTypeUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.FieldsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedFieldsIDs(); len(nodes) > 0 && !_u.mutation.FieldsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.FieldsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{entitytype.Label}
@@ -475,17 +712,142 @@ func (_u *EntityTypeUpdateOne) ClearDescription() *EntityTypeUpdateOne {
 	return _u
 }
 
-// SetIsLocation sets the "is_location" field.
-func (_u *EntityTypeUpdateOne) SetIsLocation(v bool) *EntityTypeUpdateOne {
-	_u.mutation.SetIsLocation(v)
+// SetCanContain sets the "can_contain" field.
+func (_u *EntityTypeUpdateOne) SetCanContain(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetCanContain(v)
 	return _u
 }
 
-// SetNillableIsLocation sets the "is_location" field if the given value is not nil.
-func (_u *EntityTypeUpdateOne) SetNillableIsLocation(v *bool) *EntityTypeUpdateOne {
+// SetNillableCanContain sets the "can_contain" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableCanContain(v *bool) *EntityTypeUpdateOne {
 	if v != nil {
-		_u.SetIsLocation(*v)
+		_u.SetCanContain(*v)
 	}
+	return _u
+}
+
+// SetNeedsParent sets the "needs_parent" field.
+func (_u *EntityTypeUpdateOne) SetNeedsParent(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetNeedsParent(v)
+	return _u
+}
+
+// SetNillableNeedsParent sets the "needs_parent" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableNeedsParent(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetNeedsParent(*v)
+	}
+	return _u
+}
+
+// SetHasQuantity sets the "has_quantity" field.
+func (_u *EntityTypeUpdateOne) SetHasQuantity(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasQuantity(v)
+	return _u
+}
+
+// SetNillableHasQuantity sets the "has_quantity" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasQuantity(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasQuantity(*v)
+	}
+	return _u
+}
+
+// SetHasIdentification sets the "has_identification" field.
+func (_u *EntityTypeUpdateOne) SetHasIdentification(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasIdentification(v)
+	return _u
+}
+
+// SetNillableHasIdentification sets the "has_identification" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasIdentification(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasIdentification(*v)
+	}
+	return _u
+}
+
+// SetHasPurchase sets the "has_purchase" field.
+func (_u *EntityTypeUpdateOne) SetHasPurchase(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasPurchase(v)
+	return _u
+}
+
+// SetNillableHasPurchase sets the "has_purchase" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasPurchase(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasPurchase(*v)
+	}
+	return _u
+}
+
+// SetHasWarranty sets the "has_warranty" field.
+func (_u *EntityTypeUpdateOne) SetHasWarranty(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasWarranty(v)
+	return _u
+}
+
+// SetNillableHasWarranty sets the "has_warranty" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasWarranty(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasWarranty(*v)
+	}
+	return _u
+}
+
+// SetHasSold sets the "has_sold" field.
+func (_u *EntityTypeUpdateOne) SetHasSold(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasSold(v)
+	return _u
+}
+
+// SetNillableHasSold sets the "has_sold" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasSold(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasSold(*v)
+	}
+	return _u
+}
+
+// SetHasMaintenance sets the "has_maintenance" field.
+func (_u *EntityTypeUpdateOne) SetHasMaintenance(v bool) *EntityTypeUpdateOne {
+	_u.mutation.SetHasMaintenance(v)
+	return _u
+}
+
+// SetNillableHasMaintenance sets the "has_maintenance" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableHasMaintenance(v *bool) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetHasMaintenance(*v)
+	}
+	return _u
+}
+
+// SetMenuPosition sets the "menu_position" field.
+func (_u *EntityTypeUpdateOne) SetMenuPosition(v int) *EntityTypeUpdateOne {
+	_u.mutation.ResetMenuPosition()
+	_u.mutation.SetMenuPosition(v)
+	return _u
+}
+
+// SetNillableMenuPosition sets the "menu_position" field if the given value is not nil.
+func (_u *EntityTypeUpdateOne) SetNillableMenuPosition(v *int) *EntityTypeUpdateOne {
+	if v != nil {
+		_u.SetMenuPosition(*v)
+	}
+	return _u
+}
+
+// AddMenuPosition adds value to the "menu_position" field.
+func (_u *EntityTypeUpdateOne) AddMenuPosition(v int) *EntityTypeUpdateOne {
+	_u.mutation.AddMenuPosition(v)
+	return _u
+}
+
+// ClearMenuPosition clears the value of the "menu_position" field.
+func (_u *EntityTypeUpdateOne) ClearMenuPosition() *EntityTypeUpdateOne {
+	_u.mutation.ClearMenuPosition()
 	return _u
 }
 
@@ -574,6 +936,21 @@ func (_u *EntityTypeUpdateOne) SetDefaultTemplate(v *EntityTemplate) *EntityType
 	return _u.SetDefaultTemplateID(v.ID)
 }
 
+// AddFieldIDs adds the "fields" edge to the EntityTypeField entity by IDs.
+func (_u *EntityTypeUpdateOne) AddFieldIDs(ids ...uuid.UUID) *EntityTypeUpdateOne {
+	_u.mutation.AddFieldIDs(ids...)
+	return _u
+}
+
+// AddFields adds the "fields" edges to the EntityTypeField entity.
+func (_u *EntityTypeUpdateOne) AddFields(v ...*EntityTypeField) *EntityTypeUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddFieldIDs(ids...)
+}
+
 // Mutation returns the EntityTypeMutation object of the builder.
 func (_u *EntityTypeUpdateOne) Mutation() *EntityTypeMutation {
 	return _u.mutation
@@ -610,6 +987,27 @@ func (_u *EntityTypeUpdateOne) RemoveEntities(v ...*Entity) *EntityTypeUpdateOne
 func (_u *EntityTypeUpdateOne) ClearDefaultTemplate() *EntityTypeUpdateOne {
 	_u.mutation.ClearDefaultTemplate()
 	return _u
+}
+
+// ClearFields clears all "fields" edges to the EntityTypeField entity.
+func (_u *EntityTypeUpdateOne) ClearFields() *EntityTypeUpdateOne {
+	_u.mutation.ClearFields()
+	return _u
+}
+
+// RemoveFieldIDs removes the "fields" edge to EntityTypeField entities by IDs.
+func (_u *EntityTypeUpdateOne) RemoveFieldIDs(ids ...uuid.UUID) *EntityTypeUpdateOne {
+	_u.mutation.RemoveFieldIDs(ids...)
+	return _u
+}
+
+// RemoveFields removes "fields" edges to EntityTypeField entities.
+func (_u *EntityTypeUpdateOne) RemoveFields(v ...*EntityTypeField) *EntityTypeUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveFieldIDs(ids...)
 }
 
 // Where appends a list predicates to the EntityTypeUpdate builder.
@@ -730,8 +1128,38 @@ func (_u *EntityTypeUpdateOne) sqlSave(ctx context.Context) (_node *EntityType, 
 	if _u.mutation.DescriptionCleared() {
 		_spec.ClearField(entitytype.FieldDescription, field.TypeString)
 	}
-	if value, ok := _u.mutation.IsLocation(); ok {
-		_spec.SetField(entitytype.FieldIsLocation, field.TypeBool, value)
+	if value, ok := _u.mutation.CanContain(); ok {
+		_spec.SetField(entitytype.FieldCanContain, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.NeedsParent(); ok {
+		_spec.SetField(entitytype.FieldNeedsParent, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasQuantity(); ok {
+		_spec.SetField(entitytype.FieldHasQuantity, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasIdentification(); ok {
+		_spec.SetField(entitytype.FieldHasIdentification, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasPurchase(); ok {
+		_spec.SetField(entitytype.FieldHasPurchase, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasWarranty(); ok {
+		_spec.SetField(entitytype.FieldHasWarranty, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasSold(); ok {
+		_spec.SetField(entitytype.FieldHasSold, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.HasMaintenance(); ok {
+		_spec.SetField(entitytype.FieldHasMaintenance, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MenuPosition(); ok {
+		_spec.SetField(entitytype.FieldMenuPosition, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMenuPosition(); ok {
+		_spec.AddField(entitytype.FieldMenuPosition, field.TypeInt, value)
+	}
+	if _u.mutation.MenuPositionCleared() {
+		_spec.ClearField(entitytype.FieldMenuPosition, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Icon(); ok {
 		_spec.SetField(entitytype.FieldIcon, field.TypeString, value)
@@ -841,6 +1269,51 @@ func (_u *EntityTypeUpdateOne) sqlSave(ctx context.Context) (_node *EntityType, 
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(entitytemplate.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.FieldsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedFieldsIDs(); len(nodes) > 0 && !_u.mutation.FieldsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.FieldsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

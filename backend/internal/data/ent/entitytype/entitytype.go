@@ -23,8 +23,24 @@ const (
 	FieldName = "name"
 	// FieldDescription holds the string denoting the description field in the database.
 	FieldDescription = "description"
-	// FieldIsLocation holds the string denoting the is_location field in the database.
-	FieldIsLocation = "is_location"
+	// FieldCanContain holds the string denoting the can_contain field in the database.
+	FieldCanContain = "can_contain"
+	// FieldNeedsParent holds the string denoting the needs_parent field in the database.
+	FieldNeedsParent = "needs_parent"
+	// FieldHasQuantity holds the string denoting the has_quantity field in the database.
+	FieldHasQuantity = "has_quantity"
+	// FieldHasIdentification holds the string denoting the has_identification field in the database.
+	FieldHasIdentification = "has_identification"
+	// FieldHasPurchase holds the string denoting the has_purchase field in the database.
+	FieldHasPurchase = "has_purchase"
+	// FieldHasWarranty holds the string denoting the has_warranty field in the database.
+	FieldHasWarranty = "has_warranty"
+	// FieldHasSold holds the string denoting the has_sold field in the database.
+	FieldHasSold = "has_sold"
+	// FieldHasMaintenance holds the string denoting the has_maintenance field in the database.
+	FieldHasMaintenance = "has_maintenance"
+	// FieldMenuPosition holds the string denoting the menu_position field in the database.
+	FieldMenuPosition = "menu_position"
 	// FieldIcon holds the string denoting the icon field in the database.
 	FieldIcon = "icon"
 	// FieldColor holds the string denoting the color field in the database.
@@ -35,6 +51,8 @@ const (
 	EdgeEntities = "entities"
 	// EdgeDefaultTemplate holds the string denoting the default_template edge name in mutations.
 	EdgeDefaultTemplate = "default_template"
+	// EdgeFields holds the string denoting the fields edge name in mutations.
+	EdgeFields = "fields"
 	// Table holds the table name of the entitytype in the database.
 	Table = "entity_types"
 	// GroupTable is the table that holds the group relation/edge.
@@ -58,6 +76,13 @@ const (
 	DefaultTemplateInverseTable = "entity_templates"
 	// DefaultTemplateColumn is the table column denoting the default_template relation/edge.
 	DefaultTemplateColumn = "entity_type_default_template"
+	// FieldsTable is the table that holds the fields relation/edge.
+	FieldsTable = "entity_type_fields"
+	// FieldsInverseTable is the table name for the EntityTypeField entity.
+	// It exists in this package in order to avoid circular dependency with the "entitytypefield" package.
+	FieldsInverseTable = "entity_type_fields"
+	// FieldsColumn is the table column denoting the fields relation/edge.
+	FieldsColumn = "entity_type_fields"
 )
 
 // Columns holds all SQL columns for entitytype fields.
@@ -67,7 +92,15 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldName,
 	FieldDescription,
-	FieldIsLocation,
+	FieldCanContain,
+	FieldNeedsParent,
+	FieldHasQuantity,
+	FieldHasIdentification,
+	FieldHasPurchase,
+	FieldHasWarranty,
+	FieldHasSold,
+	FieldHasMaintenance,
+	FieldMenuPosition,
 	FieldIcon,
 	FieldColor,
 }
@@ -105,8 +138,22 @@ var (
 	NameValidator func(string) error
 	// DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	DescriptionValidator func(string) error
-	// DefaultIsLocation holds the default value on creation for the "is_location" field.
-	DefaultIsLocation bool
+	// DefaultCanContain holds the default value on creation for the "can_contain" field.
+	DefaultCanContain bool
+	// DefaultNeedsParent holds the default value on creation for the "needs_parent" field.
+	DefaultNeedsParent bool
+	// DefaultHasQuantity holds the default value on creation for the "has_quantity" field.
+	DefaultHasQuantity bool
+	// DefaultHasIdentification holds the default value on creation for the "has_identification" field.
+	DefaultHasIdentification bool
+	// DefaultHasPurchase holds the default value on creation for the "has_purchase" field.
+	DefaultHasPurchase bool
+	// DefaultHasWarranty holds the default value on creation for the "has_warranty" field.
+	DefaultHasWarranty bool
+	// DefaultHasSold holds the default value on creation for the "has_sold" field.
+	DefaultHasSold bool
+	// DefaultHasMaintenance holds the default value on creation for the "has_maintenance" field.
+	DefaultHasMaintenance bool
 	// IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	IconValidator func(string) error
 	// ColorValidator is a validator for the "color" field. It is called by the builders before save.
@@ -143,9 +190,49 @@ func ByDescription(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDescription, opts...).ToFunc()
 }
 
-// ByIsLocation orders the results by the is_location field.
-func ByIsLocation(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldIsLocation, opts...).ToFunc()
+// ByCanContain orders the results by the can_contain field.
+func ByCanContain(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCanContain, opts...).ToFunc()
+}
+
+// ByNeedsParent orders the results by the needs_parent field.
+func ByNeedsParent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldNeedsParent, opts...).ToFunc()
+}
+
+// ByHasQuantity orders the results by the has_quantity field.
+func ByHasQuantity(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasQuantity, opts...).ToFunc()
+}
+
+// ByHasIdentification orders the results by the has_identification field.
+func ByHasIdentification(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasIdentification, opts...).ToFunc()
+}
+
+// ByHasPurchase orders the results by the has_purchase field.
+func ByHasPurchase(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasPurchase, opts...).ToFunc()
+}
+
+// ByHasWarranty orders the results by the has_warranty field.
+func ByHasWarranty(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasWarranty, opts...).ToFunc()
+}
+
+// ByHasSold orders the results by the has_sold field.
+func ByHasSold(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasSold, opts...).ToFunc()
+}
+
+// ByHasMaintenance orders the results by the has_maintenance field.
+func ByHasMaintenance(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHasMaintenance, opts...).ToFunc()
+}
+
+// ByMenuPosition orders the results by the menu_position field.
+func ByMenuPosition(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMenuPosition, opts...).ToFunc()
 }
 
 // ByIcon orders the results by the icon field.
@@ -185,6 +272,20 @@ func ByDefaultTemplateField(field string, opts ...sql.OrderTermOption) OrderOpti
 		sqlgraph.OrderByNeighborTerms(s, newDefaultTemplateStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByFieldsCount orders the results by fields count.
+func ByFieldsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newFieldsStep(), opts...)
+	}
+}
+
+// ByFields orders the results by fields terms.
+func ByFields(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newFieldsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newGroupStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -204,5 +305,12 @@ func newDefaultTemplateStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(DefaultTemplateInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, DefaultTemplateTable, DefaultTemplateColumn),
+	)
+}
+func newFieldsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(FieldsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, FieldsTable, FieldsColumn),
 	)
 }

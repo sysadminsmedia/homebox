@@ -1,31 +1,25 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
-  import type {
-    EntityTypeCreate,
-    EntityTypeSummary,
-    EntityTypeUpdate,
-    EntityTemplateSummary,
-  } from "~~/lib/api/types/data-contracts";
+  import type { EntityTypeSummary } from "~~/lib/api/types/data-contracts";
   import MdiPlus from "~icons/mdi/plus";
   import MdiPencil from "~icons/mdi/pencil";
   import MdiDelete from "~icons/mdi/delete";
-  import MdiMapMarker from "~icons/mdi/map-marker";
-  import MdiPackageVariant from "~icons/mdi/package-variant";
+  import MdiChevronUp from "~icons/mdi/chevron-up";
+  import MdiChevronDown from "~icons/mdi/chevron-down";
   import { Button } from "@/components/ui/button";
-  import { Badge } from "@/components/ui/badge";
+  import { Checkbox } from "@/components/ui/checkbox";
+  import { Label } from "@/components/ui/label";
   import { Card } from "@/components/ui/card";
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-  import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+  import { Dialog, DialogHeader, DialogScrollContent, DialogTitle } from "@/components/ui/dialog";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { DialogID } from "~/components/ui/dialog-provider/utils";
-  import FormTextField from "~/components/Form/TextField.vue";
-  import FormCheckbox from "~/components/Form/Checkbox.vue";
-  import TemplateSelector from "~/components/Template/Selector.vue";
+  import TypeForm from "~/components/Entity/TypeForm.vue";
+  import { newTypeForm, typeFormPayload, type EntityTypeForm } from "~/components/Entity/type-form";
   import { useEntityTypeStore } from "~/stores/entityTypes";
-  import IconSelector from "@/components/Form/IconSelector.vue";
-  import { getIconComponent } from "~/lib/icons";
-  import ColorSelector from "@/components/Form/ColorSelector.vue";
+  import { entityIcon } from "~/lib/icons";
+  import { menuFirst } from "~/lib/entities";
   import { getContrastTextColor } from "~/lib/utils";
 
   const { t } = useI18n();
@@ -39,98 +33,78 @@
 
   const entityTypes = computed(() => entityTypeStore.allTypes);
 
-  // Create form
-  const createForm = reactive({
-    name: "",
-    icon: "",
-    color: "",
-    isLocation: false,
-  });
-  const createTemplate = ref<EntityTemplateSummary | null>(null);
+  // The Create menu, followed by what isn't in it
+  const menuRows = computed(() => menuFirst(entityTypes.value));
+  const menuIds = computed(() => entityTypeStore.menuTypes.map(type => type.id));
+  const savingMenu = ref(false);
 
-  function resetCreateForm() {
-    createForm.name = "";
-    createForm.icon = "";
-    createForm.color = "";
-    createForm.isLocation = false;
-    createTemplate.value = null;
+  async function saveMenu(ids: string[]) {
+    savingMenu.value = true;
+    const { error } = await entityTypeStore.setMenu(ids);
+    savingMenu.value = false;
+    if (error) toast.error(t("components.entityTypes.toasts.menu_failed"));
+  }
+
+  function toggleInMenu(id: string, show: boolean) {
+    saveMenu(show ? [...menuIds.value, id] : menuIds.value.filter(other => other !== id));
+  }
+
+  function moveInMenu(index: number, by: number) {
+    const ids = [...menuIds.value];
+    const [id] = ids.splice(index, 1);
+    ids.splice(index + by, 0, id!);
+    saveMenu(ids);
+  }
+
+  const createForm = ref(newTypeForm());
+
+  function openCreate() {
+    createForm.value = newTypeForm();
+    openDialog(DialogID.CreateEntityType);
+  }
+
+  // Returns false after telling the user what is wrong
+  function validate(form: EntityTypeForm) {
+    if (!form.name.trim()) {
+      toast.error(t("components.entityTypes.toasts.name_required"));
+      return false;
+    }
+    const names = form.fields.map(f => f.name.trim());
+    if (names.includes("") || new Set(names).size !== names.length) {
+      toast.error(t("components.entityTypes.toasts.field_names"));
+      return false;
+    }
+    return true;
   }
 
   async function create() {
-    if (!createForm.name.trim()) {
-      toast.error(t("components.entityTypes.toasts.name_required"));
-      return;
-    }
+    if (!validate(createForm.value)) return;
 
-    const payload = {
-      name: createForm.name,
-      icon: createForm.icon,
-      color: createForm.color,
-      isLocation: createForm.isLocation,
-      ...(createTemplate.value?.id ? { defaultTemplateId: createTemplate.value.id } : {}),
-    } as EntityTypeCreate;
-
-    const { error } = await api.entityTypes.create(payload);
+    const { error } = await api.entityTypes.create(typeFormPayload(createForm.value));
     if (error) {
       toast.error(t("components.entityTypes.toasts.create_failed"));
       return;
     }
 
     toast.success(t("components.entityTypes.toasts.create_success"));
-    resetCreateForm();
     closeDialog(DialogID.CreateEntityType);
     entityTypeStore.refresh();
   }
 
-  // Update form
-  const updateForm = reactive({
-    id: "",
-    name: "",
-    icon: "",
-    color: "",
-    isLocation: false,
-    originalIsItem: false,
-  });
-  const updateTemplate = ref<EntityTemplateSummary | null>(null);
+  const updating = ref<EntityTypeSummary | null>(null);
+  const updateForm = ref(newTypeForm());
 
   function openEdit(et: EntityTypeSummary) {
-    updateForm.id = et.id;
-    updateForm.name = et.name;
-    updateForm.icon = et.icon ?? "";
-    updateForm.color = et.color ?? "";
-    updateForm.isLocation = et.isLocation;
-    updateForm.originalIsItem = !et.isLocation;
-    updateTemplate.value = et.defaultTemplate
-      ? ({
-          id: et.defaultTemplate.id,
-          name: et.defaultTemplate.name,
-          description: et.defaultTemplate.description,
-        } as EntityTemplateSummary)
-      : null;
+    updating.value = et;
+    updateForm.value = newTypeForm(et);
     openDialog(DialogID.UpdateEntityType);
   }
 
   async function update() {
-    if (!updateForm.name.trim()) {
-      toast.error(t("components.entityTypes.toasts.name_required"));
-      return;
-    }
+    if (!updating.value || !validate(updateForm.value)) return;
 
-    const payload = {
-      id: updateForm.id,
-      name: updateForm.name,
-      icon: updateForm.icon,
-      color: updateForm.color,
-      isLocation: updateForm.isLocation,
-      ...(updateTemplate.value?.id ? { defaultTemplateId: updateTemplate.value.id } : {}),
-    } as EntityTypeUpdate;
-
-    if (updateForm.originalIsItem && updateForm.isLocation) {
-      const { isCanceled } = await confirm.open(t("components.entityTypes.confirm.convert_item_to_location"));
-      if (isCanceled) return;
-    }
-
-    const { error } = await api.entityTypes.update(updateForm.id, payload);
+    const { id } = updating.value;
+    const { error } = await api.entityTypes.update(id, { id, ...typeFormPayload(updateForm.value) });
     if (error) {
       toast.error(t("components.entityTypes.toasts.update_failed"));
       return;
@@ -160,76 +134,36 @@
 
 <template>
   <div>
-    <!-- Create Dialog -->
     <Dialog :dialog-id="DialogID.CreateEntityType">
-      <DialogContent>
+      <DialogScrollContent class="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{{ t("components.entityTypes.create_dialog.title") }}</DialogTitle>
         </DialogHeader>
-        <form class="flex flex-col gap-3" @submit.prevent="create">
-          <FormTextField
-            v-model="createForm.name"
-            :autofocus="true"
-            :label="t('components.entityTypes.create_dialog.name_label')"
-            :max-length="255"
-            :min-length="1"
-          />
-          <FormCheckbox
-            v-model="createForm.isLocation"
-            :label="t('components.entityTypes.create_dialog.is_container_location_type_label')"
-          />
-          <ColorSelector
-            v-model="createForm.color"
-            :label="t('components.entityTypes.create_dialog.color_label')"
-            :show-hex="true"
-          />
-          <IconSelector v-model="createForm.icon" :label="t('components.entityTypes.create_dialog.icon_label')" />
-          <TemplateSelector v-if="!createForm.isLocation" v-model="createTemplate" />
-
-          <DialogFooter>
-            <Button type="submit">{{ t("components.entityTypes.create_dialog.button") }}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+        <TypeForm
+          v-model="createForm"
+          :submit-label="t('components.entityTypes.create_dialog.button')"
+          @submit="create"
+        />
+      </DialogScrollContent>
     </Dialog>
 
-    <!-- Update Dialog -->
     <Dialog :dialog-id="DialogID.UpdateEntityType">
-      <DialogContent>
+      <DialogScrollContent class="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{{ t("components.entityTypes.update_dialog.title") }}</DialogTitle>
         </DialogHeader>
-        <form class="flex flex-col gap-3" @submit.prevent="update">
-          <FormTextField
-            v-model="updateForm.name"
-            :autofocus="true"
-            :label="t('components.entityTypes.update_dialog.name_label')"
-            :max-length="255"
-            :min-length="1"
-          />
-          <FormCheckbox
-            v-model="updateForm.isLocation"
-            :label="t('components.entityTypes.update_dialog.is_container_location_type_label')"
-          />
-          <ColorSelector
-            v-model="updateForm.color"
-            :label="t('components.entityTypes.update_dialog.color_label')"
-            :show-hex="true"
-          />
-          <IconSelector v-model="updateForm.icon" :label="t('components.entityTypes.update_dialog.icon_label')" />
-          <TemplateSelector v-if="!updateForm.isLocation" v-model="updateTemplate" />
-
-          <DialogFooter>
-            <Button type="submit">{{ t("components.entityTypes.update_dialog.button") }}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+        <TypeForm
+          v-model="updateForm"
+          :submit-label="t('components.entityTypes.update_dialog.button')"
+          @submit="update"
+        />
+      </DialogScrollContent>
     </Dialog>
 
     <!-- Page Content -->
     <div class="mb-4 flex items-center justify-between">
       <h2 class="text-lg font-medium">{{ t("components.entityTypes.page.title") }}</h2>
-      <Button size="sm" @click="openDialog(DialogID.CreateEntityType)">
+      <Button size="sm" @click="openCreate()">
         <MdiPlus class="mr-1 size-4" />
         {{ t("components.entityTypes.page.create") }}
       </Button>
@@ -246,19 +180,16 @@
                 : { backgroundColor: 'hsl(var(--accent))', color: 'hsl(var(--accent-foreground))' }
             "
           >
-            <component :is="getIconComponent(et.icon, MdiMapMarker)" v-if="et.isLocation" class="size-5" />
-            <component :is="getIconComponent(et.icon, MdiPackageVariant)" v-else class="size-5" />
+            <component :is="entityIcon(et.icon, et.isLocation)" class="size-5" />
           </div>
 
           <div class="mr-auto min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="font-medium">{{ t(et.name) }}</span>
-              <Badge v-if="et.isLocation" variant="secondary" class="text-xs">
-                {{ t("components.entityTypes.card.badge_container") }}
-              </Badge>
-            </div>
-            <p v-if="et.defaultTemplate && !et.isLocation" class="text-xs text-muted-foreground">
+            <span class="font-medium">{{ t(et.name) }}</span>
+            <p v-if="et.defaultTemplate" class="text-xs text-muted-foreground">
               {{ t("components.entityTypes.card.default_template", { name: et.defaultTemplate.name }) }}
+            </p>
+            <p v-if="et.fields?.length" class="truncate text-xs text-muted-foreground">
+              {{ t("components.entityTypes.card.fields", { names: et.fields.map(f => f.name).join(", ") }) }}
             </p>
           </div>
 
@@ -300,10 +231,50 @@
 
     <div v-else class="flex flex-col items-center justify-center py-12 text-center">
       <p class="mb-4 text-muted-foreground">{{ t("components.entityTypes.page.empty_title") }}</p>
-      <Button @click="openDialog(DialogID.CreateEntityType)">
+      <Button @click="openCreate()">
         <MdiPlus class="mr-2" />
         {{ t("components.entityTypes.page.empty_button") }}
       </Button>
     </div>
+
+    <template v-if="menuRows.length > 0">
+      <h2 class="mt-8 text-lg font-medium">{{ t("components.entityTypes.menu.title") }}</h2>
+      <p class="mb-4 text-sm text-muted-foreground">{{ t("components.entityTypes.menu.description") }}</p>
+      <Card class="divide-y">
+        <div v-for="(et, i) in menuRows" :key="et.id" class="flex min-h-12 items-center gap-2 px-4 py-1">
+          <Label class="mr-auto flex min-w-0 cursor-pointer items-center gap-3 py-2 font-normal">
+            <Checkbox
+              :model-value="i < menuIds.length"
+              :disabled="savingMenu"
+              @update:model-value="show => toggleInMenu(et.id, show === true)"
+            />
+            <component :is="entityIcon(et.icon, et.isLocation)" class="size-4 shrink-0" />
+            <span class="truncate">{{ t(et.name) }}</span>
+          </Label>
+          <template v-if="i < menuIds.length">
+            <Button
+              variant="ghost"
+              size="icon"
+              class="size-8"
+              :disabled="savingMenu || i === 0"
+              :aria-label="t('components.entityTypes.menu.move_up', { name: t(et.name) })"
+              @click="moveInMenu(i, -1)"
+            >
+              <MdiChevronUp />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="size-8"
+              :disabled="savingMenu || i === menuIds.length - 1"
+              :aria-label="t('components.entityTypes.menu.move_down', { name: t(et.name) })"
+              @click="moveInMenu(i, 1)"
+            >
+              <MdiChevronDown />
+            </Button>
+          </template>
+        </div>
+      </Card>
+    </template>
   </div>
 </template>

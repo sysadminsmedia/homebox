@@ -551,10 +551,10 @@ test.describe("scanner camera", () => {
   test("a QR payload navigates and releases the camera", async ({ page }) => {
     // Use a route that doesn't redirect: /items forwards to /search, so polling for it only
     // passed when the poll happened to land before the redirect finished.
-    const target = `${new URL(page.url()).origin}/locations`;
+    const target = `${new URL(page.url()).origin}/tree`;
     await page.evaluate(modules => window.__hbCameraStub?.setQr(modules), qrModules(target));
     await page.getByRole("button", { name: "Scanner", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 }).toBe("/locations");
+    await expect.poll(() => page.evaluate(() => location.pathname), { timeout: 20_000 }).toBe("/tree");
     await expect(scannerDialog(page)).toBeHidden();
     await expect.poll(async () => (await stubState(page)).liveTracks).toBe(0);
     await expect.poll(async () => (await stubState(page)).busyRejections).toBe(0);

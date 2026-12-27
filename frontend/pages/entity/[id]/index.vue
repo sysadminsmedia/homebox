@@ -3,8 +3,7 @@
   import { toast } from "@/components/ui/sonner";
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
-  import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
-  import MdiPackageVariant from "~icons/mdi/package-variant";
+  import type { EntityFieldData, ItemAttachment } from "~~/lib/api/types/data-contracts";
   import MdiPlus from "~icons/mdi/plus";
   import MdiMinus from "~icons/mdi/minus";
   import MdiDelete from "~icons/mdi/delete";
@@ -48,7 +47,9 @@
   import ItemAttachmentsList from "~/components/Item/AttachmentsList.vue";
   import ItemViewSelectable from "~/components/Item/View/Selectable.vue";
   import { getContrastTextColor } from "~/lib/utils";
-  import { getIconComponent } from "~/lib/icons";
+  import { entityIcon } from "~/lib/icons";
+  import { capabilitiesOf, entityPath } from "~/lib/entities";
+  import { useEntityTypeStore } from "~/stores/entityTypes";
 
   const { t } = useI18n();
 
@@ -63,6 +64,7 @@
 
   const itemId = computed<string>(() => route.params.id as string);
   const preferences = useViewPreferences();
+  const entityTypeStore = useEntityTypeStore();
 
   const temporaryDuplicateSettings = ref<DuplicateSettings>({
     copyMaintenance: preferences.value.duplicateSettings.copyMaintenance,
@@ -72,7 +74,7 @@
   });
 
   const hasNested = computed<boolean>(() => {
-    return route.fullPath.split("/").at(-1) !== itemId.value;
+    return route.path.replace(/\/$/, "").split("/").at(-1) !== itemId.value;
   });
 
   const { data: item, refresh } = useAsyncData(itemId.value, async () => {
@@ -88,13 +90,15 @@
     refresh();
   });
 
-  const lastRoute = ref(route.fullPath);
+  const can = computed(() => capabilitiesOf(item.value?.entityType));
+
+  const lastRoute = ref(route.path);
   watchEffect(() => {
     if (lastRoute.value.endsWith("edit")) {
       refresh();
     }
 
-    lastRoute.value = route.fullPath;
+    lastRoute.value = route.path;
   });
 
   async function adjustQuantity(amount: number) {
@@ -217,77 +221,76 @@
     ];
   });
 
-  // The breadcrumb follows the parent chain, so when the parent is an item it
-  // shows where the parent is, not necessarily where this item is (#1688).
-  const hasParentItem = computed(() => !!item.value?.parent && !item.value.parent.entityType?.isLocation);
-  // locationId is only set when the item has a location of its own.
-  const hasOwnLocation = computed(() => hasParentItem.value && !!item.value?.locationId);
+  // The breadcrumb follows the parent chain. locationId is only set when it is
+  // stored somewhere else (#1688).
+  const hasOwnLocation = computed(() => !!item.value?.locationId);
+
+  function fieldDetail(field: EntityFieldData): AnyDetail {
+    // Support Special URL Syntax
+    const url = maybeUrl(field.textValue);
+    if (url.isUrl) {
+      return { type: "link", name: field.name, text: url.text, href: url.url };
+    }
+    return { name: field.name, text: field.textValue };
+  }
+
+  const definedDetails = computed<Details>(() => {
+    const definitions = entityTypeStore.findById(item.value?.entityType?.id ?? "")?.fields ?? [];
+    return definitions.map(def => {
+      const field = item.value?.fields.find(f => f.definitionId === def.id);
+      if (!field) {
+        return { name: def.name, text: "" };
+      }
+      switch (def.type) {
+        case "boolean":
+          return { name: def.name, text: field.booleanValue ? t("global.yes") : t("global.no") };
+        case "time":
+          return { name: def.name, type: "date", text: field.textValue, date: true };
+        default:
+          return fieldDetail(field);
+      }
+    });
+  });
 
   const itemDetails = computed<Details>(() => {
     if (!item.value) {
       return [];
     }
 
-    const ret: Details = [
-      {
-        name: "items.quantity",
-        text: item.value?.quantity,
-        slot: "quantity",
-      },
-      {
-        name: "items.location",
-        text: item.value?.location?.name || "",
+    const ret: Details = [];
+
+    if (can.value.quantity) {
+      ret.push({ name: "items.quantity", text: item.value.quantity, slot: "quantity" });
+    }
+    if (item.value.location) {
+      ret.push({
+        name: hasOwnLocation.value ? "items.stored_in" : "items.location",
+        text: item.value.location.name,
         slot: "location",
-      },
-      {
-        name: "items.serial_number",
-        text: item.value?.serialNumber,
-        copyable: true,
-      },
-      {
-        name: "items.model_number",
-        text: item.value?.modelNumber,
-        copyable: true,
-      },
-      {
-        name: "items.manufacturer",
-        text: item.value?.manufacturer,
-        copyable: true,
-      },
-      {
-        name: "items.insured",
-        text: item.value?.insured ? t("global.yes") : t("global.no"),
-      },
-      {
-        name: "items.archived",
-        text: item.value?.archived ? t("global.yes") : t("global.no"),
-      },
+      });
+    }
+    if (can.value.identification) {
+      ret.push(
+        { name: "items.serial_number", text: item.value.serialNumber, copyable: true },
+        { name: "items.model_number", text: item.value.modelNumber, copyable: true },
+        { name: "items.manufacturer", text: item.value.manufacturer, copyable: true }
+      );
+    }
+    if (can.value.purchase) {
+      ret.push({ name: "items.insured", text: item.value.insured ? t("global.yes") : t("global.no") });
+    }
+
+    ret.push(
+      { name: "items.archived", text: item.value.archived ? t("global.yes") : t("global.no") },
       {
         name: "items.notes",
         type: "markdown",
         text: item.value?.notes,
       },
       ...assetID.value,
-      ...item.value.fields.map(field => {
-        /**
-         * Support Special URL Syntax
-         */
-        const url = maybeUrl(field.textValue);
-        if (url.isUrl) {
-          return {
-            type: "link",
-            name: field.name,
-            text: url.text,
-            href: url.url,
-          } as AnyDetail;
-        }
-
-        return {
-          name: field.name,
-          text: field.textValue,
-        };
-      }),
-    ];
+      ...definedDetails.value,
+      ...item.value.fields.filter(f => !f.definitionId).map(fieldDetail)
+    );
 
     if (!preferences.value.showEmpty) {
       return filterZeroValues(ret);
@@ -340,6 +343,9 @@
   });
 
   const showWarranty = computed(() => {
+    if (!can.value.warranty) {
+      return false;
+    }
     if (preferences.value.showEmpty) {
       return true;
     }
@@ -382,6 +388,9 @@
   });
 
   const showPurchase = computed(() => {
+    if (!can.value.purchase) {
+      return false;
+    }
     if (preferences.value.showEmpty) {
       return true;
     }
@@ -415,6 +424,9 @@
   });
 
   const showSold = computed(() => {
+    if (!can.value.sold) {
+      return false;
+    }
     if (preferences.value.showEmpty) {
       return true;
     }
@@ -482,21 +494,11 @@
 
   const tabs = computed(() => {
     return [
-      {
-        id: "details",
-        name: "global.details",
-        to: `/item/${itemId.value}`,
-      },
-      {
-        id: "log",
-        name: "global.maintenance",
-        to: `/item/${itemId.value}/maintenance`,
-      },
-      {
-        id: "edit",
-        name: "global.edit",
-        to: `/item/${itemId.value}/edit`,
-      },
+      { id: "details", name: "global.details", to: entityPath(itemId.value) },
+      ...(can.value.maintenance
+        ? [{ id: "log", name: "global.maintenance", to: entityPath(itemId.value, "maintenance") }]
+        : []),
+      { id: "edit", name: "global.edit", to: entityPath(itemId.value, "edit") },
     ];
   });
 
@@ -531,14 +533,11 @@
   const { data: items, refresh: refreshItemList } = useAsyncData(
     () => itemId.value + "_item_list",
     async () => {
-      if (!itemId.value) {
+      if (!item.value) {
         return [];
       }
 
-      // parentIds matches by location, which drops children stored elsewhere.
-      const resp = await api.items.getAll({
-        parentItemIds: [itemId.value],
-      });
+      const resp = await api.items.getAll({ contentsOf: [itemId.value], allTypes: true });
 
       if (resp.error) {
         toast.error(t("items.toast.failed_load_items"));
@@ -548,7 +547,7 @@
       return resp.data.items;
     },
     {
-      watch: [itemId],
+      watch: [itemId, () => item.value?.id],
     }
   );
 
@@ -578,7 +577,7 @@
       return;
     }
 
-    navigateTo(`/item/${data.id}`);
+    navigateTo(entityPath(data.id));
   }
 
   function handleDuplicateClick(event: MouseEvent) {
@@ -592,7 +591,9 @@
   const confirm = useConfirm();
 
   async function deleteItem() {
-    const confirmed = await confirm.open(t("items.delete_item_confirm"));
+    const confirmed = await confirm.open(
+      t(items.value?.length ? "items.delete_with_contents_confirm" : "items.delete_confirm", { name: item.value?.name })
+    );
 
     if (!confirmed.data) {
       return;
@@ -603,8 +604,8 @@
       toast.error(t("items.toast.failed_delete_item"));
       return;
     }
-    toast.success(t("items.toast.item_deleted"));
-    navigateTo("/home");
+    toast.success(t("items.toast.deleted", { name: item.value?.name }));
+    navigateTo(item.value?.parent ? entityPath(item.value.parent.id) : "/tree");
   }
 
   async function saveAsTemplate() {
@@ -654,13 +655,9 @@
     navigateTo(`/template/${data.id}`);
   }
 
-  async function createSubitem() {
-    openDialog(DialogID.CreateEntity, {
-      params: {
-        baseType: "item",
-        subItem: true,
-      },
-    });
+  function createInside() {
+    if (!item.value) return;
+    openDialog(DialogID.CreateEntity, { params: { parent: item.value } });
   }
 </script>
 
@@ -704,7 +701,7 @@
                   : { backgroundColor: 'hsl(var(--secondary))', color: 'hsl(var(--secondary-foreground))' }
               "
             >
-              <component :is="getIconComponent(item.entityType?.icon, MdiPackageVariant)" class="size-7" />
+              <component :is="entityIcon(item.entityType?.icon, !!item.entityType?.isLocation)" class="size-7" />
             </div>
             <div>
               <Breadcrumb v-if="fullpath && fullpath.length > 0">
@@ -715,7 +712,7 @@
                       as-child
                       class="text-foreground/70 hover:underline"
                     >
-                      <NuxtLink :to="`/${part.type}/${part.id}`">
+                      <NuxtLink :to="entityPath(part.id)">
                         {{ part.name }}
                       </NuxtLink>
                     </BreadcrumbLink>
@@ -731,11 +728,12 @@
                 class="flex flex-wrap items-center gap-1 text-sm text-foreground/70"
               >
                 <MdiMapMarkerOutline class="size-4 shrink-0" />
-                <Breadcrumb :aria-label="$t('items.location')">
+                {{ $t("items.stored_in") }}
+                <Breadcrumb :aria-label="$t('items.stored_in')">
                   <BreadcrumbList>
                     <BreadcrumbItem v-for="(part, idx) in ownLocationPath" :key="part.id">
                       <BreadcrumbLink as-child class="text-foreground/70 hover:underline">
-                        <NuxtLink :to="`/${part.type}/${part.id}`">
+                        <NuxtLink :to="entityPath(part.id)">
                           {{ part.name }}
                         </NuxtLink>
                       </BreadcrumbLink>
@@ -743,7 +741,6 @@
                     </BreadcrumbItem>
                   </BreadcrumbList>
                 </Breadcrumb>
-                <span>({{ $t("items.own_location") }})</span>
               </div>
               <h1 class="text-wrap pb-1 text-2xl">
                 {{ item ? item.name : "" }}
@@ -766,9 +763,14 @@
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
               <LabelTemplatePrintButton :id="item.id" type="item" />
               <PageQRCode />
-              <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
+              <Button
+                v-if="can.canContain"
+                class="w-9 md:w-auto"
+                :aria-label="$t('global.create_inside')"
+                @click="createInside"
+              >
                 <MdiPlus />
-                <span class="hidden md:inline">{{ $t("global.create_subitem") }}</span>
+                <span class="hidden md:inline">{{ $t("global.create_inside") }}</span>
               </Button>
 
               <!-- More actions dropdown -->
@@ -841,12 +843,9 @@
           </template>
           <DetailsSection :details="itemDetails">
             <template #location="{ detail }">
-              <NuxtLink v-if="item.location" :to="`/location/${item.location.id}`" class="hover:underline">
+              <NuxtLink v-if="item.location" :to="entityPath(item.location.id)" class="hover:underline">
                 {{ detail.text }}
               </NuxtLink>
-              <span v-if="item.location && hasParentItem" class="ml-1 text-foreground/70">
-                ({{ hasOwnLocation ? $t("items.own_location") : $t("items.location_from_parent") }})
-              </span>
             </template>
             <template #quantity="{ detail }">
               <div class="flex items-center">
@@ -945,7 +944,7 @@
     </section>
 
     <section v-if="items && items.length > 0" class="mt-6">
-      <ItemViewSelectable :items="items" @refresh="refreshItemList" />
+      <ItemViewSelectable :title="$t('items.contents')" :items="items" @refresh="refreshItemList" />
     </section>
   </BaseContainer>
 </template>

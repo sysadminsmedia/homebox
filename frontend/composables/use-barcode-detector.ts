@@ -26,7 +26,7 @@ export interface Pose3D {
 
 export interface DetectedEntity {
   id: string;
-  entityType: "item" | "location" | "asset";
+  entityType: "entity" | "asset";
   rawValue: string;
   boundingBox: DOMRect;
   cornerPoints: Point2D[];
@@ -71,7 +71,7 @@ function lerpCorners(prev: Point2D[], next: Point2D[], t: number): Point2D[] {
   return prev.map((p, i) => lerpPoint(p, next[i]!, t));
 }
 
-function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | "asset"; id: string } | null {
+function parseHomeboxUrl(rawValue: string): { entityType: "entity" | "asset"; id: string } | null {
   try {
     let pathname: string;
     if (rawValue.startsWith("/")) {
@@ -89,11 +89,9 @@ function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | 
     const assetMatch = sanitized.match(/^\/a\/([a-zA-Z0-9-_]+)/i);
     if (assetMatch) return { entityType: "asset", id: assetMatch[1]! };
 
-    const itemMatch = sanitized.match(/^\/item\/([a-zA-Z0-9-_]+)/i);
-    if (itemMatch) return { entityType: "item", id: itemMatch[1]! };
-
-    const locationMatch = sanitized.match(/^\/location\/([a-zA-Z0-9-_]+)/i);
-    if (locationMatch) return { entityType: "location", id: locationMatch[1]! };
+    // Older labels use /item and /location
+    const entityMatch = sanitized.match(/^\/(?:entity|item|location)\/([a-zA-Z0-9-_]+)/i);
+    if (entityMatch) return { entityType: "entity", id: entityMatch[1]! };
 
     return null;
   } catch {
@@ -369,7 +367,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
     updateDetections();
   }
 
-  async function fetchEntityData(entityType: "item" | "location" | "asset", id: string): Promise<EntityData | null> {
+  async function fetchEntityData(entityType: "entity" | "asset", id: string): Promise<EntityData | null> {
     const cacheKey = `${entityType}:${id}`;
 
     const cached = entityCache.get(cacheKey);
@@ -389,7 +387,7 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
             if (data.items.length === 1) {
               const [itemRes, childRes] = await Promise.all([
                 api.items.get(data.items[0]!.id),
-                api.items.getAll({ parentItemIds: [data.items[0]!.id] }),
+                api.items.getAll({ contentsOf: [data.items[0]!.id], allTypes: true }),
               ]);
               const result: EntityData = { item: itemRes.data ?? undefined, childItems: childRes.data?.items ?? [] };
               entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
@@ -402,23 +400,15 @@ export function useBarcodeDetector(videoRef: Ref<HTMLVideoElement | undefined>) 
           return null;
         }
 
-        if (entityType === "item") {
-          const [itemRes, childRes] = await Promise.all([api.items.get(id), api.items.getAll({ parentItemIds: [id] })]);
-          if (itemRes.data) {
-            const result: EntityData = { item: itemRes.data, childItems: childRes.data?.items ?? [] };
-            entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
-            return result;
-          }
-          return null;
-        }
+        const { data: entity } = await api.items.get(id);
+        if (!entity) return null;
 
-        const [locRes, itemsRes] = await Promise.all([api.locations.get(id), api.items.getAll({ parentIds: [id] })]);
-        if (locRes.data) {
-          const result: EntityData = { location: locRes.data, childItems: itemsRes.data?.items ?? [] };
-          entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
-          return result;
-        }
-        return null;
+        const { data: children } = await api.items.getAll({ contentsOf: [id], allTypes: true });
+        const childItems = children?.items ?? [];
+        const isPlace = !!entity.entityType?.isLocation;
+        const result: EntityData = isPlace ? { location: entity, childItems } : { item: entity, childItems };
+        entityCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
+        return result;
       } catch {
         return null;
       } finally {

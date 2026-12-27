@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
-  import { DialogID, type NoParamDialogIDs } from "@/components/ui/dialog-provider/utils";
+  import { DialogID } from "@/components/ui/dialog-provider/utils";
   import {
     CommandDialog,
     CommandEmpty,
@@ -15,7 +15,7 @@
 
   export type QuickMenuAction =
     | { text: string; href: string; type: "navigate" }
-    | { text: string; dialogId: DialogID; shortcut: string; type: "create"; id?: number };
+    | { id: string; text: string; shortcut?: string; type: "create"; open: () => void };
 
   const props = defineProps({
     actions: {
@@ -24,6 +24,8 @@
       default: () => [],
     },
   });
+
+  const createActions = computed(() => props.actions.filter(action => action.type === "create"));
 
   const { t } = useI18n();
   const { closeDialog, openDialog } = useDialog();
@@ -44,18 +46,10 @@
       :aria-controls="listId"
       @keydown="
         (e: KeyboardEvent) => {
-          const item = props.actions.filter(item => 'shortcut' in item).find(item => item.shortcut === e.key);
-          if (item) {
+          const action = createActions.find(action => action.shortcut === e.key);
+          if (action) {
             e.preventDefault();
-            if (item.dialogId === DialogID.CreateEntity) {
-              if (item.id === 0) {
-                openDialog(DialogID.CreateEntity, { params: { baseType: 'item' } });
-              } else if (item.id === 1) {
-                openDialog(DialogID.CreateEntity, { params: { baseType: 'location' } });
-              }
-            } else {
-              openDialog(item.dialogId as NoParamDialogIDs);
-            }
+            action.open();
           }
           // if esc is pressed, close the dialog
           if (e.key === 'Escape') {
@@ -70,18 +64,18 @@
       <CommandEmpty>{{ t("components.quick_menu.no_results") }}</CommandEmpty>
       <CommandGroup :heading="t('global.create')">
         <CommandItem
-          v-for="(create, i) in props.actions.filter(item => item.type === 'create')"
-          :key="`$global.create_${i + 1}`"
-          :value="create.text"
+          v-for="create in createActions"
+          :key="create.id"
+          :value="`create_${create.id}`"
           @select="
             e => {
               e.preventDefault();
-              openDialog(create.dialogId as NoParamDialogIDs);
+              create.open();
             }
           "
         >
           {{ create.text }}
-          <Shortcut v-if="'shortcut' in create" class="ml-auto" size="sm" :keys="[create.shortcut]" />
+          <Shortcut v-if="create.shortcut" class="ml-auto" size="sm" :keys="[create.shortcut]" />
         </CommandItem>
       </CommandGroup>
       <CommandSeparator />

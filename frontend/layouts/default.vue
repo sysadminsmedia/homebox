@@ -70,29 +70,16 @@
               </DropdownMenuTrigger>
               <DropdownMenuContent class="z-40 min-w-[var(--reka-dropdown-menu-trigger-width)]">
                 <DropdownMenuItem
-                  v-for="btn in dropdown"
+                  v-for="btn in createActions"
                   :key="btn.id"
                   class="group cursor-pointer text-lg"
-                  @click="
-                    () => {
-                      if (btn.dialogId === DialogID.CreateEntity) {
-                        if (btn.id == 0)
-                          // create item
-                          openDialog(btn.dialogId, { params: { baseType: 'item' } });
-                        else if (btn.id == 1)
-                          // create location
-                          openDialog(btn.dialogId, { params: { baseType: 'location' } });
-                      } else {
-                        openDialog(btn.dialogId as NoParamDialogIDs);
-                      }
-                    }
-                  "
+                  @click="btn.open()"
                 >
-                  {{ btn.name.value }}
+                  {{ btn.text }}
                   <Shortcut
                     v-if="btn.shortcut"
                     class="invisible ml-auto group-hover:visible"
-                    :keys="btn.shortcut.replace('Shift', '⇧').split('+')"
+                    :keys="['⇧', btn.shortcut]"
                   />
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -274,7 +261,7 @@
   import { useI18n } from "vue-i18n";
   import DOMPurify from "dompurify";
   import { useTagStore } from "~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
+  import { useEntityTreeStore } from "~~/stores/entityTree";
   import { useEntityTypeStore } from "~~/stores/entityTypes";
 
   import MdiHome from "~icons/mdi/home";
@@ -319,7 +306,7 @@
   import { useDialog } from "~/components/ui/dialog-provider";
   import { Input } from "~/components/ui/input";
   import { Button } from "~/components/ui/button";
-  import { DialogID, type NoParamDialogIDs } from "~/components/ui/dialog-provider/utils";
+  import { DialogID } from "~/components/ui/dialog-provider/utils";
   import ModalConfirm from "~/components/ModalConfirm.vue";
   import OutdatedModal from "~/components/App/OutdatedModal.vue";
   import EntityCreateModal from "~/components/Entity/CreateModal.vue";
@@ -329,6 +316,8 @@
   import ItemBarcodeModal from "~/components/Item/BarcodeModal.vue";
   import AppQuickMenuModal from "~/components/App/QuickMenuModal.vue";
   import AppScannerModal from "~/components/App/ScannerModal.vue";
+  import { createMenuKeys, createTagKey } from "~/lib/entities";
+  import { toast } from "@/components/ui/sonner";
   import AppLogo from "~/components/App/Logo.vue";
   import AppHeaderDecor from "~/components/App/HeaderDecor.vue";
   import AppHeaderText from "~/components/App/HeaderText.vue";
@@ -381,33 +370,25 @@
   // Preload currency format
   useFormatCurrency();
 
-  type DropdownItem = {
-    id: number;
-    name: ComputedRef<string>;
-    shortcut: string;
-    dialogId: DialogID;
-  };
+  const entityTypeStore = useEntityTypeStore();
+  entityTypeStore.ensureFetched().catch(() => toast.error(t("errors.entity_types_not_loaded")));
 
-  const dropdown: DropdownItem[] = [
+  const createActions = computed(() => [
     {
-      id: 0,
-      name: computed(() => t("menu.create_item")),
-      shortcut: "Shift+1",
-      dialogId: DialogID.CreateEntity,
+      id: "tag",
+      type: "create" as const,
+      text: t("menu.create_tag"),
+      shortcut: createTagKey,
+      open: () => openDialog(DialogID.CreateTag),
     },
-    {
-      id: 1,
-      name: computed(() => t("menu.create_location")),
-      shortcut: "Shift+2",
-      dialogId: DialogID.CreateEntity,
-    },
-    {
-      id: 2,
-      name: computed(() => t("menu.create_tag")),
-      shortcut: "Shift+3",
-      dialogId: DialogID.CreateTag,
-    },
-  ];
+    ...entityTypeStore.menuTypes.map((type, i) => ({
+      id: type.id,
+      type: "create" as const,
+      text: t(type.name),
+      shortcut: createMenuKeys[i],
+      open: () => openDialog(DialogID.CreateEntity, { params: { entityTypeId: type.id } }),
+    })),
+  ]);
 
   const route = useRoute();
   const router = useRouter();
@@ -435,9 +416,9 @@
     {
       icon: MdiFileTree,
       id: 1,
-      active: computed(() => route.path === "/locations"),
-      name: computed(() => t("menu.locations")),
-      to: "/locations",
+      active: computed(() => route.path === "/tree"),
+      name: computed(() => t("menu.tree")),
+      to: "/tree",
     },
     {
       icon: MdiTagMultiple,
@@ -536,16 +517,10 @@
     },
   ];
 
-  const quickMenuActions = reactive([
-    ...dropdown.map(v => ({
-      text: computed(() => v.name.value),
-      dialogId: v.dialogId,
-      shortcut: v.shortcut.split("+")[1] as string,
-      id: v.id,
-      type: "create" as const,
-    })),
+  const quickMenuActions = computed(() => [
+    ...createActions.value,
     ...nav.map(v => ({
-      text: computed(() => v.name.value),
+      text: v.name.value,
       href: v.to,
       type: "navigate" as const,
     })),
@@ -554,16 +529,10 @@
   const tagStore = useTagStore();
   tagStore.ensureAllTagsFetched();
 
-  const locationStore = useLocationStore();
-  locationStore.ensureLocationsFetched();
-
-  const entityTypeStore = useEntityTypeStore();
-  entityTypeStore.ensureFetched();
+  const treeStore = useEntityTreeStore();
+  treeStore.ensureFetched();
 
   onMounted(() => {
-    locationStore.refreshParents();
-    locationStore.refreshTree();
-
     // Auto-open JoinModal when invitation token is in URL
     const token = route.query.token;
     if (typeof token === "string" && token.length > 0) {
@@ -587,9 +556,7 @@
   });
 
   onServerEvent(ServerEvent.EntityMutation, () => {
-    locationStore.refreshChildren();
-    locationStore.refreshParents();
-    locationStore.refreshTree();
+    treeStore.refresh();
   });
 
   const authCtx = useAuthContext();

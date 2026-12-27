@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/sysadminsmedia/homebox/backend/internal/data/repo"
@@ -196,7 +197,7 @@ func TestEntityService_CsvImport_UpdateByRefWithoutLocationColumn(t *testing.T) 
 	require.Nil(t, cleared.Parent)
 }
 
-func TestEntityService_CsvImport_WithoutLocationSucceedsAfterParentBecomesLocation(t *testing.T) {
+func TestEntityService_CsvImport_WithoutLocationKeepsItAfterParentBecomesLocation(t *testing.T) {
 	ctx := context.Background()
 
 	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-parent-becomes-loc-"+fk.Str(4), uuid.Nil)
@@ -253,7 +254,32 @@ func TestEntityService_CsvImport_WithoutLocationSucceedsAfterParentBecomesLocati
 	got, err := tRepos.Entities.GetOneByGroup(ctx, grp.ID, child.ID)
 	require.NoError(t, err)
 	require.Equal(t, "updated description", got.Description)
-	require.Nil(t, got.LocationID)
+	require.NotNil(t, got.LocationID)
+	require.Equal(t, basement.ID, *got.LocationID)
 	require.NotNil(t, got.Parent)
 	require.Equal(t, parent.ID, got.Parent.ID)
+}
+
+func TestEntityService_CsvImport_KeepsTypeFieldDefaults(t *testing.T) {
+	ctx := context.Background()
+	grp, err := tRepos.Groups.GroupCreate(ctx, "csv-type-fields-"+fk.Str(4), uuid.Nil)
+	require.NoError(t, err)
+	_, err = tRepos.EntityTypes.Create(ctx, grp.ID, repo.EntityTypeCreate{Name: "Item", Fields: []repo.EntityTypeFieldData{
+		{Name: "Voltage", Type: "number", DefaultValue: "18"},
+		{Name: "Brand", Type: "text", DefaultValue: "Acme"},
+	}})
+	require.NoError(t, err)
+
+	csv := "HB.import_ref,HB.location,HB.name,HB.quantity,HB.field.Voltage\nref1,Shed,Drill,1,12\n"
+	_, err = tSvc.Entities.CsvImport(ctx, grp.ID, strings.NewReader(csv))
+	require.NoError(t, err)
+
+	item, err := tRepos.Entities.GetByRef(ctx, grp.ID, "ref1")
+	require.NoError(t, err)
+	values := map[string]string{}
+	for _, f := range item.Fields {
+		assert.NotNil(t, f.DefinitionID, f.Name)
+		values[f.Name] = f.TextValue
+	}
+	assert.Equal(t, map[string]string{"Voltage": "12", "Brand": "Acme"}, values)
 }

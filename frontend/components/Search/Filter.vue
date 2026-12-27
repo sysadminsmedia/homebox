@@ -24,7 +24,7 @@
         </Label>
         <hr v-if="selected.length > 0" />
         <Label
-          v-for="v in unselected"
+          v-for="v in unselected.slice(0, MAX_OPTIONS)"
           :key="v.id"
           class="flex cursor-pointer justify-between px-4 py-2 text-sm hover:bg-accent hover:text-accent-foreground"
         >
@@ -95,4 +95,6 @@
       return selected.value.every(s => s.id !== o.id);
     });
   });
+  // Anything that contains others is an option, so there can be thousands
+  const MAX_OPTIONS = 100;
 </script>

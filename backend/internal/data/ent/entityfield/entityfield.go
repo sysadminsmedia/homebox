@@ -36,6 +36,8 @@ const (
 	FieldTimeValue = "time_value"
 	// EdgeEntity holds the string denoting the entity edge name in mutations.
 	EdgeEntity = "entity"
+	// EdgeDefinition holds the string denoting the definition edge name in mutations.
+	EdgeDefinition = "definition"
 	// Table holds the table name of the entityfield in the database.
 	Table = "entity_fields"
 	// EntityTable is the table that holds the entity relation/edge.
@@ -45,6 +47,13 @@ const (
 	EntityInverseTable = "entities"
 	// EntityColumn is the table column denoting the entity relation/edge.
 	EntityColumn = "entity_fields"
+	// DefinitionTable is the table that holds the definition relation/edge.
+	DefinitionTable = "entity_fields"
+	// DefinitionInverseTable is the table name for the EntityTypeField entity.
+	// It exists in this package in order to avoid circular dependency with the "entitytypefield" package.
+	DefinitionInverseTable = "entity_type_fields"
+	// DefinitionColumn is the table column denoting the definition relation/edge.
+	DefinitionColumn = "entity_type_field_entity_fields"
 )
 
 // Columns holds all SQL columns for entityfield fields.
@@ -65,6 +74,7 @@ var Columns = []string{
 // table and are not defined as standalone fields in the schema.
 var ForeignKeys = []string{
 	"entity_fields",
+	"entity_type_field_entity_fields",
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -187,10 +197,24 @@ func ByEntityField(field string, opts ...sql.OrderTermOption) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newEntityStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByDefinitionField orders the results by definition field.
+func ByDefinitionField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDefinitionStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newEntityStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(EntityInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, EntityTable, EntityColumn),
+	)
+}
+func newDefinitionStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DefinitionInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, true, DefinitionTable, DefinitionColumn),
 	)
 }

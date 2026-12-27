@@ -20,6 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
@@ -101,6 +102,7 @@ func checkColumn(t, c string) error {
 			entityfield.Table:          entityfield.ValidColumn,
 			entitytemplate.Table:       entitytemplate.ValidColumn,
 			entitytype.Table:           entitytype.ValidColumn,
+			entitytypefield.Table:      entitytypefield.ValidColumn,
 			export.Table:               export.ValidColumn,
 			federatedcredential.Table:  federatedcredential.ValidColumn,
 			federatedtoken.Table:       federatedtoken.ValidColumn,

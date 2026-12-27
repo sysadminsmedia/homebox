@@ -2,7 +2,13 @@
 <script setup lang="ts">
   import { useI18n } from "vue-i18n";
   import { toast } from "@/components/ui/sonner";
-  import type { ItemAttachment, EntityFieldData, EntityOut, EntityUpdate } from "~~/lib/api/types/data-contracts";
+  import type {
+    ItemAttachment,
+    EntityFieldData,
+    EntityOut,
+    EntityTypeCapabilities,
+    EntityUpdate,
+  } from "~~/lib/api/types/data-contracts";
   import { AttachmentTypes } from "~~/lib/api/types/non-generated";
   import { useTagStore } from "~/stores/tags";
   import MdiLoading from "~icons/mdi/loading";
@@ -25,8 +31,7 @@
   import MarkdownEditor from "~/components/Form/MarkdownEditor.vue";
   import FormDatePicker from "~/components/Form/DatePicker.vue";
   import FormCheckbox from "~/components/Form/Checkbox.vue";
-  import LocationSelector from "~/components/Location/Selector.vue";
-  import ItemSelector from "~/components/Item/Selector.vue";
+  import ParentSelector from "~/components/Entity/ParentSelector.vue";
   import TagSelector from "~/components/Tag/Selector.vue";
   import BaseCard from "@/components/Base/Card.vue";
   import { Card } from "~/components/ui/card";
@@ -34,6 +39,8 @@
   import PasteImageButton from "~/components/Form/PasteImageButton.vue";
   import EntitySelector from "~/components/Entity/Selector.vue";
   import { useEntityTypeStore } from "~/stores/entityTypes";
+  import { capabilitiesOf, entityPath, invalidFields, splitFields } from "~/lib/entities";
+  import EntityFields from "~/components/Entity/Fields.vue";
 
   const { t } = useI18n();
 
@@ -66,18 +73,9 @@
       return;
     }
 
-    if (data.parent && data.parent.entityType && !data.parent.entityType.isLocation) {
-      parent.value = data.parent;
-    }
-
-    // The "Location" selector shows the resolved location (nearest ancestor
-    // that is a location-type entity), not the direct parent — when the item
-    // sits inside another item, the parent is shown in "Parent Item" and the
-    // location stays e.g. "Attic" (#1589).
-    location.value = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
-    // locationId is only set when the item has its own location, so it tells us
-    // whether to keep sending it back or let the item follow its parent (#1688).
-    locationExplicit.value = !!data.locationId;
+    parent.value = data.parent ?? null;
+    // locationId is only set when it is stored somewhere other than its parent (#1688)
+    storedIn.value = data.locationId ? (data.location ?? null) : null;
 
     return data;
   });
@@ -97,24 +95,51 @@
     refresh();
   });
 
+  const can = computed(() => capabilitiesOf(item.value?.entityType));
+
+  // item.fields only holds the free-form fields while editing
+  const definitions = computed(() => entityTypeStore.findById(item.value?.entityType?.id ?? "")?.fields ?? []);
+  const definedFields = ref<EntityFieldData[]>([]);
+
+  watch(
+    [nullableItem, definitions, () => item.value?.entityType?.id],
+    ([entity, , typeId], [previous, , previousTypeId]) => {
+      if (!item.value) return;
+      const sameEntity = !!entity && entity === previous;
+      const { defined, freeForm } = splitFields(
+        sameEntity ? enteredFields() : (entity?.fields ?? []),
+        definitions.value,
+        sameEntity && typeId !== previousTypeId
+      );
+      definedFields.value = defined;
+      item.value.fields = freeForm;
+    },
+    { immediate: true }
+  );
+
+  function enteredFields() {
+    return [...definedFields.value.filter(f => f.textValue !== ""), ...item.value.fields];
+  }
+
   const saving = ref(false);
 
+  function placement() {
+    return { parentId: parent.value?.id || null, locationId: storedIn.value?.id || null };
+  }
+
   async function saveItem(redirect: boolean) {
-    if (!location.value?.id && !parent.value?.id) {
-      toast.error(t("items.toast.failed_save_no_location"));
+    if (can.value.needsParent && !parent.value?.id && !storedIn.value?.id) {
+      toast.error(t("items.toast.failed_save_no_parent"));
+      return;
+    }
+
+    const invalid = invalidFields(definedFields.value, definitions.value);
+    if (invalid.length > 0) {
+      toast.error(t("components.entity.fields.invalid", { names: invalid.join(", ") }));
       return;
     }
 
     saving.value = true;
-    const isConvertingToLocation = item.value.entityType?.isLocation;
-    if (isConvertingToLocation) {
-      const { isCanceled } = await confirm.open(t("items.edit.change_entity_type_confirm"));
-      if (isCanceled) {
-        saving.value = false;
-        return;
-      }
-    }
-
     let purchasePrice = 0;
     let soldPrice = 0;
     if (item.value.purchasePrice) {
@@ -124,17 +149,10 @@
       soldPrice = item.value.soldPrice;
     }
 
-    console.log((item.value.purchasePrice ??= 0));
-    console.log((item.value.soldPrice ??= 0));
-
     const payload: EntityUpdate = {
       ...item.value,
-      // A selected parent item is the entity's real parent; otherwise the
-      // item hangs directly off the chosen location.
-      parentId: parent.value?.id || location.value?.id || null,
-      // Only when it's inside another item and the user picked a location —
-      // echoing back an inherited one would pin it (#1688).
-      locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
+      ...placement(),
+      fields: enteredFields(),
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
       purchasePrice,
@@ -156,10 +174,8 @@
     }
 
     toast.success(t("items.toast.item_saved"));
-    if (isConvertingToLocation) {
-      navigateTo("/location/" + itemId.value);
-    } else if (redirect) {
-      navigateTo("/item/" + itemId.value);
+    if (redirect) {
+      navigateTo(entityPath(itemId.value));
     }
   }
 
@@ -197,7 +213,7 @@
 
   type FormField = TextFormField | BoolFormField | DateFormField | NumberFormField;
 
-  const mainFields: FormField[] = [
+  const allMainFields: (FormField & { needs?: keyof EntityTypeCapabilities })[] = [
     {
       type: "text",
       label: "items.name",
@@ -209,6 +225,7 @@
       type: "number",
       label: "items.quantity",
       ref: "quantity",
+      needs: "quantity",
       min: 0,
     },
     {
@@ -221,18 +238,21 @@
       type: "text",
       label: "items.serial_number",
       ref: "serialNumber",
+      needs: "identification",
       maxLength: 255,
     },
     {
       type: "text",
       label: "items.model_number",
       ref: "modelNumber",
+      needs: "identification",
       maxLength: 255,
     },
     {
       type: "text",
       label: "items.manufacturer",
       ref: "manufacturer",
+      needs: "identification",
       maxLength: 255,
     },
     {
@@ -245,6 +265,7 @@
       type: "checkbox",
       label: "items.insured",
       ref: "insured",
+      needs: "purchase",
     },
     {
       type: "checkbox",
@@ -257,6 +278,8 @@
       ref: "assetId",
     },
   ];
+
+  const mainFields = computed(() => allMainFields.filter(f => !f.needs || can.value[f.needs]));
 
   const purchaseFields: FormField[] = [
     {
@@ -555,16 +578,10 @@
     } as unknown as EntityFieldData);
   }
 
-  const { query, results, isLoading, triggerSearch } = useItemSearch(api, { immediate: false });
-  const parent = ref();
-  // Resolved location shown in the "Location" selector. Kept separate from
-  // `parent` (the "Parent Item" selector): when a parent item is chosen it
-  // becomes the entity's real parent, while this stays the location the item
-  // ultimately lives in (#1589).
-  const location = ref();
-  // True when `location` is the user's own choice, not inherited. Only explicit
-  // choices are written back, so nested items follow their parent by default.
-  const locationExplicit = ref(false);
+  type EntityRef = { id: string; name: string };
+  const parent = ref<EntityRef | null>(null);
+  // Only when it is kept somewhere other than its parent
+  const storedIn = ref<EntityRef | null>(null);
 
   async function keyboardSave(e: KeyboardEvent) {
     // Cmd + S
@@ -580,62 +597,33 @@
     }
   }
 
-  async function maybeSyncWithParentLocation() {
-    if (parent.value && parent.value.id) {
-      const parentId = parent.value.id;
-      const { data, error } = await api.items.get(parentId);
+  // A syncing parent clears its children's own locations whenever it is saved,
+  // so one picked here wouldn't stick.
+  async function followSyncingParent() {
+    const parentId = parent.value?.id;
+    if (!parentId || !storedIn.value) return;
 
-      // The parent was changed again while this one loaded; its own call wins.
-      if (parent.value?.id !== parentId) {
-        return;
-      }
+    const { data, error } = await api.items.get(parentId);
 
-      if (error) {
-        toast.error(t("items.toast.error_loading_parent_data"));
-        return;
-      }
+    // The parent was changed again while this one loaded; its own call wins.
+    if (parent.value?.id !== parentId) return;
 
-      const parentLocation = data.location ?? (data.parent?.entityType?.isLocation ? data.parent : null);
-
-      // A syncing parent clears its children's own locations whenever it is
-      // saved, so an own location picked here wouldn't stick.
-      if (data.syncChildEntityLocations) {
-        location.value = parentLocation;
-        locationExplicit.value = false;
-        toast.info(t("items.toast.sync_child_location"));
-        return;
-      }
-
-      // Show where it lands by default, i.e. the parent's location (#1589).
-      // Leave a location the user picked alone — overwriting it here is what
-      // made "child of X, stored in Y" impossible (#1688). Say so when the
-      // location changes, so an accessory stored elsewhere isn't moved silently.
-      if (!locationExplicit.value) {
-        const previousId = location.value?.id;
-        location.value = parentLocation;
-        if (previousId && parentLocation && previousId !== parentLocation.id) {
-          toast.info(t("items.toast.location_follows_parent", { location: parentLocation.name }));
-        }
-      }
-    }
-  }
-
-  function onLocationChanged() {
-    // Location says where the item is stored, not what it belongs to, so the
-    // parent stays selected (#1688).
-    locationExplicit.value = !!location.value?.id;
-  }
-
-  async function syncChildEntityLocations() {
-    if (!location.value?.id && !parent.value?.id) {
-      toast.error(t("items.toast.failed_save_no_location"));
+    if (error) {
+      toast.error(t("items.toast.error_loading_parent_data"));
       return;
     }
 
+    if (data.syncChildEntityLocations && storedIn.value) {
+      storedIn.value = null;
+      toast.info(t("items.toast.sync_child_location"));
+    }
+  }
+
+  async function syncChildEntityLocations() {
     const payload: EntityUpdate = {
       ...item.value,
-      parentId: parent.value?.id || location.value?.id || null,
-      locationId: parent.value?.id && locationExplicit.value ? location.value?.id || null : null,
+      ...placement(),
+      fields: enteredFields(),
       tagIds: item.value.tagIds,
       assetId: item.value.assetId,
       syncChildEntityLocations: item.value.syncChildEntityLocations,
@@ -737,25 +725,18 @@
         <BaseCard class="overflow-visible">
           <template #title> {{ $t("items.edit_details") }} </template>
           <div class="mb-6 grid gap-4 border-t px-5 pt-2 md:grid-cols-2">
+            <ParentSelector v-model="parent" :exclude-id="item.id" @update:model-value="followSyncingParent()" />
             <div class="flex flex-col gap-1">
-              <LocationSelector v-model="location" @update:model-value="onLocationChanged()" />
-              <p v-if="parent?.id && location?.id" class="px-1 text-xs text-muted-foreground">
-                {{ locationExplicit ? $t("items.location_hint_own") : $t("items.location_hint_inherited") }}
-              </p>
+              <ParentSelector
+                v-model="storedIn"
+                :label="$t('items.stored_in')"
+                :placeholder="$t('items.stored_in_parent')"
+                :exclude-id="item.id"
+                @update:model-value="followSyncingParent()"
+              />
+              <p class="px-1 text-xs text-muted-foreground">{{ $t("items.stored_in_hint") }}</p>
             </div>
-            <ItemSelector
-              v-model="parent"
-              v-model:search="query"
-              :items="results"
-              item-text="name"
-              :label="$t('items.parent_item')"
-              no-results-text="Type to search..."
-              :exclude-items="[item]"
-              :is-loading="isLoading"
-              :trigger-search="triggerSearch"
-              @update:model-value="maybeSyncWithParentLocation()"
-            />
-            <div class="flex flex-col gap-2">
+            <div v-if="can.canContain" class="flex flex-col gap-2">
               <Label for="sync-child-locations" class="px-1">{{ $t("items.sync_child_locations") }}</Label>
               <Switch
                 id="sync-child-locations"
@@ -824,6 +805,12 @@
                 />
               </div>
             </div>
+            <EntityFields
+              :fields="definedFields"
+              :definitions="definitions"
+              inline
+              row-class="border-b px-4 pb-4 pt-2 sm:px-6"
+            />
           </div>
         </BaseCard>
 
@@ -874,10 +861,16 @@
           <div class="border-t p-4">
             <div v-if="attDropZoneActive" class="grid grid-cols-4 gap-4">
               <DropZone data-link-type="photo" @drop="dropPhoto"> {{ $t("items.photos") }} </DropZone>
-              <DropZone data-link-type="warranty" @drop="dropWarranty"> {{ $t("items.warranty") }} </DropZone>
-              <DropZone data-link-type="manual" @drop="dropManual"> {{ $t("items.manuals") }} </DropZone>
+              <DropZone v-if="can.warranty" data-link-type="warranty" @drop="dropWarranty">
+                {{ $t("items.warranty") }}
+              </DropZone>
+              <DropZone v-if="can.identification" data-link-type="manual" @drop="dropManual">
+                {{ $t("items.manuals") }}
+              </DropZone>
               <DropZone data-link-type="attachment" @drop="dropAttachment"> {{ $t("items.attachments") }} </DropZone>
-              <DropZone data-link-type="receipt" @drop="dropReceipt"> {{ $t("items.receipts") }} </DropZone>
+              <DropZone v-if="can.purchase" data-link-type="receipt" @drop="dropReceipt">
+                {{ $t("items.receipts") }}
+              </DropZone>
             </div>
             <div v-else class="flex flex-col items-center gap-2">
               <button
@@ -983,7 +976,7 @@
           </div>
         </Card>
 
-        <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
+        <Card v-if="preferences.editorAdvancedView && can.purchase" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
             <h3 class="text-lg font-medium leading-6">{{ $t("items.purchase_details") }}</h3>
           </div>
@@ -1032,7 +1025,7 @@
           </div>
         </Card>
 
-        <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
+        <Card v-if="preferences.editorAdvancedView && can.warranty" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
             <h3 class="text-lg font-medium leading-6">{{ $t("items.warranty_details") }}</h3>
           </div>
@@ -1084,7 +1077,7 @@
           </div>
         </Card>
 
-        <Card v-if="preferences.editorAdvancedView" class="overflow-visible shadow-xl">
+        <Card v-if="preferences.editorAdvancedView && can.sold" class="overflow-visible shadow-xl">
           <div class="px-4 py-5 sm:px-6">
             <h3 class="text-lg font-medium leading-6">{{ $t("items.sold_details") }}</h3>
           </div>

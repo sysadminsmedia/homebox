@@ -112,9 +112,8 @@ export function sampleContentForSource(source: string): string {
   switch (source) {
     case "item_url":
     case "url":
-      return `${origin}/item/${uuid}`;
     case "location_url":
-      return `${origin}/location/${uuid}`;
+      return `${origin}/entity/${uuid}`;
     case "asset_url":
       return `${origin}/a/000-001`;
     case "id":

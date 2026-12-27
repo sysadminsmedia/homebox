@@ -14,6 +14,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 )
 
@@ -72,16 +73,128 @@ func (_c *EntityTypeCreate) SetNillableDescription(v *string) *EntityTypeCreate 
 	return _c
 }
 
-// SetIsLocation sets the "is_location" field.
-func (_c *EntityTypeCreate) SetIsLocation(v bool) *EntityTypeCreate {
-	_c.mutation.SetIsLocation(v)
+// SetCanContain sets the "can_contain" field.
+func (_c *EntityTypeCreate) SetCanContain(v bool) *EntityTypeCreate {
+	_c.mutation.SetCanContain(v)
 	return _c
 }
 
-// SetNillableIsLocation sets the "is_location" field if the given value is not nil.
-func (_c *EntityTypeCreate) SetNillableIsLocation(v *bool) *EntityTypeCreate {
+// SetNillableCanContain sets the "can_contain" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableCanContain(v *bool) *EntityTypeCreate {
 	if v != nil {
-		_c.SetIsLocation(*v)
+		_c.SetCanContain(*v)
+	}
+	return _c
+}
+
+// SetNeedsParent sets the "needs_parent" field.
+func (_c *EntityTypeCreate) SetNeedsParent(v bool) *EntityTypeCreate {
+	_c.mutation.SetNeedsParent(v)
+	return _c
+}
+
+// SetNillableNeedsParent sets the "needs_parent" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableNeedsParent(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetNeedsParent(*v)
+	}
+	return _c
+}
+
+// SetHasQuantity sets the "has_quantity" field.
+func (_c *EntityTypeCreate) SetHasQuantity(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasQuantity(v)
+	return _c
+}
+
+// SetNillableHasQuantity sets the "has_quantity" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasQuantity(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasQuantity(*v)
+	}
+	return _c
+}
+
+// SetHasIdentification sets the "has_identification" field.
+func (_c *EntityTypeCreate) SetHasIdentification(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasIdentification(v)
+	return _c
+}
+
+// SetNillableHasIdentification sets the "has_identification" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasIdentification(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasIdentification(*v)
+	}
+	return _c
+}
+
+// SetHasPurchase sets the "has_purchase" field.
+func (_c *EntityTypeCreate) SetHasPurchase(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasPurchase(v)
+	return _c
+}
+
+// SetNillableHasPurchase sets the "has_purchase" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasPurchase(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasPurchase(*v)
+	}
+	return _c
+}
+
+// SetHasWarranty sets the "has_warranty" field.
+func (_c *EntityTypeCreate) SetHasWarranty(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasWarranty(v)
+	return _c
+}
+
+// SetNillableHasWarranty sets the "has_warranty" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasWarranty(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasWarranty(*v)
+	}
+	return _c
+}
+
+// SetHasSold sets the "has_sold" field.
+func (_c *EntityTypeCreate) SetHasSold(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasSold(v)
+	return _c
+}
+
+// SetNillableHasSold sets the "has_sold" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasSold(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasSold(*v)
+	}
+	return _c
+}
+
+// SetHasMaintenance sets the "has_maintenance" field.
+func (_c *EntityTypeCreate) SetHasMaintenance(v bool) *EntityTypeCreate {
+	_c.mutation.SetHasMaintenance(v)
+	return _c
+}
+
+// SetNillableHasMaintenance sets the "has_maintenance" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableHasMaintenance(v *bool) *EntityTypeCreate {
+	if v != nil {
+		_c.SetHasMaintenance(*v)
+	}
+	return _c
+}
+
+// SetMenuPosition sets the "menu_position" field.
+func (_c *EntityTypeCreate) SetMenuPosition(v int) *EntityTypeCreate {
+	_c.mutation.SetMenuPosition(v)
+	return _c
+}
+
+// SetNillableMenuPosition sets the "menu_position" field if the given value is not nil.
+func (_c *EntityTypeCreate) SetNillableMenuPosition(v *int) *EntityTypeCreate {
+	if v != nil {
+		_c.SetMenuPosition(*v)
 	}
 	return _c
 }
@@ -173,6 +286,21 @@ func (_c *EntityTypeCreate) SetDefaultTemplate(v *EntityTemplate) *EntityTypeCre
 	return _c.SetDefaultTemplateID(v.ID)
 }
 
+// AddFieldIDs adds the "fields" edge to the EntityTypeField entity by IDs.
+func (_c *EntityTypeCreate) AddFieldIDs(ids ...uuid.UUID) *EntityTypeCreate {
+	_c.mutation.AddFieldIDs(ids...)
+	return _c
+}
+
+// AddFields adds the "fields" edges to the EntityTypeField entity.
+func (_c *EntityTypeCreate) AddFields(v ...*EntityTypeField) *EntityTypeCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddFieldIDs(ids...)
+}
+
 // Mutation returns the EntityTypeMutation object of the builder.
 func (_c *EntityTypeCreate) Mutation() *EntityTypeMutation {
 	return _c.mutation
@@ -216,9 +344,37 @@ func (_c *EntityTypeCreate) defaults() {
 		v := entitytype.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
-	if _, ok := _c.mutation.IsLocation(); !ok {
-		v := entitytype.DefaultIsLocation
-		_c.mutation.SetIsLocation(v)
+	if _, ok := _c.mutation.CanContain(); !ok {
+		v := entitytype.DefaultCanContain
+		_c.mutation.SetCanContain(v)
+	}
+	if _, ok := _c.mutation.NeedsParent(); !ok {
+		v := entitytype.DefaultNeedsParent
+		_c.mutation.SetNeedsParent(v)
+	}
+	if _, ok := _c.mutation.HasQuantity(); !ok {
+		v := entitytype.DefaultHasQuantity
+		_c.mutation.SetHasQuantity(v)
+	}
+	if _, ok := _c.mutation.HasIdentification(); !ok {
+		v := entitytype.DefaultHasIdentification
+		_c.mutation.SetHasIdentification(v)
+	}
+	if _, ok := _c.mutation.HasPurchase(); !ok {
+		v := entitytype.DefaultHasPurchase
+		_c.mutation.SetHasPurchase(v)
+	}
+	if _, ok := _c.mutation.HasWarranty(); !ok {
+		v := entitytype.DefaultHasWarranty
+		_c.mutation.SetHasWarranty(v)
+	}
+	if _, ok := _c.mutation.HasSold(); !ok {
+		v := entitytype.DefaultHasSold
+		_c.mutation.SetHasSold(v)
+	}
+	if _, ok := _c.mutation.HasMaintenance(); !ok {
+		v := entitytype.DefaultHasMaintenance
+		_c.mutation.SetHasMaintenance(v)
 	}
 	if _, ok := _c.mutation.ID(); !ok {
 		v := entitytype.DefaultID()
@@ -247,8 +403,29 @@ func (_c *EntityTypeCreate) check() error {
 			return &ValidationError{Name: "description", err: fmt.Errorf(`ent: validator failed for field "EntityType.description": %w`, err)}
 		}
 	}
-	if _, ok := _c.mutation.IsLocation(); !ok {
-		return &ValidationError{Name: "is_location", err: errors.New(`ent: missing required field "EntityType.is_location"`)}
+	if _, ok := _c.mutation.CanContain(); !ok {
+		return &ValidationError{Name: "can_contain", err: errors.New(`ent: missing required field "EntityType.can_contain"`)}
+	}
+	if _, ok := _c.mutation.NeedsParent(); !ok {
+		return &ValidationError{Name: "needs_parent", err: errors.New(`ent: missing required field "EntityType.needs_parent"`)}
+	}
+	if _, ok := _c.mutation.HasQuantity(); !ok {
+		return &ValidationError{Name: "has_quantity", err: errors.New(`ent: missing required field "EntityType.has_quantity"`)}
+	}
+	if _, ok := _c.mutation.HasIdentification(); !ok {
+		return &ValidationError{Name: "has_identification", err: errors.New(`ent: missing required field "EntityType.has_identification"`)}
+	}
+	if _, ok := _c.mutation.HasPurchase(); !ok {
+		return &ValidationError{Name: "has_purchase", err: errors.New(`ent: missing required field "EntityType.has_purchase"`)}
+	}
+	if _, ok := _c.mutation.HasWarranty(); !ok {
+		return &ValidationError{Name: "has_warranty", err: errors.New(`ent: missing required field "EntityType.has_warranty"`)}
+	}
+	if _, ok := _c.mutation.HasSold(); !ok {
+		return &ValidationError{Name: "has_sold", err: errors.New(`ent: missing required field "EntityType.has_sold"`)}
+	}
+	if _, ok := _c.mutation.HasMaintenance(); !ok {
+		return &ValidationError{Name: "has_maintenance", err: errors.New(`ent: missing required field "EntityType.has_maintenance"`)}
 	}
 	if v, ok := _c.mutation.Icon(); ok {
 		if err := entitytype.IconValidator(v); err != nil {
@@ -314,9 +491,41 @@ func (_c *EntityTypeCreate) createSpec() (*EntityType, *sqlgraph.CreateSpec) {
 		_spec.SetField(entitytype.FieldDescription, field.TypeString, value)
 		_node.Description = value
 	}
-	if value, ok := _c.mutation.IsLocation(); ok {
-		_spec.SetField(entitytype.FieldIsLocation, field.TypeBool, value)
-		_node.IsLocation = value
+	if value, ok := _c.mutation.CanContain(); ok {
+		_spec.SetField(entitytype.FieldCanContain, field.TypeBool, value)
+		_node.CanContain = value
+	}
+	if value, ok := _c.mutation.NeedsParent(); ok {
+		_spec.SetField(entitytype.FieldNeedsParent, field.TypeBool, value)
+		_node.NeedsParent = value
+	}
+	if value, ok := _c.mutation.HasQuantity(); ok {
+		_spec.SetField(entitytype.FieldHasQuantity, field.TypeBool, value)
+		_node.HasQuantity = value
+	}
+	if value, ok := _c.mutation.HasIdentification(); ok {
+		_spec.SetField(entitytype.FieldHasIdentification, field.TypeBool, value)
+		_node.HasIdentification = value
+	}
+	if value, ok := _c.mutation.HasPurchase(); ok {
+		_spec.SetField(entitytype.FieldHasPurchase, field.TypeBool, value)
+		_node.HasPurchase = value
+	}
+	if value, ok := _c.mutation.HasWarranty(); ok {
+		_spec.SetField(entitytype.FieldHasWarranty, field.TypeBool, value)
+		_node.HasWarranty = value
+	}
+	if value, ok := _c.mutation.HasSold(); ok {
+		_spec.SetField(entitytype.FieldHasSold, field.TypeBool, value)
+		_node.HasSold = value
+	}
+	if value, ok := _c.mutation.HasMaintenance(); ok {
+		_spec.SetField(entitytype.FieldHasMaintenance, field.TypeBool, value)
+		_node.HasMaintenance = value
+	}
+	if value, ok := _c.mutation.MenuPosition(); ok {
+		_spec.SetField(entitytype.FieldMenuPosition, field.TypeInt, value)
+		_node.MenuPosition = &value
 	}
 	if value, ok := _c.mutation.Icon(); ok {
 		_spec.SetField(entitytype.FieldIcon, field.TypeString, value)
@@ -374,6 +583,22 @@ func (_c *EntityTypeCreate) createSpec() (*EntityType, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.entity_type_default_template = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.FieldsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entitytype.FieldsTable,
+			Columns: []string{entitytype.FieldsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(entitytypefield.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

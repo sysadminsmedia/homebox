@@ -2,10 +2,9 @@
   import { useI18n } from "vue-i18n";
   import { watchDebounced } from "@vueuse/core";
   import { toast } from "@/components/ui/sonner";
-  import type { EntitySummary, TagSummary } from "~~/lib/api/types/data-contracts";
-  import type { FlatTreeItem } from "~~/composables/use-location-helpers";
+  import type { EntitySummary, EntityTypeSummary, TagSummary } from "~~/lib/api/types/data-contracts";
+  import { useContainers, type FlatTreeItem } from "~~/composables/use-containers";
   import { useTagStore } from "~~/stores/tags";
-  import { useLocationStore } from "~~/stores/locations";
   import MdiLoading from "~icons/mdi/loading";
   import MdiPrinter from "~icons/mdi/printer";
   import MdiDownload from "~icons/mdi/download";
@@ -36,45 +35,38 @@
   const preferences = useViewPreferences();
 
   // ---------------------------------------------------------------------------
-  // What to print: items or locations
+  // What to print
   // ---------------------------------------------------------------------------
-  type Kind = "items" | "locations";
-  const kind = ref<Kind>("items");
-
   const loading = ref(false);
   const results = ref<EntitySummary[]>([]);
   const query = ref("");
 
-  const locationsStore = useLocationStore();
+  const typeStore = useEntityTypeStore();
   const tagStore = useTagStore();
-  const locationFlatTree = useFlatLocations();
+  const containers = useContainers();
   const tags = computed(() => tagStore.tags);
   const selectedLocations = ref<FlatTreeItem[]>([]);
+  const selectedTypes = ref<EntityTypeSummary[]>([]);
   const selectedTags = ref<TagSummary[]>([]);
 
   onMounted(async () => {
-    await Promise.all([locationsStore.ensureLocationsFetched(), tagStore.ensureAllTagsFetched()]);
+    await Promise.all([typeStore.ensureFetched(), tagStore.ensureAllTagsFetched()]);
     await search();
   });
 
   async function search() {
     loading.value = true;
     try {
-      if (kind.value === "locations") {
-        const { data, error } = await api.items.getLocations({ filterChildren: false });
-        if (error) throw new Error("locations");
-        const q = query.value.trim().toLowerCase();
-        results.value = (data ?? []).filter(l => !q || l.name.toLowerCase().includes(q));
-      } else {
-        const { data, error } = await api.items.getAll({
-          q: query.value || "",
-          parentIds: selectedLocations.value.map(l => l.id),
-          tags: selectedTags.value.map(l => l.id),
-          pageSize: 100,
-        });
-        if (error) throw new Error("items");
-        results.value = data.items || [];
-      }
+      const { data, error } = await api.items.getAll({
+        q: query.value || "",
+        parentIds: selectedLocations.value.map(l => l.id),
+        entityTypeIds: selectedTypes.value.map(type => type.id),
+        allTypes: true,
+        tags: selectedTags.value.map(l => l.id),
+        pageSize: 100,
+      });
+      if (error) throw new Error("items");
+      results.value = data.items || [];
     } catch {
       toast.error(t("items.toast.failed_search_items"));
     } finally {
@@ -82,12 +74,7 @@
     }
   }
 
-  watchDebounced([query, selectedTags, selectedLocations], search, { debounce: 250, maxWait: 1000 });
-  watch(kind, () => {
-    selectedIds.value = [];
-    quantities.value = {};
-    search();
-  });
+  watchDebounced([query, selectedTags, selectedLocations, selectedTypes], search, { debounce: 250, maxWait: 1000 });
 
   // ---------------------------------------------------------------------------
   // Selection (ordered) and copies
@@ -161,7 +148,7 @@
     perSheet.value ? Math.ceil((totalLabels.value + skipLabels.value) / perSheet.value) : 0
   );
 
-  const { printLabels, printLocationLabels } = useDirectPrint();
+  const { printLabels } = useDirectPrint();
   const { labelPrinting } = useServerLabelPrinting();
 
   const DOWNLOAD = "_download";
@@ -234,9 +221,7 @@
       skipLabels: isSheet.value ? skipLabels.value : 0,
       canvasData: "",
     };
-    return kind.value === "locations"
-      ? api.labelTemplates.renderLocations(selectedTemplateId.value, { ...body, locationIds: ids })
-      : api.labelTemplates.render(selectedTemplateId.value, { ...body, itemIds: ids });
+    return api.labelTemplates.render(selectedTemplateId.value, { ...body, itemIds: ids });
   }
 
   async function updatePreview() {
@@ -318,10 +303,7 @@
         toast.success(t("components.label_template.toast.printed"));
       } else if (destination.value === SERVER) {
         const withQty = selectedIds.value.map(id => ({ id, quantity: getQuantity(id) }));
-        const result =
-          kind.value === "locations"
-            ? await printLocationLabels(selectedTemplateId.value, withQty)
-            : await printLabels(selectedTemplateId.value, withQty);
+        const result = await printLabels(selectedTemplateId.value, withQty);
         if (!result?.success) {
           toast.error(result?.message || t("pages.label_templates.batch.direct_print_failed"));
           return;
@@ -362,36 +344,19 @@
       </div>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
       <!-- Left: pick what to print -->
       <section class="flex min-h-[420px] flex-col rounded-lg border bg-card">
         <div class="flex flex-col gap-3 border-b p-4">
           <div class="flex flex-wrap items-center gap-2">
             <Input v-model="query" :placeholder="$t('global.search')" class="min-w-48 flex-1" />
-            <template v-if="kind === 'items'">
-              <SearchFilter v-model="selectedLocations" :label="$t('global.locations')" :options="locationFlatTree" />
-              <SearchFilter v-model="selectedTags" :label="$t('global.tags')" :options="tags" />
-            </template>
-            <div role="group" class="inline-flex h-9 overflow-hidden rounded-md border text-sm">
-              <button
-                type="button"
-                class="px-3"
-                :class="kind === 'items' ? 'bg-accent font-semibold' : 'text-muted-foreground'"
-                :aria-pressed="kind === 'items'"
-                @click="kind = 'items'"
-              >
-                {{ $t("pages.label_templates.batch.kind_items") }}
-              </button>
-              <button
-                type="button"
-                class="border-l px-3"
-                :class="kind === 'locations' ? 'bg-accent font-semibold' : 'text-muted-foreground'"
-                :aria-pressed="kind === 'locations'"
-                @click="kind = 'locations'"
-              >
-                {{ $t("pages.label_templates.batch.kind_locations") }}
-              </button>
-            </div>
+            <SearchFilter v-model="selectedLocations" :label="$t('items.inside')" :options="containers" />
+            <SearchFilter
+              v-model="selectedTypes"
+              :label="$t('global.entity_types')"
+              :options="typeStore.allTypes as { id: string; name: string }[]"
+            />
+            <SearchFilter v-model="selectedTags" :label="$t('global.tags')" :options="tags" />
           </div>
           <div class="flex items-center justify-between text-sm text-muted-foreground">
             <label class="flex items-center gap-2">
@@ -446,13 +411,8 @@
             <div class="min-w-0 flex-1">
               <div class="truncate font-medium">{{ row.name }}</div>
               <div class="truncate text-xs text-muted-foreground">
-                <template v-if="kind === 'items'">
-                  {{ row.parent?.name || $t("pages.label_templates.batch.no_location") }}
-                  <span v-if="row.assetId && row.assetId !== '0'" class="ml-2">#{{ row.assetId }}</span>
-                </template>
-                <template v-else>
-                  {{ $t("pages.label_templates.batch.item_count", { count: row.itemCount ?? 0 }) }}
-                </template>
+                <span v-if="row.parent" class="mr-2">{{ row.parent.name }}</span>
+                <span v-if="row.assetId && row.assetId !== '0'">#{{ row.assetId }}</span>
               </div>
             </div>
             <Input

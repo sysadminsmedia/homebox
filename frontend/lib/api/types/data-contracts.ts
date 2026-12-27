@@ -68,6 +68,13 @@ export enum ExportKind {
   KindImport = "import",
 }
 
+export enum EntitytypefieldType {
+  TypeText = "text",
+  TypeNumber = "number",
+  TypeBoolean = "boolean",
+  TypeTime = "time",
+}
+
 export enum EntityfieldType {
   TypeText = "text",
   TypeNumber = "number",
@@ -312,6 +319,8 @@ export interface EntEntityField {
 }
 
 export interface EntEntityFieldEdges {
+  /** Definition holds the value of the definition edge. */
+  definition: EntEntityTypeField;
   /** Entity holds the value of the entity edge. */
   entity: EntEntity;
 }
@@ -370,6 +379,8 @@ export interface EntEntityTemplateEdges {
 }
 
 export interface EntEntityType {
+  /** CanContain holds the value of the "can_contain" field. */
+  can_contain: boolean;
   /** Color holds the value of the "color" field. */
   color: string;
   /** CreatedAt holds the value of the "created_at" field. */
@@ -381,14 +392,28 @@ export interface EntEntityType {
    * The values are being populated by the EntityTypeQuery when eager-loading is set.
    */
   edges: EntEntityTypeEdges;
+  /** HasIdentification holds the value of the "has_identification" field. */
+  has_identification: boolean;
+  /** HasMaintenance holds the value of the "has_maintenance" field. */
+  has_maintenance: boolean;
+  /** HasPurchase holds the value of the "has_purchase" field. */
+  has_purchase: boolean;
+  /** HasQuantity holds the value of the "has_quantity" field. */
+  has_quantity: boolean;
+  /** HasSold holds the value of the "has_sold" field. */
+  has_sold: boolean;
+  /** HasWarranty holds the value of the "has_warranty" field. */
+  has_warranty: boolean;
   /** Icon holds the value of the "icon" field. */
   icon: string;
   /** ID of the ent. */
   id: string;
-  /** IsLocation holds the value of the "is_location" field. */
-  is_location: boolean;
+  /** MenuPosition holds the value of the "menu_position" field. */
+  menu_position: number;
   /** Name holds the value of the "name" field. */
   name: string;
+  /** NeedsParent holds the value of the "needs_parent" field. */
+  needs_parent: boolean;
   /** UpdatedAt holds the value of the "updated_at" field. */
   updated_at: string;
 }
@@ -398,8 +423,43 @@ export interface EntEntityTypeEdges {
   default_template: EntEntityTemplate;
   /** Entities holds the value of the entities edge. */
   entities: EntEntity[];
+  /** Fields holds the value of the fields edge. */
+  fields: EntEntityTypeField[];
   /** Group holds the value of the group edge. */
   group: EntGroup;
+}
+
+export interface EntEntityTypeField {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /** DefaultValue holds the value of the "default_value" field. */
+  default_value: string;
+  /** Description holds the value of the "description" field. */
+  description: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the EntityTypeFieldQuery when eager-loading is set.
+   */
+  edges: EntEntityTypeFieldEdges;
+  /** ID of the ent. */
+  id: string;
+  /** Name holds the value of the "name" field. */
+  name: string;
+  /** Position holds the value of the "position" field. */
+  position: number;
+  /** Required holds the value of the "required" field. */
+  required: boolean;
+  /** Type holds the value of the "type" field. */
+  type: EntitytypefieldType;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+}
+
+export interface EntEntityTypeFieldEdges {
+  /** EntityFields holds the value of the entity_fields edge. */
+  entity_fields: EntEntityField[];
+  /** EntityType holds the value of the entity_type edge. */
+  entity_type: EntEntityType;
 }
 
 export interface EntExport {
@@ -988,6 +1048,11 @@ export interface EntityCreate {
 
 export interface EntityFieldData {
   booleanValue: boolean;
+  /**
+   * DefinitionID is the entity type's field this value belongs to, unset for
+   * free-form fields. Read-only, values are matched by name.
+   */
+  definitionId?: string | null;
   id: string;
   name: string;
   numberValue: number;
@@ -1008,7 +1073,7 @@ export interface EntityOut {
   /** @example "0" */
   assetId: string;
   attachments: ItemAttachment[];
-  /** Container-specific fields (for entities whose entity_type.is_location = true) */
+  /** Container-specific fields (for entities whose type can contain others) */
   children: EntitySummary[];
   createdAt: Date | string;
   description: string;
@@ -1210,30 +1275,68 @@ export interface EntityTemplateUpdate {
   notes: string;
 }
 
+export interface EntityTypeCapabilities {
+  canContain: boolean;
+  identification: boolean;
+  maintenance: boolean;
+  /** NeedsParent makes the forms ask for a parent, the API doesn't enforce it */
+  needsParent: boolean;
+  /** Purchase also decides whether the price counts towards totals */
+  purchase: boolean;
+  /** Quantity also decides whether entities count towards their parent's itemCount */
+  quantity: boolean;
+  sold: boolean;
+  warranty: boolean;
+}
+
 export interface EntityTypeCreate {
+  /** Capabilities win over isLocation when both are sent */
+  capabilities?: EntityTypeCapabilities | null;
   color?: string | null;
   defaultTemplateId: string;
+  fields?: EntityTypeFieldData[] | null;
   icon?: string | null;
   isLocation: boolean;
   name: string;
 }
 
+export interface EntityTypeFieldData {
+  defaultValue: string;
+  id?: string | null;
+  name: string;
+  required: boolean;
+  type: string;
+}
+
 export interface EntityTypeSummary {
+  capabilities: EntityTypeCapabilities;
   color?: string | null;
   createdAt: Date | string;
   defaultTemplate: EntityTemplateSummary;
   defaultTemplateId: string;
   description: string;
+  /** only set by the entity type endpoints */
+  fields: EntityTypeFieldData[];
   icon?: string | null;
   id: string;
+  /** for older clients, derived from the capabilities */
   isLocation: boolean;
+  /** place in the Create menu, null when not in it */
+  menuPosition?: number | null;
   name: string;
   updatedAt: Date | string;
 }
 
 export interface EntityTypeUpdate {
+  /**
+   * Capabilities win over isLocation when both are sent. Left out, they only
+   * change when isLocation does.
+   */
+  capabilities?: EntityTypeCapabilities | null;
   color?: string | null;
   defaultTemplateId: string;
+  /** Fields replaces all field definitions, leave it out to keep them */
+  fields?: EntityTypeFieldData[] | null;
   icon?: string | null;
   id: string;
   isLocation: boolean;
@@ -1362,6 +1465,8 @@ export interface GroupInvitation {
 }
 
 export interface GroupStatistics {
+  /** ByType counts entities that aren't archived, by entity type ID */
+  byType: Record<string, number>;
   totalItemPrice: number;
   totalItems: number;
   totalLocations: number;
@@ -1657,12 +1762,17 @@ export interface TotalsByOrganizer {
 }
 
 export interface TreeItem {
+  assetId: string;
   children: TreeItem[];
   color?: string | null;
   icon?: string | null;
   id: string;
+  /** LocationID is where the entity is stored when that isn't its parent */
+  locationId?: string | null;
   name: string;
+  /** "location" or "item", for older clients */
   type: string;
+  typeId: string;
 }
 
 export interface UserOut {
@@ -1773,9 +1883,13 @@ export interface EntityTemplateCreateItemRequest {
    * @maxLength 255
    */
   name: string;
-  parentId: string;
+  parentId?: string | null;
   quantity: number;
   tagIds: string[];
+}
+
+export interface EntityTypeMenu {
+  ids: string[];
 }
 
 export interface ForgotPasswordRequest {

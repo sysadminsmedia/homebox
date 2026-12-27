@@ -67,7 +67,8 @@ export type DialogParamsMap = {
     itemId: string;
     attachmentId: string;
   };
-  [DialogID.CreateEntity]: { baseType: "item"; product?: BarcodeProduct; subItem?: true } | { baseType: "location" };
+  // Without a type the one that fits best is picked, see defaultType
+  [DialogID.CreateEntity]: { entityTypeId?: string; parent?: { id: string; name: string }; product?: BarcodeProduct };
   [DialogID.ProductImport]?: { barcode?: string };
   [DialogID.EditMaintenance]:
     | { type: "create"; itemId: string | string[] }
@@ -165,7 +166,7 @@ export const [useDialog, provideDialogContext] = createContext<{
 /**
  * Hotkey helper:
  * - No/optional params: pass dialogId + key
- * - Required params: pass dialogId + key + getParams()
+ * - Required params: pass dialogId + key + getParams(), which can return null to do nothing
  */
 type HotkeyKey = {
   shift?: boolean;
@@ -177,7 +178,7 @@ export function useDialogHotkey<T extends NoParamDialogIDs | OptionalDialogIDs>(
 export function useDialogHotkey<T extends RequiredDialogIDs>(
   dialogId: T,
   key: HotkeyKey,
-  getParams: () => ParamsOf<T>
+  getParams: () => ParamsOf<T> | null
 ): void;
 export function useDialogHotkey(dialogId: DialogID, key: HotkeyKey, getParams?: () => unknown) {
   const { openDialog } = useDialog();
@@ -199,8 +200,10 @@ export function useDialogHotkey(dialogId: DialogID, key: HotkeyKey, getParams?: 
         (key.ctrl === undefined || event.ctrlKey === key.ctrl)
       ) {
         if (getParams) {
+          const params = getParams();
+          if (!params) return;
           openDialog(dialogId as RequiredDialogIDs, {
-            params: getParams() as never,
+            params: params as never,
           });
         } else {
           openDialog(dialogId as NoParamDialogIDs);

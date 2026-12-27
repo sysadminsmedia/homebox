@@ -13,6 +13,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytypefield"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedcredential"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/federatedtoken"
@@ -421,22 +422,105 @@ func init() {
 	entitytypeDescDescription := entitytypeMixinFields1[1].Descriptor()
 	// entitytype.DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	entitytype.DescriptionValidator = entitytypeDescDescription.Validators[0].(func(string) error)
-	// entitytypeDescIsLocation is the schema descriptor for is_location field.
-	entitytypeDescIsLocation := entitytypeFields[0].Descriptor()
-	// entitytype.DefaultIsLocation holds the default value on creation for the is_location field.
-	entitytype.DefaultIsLocation = entitytypeDescIsLocation.Default.(bool)
+	// entitytypeDescCanContain is the schema descriptor for can_contain field.
+	entitytypeDescCanContain := entitytypeFields[0].Descriptor()
+	// entitytype.DefaultCanContain holds the default value on creation for the can_contain field.
+	entitytype.DefaultCanContain = entitytypeDescCanContain.Default.(bool)
+	// entitytypeDescNeedsParent is the schema descriptor for needs_parent field.
+	entitytypeDescNeedsParent := entitytypeFields[1].Descriptor()
+	// entitytype.DefaultNeedsParent holds the default value on creation for the needs_parent field.
+	entitytype.DefaultNeedsParent = entitytypeDescNeedsParent.Default.(bool)
+	// entitytypeDescHasQuantity is the schema descriptor for has_quantity field.
+	entitytypeDescHasQuantity := entitytypeFields[2].Descriptor()
+	// entitytype.DefaultHasQuantity holds the default value on creation for the has_quantity field.
+	entitytype.DefaultHasQuantity = entitytypeDescHasQuantity.Default.(bool)
+	// entitytypeDescHasIdentification is the schema descriptor for has_identification field.
+	entitytypeDescHasIdentification := entitytypeFields[3].Descriptor()
+	// entitytype.DefaultHasIdentification holds the default value on creation for the has_identification field.
+	entitytype.DefaultHasIdentification = entitytypeDescHasIdentification.Default.(bool)
+	// entitytypeDescHasPurchase is the schema descriptor for has_purchase field.
+	entitytypeDescHasPurchase := entitytypeFields[4].Descriptor()
+	// entitytype.DefaultHasPurchase holds the default value on creation for the has_purchase field.
+	entitytype.DefaultHasPurchase = entitytypeDescHasPurchase.Default.(bool)
+	// entitytypeDescHasWarranty is the schema descriptor for has_warranty field.
+	entitytypeDescHasWarranty := entitytypeFields[5].Descriptor()
+	// entitytype.DefaultHasWarranty holds the default value on creation for the has_warranty field.
+	entitytype.DefaultHasWarranty = entitytypeDescHasWarranty.Default.(bool)
+	// entitytypeDescHasSold is the schema descriptor for has_sold field.
+	entitytypeDescHasSold := entitytypeFields[6].Descriptor()
+	// entitytype.DefaultHasSold holds the default value on creation for the has_sold field.
+	entitytype.DefaultHasSold = entitytypeDescHasSold.Default.(bool)
+	// entitytypeDescHasMaintenance is the schema descriptor for has_maintenance field.
+	entitytypeDescHasMaintenance := entitytypeFields[7].Descriptor()
+	// entitytype.DefaultHasMaintenance holds the default value on creation for the has_maintenance field.
+	entitytype.DefaultHasMaintenance = entitytypeDescHasMaintenance.Default.(bool)
 	// entitytypeDescIcon is the schema descriptor for icon field.
-	entitytypeDescIcon := entitytypeFields[1].Descriptor()
+	entitytypeDescIcon := entitytypeFields[9].Descriptor()
 	// entitytype.IconValidator is a validator for the "icon" field. It is called by the builders before save.
 	entitytype.IconValidator = entitytypeDescIcon.Validators[0].(func(string) error)
 	// entitytypeDescColor is the schema descriptor for color field.
-	entitytypeDescColor := entitytypeFields[2].Descriptor()
+	entitytypeDescColor := entitytypeFields[10].Descriptor()
 	// entitytype.ColorValidator is a validator for the "color" field. It is called by the builders before save.
 	entitytype.ColorValidator = entitytypeDescColor.Validators[0].(func(string) error)
 	// entitytypeDescID is the schema descriptor for id field.
 	entitytypeDescID := entitytypeMixinFields0[0].Descriptor()
 	// entitytype.DefaultID holds the default value on creation for the id field.
 	entitytype.DefaultID = entitytypeDescID.Default.(func() uuid.UUID)
+	entitytypefieldMixin := schema.EntityTypeField{}.Mixin()
+	entitytypefieldMixinFields0 := entitytypefieldMixin[0].Fields()
+	_ = entitytypefieldMixinFields0
+	entitytypefieldMixinFields1 := entitytypefieldMixin[1].Fields()
+	_ = entitytypefieldMixinFields1
+	entitytypefieldFields := schema.EntityTypeField{}.Fields()
+	_ = entitytypefieldFields
+	// entitytypefieldDescCreatedAt is the schema descriptor for created_at field.
+	entitytypefieldDescCreatedAt := entitytypefieldMixinFields0[1].Descriptor()
+	// entitytypefield.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entitytypefield.DefaultCreatedAt = entitytypefieldDescCreatedAt.Default.(func() time.Time)
+	// entitytypefieldDescUpdatedAt is the schema descriptor for updated_at field.
+	entitytypefieldDescUpdatedAt := entitytypefieldMixinFields0[2].Descriptor()
+	// entitytypefield.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entitytypefield.DefaultUpdatedAt = entitytypefieldDescUpdatedAt.Default.(func() time.Time)
+	// entitytypefield.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entitytypefield.UpdateDefaultUpdatedAt = entitytypefieldDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entitytypefieldDescName is the schema descriptor for name field.
+	entitytypefieldDescName := entitytypefieldMixinFields1[0].Descriptor()
+	// entitytypefield.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	entitytypefield.NameValidator = func() func(string) error {
+		validators := entitytypefieldDescName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(name string) error {
+			for _, fn := range fns {
+				if err := fn(name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// entitytypefieldDescDescription is the schema descriptor for description field.
+	entitytypefieldDescDescription := entitytypefieldMixinFields1[1].Descriptor()
+	// entitytypefield.DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
+	entitytypefield.DescriptionValidator = entitytypefieldDescDescription.Validators[0].(func(string) error)
+	// entitytypefieldDescPosition is the schema descriptor for position field.
+	entitytypefieldDescPosition := entitytypefieldFields[1].Descriptor()
+	// entitytypefield.DefaultPosition holds the default value on creation for the position field.
+	entitytypefield.DefaultPosition = entitytypefieldDescPosition.Default.(int)
+	// entitytypefieldDescRequired is the schema descriptor for required field.
+	entitytypefieldDescRequired := entitytypefieldFields[2].Descriptor()
+	// entitytypefield.DefaultRequired holds the default value on creation for the required field.
+	entitytypefield.DefaultRequired = entitytypefieldDescRequired.Default.(bool)
+	// entitytypefieldDescDefaultValue is the schema descriptor for default_value field.
+	entitytypefieldDescDefaultValue := entitytypefieldFields[3].Descriptor()
+	// entitytypefield.DefaultValueValidator is a validator for the "default_value" field. It is called by the builders before save.
+	entitytypefield.DefaultValueValidator = entitytypefieldDescDefaultValue.Validators[0].(func(string) error)
+	// entitytypefieldDescID is the schema descriptor for id field.
+	entitytypefieldDescID := entitytypefieldMixinFields0[0].Descriptor()
+	// entitytypefield.DefaultID holds the default value on creation for the id field.
+	entitytypefield.DefaultID = entitytypefieldDescID.Default.(func() uuid.UUID)
 	exportMixin := schema.Export{}.Mixin()
 	exportMixinFields0 := exportMixin[0].Fields()
 	_ = exportMixinFields0
