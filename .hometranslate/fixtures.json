@@ -1,0 +1,4256 @@
+{
+ "ids": {
+  "item": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+  "location": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+  "tag": "46a8e550-dfd4-4e20-9d69-bba90a3cfb7f",
+  "template": "b784b354-0b9e-4812-9ca1-cd5326a55802",
+  "labelTemplate": "095b1abc-dff5-460b-84e0-85adbbc5ca55"
+ },
+ "responses": {
+  "/api/v1/currencies": {
+   "status": 200,
+   "body": [
+    {
+     "name": "Afghan afghani",
+     "code": "AFN",
+     "local": "Afghanistan",
+     "symbol": "؋",
+     "decimals": 2
+    },
+    {
+     "name": "Albanian lek",
+     "code": "ALL",
+     "local": "Albania",
+     "symbol": "L",
+     "decimals": 2
+    },
+    {
+     "name": "Algerian dinar",
+     "code": "DZD",
+     "local": "Western Sahara",
+     "symbol": "د.ج",
+     "decimals": 2
+    },
+    {
+     "name": "Angolan kwanza",
+     "code": "AOA",
+     "local": "Angola",
+     "symbol": "Kz",
+     "decimals": 2
+    },
+    {
+     "name": "Argentine peso",
+     "code": "ARS",
+     "local": "Argentina",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Armenian dram",
+     "code": "AMD",
+     "local": "Armenia",
+     "symbol": "֏",
+     "decimals": 2
+    },
+    {
+     "name": "Aruban florin",
+     "code": "AWG",
+     "local": "Aruba",
+     "symbol": "ƒ",
+     "decimals": 2
+    },
+    {
+     "name": "Australian dollar",
+     "code": "AUD",
+     "local": "Tuvalu",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Azerbaijani manat",
+     "code": "AZN",
+     "local": "Azerbaijan",
+     "symbol": "₼",
+     "decimals": 2
+    },
+    {
+     "name": "Bahamian dollar",
+     "code": "BSD",
+     "local": "Bahamas",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Bahraini dinar",
+     "code": "BHD",
+     "local": "Bahrain",
+     "symbol": ".د.ب",
+     "decimals": 3
+    },
+    {
+     "name": "Bangladeshi taka",
+     "code": "BDT",
+     "local": "Bangladesh",
+     "symbol": "৳",
+     "decimals": 2
+    },
+    {
+     "name": "Barbadian dollar",
+     "code": "BBD",
+     "local": "Barbados",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Belarusian ruble",
+     "code": "BYN",
+     "local": "Belarus",
+     "symbol": "Br",
+     "decimals": 2
+    },
+    {
+     "name": "Belize dollar",
+     "code": "BZD",
+     "local": "Belize",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Bermudian dollar",
+     "code": "BMD",
+     "local": "Bermuda",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Bhutanese ngultrum",
+     "code": "BTN",
+     "local": "Bhutan",
+     "symbol": "Nu.",
+     "decimals": 2
+    },
+    {
+     "name": "Bolivian boliviano",
+     "code": "BOB",
+     "local": "Bolivia",
+     "symbol": "Bs.",
+     "decimals": 2
+    },
+    {
+     "name": "Bosnia and Herzegovina convertible mark",
+     "code": "BAM",
+     "local": "Bosnia and Herzegovina",
+     "symbol": "KM",
+     "decimals": 2
+    },
+    {
+     "name": "Botswana pula",
+     "code": "BWP",
+     "local": "Botswana",
+     "symbol": "P",
+     "decimals": 2
+    },
+    {
+     "name": "Brazilian real",
+     "code": "BRL",
+     "local": "Brazil",
+     "symbol": "R$",
+     "decimals": 2
+    },
+    {
+     "name": "British pound",
+     "code": "GBP",
+     "local": "United Kingdom",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Brunei dollar",
+     "code": "BND",
+     "local": "Brunei",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Burmese kyat",
+     "code": "MMK",
+     "local": "Myanmar",
+     "symbol": "Ks",
+     "decimals": 2
+    },
+    {
+     "name": "Burundian franc",
+     "code": "BIF",
+     "local": "Burundi",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "CFP franc",
+     "code": "XPF",
+     "local": "Wallis and Futuna",
+     "symbol": "₣",
+     "decimals": 0
+    },
+    {
+     "name": "Cambodian riel",
+     "code": "KHR",
+     "local": "Cambodia",
+     "symbol": "៛",
+     "decimals": 2
+    },
+    {
+     "name": "Canadian dollar",
+     "code": "CAD",
+     "local": "Canada",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Cape Verdean escudo",
+     "code": "CVE",
+     "local": "Cabo Verde",
+     "symbol": "Esc",
+     "decimals": 2
+    },
+    {
+     "name": "Caribbean guilder",
+     "code": "XCG",
+     "local": "Sint Maarten",
+     "symbol": "Cg",
+     "decimals": 2
+    },
+    {
+     "name": "Cayman Islands dollar",
+     "code": "KYD",
+     "local": "Cayman Islands",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Central African CFA franc",
+     "code": "XAF",
+     "local": "Gabon",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Chilean peso",
+     "code": "CLP",
+     "local": "Chile",
+     "symbol": "$",
+     "decimals": 0
+    },
+    {
+     "name": "Chinese yuan",
+     "code": "CNY",
+     "local": "China",
+     "symbol": "¥",
+     "decimals": 2
+    },
+    {
+     "name": "Colombian peso",
+     "code": "COP",
+     "local": "Colombia",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Comorian franc",
+     "code": "KMF",
+     "local": "Comoros",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Congolese franc",
+     "code": "CDF",
+     "local": "DRC",
+     "symbol": "FC",
+     "decimals": 2
+    },
+    {
+     "name": "Cook Islands dollar",
+     "code": "CKD",
+     "local": "Cook Islands",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Costa Rican colón",
+     "code": "CRC",
+     "local": "Costa Rica",
+     "symbol": "₡",
+     "decimals": 2
+    },
+    {
+     "name": "Cuban peso",
+     "code": "CUP",
+     "local": "Cuba",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Czech koruna",
+     "code": "CZK",
+     "local": "Czechia",
+     "symbol": "Kč",
+     "decimals": 2
+    },
+    {
+     "name": "Danish krone",
+     "code": "DKK",
+     "local": "Denmark",
+     "symbol": "kr",
+     "decimals": 2
+    },
+    {
+     "name": "Djiboutian franc",
+     "code": "DJF",
+     "local": "Djibouti",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Dominican peso",
+     "code": "DOP",
+     "local": "Dominican Republic",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Eastern Caribbean dollar",
+     "code": "XCD",
+     "local": "Saint Vincent and the Grenadines",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Egyptian pound",
+     "code": "EGP",
+     "local": "Palestine",
+     "symbol": "ج.م",
+     "decimals": 2
+    },
+    {
+     "name": "Eritrean nakfa",
+     "code": "ERN",
+     "local": "Eritrea",
+     "symbol": "Nfk",
+     "decimals": 2
+    },
+    {
+     "name": "Ethiopian birr",
+     "code": "ETB",
+     "local": "Ethiopia",
+     "symbol": "Br",
+     "decimals": 2
+    },
+    {
+     "name": "Euro",
+     "code": "EUR",
+     "local": "Åland Islands",
+     "symbol": "€",
+     "decimals": 2
+    },
+    {
+     "name": "Falkland Islands pound",
+     "code": "FKP",
+     "local": "Falkland Islands",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Faroese króna",
+     "code": "FOK",
+     "local": "Faroe Islands",
+     "symbol": "kr",
+     "decimals": 2
+    },
+    {
+     "name": "Fijian dollar",
+     "code": "FJD",
+     "local": "Fiji",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Gambian dalasi",
+     "code": "GMD",
+     "local": "Gambia",
+     "symbol": "D",
+     "decimals": 2
+    },
+    {
+     "name": "Georgian lari",
+     "code": "GEL",
+     "local": "Georgia",
+     "symbol": "₾",
+     "decimals": 2
+    },
+    {
+     "name": "Ghanaian cedi",
+     "code": "GHS",
+     "local": "Ghana",
+     "symbol": "₵",
+     "decimals": 2
+    },
+    {
+     "name": "Gibraltar pound",
+     "code": "GIP",
+     "local": "Gibraltar",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Guatemalan quetzal",
+     "code": "GTQ",
+     "local": "Guatemala",
+     "symbol": "Q",
+     "decimals": 2
+    },
+    {
+     "name": "Guernsey pound",
+     "code": "GGP",
+     "local": "Guernsey",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Guinean franc",
+     "code": "GNF",
+     "local": "Guinea",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Guyanese dollar",
+     "code": "GYD",
+     "local": "Guyana",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Haitian gourde",
+     "code": "HTG",
+     "local": "Haiti",
+     "symbol": "G",
+     "decimals": 2
+    },
+    {
+     "name": "Honduran lempira",
+     "code": "HNL",
+     "local": "Honduras",
+     "symbol": "L",
+     "decimals": 2
+    },
+    {
+     "name": "Hong Kong dollar",
+     "code": "HKD",
+     "local": "Hong Kong",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Hungarian forint",
+     "code": "HUF",
+     "local": "Hungary",
+     "symbol": "Ft",
+     "decimals": 2
+    },
+    {
+     "name": "Icelandic króna",
+     "code": "ISK",
+     "local": "Iceland",
+     "symbol": "kr",
+     "decimals": 0
+    },
+    {
+     "name": "Indian rupee",
+     "code": "INR",
+     "local": "India",
+     "symbol": "₹",
+     "decimals": 2
+    },
+    {
+     "name": "Indonesian rupiah",
+     "code": "IDR",
+     "local": "Indonesia",
+     "symbol": "Rp",
+     "decimals": 2
+    },
+    {
+     "name": "Iranian rial",
+     "code": "IRR",
+     "local": "Iran",
+     "symbol": "﷼",
+     "decimals": 2
+    },
+    {
+     "name": "Iraqi dinar",
+     "code": "IQD",
+     "local": "Iraq",
+     "symbol": "ع.د",
+     "decimals": 3
+    },
+    {
+     "name": "Israeli new shekel",
+     "code": "ILS",
+     "local": "Palestine",
+     "symbol": "₪",
+     "decimals": 2
+    },
+    {
+     "name": "Jamaican dollar",
+     "code": "JMD",
+     "local": "Jamaica",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Japanese yen",
+     "code": "JPY",
+     "local": "Japan",
+     "symbol": "¥",
+     "decimals": 0
+    },
+    {
+     "name": "Jersey pound",
+     "code": "JEP",
+     "local": "Jersey",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Jordanian dinar",
+     "code": "JOD",
+     "local": "Palestine",
+     "symbol": "د.ا",
+     "decimals": 3
+    },
+    {
+     "name": "Kazakhstani tenge",
+     "code": "KZT",
+     "local": "Kazakhstan",
+     "symbol": "₸",
+     "decimals": 2
+    },
+    {
+     "name": "Kenyan shilling",
+     "code": "KES",
+     "local": "Kenya",
+     "symbol": "Sh",
+     "decimals": 2
+    },
+    {
+     "name": "Kiribati dollar",
+     "code": "KID",
+     "local": "Kiribati",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Kuwaiti dinar",
+     "code": "KWD",
+     "local": "Kuwait",
+     "symbol": "د.ك",
+     "decimals": 3
+    },
+    {
+     "name": "Kyrgyzstani som",
+     "code": "KGS",
+     "local": "Kyrgyzstan",
+     "symbol": "с",
+     "decimals": 2
+    },
+    {
+     "name": "Lao kip",
+     "code": "LAK",
+     "local": "Laos",
+     "symbol": "₭",
+     "decimals": 2
+    },
+    {
+     "name": "Lebanese pound",
+     "code": "LBP",
+     "local": "Lebanon",
+     "symbol": "ل.ل",
+     "decimals": 2
+    },
+    {
+     "name": "Lesotho loti",
+     "code": "LSL",
+     "local": "Lesotho",
+     "symbol": "L",
+     "decimals": 2
+    },
+    {
+     "name": "Liberian dollar",
+     "code": "LRD",
+     "local": "Liberia",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Libyan dinar",
+     "code": "LYD",
+     "local": "Libya",
+     "symbol": "ل.د",
+     "decimals": 3
+    },
+    {
+     "name": "Macanese pataca",
+     "code": "MOP",
+     "local": "Macau",
+     "symbol": "P",
+     "decimals": 2
+    },
+    {
+     "name": "Macedonian denar",
+     "code": "MKD",
+     "local": "North Macedonia",
+     "symbol": "den",
+     "decimals": 2
+    },
+    {
+     "name": "Malagasy ariary",
+     "code": "MGA",
+     "local": "Madagascar",
+     "symbol": "Ar",
+     "decimals": 2
+    },
+    {
+     "name": "Malawian kwacha",
+     "code": "MWK",
+     "local": "Malawi",
+     "symbol": "MK",
+     "decimals": 2
+    },
+    {
+     "name": "Malaysian ringgit",
+     "code": "MYR",
+     "local": "Malaysia",
+     "symbol": "RM",
+     "decimals": 2
+    },
+    {
+     "name": "Maldivian rufiyaa",
+     "code": "MVR",
+     "local": "Maldives",
+     "symbol": ".ރ",
+     "decimals": 2
+    },
+    {
+     "name": "Manx pound",
+     "code": "IMP",
+     "local": "Isle of Man",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Mauritanian ouguiya",
+     "code": "MRU",
+     "local": "Western Sahara",
+     "symbol": "UM",
+     "decimals": 2
+    },
+    {
+     "name": "Mauritian rupee",
+     "code": "MUR",
+     "local": "Mauritius",
+     "symbol": "₨",
+     "decimals": 2
+    },
+    {
+     "name": "Mexican peso",
+     "code": "MXN",
+     "local": "Mexico",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Moldovan leu",
+     "code": "MDL",
+     "local": "Moldova",
+     "symbol": "L",
+     "decimals": 2
+    },
+    {
+     "name": "Mongolian tögrög",
+     "code": "MNT",
+     "local": "Mongolia",
+     "symbol": "₮",
+     "decimals": 2
+    },
+    {
+     "name": "Moroccan dirham",
+     "code": "MAD",
+     "local": "Western Sahara",
+     "symbol": "د.م.",
+     "decimals": 2
+    },
+    {
+     "name": "Mozambican metical",
+     "code": "MZN",
+     "local": "Mozambique",
+     "symbol": "MT",
+     "decimals": 2
+    },
+    {
+     "name": "Namibian dollar",
+     "code": "NAD",
+     "local": "Namibia",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Nepalese rupee",
+     "code": "NPR",
+     "local": "Nepal",
+     "symbol": "₨",
+     "decimals": 2
+    },
+    {
+     "name": "New Taiwan dollar",
+     "code": "TWD",
+     "local": "Taiwan",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "New Zealand dollar",
+     "code": "NZD",
+     "local": "Tokelau",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Nicaraguan córdoba",
+     "code": "NIO",
+     "local": "Nicaragua",
+     "symbol": "C$",
+     "decimals": 2
+    },
+    {
+     "name": "Nigerian naira",
+     "code": "NGN",
+     "local": "Nigeria",
+     "symbol": "₦",
+     "decimals": 2
+    },
+    {
+     "name": "North Korean won",
+     "code": "KPW",
+     "local": "North Korea",
+     "symbol": "₩",
+     "decimals": 2
+    },
+    {
+     "name": "Norwegian krone",
+     "code": "NOK",
+     "local": "Norway",
+     "symbol": "kr",
+     "decimals": 2
+    },
+    {
+     "name": "Omani rial",
+     "code": "OMR",
+     "local": "Oman",
+     "symbol": "ر.ع.",
+     "decimals": 3
+    },
+    {
+     "name": "Pakistani rupee",
+     "code": "PKR",
+     "local": "Pakistan",
+     "symbol": "₨",
+     "decimals": 2
+    },
+    {
+     "name": "Panamanian balboa",
+     "code": "PAB",
+     "local": "Panama",
+     "symbol": "B/.",
+     "decimals": 2
+    },
+    {
+     "name": "Papua New Guinean kina",
+     "code": "PGK",
+     "local": "Papua New Guinea",
+     "symbol": "K",
+     "decimals": 2
+    },
+    {
+     "name": "Paraguayan guaraní",
+     "code": "PYG",
+     "local": "Paraguay",
+     "symbol": "₲",
+     "decimals": 0
+    },
+    {
+     "name": "Peruvian sol",
+     "code": "PEN",
+     "local": "Peru",
+     "symbol": "S/",
+     "decimals": 2
+    },
+    {
+     "name": "Philippine peso",
+     "code": "PHP",
+     "local": "Philippines",
+     "symbol": "₱",
+     "decimals": 2
+    },
+    {
+     "name": "Polish złoty",
+     "code": "PLN",
+     "local": "Poland",
+     "symbol": "zł",
+     "decimals": 2
+    },
+    {
+     "name": "Qatari riyal",
+     "code": "QAR",
+     "local": "Qatar",
+     "symbol": "ر.ق",
+     "decimals": 2
+    },
+    {
+     "name": "Romanian leu",
+     "code": "RON",
+     "local": "Romania",
+     "symbol": "lei",
+     "decimals": 2
+    },
+    {
+     "name": "Russian ruble",
+     "code": "RUB",
+     "local": "South Ossetia",
+     "symbol": "₽",
+     "decimals": 2
+    },
+    {
+     "name": "Rwandan franc",
+     "code": "RWF",
+     "local": "Rwanda",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Saint Helena pound",
+     "code": "SHP",
+     "local": "Saint Helena, Ascension and Tristan da Cunha",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Samoan tālā",
+     "code": "WST",
+     "local": "Samoa",
+     "symbol": "T",
+     "decimals": 2
+    },
+    {
+     "name": "Saudi riyal",
+     "code": "SAR",
+     "local": "Saudi Arabia",
+     "symbol": "ر.س",
+     "decimals": 2
+    },
+    {
+     "name": "Serbian dinar",
+     "code": "RSD",
+     "local": "Serbia",
+     "symbol": "дин.",
+     "decimals": 2
+    },
+    {
+     "name": "Seychellois rupee",
+     "code": "SCR",
+     "local": "Seychelles",
+     "symbol": "₨",
+     "decimals": 2
+    },
+    {
+     "name": "Sierra Leonean leone",
+     "code": "SLE",
+     "local": "Sierra Leone",
+     "symbol": "Le",
+     "decimals": 2
+    },
+    {
+     "name": "Singapore dollar",
+     "code": "SGD",
+     "local": "Singapore",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Solomon Islands dollar",
+     "code": "SBD",
+     "local": "Solomon Islands",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Somali shilling",
+     "code": "SOS",
+     "local": "Somalia",
+     "symbol": "Sh",
+     "decimals": 2
+    },
+    {
+     "name": "Somaliland shilling",
+     "code": "SLSH",
+     "local": "Somaliland",
+     "symbol": "Sl.Sh",
+     "decimals": 2
+    },
+    {
+     "name": "South African rand",
+     "code": "ZAR",
+     "local": "South Africa",
+     "symbol": "R",
+     "decimals": 2
+    },
+    {
+     "name": "South Korean won",
+     "code": "KRW",
+     "local": "South Korea",
+     "symbol": "₩",
+     "decimals": 0
+    },
+    {
+     "name": "South Sudanese pound",
+     "code": "SSP",
+     "local": "South Sudan",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "Sri Lankan rupee",
+     "code": "LKR",
+     "local": "Sri Lanka",
+     "symbol": "Rs",
+     "decimals": 2
+    },
+    {
+     "name": "Sudanese pound",
+     "code": "SDG",
+     "local": "Sudan",
+     "symbol": "ج.س",
+     "decimals": 2
+    },
+    {
+     "name": "Surinamese dollar",
+     "code": "SRD",
+     "local": "Suriname",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Swazi lilangeni",
+     "code": "SZL",
+     "local": "Eswatini",
+     "symbol": "L",
+     "decimals": 2
+    },
+    {
+     "name": "Swedish krona",
+     "code": "SEK",
+     "local": "Sweden",
+     "symbol": "kr",
+     "decimals": 2
+    },
+    {
+     "name": "Swiss franc",
+     "code": "CHF",
+     "local": "Switzerland",
+     "symbol": "Fr",
+     "decimals": 2
+    },
+    {
+     "name": "Syrian pound",
+     "code": "SYP",
+     "local": "Syria",
+     "symbol": "£",
+     "decimals": 2
+    },
+    {
+     "name": "São Tomé and Príncipe dobra",
+     "code": "STN",
+     "local": "São Tomé and Príncipe",
+     "symbol": "Db",
+     "decimals": 2
+    },
+    {
+     "name": "Tajikistani somoni",
+     "code": "TJS",
+     "local": "Tajikistan",
+     "symbol": "ЅМ",
+     "decimals": 2
+    },
+    {
+     "name": "Tanzanian shilling",
+     "code": "TZS",
+     "local": "Tanzania",
+     "symbol": "Sh",
+     "decimals": 2
+    },
+    {
+     "name": "Thai baht",
+     "code": "THB",
+     "local": "Thailand",
+     "symbol": "฿",
+     "decimals": 2
+    },
+    {
+     "name": "Tongan paʻanga",
+     "code": "TOP",
+     "local": "Tonga",
+     "symbol": "T$",
+     "decimals": 2
+    },
+    {
+     "name": "Trinidad and Tobago dollar",
+     "code": "TTD",
+     "local": "Trinidad and Tobago",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Tunisian dinar",
+     "code": "TND",
+     "local": "Tunisia",
+     "symbol": "د.ت",
+     "decimals": 3
+    },
+    {
+     "name": "Turkish lira",
+     "code": "TRY",
+     "local": "Turkey",
+     "symbol": "₺",
+     "decimals": 2
+    },
+    {
+     "name": "Turkmenistan manat",
+     "code": "TMT",
+     "local": "Turkmenistan",
+     "symbol": "m",
+     "decimals": 2
+    },
+    {
+     "name": "Tuvaluan dollar",
+     "code": "TVD",
+     "local": "Tuvalu",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Ugandan shilling",
+     "code": "UGX",
+     "local": "Uganda",
+     "symbol": "Sh",
+     "decimals": 0
+    },
+    {
+     "name": "Ukrainian hryvnia",
+     "code": "UAH",
+     "local": "Ukraine",
+     "symbol": "₴",
+     "decimals": 2
+    },
+    {
+     "name": "United Arab Emirates dirham",
+     "code": "AED",
+     "local": "United Arab Emirates",
+     "symbol": "د.إ",
+     "decimals": 2
+    },
+    {
+     "name": "United States dollar",
+     "code": "USD",
+     "local": "Zimbabwe",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Uruguayan peso",
+     "code": "UYU",
+     "local": "Uruguay",
+     "symbol": "$",
+     "decimals": 2
+    },
+    {
+     "name": "Uzbekistani soʻm",
+     "code": "UZS",
+     "local": "Uzbekistan",
+     "symbol": "so'm",
+     "decimals": 2
+    },
+    {
+     "name": "Vanuatu vatu",
+     "code": "VUV",
+     "local": "Vanuatu",
+     "symbol": "Vt",
+     "decimals": 0
+    },
+    {
+     "name": "Venezuelan bolívar soberano",
+     "code": "VES",
+     "local": "Venezuela",
+     "symbol": "Bs.S.",
+     "decimals": 2
+    },
+    {
+     "name": "Vietnamese đồng",
+     "code": "VND",
+     "local": "Vietnam",
+     "symbol": "₫",
+     "decimals": 0
+    },
+    {
+     "name": "West African CFA franc",
+     "code": "XOF",
+     "local": "Togo",
+     "symbol": "Fr",
+     "decimals": 0
+    },
+    {
+     "name": "Yemeni rial",
+     "code": "YER",
+     "local": "Yemen",
+     "symbol": "﷼",
+     "decimals": 2
+    },
+    {
+     "name": "Zambian kwacha",
+     "code": "ZMW",
+     "local": "Zambia",
+     "symbol": "ZK",
+     "decimals": 2
+    },
+    {
+     "name": "Zimbabwe Gold",
+     "code": "ZWG",
+     "local": "Zimbabwe",
+     "symbol": "ZiG",
+     "decimals": 2
+    }
+   ]
+  },
+  "/api/v1/entities/91f411af-1dd2-4806-ad44-44c3a3e25ae4": {
+   "status": 200,
+   "body": {
+    "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+    "name": "Yale Security Touchscreen Deadbolt",
+    "description": "Yale Security YRD226-ZW2-619 YRD226ZW2619 Touchscreen Deadbolt, Satin Nickel",
+    "quantity": 1,
+    "insured": false,
+    "archived": false,
+    "createdAt": "2026-12-27T12:28:26.18105402-05:00",
+    "updatedAt": "2026-12-27T12:28:26.182050897-05:00",
+    "purchasePrice": 120.39,
+    "entityType": {
+     "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+     "name": "Item",
+     "description": "",
+     "isLocation": false,
+     "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+     "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+    },
+    "tags": [
+     {
+      "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "name": "IOT",
+      "description": "",
+      "color": "",
+      "icon": "",
+      "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+      "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+     },
+     {
+      "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "name": "Home Assistant",
+      "description": "",
+      "color": "",
+      "icon": "",
+      "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+      "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+     },
+     {
+      "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+      "parentId": "00000000-0000-0000-0000-000000000000",
+      "name": "Z-Wave",
+      "description": "",
+      "color": "",
+      "icon": "",
+      "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+      "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+     }
+    ],
+    "parent": {
+     "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+     "assetId": "",
+     "name": "Entry",
+     "description": "",
+     "quantity": 1,
+     "insured": false,
+     "archived": false,
+     "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+     "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+     "purchasePrice": 0,
+     "entityType": {
+      "id": "245fc789-afa6-448a-9212-de159987ceba",
+      "name": "Location",
+      "description": "",
+      "isLocation": true,
+      "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+      "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+     },
+     "tags": [],
+     "soldDate": ""
+    },
+    "location": {
+     "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+     "assetId": "",
+     "name": "Entry",
+     "description": "",
+     "quantity": 1,
+     "insured": false,
+     "archived": false,
+     "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+     "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+     "purchasePrice": 0,
+     "entityType": {
+      "id": "245fc789-afa6-448a-9212-de159987ceba",
+      "name": "Location",
+      "description": "",
+      "isLocation": true,
+      "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+      "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+     },
+     "tags": [],
+     "soldDate": ""
+    },
+    "assetId": "000-005",
+    "syncChildEntityLocations": false,
+    "serialNumber": "",
+    "modelNumber": "YRD226ZW2619",
+    "manufacturer": "Yale",
+    "lifetimeWarranty": false,
+    "warrantyExpires": "",
+    "warrantyDetails": "",
+    "notifyWarrantyExpiration": false,
+    "purchaseDate": "2020-10-14",
+    "purchaseFrom": "Amazon",
+    "soldDate": "",
+    "soldTo": "",
+    "soldPrice": 0,
+    "soldNotes": "",
+    "notes": "",
+    "attachments": [],
+    "fields": []
+   }
+  },
+  "/api/v1/entities/91f411af-1dd2-4806-ad44-44c3a3e25ae4/maintenance?status=scheduled": {
+   "status": 200,
+   "body": [
+    {
+     "id": "6d8ec477-3269-425a-a4e5-7f3d1c8ef1d5",
+     "completedDate": "",
+     "scheduledDate": "2027-01-10",
+     "name": "Replace batteries",
+     "description": "Four AA cells",
+     "cost": "6",
+     "itemName": "Yale Security Touchscreen Deadbolt",
+     "itemID": "91f411af-1dd2-4806-ad44-44c3a3e25ae4"
+    }
+   ]
+  },
+  "/api/v1/entities/91f411af-1dd2-4806-ad44-44c3a3e25ae4/path": {
+   "status": 200,
+   "body": [
+    {
+     "type": "location",
+     "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+     "name": "Entry"
+    },
+    {
+     "type": "location",
+     "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+     "name": "Yale Security Touchscreen Deadbolt"
+    }
+   ]
+  },
+  "/api/v1/entities/f14ca65e-b796-4e6b-9347-9be432202eb9": {
+   "status": 200,
+   "body": {
+    "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+    "name": "Entry",
+    "description": "",
+    "quantity": 1,
+    "insured": false,
+    "archived": false,
+    "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+    "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+    "purchasePrice": 0,
+    "entityType": {
+     "id": "245fc789-afa6-448a-9212-de159987ceba",
+     "name": "Location",
+     "description": "",
+     "isLocation": true,
+     "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+     "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+    },
+    "tags": [],
+    "assetId": "",
+    "syncChildEntityLocations": false,
+    "serialNumber": "",
+    "modelNumber": "",
+    "manufacturer": "",
+    "lifetimeWarranty": false,
+    "warrantyExpires": "",
+    "warrantyDetails": "",
+    "notifyWarrantyExpiration": false,
+    "purchaseDate": "",
+    "purchaseFrom": "",
+    "soldDate": "",
+    "soldTo": "",
+    "soldPrice": 0,
+    "soldNotes": "",
+    "notes": "",
+    "attachments": [],
+    "fields": []
+   }
+  },
+  "/api/v1/entities/fields": {
+   "status": 200,
+   "body": []
+  },
+  "/api/v1/entities/tree?withItems=false": {
+   "status": 200,
+   "body": [
+    {
+     "id": "79186baa-e875-4aca-9ffd-1653468ef110",
+     "name": "Attic",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "9ac6fe36-37f8-4add-b760-43899e357a27",
+     "name": "Basement",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "70b70959-38a0-4d63-aa0d-ecf5db3119fd",
+     "name": "Bathroom",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "a4a8d669-a84e-4ab9-ba86-8cd76af32ac2",
+     "name": "Bedroom",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+     "name": "Downstairs",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+     "name": "Entry",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+     "name": "Garage",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+     "name": "Kitchen",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+     "name": "Living Room",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+     "name": "Office",
+     "type": "location",
+     "children": []
+    }
+   ]
+  },
+  "/api/v1/entities/tree?withItems=true": {
+   "status": 200,
+   "body": [
+    {
+     "id": "79186baa-e875-4aca-9ffd-1653468ef110",
+     "name": "Attic",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "9ac6fe36-37f8-4add-b760-43899e357a27",
+     "name": "Basement",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "70b70959-38a0-4d63-aa0d-ecf5db3119fd",
+     "name": "Bathroom",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "a4a8d669-a84e-4ab9-ba86-8cd76af32ac2",
+     "name": "Bedroom",
+     "type": "location",
+     "children": []
+    },
+    {
+     "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+     "name": "Downstairs",
+     "type": "location",
+     "children": [
+      {
+       "id": "7dd46796-02ac-4307-aaf4-7d7efa16b106",
+       "name": "Ecolink Z-Wave PIR Motion Sensor",
+       "type": "item",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+     "name": "Entry",
+     "type": "location",
+     "children": [
+      {
+       "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+       "name": "Yale Security Touchscreen Deadbolt",
+       "type": "item",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+     "name": "Garage",
+     "type": "location",
+     "children": [
+      {
+       "id": "fbf8e8aa-5ced-43fb-8a94-ae7dd864366a",
+       "name": "Zooz Universal Relay ZEN17",
+       "type": "item",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+     "name": "Kitchen",
+     "type": "location",
+     "children": [
+      {
+       "id": "185d476f-25ed-4a78-a17d-0da1931b3b11",
+       "name": "Smart Rocker Light Dimmer",
+       "type": "item",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+     "name": "Living Room",
+     "type": "location",
+     "children": [
+      {
+       "id": "5e492682-3724-4a77-9ff5-e3e968a1f9ff",
+       "name": "Zooz Motion Sensor",
+       "type": "item",
+       "children": []
+      }
+     ]
+    },
+    {
+     "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+     "name": "Office",
+     "type": "location",
+     "children": [
+      {
+       "id": "38b8c0b3-d7d7-4688-9c9d-470925d89300",
+       "name": "Zooz 110v Power Switch",
+       "type": "item",
+       "children": []
+      }
+     ]
+    }
+   ]
+  },
+  "/api/v1/entities?entityTypeIds=def38e17-e08b-4be8-acf7-750fd7d33fc7&entityTypeIds=245fc789-afa6-448a-9212-de159987ceba&includeArchived=false&matchAllTags=false&negateTags=false&onlyWithPhoto=false&onlyWithoutPhoto=false&orderBy=name&orderDirection=asc&page=1&pageSize=12&q=": {
+   "status": 200,
+   "body": {
+    "page": 1,
+    "pageSize": 12,
+    "total": 16,
+    "items": [
+     {
+      "id": "79186baa-e875-4aca-9ffd-1653468ef110",
+      "assetId": "",
+      "name": "Attic",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.104378122-05:00",
+      "updatedAt": "2026-12-27T12:28:26.104378162-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "9ac6fe36-37f8-4add-b760-43899e357a27",
+      "assetId": "",
+      "name": "Basement",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.10501433-05:00",
+      "updatedAt": "2026-12-27T12:28:26.10501437-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "70b70959-38a0-4d63-aa0d-ecf5db3119fd",
+      "assetId": "",
+      "name": "Bathroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103144217-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103144257-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "a4a8d669-a84e-4ab9-ba86-8cd76af32ac2",
+      "assetId": "",
+      "name": "Bedroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.102525389-05:00",
+      "updatedAt": "2026-12-27T12:28:26.102525429-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+      "assetId": "",
+      "name": "Downstairs",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+      "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "7dd46796-02ac-4307-aaf4-7d7efa16b106",
+      "assetId": "000-004",
+      "name": "Ecolink Z-Wave PIR Motion Sensor",
+      "description": "Ecolink Z-Wave PIR Motion Detector Pet Immune, White (PIRZWAVE2.5-ECO)",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.17835208-05:00",
+      "updatedAt": "2026-12-27T12:28:26.179289537-05:00",
+      "purchasePrice": 35.58,
+      "parent": {
+       "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+       "assetId": "",
+       "name": "Downstairs",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+       "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+      "assetId": "",
+      "name": "Entry",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+      "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+      "assetId": "",
+      "name": "Garage",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101261524-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101261564-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+      "assetId": "",
+      "name": "Kitchen",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+      "assetId": "",
+      "name": "Living Room",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.100572206-05:00",
+      "updatedAt": "2026-12-27T12:28:26.100572296-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+      "assetId": "",
+      "name": "Office",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103762315-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103762365-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "185d476f-25ed-4a78-a17d-0da1931b3b11",
+      "assetId": "000-006",
+      "name": "Smart Rocker Light Dimmer",
+      "description": "UltraPro Z-Wave Smart Rocker Light Dimmer with QuickFit and SimpleWire, 3-Way Ready, Compatible with Alexa, Google Assistant, ZWave Hub Required, Repeater/Range Extender, White Paddle Only, 39351",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.183239763-05:00",
+      "updatedAt": "2026-12-27T12:28:26.184229429-05:00",
+      "purchasePrice": 65.98,
+      "parent": {
+       "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+       "assetId": "",
+       "name": "Kitchen",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+       "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     }
+    ],
+    "totalPrice": 101.56
+   }
+  },
+  "/api/v1/entities?filterChildren=false&isLocation=true": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": -1,
+    "total": 10,
+    "items": [
+     {
+      "id": "79186baa-e875-4aca-9ffd-1653468ef110",
+      "assetId": "",
+      "name": "Attic",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.104378122-05:00",
+      "updatedAt": "2026-12-27T12:28:26.104378162-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "9ac6fe36-37f8-4add-b760-43899e357a27",
+      "assetId": "",
+      "name": "Basement",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.10501433-05:00",
+      "updatedAt": "2026-12-27T12:28:26.10501437-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "70b70959-38a0-4d63-aa0d-ecf5db3119fd",
+      "assetId": "",
+      "name": "Bathroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103144217-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103144257-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "a4a8d669-a84e-4ab9-ba86-8cd76af32ac2",
+      "assetId": "",
+      "name": "Bedroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.102525389-05:00",
+      "updatedAt": "2026-12-27T12:28:26.102525429-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+      "assetId": "",
+      "name": "Downstairs",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+      "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+      "assetId": "",
+      "name": "Entry",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+      "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+      "assetId": "",
+      "name": "Garage",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101261524-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101261564-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+      "assetId": "",
+      "name": "Kitchen",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+      "assetId": "",
+      "name": "Living Room",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.100572206-05:00",
+      "updatedAt": "2026-12-27T12:28:26.100572296-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+      "assetId": "",
+      "name": "Office",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103762315-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103762365-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     }
+    ],
+    "totalPrice": 0
+   }
+  },
+  "/api/v1/entities?filterChildren=true&isLocation=true": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": -1,
+    "total": 10,
+    "items": [
+     {
+      "id": "79186baa-e875-4aca-9ffd-1653468ef110",
+      "assetId": "",
+      "name": "Attic",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.104378122-05:00",
+      "updatedAt": "2026-12-27T12:28:26.104378162-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "9ac6fe36-37f8-4add-b760-43899e357a27",
+      "assetId": "",
+      "name": "Basement",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.10501433-05:00",
+      "updatedAt": "2026-12-27T12:28:26.10501437-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "70b70959-38a0-4d63-aa0d-ecf5db3119fd",
+      "assetId": "",
+      "name": "Bathroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103144217-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103144257-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "a4a8d669-a84e-4ab9-ba86-8cd76af32ac2",
+      "assetId": "",
+      "name": "Bedroom",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.102525389-05:00",
+      "updatedAt": "2026-12-27T12:28:26.102525429-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": ""
+     },
+     {
+      "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+      "assetId": "",
+      "name": "Downstairs",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+      "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+      "assetId": "",
+      "name": "Entry",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+      "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+      "assetId": "",
+      "name": "Garage",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101261524-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101261564-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+      "assetId": "",
+      "name": "Kitchen",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+      "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+      "assetId": "",
+      "name": "Living Room",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.100572206-05:00",
+      "updatedAt": "2026-12-27T12:28:26.100572296-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     },
+     {
+      "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+      "assetId": "",
+      "name": "Office",
+      "description": "",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.103762315-05:00",
+      "updatedAt": "2026-12-27T12:28:26.103762365-05:00",
+      "purchasePrice": 0,
+      "entityType": {
+       "id": "245fc789-afa6-448a-9212-de159987ceba",
+       "name": "Location",
+       "description": "",
+       "isLocation": true,
+       "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+      },
+      "tags": [],
+      "soldDate": "",
+      "itemCount": 1
+     }
+    ],
+    "totalPrice": 0
+   }
+  },
+  "/api/v1/entities?orderBy=createdAt&orderDirection=desc&page=1&pageSize=5": {
+   "status": 200,
+   "body": {
+    "page": 1,
+    "pageSize": 5,
+    "total": 6,
+    "items": [
+     {
+      "id": "185d476f-25ed-4a78-a17d-0da1931b3b11",
+      "assetId": "000-006",
+      "name": "Smart Rocker Light Dimmer",
+      "description": "UltraPro Z-Wave Smart Rocker Light Dimmer with QuickFit and SimpleWire, 3-Way Ready, Compatible with Alexa, Google Assistant, ZWave Hub Required, Repeater/Range Extender, White Paddle Only, 39351",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.183239763-05:00",
+      "updatedAt": "2026-12-27T12:28:26.184229429-05:00",
+      "purchasePrice": 65.98,
+      "parent": {
+       "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+       "assetId": "",
+       "name": "Kitchen",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+       "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+      "assetId": "000-005",
+      "name": "Yale Security Touchscreen Deadbolt",
+      "description": "Yale Security YRD226-ZW2-619 YRD226ZW2619 Touchscreen Deadbolt, Satin Nickel",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.18105402-05:00",
+      "updatedAt": "2026-12-27T12:28:26.182050897-05:00",
+      "purchasePrice": 120.39,
+      "parent": {
+       "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+       "assetId": "",
+       "name": "Entry",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+       "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "7dd46796-02ac-4307-aaf4-7d7efa16b106",
+      "assetId": "000-004",
+      "name": "Ecolink Z-Wave PIR Motion Sensor",
+      "description": "Ecolink Z-Wave PIR Motion Detector Pet Immune, White (PIRZWAVE2.5-ECO)",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.17835208-05:00",
+      "updatedAt": "2026-12-27T12:28:26.179289537-05:00",
+      "purchasePrice": 35.58,
+      "parent": {
+       "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+       "assetId": "",
+       "name": "Downstairs",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+       "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "38b8c0b3-d7d7-4688-9c9d-470925d89300",
+      "assetId": "000-003",
+      "name": "Zooz 110v Power Switch",
+      "description": "Zooz Z-Wave Plus Power Switch ZEN15 for 110V AC Units, Sump Pumps, Humidifiers, and More",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.17562294-05:00",
+      "updatedAt": "2026-12-27T12:28:26.176518956-05:00",
+      "purchasePrice": 39.95,
+      "parent": {
+       "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+       "assetId": "",
+       "name": "Office",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.103762315-05:00",
+       "updatedAt": "2026-12-27T12:28:26.103762365-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "5e492682-3724-4a77-9ff5-e3e968a1f9ff",
+      "assetId": "000-002",
+      "name": "Zooz Motion Sensor",
+      "description": "Zooz Z-Wave Plus S2 Motion Sensor ZSE18 with Magnetic Mount, Works with Vera and SmartThings",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.173523217-05:00",
+      "updatedAt": "2026-12-27T12:28:26.174498274-05:00",
+      "purchasePrice": 29.95,
+      "parent": {
+       "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+       "assetId": "",
+       "name": "Living Room",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.100572206-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100572296-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     }
+    ],
+    "totalPrice": 291.85
+   }
+  },
+  "/api/v1/entities?pageSize=100&q=": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": 100,
+    "total": 6,
+    "items": [
+     {
+      "id": "7dd46796-02ac-4307-aaf4-7d7efa16b106",
+      "assetId": "000-004",
+      "name": "Ecolink Z-Wave PIR Motion Sensor",
+      "description": "Ecolink Z-Wave PIR Motion Detector Pet Immune, White (PIRZWAVE2.5-ECO)",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.17835208-05:00",
+      "updatedAt": "2026-12-27T12:28:26.179289537-05:00",
+      "purchasePrice": 35.58,
+      "parent": {
+       "id": "16072ba8-6781-4951-9e3b-027ce9f688b5",
+       "assetId": "",
+       "name": "Downstairs",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.177724222-05:00",
+       "updatedAt": "2026-12-27T12:28:26.177724272-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "185d476f-25ed-4a78-a17d-0da1931b3b11",
+      "assetId": "000-006",
+      "name": "Smart Rocker Light Dimmer",
+      "description": "UltraPro Z-Wave Smart Rocker Light Dimmer with QuickFit and SimpleWire, 3-Way Ready, Compatible with Alexa, Google Assistant, ZWave Hub Required, Repeater/Range Extender, White Paddle Only, 39351",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.183239763-05:00",
+      "updatedAt": "2026-12-27T12:28:26.184229429-05:00",
+      "purchasePrice": 65.98,
+      "parent": {
+       "id": "062cf2f3-fdba-43cc-9bf0-6d480283ce90",
+       "assetId": "",
+       "name": "Kitchen",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.101890611-05:00",
+       "updatedAt": "2026-12-27T12:28:26.101890661-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+      "assetId": "000-005",
+      "name": "Yale Security Touchscreen Deadbolt",
+      "description": "Yale Security YRD226-ZW2-619 YRD226ZW2619 Touchscreen Deadbolt, Satin Nickel",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.18105402-05:00",
+      "updatedAt": "2026-12-27T12:28:26.182050897-05:00",
+      "purchasePrice": 120.39,
+      "parent": {
+       "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+       "assetId": "",
+       "name": "Entry",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+       "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "38b8c0b3-d7d7-4688-9c9d-470925d89300",
+      "assetId": "000-003",
+      "name": "Zooz 110v Power Switch",
+      "description": "Zooz Z-Wave Plus Power Switch ZEN15 for 110V AC Units, Sump Pumps, Humidifiers, and More",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.17562294-05:00",
+      "updatedAt": "2026-12-27T12:28:26.176518956-05:00",
+      "purchasePrice": 39.95,
+      "parent": {
+       "id": "5efdb48f-e1f5-42c3-8cd3-55a88bbd6f1e",
+       "assetId": "",
+       "name": "Office",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.103762315-05:00",
+       "updatedAt": "2026-12-27T12:28:26.103762365-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "5e492682-3724-4a77-9ff5-e3e968a1f9ff",
+      "assetId": "000-002",
+      "name": "Zooz Motion Sensor",
+      "description": "Zooz Z-Wave Plus S2 Motion Sensor ZSE18 with Magnetic Mount, Works with Vera and SmartThings",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.173523217-05:00",
+      "updatedAt": "2026-12-27T12:28:26.174498274-05:00",
+      "purchasePrice": 29.95,
+      "parent": {
+       "id": "c3b1d233-22d0-46c6-9b21-a87cc245742f",
+       "assetId": "",
+       "name": "Living Room",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.100572206-05:00",
+       "updatedAt": "2026-12-27T12:28:26.100572296-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     },
+     {
+      "id": "fbf8e8aa-5ced-43fb-8a94-ae7dd864366a",
+      "assetId": "000-001",
+      "name": "Zooz Universal Relay ZEN17",
+      "description": "Zooz 700 Series Z-Wave Universal Relay ZEN17 for Awnings, Garage Doors, Sprinklers, and More | 2 NO-C-NC Relays (20A, 10A) | Signal Repeater | Hub Required (Compatible with SmartThings and Hubitat)",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.171324355-05:00",
+      "updatedAt": "2026-12-27T12:28:26.172307021-05:00",
+      "purchasePrice": 39.95,
+      "parent": {
+       "id": "c945a9d1-a71b-4838-9387-54279c3dfabc",
+       "assetId": "",
+       "name": "Garage",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.101261524-05:00",
+       "updatedAt": "2026-12-27T12:28:26.101261564-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     }
+    ],
+    "totalPrice": 331.8
+   }
+  },
+  "/api/v1/entities?parentIds=f14ca65e-b796-4e6b-9347-9be432202eb9": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": -1,
+    "total": 1,
+    "items": [
+     {
+      "id": "91f411af-1dd2-4806-ad44-44c3a3e25ae4",
+      "assetId": "000-005",
+      "name": "Yale Security Touchscreen Deadbolt",
+      "description": "Yale Security YRD226-ZW2-619 YRD226ZW2619 Touchscreen Deadbolt, Satin Nickel",
+      "quantity": 1,
+      "insured": false,
+      "archived": false,
+      "createdAt": "2026-12-27T12:28:26.18105402-05:00",
+      "updatedAt": "2026-12-27T12:28:26.182050897-05:00",
+      "purchasePrice": 120.39,
+      "parent": {
+       "id": "f14ca65e-b796-4e6b-9347-9be432202eb9",
+       "assetId": "",
+       "name": "Entry",
+       "description": "",
+       "quantity": 1,
+       "insured": false,
+       "archived": false,
+       "createdAt": "2026-12-27T12:28:26.180413403-05:00",
+       "updatedAt": "2026-12-27T12:28:26.180413453-05:00",
+       "purchasePrice": 0,
+       "entityType": {
+        "id": "245fc789-afa6-448a-9212-de159987ceba",
+        "name": "Location",
+        "description": "",
+        "isLocation": true,
+        "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+        "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+       },
+       "tags": [],
+       "soldDate": ""
+      },
+      "entityType": {
+       "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+       "name": "Item",
+       "description": "",
+       "isLocation": false,
+       "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+       "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+      },
+      "tags": [
+       {
+        "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "IOT",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+        "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+       },
+       {
+        "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Home Assistant",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+       },
+       {
+        "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+        "parentId": "00000000-0000-0000-0000-000000000000",
+        "name": "Z-Wave",
+        "description": "",
+        "color": "",
+        "icon": "",
+        "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+        "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+       }
+      ],
+      "soldDate": ""
+     }
+    ],
+    "totalPrice": 120.39
+   }
+  },
+  "/api/v1/entities?parentItemIds=91f411af-1dd2-4806-ad44-44c3a3e25ae4": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": -1,
+    "total": 0,
+    "items": [],
+    "totalPrice": 0
+   }
+  },
+  "/api/v1/entities?tags=46a8e550-dfd4-4e20-9d69-bba90a3cfb7f": {
+   "status": 200,
+   "body": {
+    "page": -1,
+    "pageSize": -1,
+    "total": 0,
+    "items": [],
+    "totalPrice": 0
+   }
+  },
+  "/api/v1/entity-types": {
+   "status": 200,
+   "body": [
+    {
+     "id": "def38e17-e08b-4be8-acf7-750fd7d33fc7",
+     "name": "Item",
+     "description": "",
+     "isLocation": false,
+     "createdAt": "2026-12-27T12:28:26.105620178-05:00",
+     "updatedAt": "2026-12-27T12:28:26.105620228-05:00"
+    },
+    {
+     "id": "245fc789-afa6-448a-9212-de159987ceba",
+     "name": "Location",
+     "description": "",
+     "isLocation": true,
+     "createdAt": "2026-12-27T12:28:26.100058128-05:00",
+     "updatedAt": "2026-12-27T12:28:26.100058178-05:00"
+    }
+   ]
+  },
+  "/api/v1/group/exports": {
+   "status": 200,
+   "body": {
+    "items": []
+   }
+  },
+  "/api/v1/groups": {
+   "status": 200,
+   "body": {
+    "id": "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7",
+    "name": "Demo's Home",
+    "createdAt": "2026-12-27T12:28:26.028048553-05:00",
+    "updatedAt": "2026-12-27T12:28:26.028048623-05:00",
+    "currency": "USD"
+   }
+  },
+  "/api/v1/groups/all": {
+   "status": 200,
+   "body": [
+    {
+     "id": "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7",
+     "name": "Demo's Home",
+     "createdAt": "2026-12-27T12:28:26.028048553-05:00",
+     "updatedAt": "2026-12-27T12:28:26.028048623-05:00",
+     "currency": "USD"
+    }
+   ]
+  },
+  "/api/v1/groups/invitations": {
+   "status": 200,
+   "body": [
+    {
+     "id": "0e5b9179-f841-41ce-a8f5-9ff7ae1da0bc",
+     "expiresAt": "2027-01-03T17:28:29.531Z",
+     "uses": 5,
+     "group": {
+      "id": "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7",
+      "name": "Demo's Home",
+      "createdAt": "2026-12-27T12:28:26.028048553-05:00",
+      "updatedAt": "2026-12-27T12:28:26.028048623-05:00",
+      "currency": "USD"
+     }
+    }
+   ]
+  },
+  "/api/v1/groups/members": {
+   "status": 200,
+   "body": [
+    {
+     "name": "Demo",
+     "email": "demo@example.com",
+     "id": "be89628e-7318-4de1-be7a-2faa17582d92"
+    }
+   ]
+  },
+  "/api/v1/groups/statistics": {
+   "status": 200,
+   "body": {
+    "totalUsers": 1,
+    "totalItems": 6,
+    "totalLocations": 10,
+    "totalTags": 8,
+    "totalItemPrice": 331.8,
+    "totalWithWarranty": 0
+   }
+  },
+  "/api/v1/label-templates": {
+   "status": 200,
+   "body": [
+    {
+     "id": "095b1abc-dff5-460b-84e0-85adbbc5ca55",
+     "name": "Shelf label",
+     "description": "62 mm tape",
+     "width": 62,
+     "height": 29,
+     "isShared": false,
+     "isOwner": true,
+     "createdAt": "2026-12-27T12:28:29.528614826-05:00",
+     "updatedAt": "2026-12-27T12:28:29.528614926-05:00"
+    }
+   ]
+  },
+  "/api/v1/label-templates/095b1abc-dff5-460b-84e0-85adbbc5ca55": {
+   "status": 200,
+   "body": {
+    "id": "095b1abc-dff5-460b-84e0-85adbbc5ca55",
+    "name": "Shelf label",
+    "description": "62 mm tape",
+    "width": 62,
+    "height": 29,
+    "isShared": false,
+    "isOwner": true,
+    "canvasData": {},
+    "outputFormat": "png",
+    "dpi": 300,
+    "offsetX": 0,
+    "offsetY": 0,
+    "ownerId": "be89628e-7318-4de1-be7a-2faa17582d92",
+    "createdAt": "2026-12-27T12:28:29.528614826-05:00",
+    "updatedAt": "2026-12-27T12:28:29.528614926-05:00"
+   }
+  },
+  "/api/v1/label-templates/barcode-formats": {
+   "status": 200,
+   "body": [
+    {
+     "format": "qr",
+     "name": "QR Code",
+     "description": "2D barcode that can encode URLs, text, and other data",
+     "is2D": true,
+     "maxLength": 4296,
+     "contentType": "any"
+    },
+    {
+     "format": "code128",
+     "name": "Code 128",
+     "description": "High-density 1D barcode for alphanumeric data",
+     "is2D": false,
+     "maxLength": 0,
+     "contentType": "any"
+    },
+    {
+     "format": "code39",
+     "name": "Code 39",
+     "description": "Variable length 1D barcode (A-Z, 0-9, limited symbols)",
+     "is2D": false,
+     "maxLength": 0,
+     "contentType": "alphanumeric"
+    },
+    {
+     "format": "datamatrix",
+     "name": "DataMatrix",
+     "description": "2D barcode for small items and industrial marking",
+     "is2D": true,
+     "maxLength": 2335,
+     "contentType": "any"
+    },
+    {
+     "format": "ean13",
+     "name": "EAN-13",
+     "description": "European Article Number, 13-digit numeric code",
+     "is2D": false,
+     "maxLength": 13,
+     "contentType": "numeric"
+    },
+    {
+     "format": "ean8",
+     "name": "EAN-8",
+     "description": "Compact 8-digit numeric code for small packages",
+     "is2D": false,
+     "maxLength": 8,
+     "contentType": "numeric"
+    },
+    {
+     "format": "upca",
+     "name": "UPC-A",
+     "description": "Universal Product Code, 12-digit numeric barcode",
+     "is2D": false,
+     "maxLength": 12,
+     "contentType": "numeric"
+    }
+   ]
+  },
+  "/api/v1/label-templates/presets": {
+   "status": 200,
+   "body": [
+    {
+     "key": "brother_dk1201",
+     "name": "DK-1201",
+     "brand": "Brother",
+     "width": 29,
+     "height": 90,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Standard Address Labels 1.1\" x 3.5\""
+    },
+    {
+     "key": "brother_dk1202",
+     "name": "DK-1202",
+     "brand": "Brother",
+     "width": 62,
+     "height": 100,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 2.4\" x 3.9\""
+    },
+    {
+     "key": "brother_dk1204",
+     "name": "DK-1204",
+     "brand": "Brother",
+     "width": 17,
+     "height": 54,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Multi-Purpose Labels 0.66\" x 2.1\""
+    },
+    {
+     "key": "brother_dk1208",
+     "name": "DK-1208",
+     "brand": "Brother",
+     "width": 38,
+     "height": 90,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Large Address Labels 1.4\" x 3.5\""
+    },
+    {
+     "key": "brother_dk1209",
+     "name": "DK-1209",
+     "brand": "Brother",
+     "width": 29,
+     "height": 62,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Small Address Labels 1.1\" x 2.4\""
+    },
+    {
+     "key": "brother_dk1221",
+     "name": "DK-1221",
+     "brand": "Brother",
+     "width": 23,
+     "height": 23,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Square Labels 0.9\" x 0.9\""
+    },
+    {
+     "key": "brother_dk1234",
+     "name": "DK-1234",
+     "brand": "Brother",
+     "width": 60,
+     "height": 86,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Name Badge Labels 2.3\" x 3.4\""
+    },
+    {
+     "key": "brother_dk2205",
+     "name": "DK-2205",
+     "brand": "Brother",
+     "width": 62,
+     "height": 30.48,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Paper Tape 2.4\" wide"
+    },
+    {
+     "key": "brother_dk22251",
+     "name": "DK-22251",
+     "brand": "Brother",
+     "width": 62,
+     "height": 30.48,
+     "continuous": true,
+     "twoColor": true,
+     "description": "Continuous Paper Tape 2.4\" wide (Black/Red)"
+    },
+    {
+     "key": "brother_dk2210",
+     "name": "DK-2210",
+     "brand": "Brother",
+     "width": 29,
+     "height": 30.48,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Paper Tape 1.1\" wide"
+    },
+    {
+     "key": "brother_dk2211",
+     "name": "DK-2211",
+     "brand": "Brother",
+     "width": 29,
+     "height": 15.24,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Film Tape 1.1\" wide"
+    },
+    {
+     "key": "brother_dk2212",
+     "name": "DK-2212",
+     "brand": "Brother",
+     "width": 62,
+     "height": 15.24,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Film Tape 2.4\" wide"
+    },
+    {
+     "key": "brother_dk2225",
+     "name": "DK-2225",
+     "brand": "Brother",
+     "width": 35,
+     "height": 15.24,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Paper Tape 1.5\" (38 mm) wide, 35 mm printable"
+    },
+    {
+     "key": "brother_dk2243",
+     "name": "DK-2243",
+     "brand": "Brother",
+     "width": 102,
+     "height": 30.48,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Paper Tape 4\" wide"
+    },
+    {
+     "key": "brother_dk2246",
+     "name": "DK-2246",
+     "brand": "Brother",
+     "width": 103,
+     "height": 30.48,
+     "continuous": true,
+     "twoColor": false,
+     "description": "Continuous Paper Tape 4.07\" wide"
+    },
+    {
+     "key": "dymo_30252",
+     "name": "30252",
+     "brand": "Dymo",
+     "width": 28.6,
+     "height": 89,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Address Labels 1-1/8\" x 3-1/2\""
+    },
+    {
+     "key": "dymo_30256",
+     "name": "30256",
+     "brand": "Dymo",
+     "width": 59,
+     "height": 102,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Large Shipping Labels 2-5/16\" x 4\""
+    },
+    {
+     "key": "dymo_30323",
+     "name": "30323",
+     "brand": "Dymo",
+     "width": 54,
+     "height": 102,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 2-1/8\" x 4\""
+    },
+    {
+     "key": "dymo_30330",
+     "name": "30330",
+     "brand": "Dymo",
+     "width": 19,
+     "height": 51,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Return Address Labels 3/4\" x 2\""
+    },
+    {
+     "key": "dymo_30332",
+     "name": "30332",
+     "brand": "Dymo",
+     "width": 25,
+     "height": 25,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Square Labels 1\" x 1\""
+    },
+    {
+     "key": "dymo_30334",
+     "name": "30334",
+     "brand": "Dymo",
+     "width": 32,
+     "height": 57,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Multi-Purpose Labels 1-1/4\" x 2-1/4\""
+    },
+    {
+     "key": "dymo_30336",
+     "name": "30336",
+     "brand": "Dymo",
+     "width": 25,
+     "height": 54,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Small Multipurpose Labels 1\" x 2-1/8\""
+    },
+    {
+     "key": "dymo_30346",
+     "name": "30346",
+     "brand": "Dymo",
+     "width": 13,
+     "height": 51,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Library Labels 1/2\" x 1-7/8\""
+    },
+    {
+     "key": "dymo_30364",
+     "name": "30364",
+     "brand": "Dymo",
+     "width": 57,
+     "height": 32,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Name Badge Labels 2-1/4\" x 1-1/4\""
+    },
+    {
+     "key": "avery_5160",
+     "name": "5160/8160",
+     "brand": "Avery",
+     "width": 66.7,
+     "height": 25.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Easy Peel Address Labels 1\" x 2-5/8\" (30/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 3,
+      "rows": 10,
+      "marginTop": 12.7,
+      "marginLeft": 4.8,
+      "gutterH": 3.2,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5163",
+     "name": "5163/8163",
+     "brand": "Avery",
+     "width": 101.6,
+     "height": 50.8,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 2\" x 4\" (10/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 2,
+      "rows": 5,
+      "marginTop": 12.7,
+      "marginLeft": 4.8,
+      "gutterH": 3.2,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5164",
+     "name": "5164/8164",
+     "brand": "Avery",
+     "width": 101.6,
+     "height": 85.7,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 3-1/3\" x 4\" (6/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 2,
+      "rows": 3,
+      "marginTop": 12.7,
+      "marginLeft": 4.8,
+      "gutterH": 3.2,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5167",
+     "name": "5167/8167",
+     "brand": "Avery",
+     "width": 44.5,
+     "height": 12.7,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Return Address Labels 1/2\" x 1-3/4\" (80/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 4,
+      "rows": 20,
+      "marginTop": 12.7,
+      "marginLeft": 7.9,
+      "gutterH": 6.35,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5408",
+     "name": "5408/5461/5472",
+     "brand": "Avery",
+     "width": 19.05,
+     "height": 19.05,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Removable Round Color-Coding Labels 3/4\" (24/sheet, 4 x 6 in sheet)",
+     "sheetLayout": {
+      "pageWidth": 101.6,
+      "pageHeight": 152.4,
+      "columns": 4,
+      "rows": 6,
+      "marginTop": 11.1,
+      "marginLeft": 7.9,
+      "gutterH": 3.2,
+      "gutterV": 3.2
+     }
+    },
+    {
+     "key": "avery_5260",
+     "name": "5260/8260",
+     "brand": "Avery",
+     "width": 66.7,
+     "height": 25.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Easy Peel Clear Address Labels 1\" x 2-5/8\" (30/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 3,
+      "rows": 10,
+      "marginTop": 12.7,
+      "marginLeft": 4.8,
+      "gutterH": 3.2,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5168",
+     "name": "5168",
+     "brand": "Avery",
+     "width": 88.9,
+     "height": 139.7,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 3-1/2\" x 5\" (4/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 2,
+      "rows": 2,
+      "marginTop": 0,
+      "marginLeft": 19.05,
+      "gutterH": 0,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "avery_5165",
+     "name": "5165/8165",
+     "brand": "Avery",
+     "width": 215.9,
+     "height": 279.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Full Sheet Label 8-1/2\" x 11\" (1/sheet)",
+     "sheetLayout": {
+      "pageWidth": 215.9,
+      "pageHeight": 279.4,
+      "columns": 1,
+      "rows": 1,
+      "marginTop": 0,
+      "marginLeft": 0,
+      "gutterH": 0,
+      "gutterV": 0
+     }
+    },
+    {
+     "key": "brady_b427",
+     "name": "B-427",
+     "brand": "Brady",
+     "width": 25.4,
+     "height": 9.5,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Self-Laminating Wire Markers 1\" x 3/8\""
+    },
+    {
+     "key": "brady_b428",
+     "name": "B-428",
+     "brand": "Brady",
+     "width": 19.1,
+     "height": 19.1,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Metallized Polyester Labels 3/4\" x 3/4\""
+    },
+    {
+     "key": "brady_b499",
+     "name": "B-499",
+     "brand": "Brady",
+     "width": 50.8,
+     "height": 25.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Nylon Cloth Labels 2\" x 1\""
+    },
+    {
+     "key": "brady_ptml",
+     "name": "PTL-M",
+     "brand": "Brady",
+     "width": 38.1,
+     "height": 12.7,
+     "continuous": false,
+     "twoColor": false,
+     "description": "TLS 2200 Multi-Purpose Labels 1-1/2\" x 1/2\""
+    },
+    {
+     "key": "zebra_2x1",
+     "name": "2\" x 1\"",
+     "brand": "Zebra",
+     "width": 50.8,
+     "height": 25.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Standard Barcode Labels 2\" x 1\""
+    },
+    {
+     "key": "zebra_4x2",
+     "name": "4\" x 2\"",
+     "brand": "Zebra",
+     "width": 101.6,
+     "height": 50.8,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 4\" x 2\""
+    },
+    {
+     "key": "zebra_4x6",
+     "name": "4\" x 6\"",
+     "brand": "Zebra",
+     "width": 101.6,
+     "height": 152.4,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Shipping Labels 4\" x 6\""
+    },
+    {
+     "key": "custom",
+     "name": "Custom",
+     "brand": "",
+     "width": 0,
+     "height": 0,
+     "continuous": false,
+     "twoColor": false,
+     "description": "Custom label dimensions"
+    }
+   ]
+  },
+  "/api/v1/maintenance?status=scheduled": {
+   "status": 200,
+   "body": [
+    {
+     "id": "6d8ec477-3269-425a-a4e5-7f3d1c8ef1d5",
+     "completedDate": "",
+     "scheduledDate": "2027-01-10",
+     "name": "Replace batteries",
+     "description": "Four AA cells",
+     "cost": "6",
+     "itemName": "Yale Security Touchscreen Deadbolt",
+     "itemID": "91f411af-1dd2-4806-ad44-44c3a3e25ae4"
+    }
+   ]
+  },
+  "/api/v1/notifiers": {
+   "status": 200,
+   "body": [
+    {
+     "id": "7c5b47ff-d6e7-4606-bfa4-ab99a4dda1e9",
+     "userId": "be89628e-7318-4de1-be7a-2faa17582d92",
+     "groupId": "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7",
+     "createdAt": "2026-12-27T12:28:29.530862238-05:00",
+     "updatedAt": "2026-12-27T12:28:29.530862308-05:00",
+     "name": "Phone",
+     "isActive": true,
+     "url": "ntfy://ntfy.sh/homebox"
+    }
+   ]
+  },
+  "/api/v1/status": {
+   "status": 200,
+   "body": {
+    "health": true,
+    "versions": null,
+    "title": "Homebox",
+    "message": "Track, Manage, and Organize your Things",
+    "build": {
+     "version": "nightly",
+     "commit": "HEAD",
+     "buildTime": "now"
+    },
+    "latest": {
+     "version": "",
+     "date": ""
+    },
+    "demo": true,
+    "allowRegistration": true,
+    "labelPrinting": false,
+    "oidc": {
+     "buttonText": "Sign in with OIDC",
+     "enabled": false,
+     "allowLocal": true,
+     "initialized": false
+    },
+    "telemetry": {
+     "enabled": false
+    }
+   }
+  },
+  "/api/v1/tags": {
+   "status": 200,
+   "body": [
+    {
+     "id": "46a8e550-dfd4-4e20-9d69-bba90a3cfb7f",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Appliances",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.09653806-05:00",
+     "updatedAt": "2026-12-27T12:28:26.09653811-05:00"
+    },
+    {
+     "id": "e5fcd010-ce4b-49a2-9796-2b92bc03e9c1",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Electronics",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.097704596-05:00",
+     "updatedAt": "2026-12-27T12:28:26.097704636-05:00"
+    },
+    {
+     "id": "a69303a7-30df-432c-810d-da2967f8ce1a",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "General",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.098840272-05:00",
+     "updatedAt": "2026-12-27T12:28:26.098840322-05:00"
+    },
+    {
+     "id": "06341753-2b22-4e4f-ba52-ffc5910eedd3",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Home Assistant",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.170002739-05:00",
+     "updatedAt": "2026-12-27T12:28:26.170002799-05:00"
+    },
+    {
+     "id": "a89f00af-92e2-4c69-a820-994a09f34313",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "IOT",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.097096538-05:00",
+     "updatedAt": "2026-12-27T12:28:26.097096588-05:00"
+    },
+    {
+     "id": "52a867c8-5386-4d39-89fd-c60afaf4f5c0",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Important",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.09941257-05:00",
+     "updatedAt": "2026-12-27T12:28:26.09941261-05:00"
+    },
+    {
+     "id": "66e8dd2a-a658-421e-80e8-31448dc5cdf7",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Servers",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.098288104-05:00",
+     "updatedAt": "2026-12-27T12:28:26.098288144-05:00"
+    },
+    {
+     "id": "a108a618-8b68-45bd-a864-8357ea72f8f6",
+     "parentId": "00000000-0000-0000-0000-000000000000",
+     "name": "Z-Wave",
+     "description": "",
+     "color": "",
+     "icon": "",
+     "createdAt": "2026-12-27T12:28:26.170581707-05:00",
+     "updatedAt": "2026-12-27T12:28:26.170581747-05:00"
+    }
+   ]
+  },
+  "/api/v1/tags/46a8e550-dfd4-4e20-9d69-bba90a3cfb7f": {
+   "status": 200,
+   "body": {
+    "id": "46a8e550-dfd4-4e20-9d69-bba90a3cfb7f",
+    "parentId": "00000000-0000-0000-0000-000000000000",
+    "name": "Appliances",
+    "description": "",
+    "color": "",
+    "icon": "",
+    "createdAt": "2026-12-27T12:28:26.09653806-05:00",
+    "updatedAt": "2026-12-27T12:28:26.09653811-05:00",
+    "children": []
+   }
+  },
+  "/api/v1/templates": {
+   "status": 200,
+   "body": [
+    {
+     "id": "b784b354-0b9e-4812-9ca1-cd5326a55802",
+     "name": "Z-Wave sensor",
+     "description": "Battery-powered sensors",
+     "createdAt": "2026-12-27T12:28:29.526697903-05:00",
+     "updatedAt": "2026-12-27T12:28:29.526697973-05:00"
+    }
+   ]
+  },
+  "/api/v1/templates/b784b354-0b9e-4812-9ca1-cd5326a55802": {
+   "status": 200,
+   "body": {
+    "createdAt": "2026-12-27T12:28:29.526697903-05:00",
+    "updatedAt": "2026-12-27T12:28:29.526697973-05:00",
+    "defaultLocation": null,
+    "name": "Z-Wave sensor",
+    "description": "Battery-powered sensors",
+    "notes": "",
+    "defaultName": "Sensor",
+    "defaultDescription": "",
+    "defaultManufacturer": "",
+    "defaultModelNumber": "",
+    "defaultWarrantyDetails": "",
+    "defaultTags": [],
+    "fields": [
+     {
+      "id": "996c8f27-159e-4219-b8ce-82f5be440cba",
+      "type": "text",
+      "name": "Battery",
+      "textValue": "CR2032",
+      "numberValue": 0,
+      "booleanValue": false,
+      "timeValue": "2026-12-27T12:28:29.527176831-05:00"
+     }
+    ],
+    "defaultQuantity": 1,
+    "id": "b784b354-0b9e-4812-9ca1-cd5326a55802",
+    "defaultInsured": false,
+    "defaultLifetimeWarranty": false,
+    "includeWarrantyFields": true,
+    "includePurchaseFields": true,
+    "includeSoldFields": true
+   }
+  },
+  "/api/v1/users/self": {
+   "status": 200,
+   "body": {
+    "item": {
+     "id": "be89628e-7318-4de1-be7a-2faa17582d92",
+     "name": "Demo",
+     "email": "demo@example.com",
+     "isSuperuser": false,
+     "defaultGroupId": "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7",
+     "groupIds": [
+      "fc52ab31-76c6-4d9a-82cc-b35790d4d8b7"
+     ],
+     "hasPassword": true,
+     "oidcIssuer": null,
+     "oidcSubject": null
+    }
+   }
+  },
+  "/api/v1/users/self/api-keys": {
+   "status": 200,
+   "body": [
+    {
+     "id": "bcda6404-a78b-4055-ad26-adff19364bfe",
+     "userId": "be89628e-7318-4de1-be7a-2faa17582d92",
+     "name": "Home Assistant",
+     "createdAt": "2026-12-27T12:28:29.533584689-05:00",
+     "expiresAt": "2027-01-26T12:28:29.533579929-05:00",
+     "lastUsedAt": null
+    }
+   ]
+  },
+  "/api/v1/users/self/federated-credentials/config": {
+   "status": 200,
+   "body": {
+    "enabled": false,
+    "allowedIssuers": [],
+    "maxTokenLifetimeSeconds": 3600
+   }
+  },
+  "/api/v1/users/self/settings": {
+   "status": 200,
+   "body": {
+    "item": {
+     "defaultTemplateId": null,
+     "displayLegacyHeader": false,
+     "duplicateSettings": {
+      "copyAttachments": true,
+      "copyCustomFields": true,
+      "copyMaintenance": false,
+      "copyPrefixOverride": null
+     },
+     "editorAdvancedView": false,
+     "itemsPerTablePage": 12,
+     "language": null,
+     "legacyImageFit": false,
+     "measurementSystem": null,
+     "overrideFormatLocale": null,
+     "quickActions": {
+      "enabled": true
+     },
+     "savedSearches": [],
+     "showDetails": true,
+     "showEmpty": true,
+     "theme": "homebox"
+    }
+   }
+  }
+ }
+}

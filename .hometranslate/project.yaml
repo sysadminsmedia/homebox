@@ -1,0 +1,10 @@
+# HomeTranslate settings. Copy this folder to .hometranslate/ in the Homebox
+# repository and it is used from there instead.
+name: Homebox
+files: frontend/locales/{locale}.json
+source: en
+syntax: icu
+code: [frontend]
+preview:
+  build: build.sh
+  watch: [frontend]
