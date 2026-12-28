@@ -1,14 +1,14 @@
 {
     "collection": {
-        "copy_invite": "Copiar Link Convite",
+        "copy_invite": "Copiar a ligação do Convite",
         "create_invite": "Criar Convite",
         "delete_collection": "Eliminar Coleção",
         "delete_confirm": "Tem a certeza que quer eliminar esta coleção? Esta ação não pode ser revertida.",
         "deleted_collection": "Coleção eliminada.",
-        "expires_at": "Expira",
+        "expires_at": "Expira em",
         "invite_token": "Token",
         "invite_token_hidden": "Já não é visível",
-        "invite_token_warning": "Tokens de convite só são mostrados uma vez. Copie este link agora: não poderá voltar a consultar este token depois de sair ou atualizar esta página.",
+        "invite_token_warning": "Os tokens de convite são apresentados apenas uma vez. Copie já este link: não poderá visualizar este token novamente após sair ou atualizar esta página.",
         "invites": "Convites",
         "invites_delete_confirm": "Tem a certeza que quer eliminar este convite?",
         "leave_collection": "Sair da coleção",
@@ -18,18 +18,18 @@
         "members": {
             "cannot_remove_last": "Não pode remover o último membro.",
             "email": "Email",
-            "empty": "Esta Coleção ainda não tem nenhum membro.",
+            "empty": "Ainda não há membros nesta coleção.",
             "member": "Membro",
             "name": "Nome",
-            "owner": "Dono",
-            "remove_confirm": "Tem a certeza que quer remover este membro?",
+            "owner": "Proprietário",
+            "remove_confirm": "Tem a certeza que pretende remover este membro?",
             "removed": "Membro removido",
-            "role": "Papel"
+            "role": "Função"
         },
         "no_collections": {
             "create": "Criar nova Coleção",
-            "join": "Entrar numa Cole­ção existente",
-            "message": "Parece que você não faz parte de uma Coleção. Por favor crie uma nova Coleção para as suas coisas, ou junte-se a uma para a qual tenha sido convidado.",
+            "join": "Entrar numa Coleção existente",
+            "message": "Parece que você não faz parte de nenhuma Coleção. Crie uma nova Coleção para as suas coisas, ou junte-se a uma para a qual tenha sido convidado.",
             "title": "Nenhuma Coleção encontrada"
         },
         "no_invites": "Nenhum convite",
@@ -139,17 +139,73 @@
                     "no_canvas_support": "O seu navegador não suporta operações de canvas",
                     "please_select_entity_type": "Por favor selecione um tipo de entidade.",
                     "please_select_location": "Por favor, selecione um local.",
-                    "rotate_failed": "Falha ao rodar imagem: { error }"
+                    "rotate_failed": "Falha ao rodar imagem: { error }",
+                    "rotate_process_failed": "Falha ao processar a imagem rotacionada",
+                    "some_photos_failed": "{count, plural, =0 {Nenhuma foto para enviar.} =1 {Falha no envio de 1 foto.} other {Falha no envio de algumas fotos.}}",
+                    "upload_failed": "Falha ao enviar foto: { photoName }",
+                    "upload_success": "{count, plural, =0 {Nenhuma foto carregada.} =1 {Foto carregada com sucesso.} other {Todas as fotos carregadas com sucesso.}}",
+                    "uploading_photos": "{count, plural, =0 {Nenhuma foto para enviar} =1 {A enviar 1 foto…} other {A enviar {count} fotos…}}"
+                },
+                "upload_photos": "Enviar fotos",
+                "uploaded": "Foto enviada"
+            },
+            "selector": {
+                "placeholder": "Selecione um tipo…"
+            }
+        },
+        "entityTypes": {
+            "card": {
+                "actions": {
+                    "delete": "Eliminar"
+                },
+                "badge_container": "Recipiente",
+                "default_template": "Modelo padrão: {name}",
+                "tooltip": {
+                    "delete": "Apagar",
+                    "edit": "Editar"
                 }
+            },
+            "confirm": {
+                "convert_item_to_location": "A conversão de um tipo de item num tipo de local resultará na perda de campos para as entidades que utilizam esse tipo. Tem a certeza de que quer continuar?",
+                "delete_entity_type": "Tem a certeza de que pretende eliminar \"{name}\"?"
+            },
+            "create_dialog": {
+                "button": "Criar",
+                "is_container_location_type_label": "É um contentor / tipo de localização",
+                "name_label": "Nome",
+                "title": "Criar tipo de entidade"
+            },
+            "page": {
+                "create": "Criar",
+                "empty_button": "Criar tipo de entidade",
+                "empty_title": "Nenhum tipo de entidade definido ainda.",
+                "title": "Tipos de entidades"
+            },
+            "toasts": {
+                "create_failed": "A criação do tipode entidade falhou",
+                "create_success": "Criado o tipo de entidade",
+                "delete_confirm_failed": "Apagar o tipo de entidade falhou. Verifique se não há outras entidades a utilizá-lo.",
+                "delete_success": "O tipo de entidade foi apagado",
+                "name_required": "É necessário o nome",
+                "update_failed": "A actualização do tipo de entidade falhou",
+                "update_success": "Foi actualizado o tipo de entidade"
+            },
+            "update_dialog": {
+                "button": "Actualizar",
+                "is_container_location_type_label": "É um contentor / tipo de local",
+                "name_label": "Nome",
+                "title": "Actualizar o tipo de entidade"
             }
         },
         "form": {
+            "min_length": "min {min}",
             "password": {
                 "toggle_show": "Alternar Visibilidade da Palavra-passe"
             }
         },
         "global": {
             "copy_text": {
+                "continue": "Continuar",
                 "documentation": "documentação",
                 "failed_to_copy": "Falha ao copiar o texto para a área de transferência",
                 "https_required": "porque é necessário HTTPS",
@@ -179,24 +235,12 @@
                 "years": "anos",
                 "yesterday": "ontem"
             },
-            "label_maker": {
-                "browser_print": "Imprimir a partir do Navegador",
-                "confirm_description": "Tem a certeza de que deseja imprimir esta etiqueta?",
-                "download": "Transferir Etiqueta",
-                "print": "Imprimir etiqueta",
-                "server_print": "Imprimir no Servidor",
-                "titles": "Etiquetas",
-                "toast": {
-                    "load_status_failed": "Falha ao carregar o estado",
-                    "print_failed": "Falha ao imprimir etiqueta",
-                    "print_success": "Etiqueta impressa"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL da Página",
                 "qr_tooltip": "Mostrar Código QR"
             },
             "password_score": {
+                "does_not_meet_requirement": "Não está de acordo com os requisitos de força da palavra-passe",
                 "password_strength": "Robustez da Palavra-passe"
             }
         },
@@ -211,10 +255,12 @@
                 "error_exception": "Ocorreu uma exceção ao recuperar o código de barras do item: ",
                 "error_invalid_barcode": "Código de barras fornecido inválido",
                 "error_not_found": "Nenhum produto encontrado com código de barras fornecido.",
+                "import_selected": "Importa selecciondo",
                 "search_item": "Pesquisar produto",
                 "title": "Importar produto"
             },
             "selector": {
+                "clear": "Limpar o iem seleccionado",
                 "no_results": "Nenhum Resultado Encontrado",
                 "placeholder": "Selecionar…",
                 "search_placeholder": "Escreva para pesquisar…",
@@ -222,7 +268,9 @@
             },
             "view": {
                 "change_details": {
+                    "add_tags": "Adicionar etiquetas",
                     "failed_to_update_item": "Falha ao atualizar o artigo",
+                    "remove_tags": "Apagar etiquetas",
                     "title": "Alterar Detalhes do Item"
                 },
                 "selectable": {
@@ -239,9 +287,11 @@
                         "actions": "Ações",
                         "change_location": "Alterar Localização",
                         "change_location_success": "Localização alterada",
+                        "change_tags": "Alterar as marcações",
+                        "change_tags_success": "Alterar etiquetas",
                         "create_maintenance_item": "Criar entrada de manutenção para o item",
                         "create_maintenance_selected": "Criar entrada de manutenção para itens selecionados",
-                        "create_maintenance_success": "Entrada(s) de Manutenção Criada(s)",
+                        "create_maintenance_success": "Criadas as Entradas de Manutenção",
                         "delete_confirmation": "Tem a certeza de que pretende eliminar o(s) item(s) selecionado(s)? Esta ação não pode ser desfeita.",
                         "delete_item": "Eliminar Item",
                         "delete_selected": "Eliminar Items Selecionados",
@@ -253,6 +303,12 @@
                         "error_duplicating": "Erro ao duplicar item",
                         "open_menu": "Abrir menu",
                         "open_multi_tab_warning": "Por razões de segurança, os navegadores não permitem que vários separadores sejam abertos de uma só vez por padrão. Para alterar isso, siga a documentação:",
+                        "print_label_item": "Imprimir etiqueta",
+                        "print_labels_selected": "Imprimr as etiquetas dos item seleccionados",
+                        "quick_print_failed": "A impressão de etiquetas falhou",
+                        "quick_print_item": "Imprimir rapidamente",
+                        "quick_print_selected": "Seleccionada a impressão rápida",
+                        "quick_print_success": "As etiquetas foram enviadas para a impressora",
                         "toggle_expand": "Alternar Expandir",
                         "view_item": "Ver item",
                         "view_items": "Ver items"
@@ -266,6 +322,20 @@
                     "view_item": "Ver item"
                 }
             }
+        },
+        "label_template": {
+            "card": {
+                "clear_default": "Remover o padrão de preenchimento",
+                "delete": "Apagar o modelo de etiqueta",
+                "duplicate": "O modelo de etiqueta está duplicado",
+                "edit": "Editar o modelo de etiqueta",
+                "edited": "Editade",
+                "export_json": "Exportar JSON",
+                "more_actions": "Mais acções para {name}",
+                "set_default": "Marcar como padrão para impressão rapida",
+                "thumbnail_alt": "Antevisão de {name}"
+            },
+            "confirm_delete": "Apagar este padrão de etiqueta?"
         },
         "location": {
             "selector": {
@@ -631,31 +701,7 @@
         "label_generator": {
             "asset_end": "Fim do Ativo",
             "asset_start": "Início do Ativo",
-            "base_url": "URL Base",
-            "bordered_labels": "Etiquetas com Contorno",
-            "generate_page": "Gerar Página",
-            "input_placeholder": "Escreva aqui",
-            "instruction_1": "O Gerador de Etiquetas Homebox é uma ferramenta para ajudar a imprimir etiquetas para o seu inventário Homebox.\n Estas etiquetas são preparadas antecipadamente para poder imprimi-las em quantidade e aplicá-las depois",
-            "instruction_2": "Assim, estas etiquetas funcionam imprimindo um código QR com o URL e informação do AssetID na etiqueta. \n Se desativou os AssetIDs nas definições do Homebox, ainda pode usar esta ferramenta, mas os AssetIDs não irão referenciar nenhum item",
-            "instruction_3": "Esta funcionalidade está em fase inicial de desenvolvimento e pode mudar em futuras versões. \nSe tiver sugestões, envie através da '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'Discussão no GitHub'</a>'",
-            "label_height": "Altura da Etiqueta",
-            "label_width": "Largura da Etiqueta",
-            "measure_type": "Tipo de Medida",
-            "page_bottom_padding": "Margem Inferior da Página",
-            "page_height": "Altura da Página",
-            "page_left_padding": "Margem Esquerda da Página",
-            "page_right_padding": "Margem Direita da Página",
-            "page_top_padding": "Margem Superior da Página",
-            "page_width": "Largura da Página",
-            "qr_code_example": "Exemplo de Código QR",
-            "tip_1": "As predefinições aqui são configuradas para as \n '<a href=\"https://www.avery.com/templates/5260\">'folhas de etiquetas Avery 5260'</a>'. \n Se estiver a usar outro tipo de folha, terá de ajustar as definições para se ajustarem às suas folhas.",
-            "tip_2": "Se estiver a personalizar a folha, as dimensões estão em polegadas. Ao criar a folha 5260, percebi que as dimensões\n usadas nos seus modelos não correspondiam ao necessário para imprimir corretamente dentro das caixas.\n '<b>'Prepare-se para alguma tentativa e erro.'</b>'",
-            "tip_3": "Ao imprimir, certifique-se de que: \n'<ol><li>'Defina as margens como 0 ou Nenhuma'</li><li>'Define o escalamento para 100%'</li><li>'Desativa a impressão frente e verso'</li><li>'Imprime uma página de teste antes de imprimir várias'</li></ol>'",
-            "tips": "Dicas",
-            "title": "Gerador de Etiquetas",
-            "toast": {
-                "page_too_small_card": "O tamanho da página é demasiado pequeno para o tamanho do cartão"
-            }
+            "title": "Gerador de Etiquetas"
         }
     },
     "scanner": {

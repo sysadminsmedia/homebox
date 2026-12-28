@@ -1,4 +1,8 @@
 {
+    "collection": {
+        "copy_invite": "Sao chép link mời",
+        "create_invite": "Tạo lời mời"
+    },
     "components": {
         "app": {
             "create_modal": {
@@ -67,19 +71,6 @@
                 "years": "năm",
                 "yesterday": "hôm qua"
             },
-            "label_maker": {
-                "browser_print": "In ra giấy qua trình duyệt",
-                "confirm_description": "Bạn có chắc muốn in nhãn này?",
-                "download": "Tải về Nhãn",
-                "print": "In nhãn",
-                "server_print": "In trên server",
-                "titles": "Các Nhãn",
-                "toast": {
-                    "load_status_failed": "Thất bại khi nạp trạng thái",
-                    "print_failed": "Thất bại khi in nhãn",
-                    "print_success": "Nhãn đã được in"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL của trang",
                 "qr_tooltip": "Hiển thị mã QR"
@@ -116,6 +107,14 @@
                     "view_item": "Xem món đồ"
                 }
             }
+        },
+        "label_template": {
+            "print_dialog": {
+                "download_png": "Tải PNG"
+            }
         }
+    },
+    "menu": {
+        "home": "Trang chủ"
     }
 }

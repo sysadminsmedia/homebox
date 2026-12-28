@@ -235,19 +235,6 @@
                 "years": "anos",
                 "yesterday": "ontem"
             },
-            "label_maker": {
-                "browser_print": "Imprimir a partir do Navegador",
-                "confirm_description": "Tem certeza de que deseja imprimir esta etiqueta?",
-                "download": "Baixar Rótulo",
-                "print": "Imprimir etiqueta",
-                "server_print": "Imprimir no Servidor",
-                "titles": "Etiquetas",
-                "toast": {
-                    "load_status_failed": "Falha ao carregar status",
-                    "print_failed": "Falhou ao imprimir etiqueta",
-                    "print_success": "Etiqueta impressa"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL da página",
                 "qr_tooltip": "Exibir o Código QR"
@@ -316,6 +303,7 @@
                         "error_duplicating": "Erro ao duplicar item",
                         "open_menu": "Abrir menu",
                         "open_multi_tab_warning": "Por razões de segurança, os navegadores não permitem que várias guias sejam abertas de uma só vez por padrão. Para alterar isso, siga a documentação:",
+                        "quick_print_selected": "Impressão rápida dos itens selecionados",
                         "toggle_expand": "Expandir",
                         "view_item": "Ver item",
                         "view_items": "Ver Items"
@@ -826,40 +814,8 @@
         "label_generator": {
             "asset_end": "Fim do Ativo",
             "asset_start": "Inicio do Ativo",
-            "base_url": "URL Base",
-            "bordered_labels": "Etiquetas com bordas",
-            "generate_page": "Gerando Página",
-            "input_placeholder": "Digite aqui",
-            "instruction_1": "O Gerador de etiquetas do HomeBox é uma ferramenta que ajuda você a imprimir etiquetas do seu inventário. Ele foi feita para\n antecipar arquivo de impressão das etiquetas e deixá-lo pronto para imprimir e usar",
-            "instruction_2": "Dessa forma, essas é geradoum código QR com o URL e informações de AssetID em uma etiqueta. Se você desativou os\n AssetIDs nas configurações do HomeBox, a ferramenta ainda funciona, mas os AssetIDs não farão referência a nenhum item",
-            "instruction_3": "Este recurso está em estágios iniciais de desenvolvimento e pode mudar em versões futuras. Se você tiver algum feedback,\nfaça-o na '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'Discussão do GitHub'</a>'",
-            "label_height": "Altura da Etiqueta",
-            "label_width": "Largura da Etiqueta",
-            "measure_type": "Tipo da Medida",
-            "page_bottom_padding": "Espaçamento inferior da página",
-            "page_height": "Altura da Página",
-            "page_left_padding": "Espaçamento Esquerdo da Página",
-            "page_right_padding": "Espaçamento Direito da Página",
-            "page_top_padding": "Espaçamento Superior da Página",
-            "page_width": "Largura da Página",
-            "print_location_row": "Imprimir linha de localização",
-            "qr_code_example": "Exemplo de QR Code",
-            "replace_homebox_behavior": "Substituir o comportamento do texto \"HomeBox\"",
-            "replace_homebox_behavior_always_replace": "Sempre substituir \"HomeBox\"",
-            "replace_homebox_behavior_item_no_location": "Substituir \"HomeBox\" quando o item não tiver localização",
-            "replace_homebox_behavior_item_no_name": "Substituir \"HomeBox\" quando o item não tiver nome",
-            "replace_homebox_behavior_item_no_name_no_location": "Substituir \"HomeBox\" quando o item não tiver nome nem localização",
-            "replace_homebox_behavior_show_homebox": "Mostrar \"HomeBox\"",
-            "replace_homebox_text": "Texto substituto",
             "skip_first_labels": "Ignorar os primeiros rótulos",
-            "tip_1": "Os padrões aqui são configurados para as\n'<a href=\"https://www.avery.com/templates/5260\">'Folhas de etiquetas Avery 5260'</a>'. Se estiver usando uma folha diferente,\nserá necessário ajustar as configurações para corresponder à sua folha.",
-            "tip_2": "Se você estiver personalizando sua planilha, as dimensões estão em polegadas. Ao criar a planilha 5260, descobri que as\ndimensões usadas no modelo não correspondiam ao que era necessário para imprimir dentro das caixas.\n'<b>'Esteja preparado para algumas tentativas e erros.'</b>'",
-            "tip_3": "Ao imprimir, certifique-se de:\n'<ol><li>'Definir as margens como 0 ou Nenhuma'</li><li>'Definir a escala como 100%'</li><li>'Desativar a impressão frente e verso'</li><li>'Imprimir uma página de teste antes de imprimir várias páginas'</li></ol>'",
-            "tips": "Dicas",
-            "title": "Gerador de Etiquetas",
-            "toast": {
-                "page_too_small_card": "Tamanho da página é muito pequena para o tamanho do cartão"
-            }
+            "title": "Gerador de Etiquetas"
         }
     },
     "scanner": {

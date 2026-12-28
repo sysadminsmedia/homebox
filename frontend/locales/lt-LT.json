@@ -235,19 +235,6 @@
                 "years": "metai",
                 "yesterday": "vakar"
             },
-            "label_maker": {
-                "browser_print": "Spausdinti iš naršyklės",
-                "confirm_description": "Ar tikrai norite atspausdinti šią etiketę?",
-                "download": "Atsisiųsti Etiketę",
-                "print": "Spausdinti etiketę",
-                "server_print": "Spausdinti serveryje",
-                "titles": "Etiketė",
-                "toast": {
-                    "load_status_failed": "Nepavyko įkelti būsenos",
-                    "print_failed": "Nepavyko atspausdinti etiketės",
-                    "print_success": "Etiketė atspausdinta"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Puslapio URL",
                 "qr_tooltip": "Rodyti KR kodą"

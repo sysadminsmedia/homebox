@@ -224,19 +224,6 @@
                 "years": "年",
                 "yesterday": "昨天"
             },
-            "label_maker": {
-                "browser_print": "從瀏覽器列印",
-                "confirm_description": "您確定要列印此標籤嗎？",
-                "download": "下載標籤",
-                "print": "列印標籤",
-                "server_print": "使用伺服器列印",
-                "titles": "標籤",
-                "toast": {
-                    "load_status_failed": "取得狀態失敗",
-                    "print_failed": "列印標籤失敗",
-                    "print_success": "已列印標籤"
-                }
-            },
             "page_qr_code": {
                 "page_url": "頁面網址",
                 "qr_tooltip": "顯示二維修碼"
@@ -477,12 +464,12 @@
     "home": {
         "quick_statistics": "快速總覽",
         "recently_added": "最近新增",
-        "storage_locations": "存放位置",
+        "storage_locations": "資產位置",
         "tags": "標籤",
-        "total_items": "所有物品",
+        "total_items": "資產數量",
         "total_locations": "所有位置",
         "total_tags": "所有標籤",
-        "total_value": "所有價值"
+        "total_value": "資產總值"
     },
     "index": {
         "disabled_registration": "註冊已停用",
@@ -805,40 +792,8 @@
         "label_generator": {
             "asset_end": "結束Asset ID",
             "asset_start": "開始Asset ID",
-            "base_url": "HomeBox網址",
-            "bordered_labels": "外框線",
-            "generate_page": "印刷預覽",
-            "input_placeholder": "在此輸入",
-            "instruction_1": "HomeBox標籤產生器可協助您為HomeBox物品列印標籤。\n且可以次性列印多個物品標籤，並直接貼於您的物品上",
-            "instruction_2": "標籤產生器將於標籤上列印網址QR Code和Asset ID。 \n若HomeBox設定中停用AssetID，此工具仍然可以使用但所產生的Asset ID將不會對應到任何項目",
-            "instruction_3": "此功能目前仍在開發階段，未來可能會有所調整。\n若您有任何建議，歡迎於 '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub討論'</a>'提出",
-            "label_height": "標籤高度",
-            "label_width": "標籤寬度",
-            "measure_type": "測量單位",
-            "page_bottom_padding": "下白邊",
-            "page_height": "紙材高度",
-            "page_left_padding": "左白邊",
-            "page_right_padding": "右白邊",
-            "page_top_padding": "上白邊",
-            "page_width": "紙材寬度",
-            "print_location_row": "顯示位置",
-            "qr_code_example": "QR Code範例",
-            "replace_homebox_behavior": "取代「HomeBox」字樣方式",
-            "replace_homebox_behavior_always_replace": "永遠取代「HomeBox」為自訂字樣",
-            "replace_homebox_behavior_item_no_location": "當物品無位置時取代「HomeBox」為自訂文字",
-            "replace_homebox_behavior_item_no_name": "當物品無名稱時取代「HomeBox」為自訂文字",
-            "replace_homebox_behavior_item_no_name_no_location": "當物品無名稱和位置時取代「HomeBox」為自訂文字",
-            "replace_homebox_behavior_show_homebox": "顯示「HomeBox」",
-            "replace_homebox_text": "自訂文字",
             "skip_first_labels": "略過起始標籤數",
-            "tip_1": "此功能預設使用'<a href=\"https://www.avery.com/templates/5260\">'Avery 5260標籤紙'</a>'。\n若您使用不同標籤紙，\n請調整以下設定以符合您的標籤尺寸。",
-            "tip_2": "調整設定時，請注意預設單位為英寸（in）。\n在設定 Avery 5260 標籤紙時我們發現使用官方建議尺寸，實際列印仍無法完全對齊標籤格，\n'<b>'因此建議預留一些測試與調整的空間。'</b>'",
-            "tip_3": "列印時請注意：\n'<ol><li>'將白邊設定為「0」或「無」'</li><li>'將放大倍率設定為100%'</li><li>'停用雙面列印'</li><li>'先列印一張測試確認後再列印多張'</li></ol>'",
-            "tips": "小技巧",
-            "title": "標籤產生器",
-            "toast": {
-                "page_too_small_card": "頁面大小小於單個標籤大小，無法生成預覽"
-            }
+            "title": "標籤產生器"
         }
     },
     "scanner": {

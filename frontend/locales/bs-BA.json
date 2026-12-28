@@ -66,19 +66,6 @@
                 "years": "godine/a",
                 "yesterday": "jučer"
             },
-            "label_maker": {
-                "browser_print": "Štampaj iz browsera",
-                "confirm_description": "Da li ste sigurni da želite štampati ovu oznaku?",
-                "download": "Preuzmi oznaku",
-                "print": "Štampaj oznaku",
-                "server_print": "Štampaj na server",
-                "titles": "Oznake",
-                "toast": {
-                    "load_status_failed": "Ne mogu da učitam status",
-                    "print_failed": "Ne mogu da štampam oznaku",
-                    "print_success": "Oznaka otštampana"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Link stranice",
                 "qr_tooltip": "Prikaži QR kod"

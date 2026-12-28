@@ -8,11 +8,22 @@
         "expires_at": "到期",
         "invite_token": "邀请码",
         "invite_token_hidden": "不再可见",
+        "invite_token_warning": "邀请码只显示一次。立即复制这个链接;离开或刷新此页面后，您将无法再次查看此邀请码。",
         "invites": "邀请",
         "invites_delete_confirm": "确定删除这条邀请？",
         "leave_collection": "离开此收藏",
         "leave_confirm": "确定要离开该收藏么？",
-        "left_collection": "你已经离开收藏了。"
+        "left_collection": "你已经离开收藏了。",
+        "manage_collection": "收藏管理",
+        "members": {
+            "cannot_remove_last": "你无法移除最后一位成员。",
+            "email": "邮箱",
+            "name": "名字",
+            "remove_confirm": "确认是否移除此成员？"
+        },
+        "tabs": {
+            "invites": "邀请"
+        }
     },
     "components": {
         "app": {
@@ -27,6 +38,48 @@
                 "latest_version": "最新版本",
                 "new_version_available": "有新版本可用",
                 "new_version_available_link": "点击此处查看版本咨询"
+            }
+        },
+        "collection": {
+            "create_modal": {
+                "title": "创建收藏",
+                "toast": {
+                    "create_success": "收藏已创建"
+                }
+            },
+            "selector": {
+                "select_collection": "选择收藏"
+            }
+        },
+        "entity": {
+            "create_modal": {
+                "entity_description": "{type}说明",
+                "parent_item": "父项目"
+            }
+        },
+        "entityTypes": {
+            "card": {
+                "actions": {
+                    "delete": "删除"
+                },
+                "tooltip": {
+                    "delete": "删除",
+                    "edit": "编辑"
+                }
+            },
+            "confirm": {
+                "delete_entity_type": "确实是否删除“{name}”？"
+            },
+            "create_dialog": {
+                "button": "新增",
+                "name_label": "名字"
+            },
+            "page": {
+                "create": "新增"
+            },
+            "update_dialog": {
+                "button": "更新",
+                "name_label": "名字"
             }
         },
         "global": {
@@ -60,14 +113,6 @@
                 "years": "年",
                 "yesterday": "昨天"
             },
-            "label_maker": {
-                "browser_print": "从浏览器打印",
-                "confirm_description": "请确认您是否要打印该标签？",
-                "download": "下载标签",
-                "print": "打印标签",
-                "server_print": "在服务器上打印",
-                "titles": "标签"
-            },
             "page_qr_code": {
                 "page_url": "頁面網址"
             },
@@ -76,6 +121,7 @@
             }
         },
         "item": {
+            "no_description": "无描述",
             "view": {
                 "selectable": {
                     "card": "卡牌風",
@@ -84,41 +130,123 @@
                     "table": "表格"
                 },
                 "table": {
+                    "dropdown": {
+                        "change_location": "更改地点",
+                        "delete_confirmation": "你确定要删除选择的项目吗？这个操作无法撤销。",
+                        "print_label_item": "打印标签"
+                    },
                     "page": "页面",
                     "rows_per_page": "每页行数"
                 }
             }
         },
+        "label_template": {
+            "card": {
+                "edited": "编辑"
+            },
+            "editor": {
+                "barcode_sources": {
+                    "asset_id": "组件 ID",
+                    "fixed_value_option": "固定键值",
+                    "location_url": "地址URL",
+                    "model_number": "模型序号",
+                    "name": "名字",
+                    "serial_number": "序列号"
+                },
+                "data_fields": {
+                    "asset_id": "组件 ID",
+                    "description": "描述",
+                    "location": "地址",
+                    "location_url": "地址URL",
+                    "manufacturer": "制造商",
+                    "model_number": "模型序号",
+                    "name": "名字",
+                    "notes": "注释",
+                    "quantity": "数量",
+                    "serial_number": "序列号"
+                },
+                "properties": {
+                    "barcode_value": "键值"
+                },
+                "settings": {
+                    "title": "模版设定"
+                },
+                "tabs": {
+                    "label": "标签"
+                }
+            },
+            "form": {
+                "description": "描述"
+            },
+            "print_button": {
+                "print_label": "打印标签"
+            },
+            "print_dialog": {
+                "print_one": "打印一个标签",
+                "title": "打印标签"
+            }
+        },
         "location": {
+            "create_item": "新增項目",
             "selector": {
                 "parent_location": "父页面"
             }
         },
         "quick_menu": {
             "shortcut_hint": "用数字键以快速选择操作。"
+        },
+        "search": {
+            "filter": {
+                "search_placeholder": "搜索…"
+            }
+        },
+        "tag": {
+            "create_modal": {
+                "tag_description": "标签描述"
+            }
+        },
+        "template": {
+            "detail": {
+                "updated": "已更新"
+            },
+            "form": {
+                "custom_fields": "自定义栏位",
+                "item_description": "项目说明",
+                "item_name": "项目名称",
+                "location": "地址",
+                "manufacturer": "制造商",
+                "model_number": "模型编号"
+            }
         }
     },
     "global": {
         "add": "添加",
+        "archived": "已归档",
         "build": "建立{ build }",
         "confirm": "確認",
         "create": "新增",
         "create_and_add": "創建並添加另一個",
+        "create_subitem": "新增子项目",
         "created": "已建立",
         "delete": "删除",
+        "delete_confirm": "确认删除这个项目吗？ ",
         "details": "详情",
         "duplicate": "复制",
         "edit": "编辑",
         "email": "電子信箱",
         "follow_dev": "關注開發者",
         "github": "GitHub項目",
+        "insured": "已投保",
+        "item": "項目",
         "items": "項目",
         "join_discord": "加入Discord",
+        "location": "地址",
         "locations": "地點",
         "maintenance": "维护",
         "name": "名字",
         "navigate": "导航",
         "password": "密碼",
+        "quantity": "数量",
         "read_docs": "閱讀文件",
         "save": "保存",
         "search": "搜尋",
@@ -139,10 +267,12 @@
     "index": {
         "disabled_registration": "已禁用註冊",
         "dont_join_group": "不想加入群組？",
+        "forgot_password_title": "重置你的密码",
         "joining_group": "您正在加入現有群組！",
         "login": "登入",
         "register": "註冊",
         "remember_me": "記住帳號",
+        "reset_password_title": "重置你的密码",
         "set_email": "你的電子郵件是什麼？",
         "set_name": "你叫什麼名字？",
         "set_password": "設定您的密碼",
@@ -158,9 +288,23 @@
         "changes_persisted_immediately": "对附件的更改会被立刻保存",
         "created_at": "創建於",
         "custom_fields": "自訂欄位",
+        "delete_attachment_confirm": "确定删除这个附件吗？",
+        "delete_item_confirm": "确定删除这个项目吗？",
         "description": "描述",
         "details": "详情",
         "drag_and_drop": "拖拽或者点击以选择文件",
+        "drag_and_drop_or_paste": "将文件拖放到此处，点击选择文件，或粘贴图像",
+        "duplicate": {
+            "copy_attachments": "拷贝附件",
+            "copy_custom_fields": "拷贝自定义栏位",
+            "copy_maintenance": "拷贝维护"
+        },
+        "edit": {
+            "edit_attachment_dialog": {
+                "attachment_type": "附件类型",
+                "title": "编辑附件"
+            }
+        },
         "edit_details": "编辑详情",
         "field_selector": "欄位選擇器",
         "field_value": "欄位值",
@@ -174,6 +318,7 @@
         "manufacturer": "制造商",
         "model_number": "模型序号",
         "name": "名字",
+        "negate_tags": "取消選定的標籤",
         "next_page": "下一頁",
         "no_results": "沒有找到項目",
         "notes": "笔记",
@@ -204,13 +349,52 @@
         "tips_sub": "搜尋技巧",
         "updated_at": "更新於"
     },
+    "languages.el-GR": "Greek",
+    "locations": {
+        "location_items_delete_confirm": "确定删除这个位置和它关联的所有项目吗？这个操作无法被撤回。",
+        "print_label_template": "打印标签",
+        "toast": {
+            "location_deleted": "地址已删除"
+        },
+        "update_location": "更新地址"
+    },
+    "maintenance": {
+        "list": {
+            "delete": "删除",
+            "duplicate": "复制"
+        },
+        "modal": {
+            "delete_confirmation": "确定删除这个条目吗？",
+            "edit_action": "更新",
+            "new_action": "新增",
+            "notes": "注释"
+        }
+    },
+    "menu": {
+        "create_location": "地址",
+        "locations": "地址",
+        "maintenance": "维护",
+        "search": "搜索"
+    },
+    "pages": {
+        "label_templates": {
+            "batch": {
+                "kind_items": "項目",
+                "kind_locations": "地址"
+            }
+        }
+    },
     "profile": {
         "active": "活躍",
+        "api_key_created": "已创建",
+        "api_key_expires_at": "到期",
+        "api_key_name": "名字",
         "change_password": "變更密碼",
         "currency_format": "貨幣格式",
         "current_password": "當前密碼",
         "delete_account": "刪除帳戶",
         "delete_account_sub": "刪除您的帳戶及其所有相關資料。此操作無法撤回。",
+        "delete_notifier_confirm": "确定删除这个通知器吗？",
         "enabled": "啟用",
         "group_settings": "群組設定",
         "group_settings_sub": "共享群組設定。您可能需要刷新瀏覽器才能套用設定。",
@@ -225,6 +409,26 @@
         "update_group": "更新群組",
         "url": "網址",
         "user_profile": "使用者資料",
-        "user_profile_sub": "邀請使用者並管理您的帳戶。"
+        "user_profile_sub": "邀請使用者並管理您的帳戶。",
+        "workload_identity": {
+            "condition_value": "键值",
+            "name": "名字"
+        }
+    },
+    "reports": {
+        "label_generator": {
+            "range_title": "组件 ID"
+        }
+    },
+    "tags": {
+        "tag_delete_confirm": "确定删除这个标签吗？这个操作无法被撤回。"
+    },
+    "tools": {
+        "backups_set": {
+            "table": {
+                "created": "已创建"
+            }
+        },
+        "labels": "标签"
     }
 }

@@ -235,19 +235,6 @@
                 "years": "år",
                 "yesterday": "igår"
             },
-            "label_maker": {
-                "browser_print": "Skriv ut från webbläsare",
-                "confirm_description": "Är du säker på att du vill skriva ut den här etiketten?",
-                "download": "Ladda ner etikett",
-                "print": "Skriv ut etikett",
-                "server_print": "Skriv ut på server",
-                "titles": "Etiketter",
-                "toast": {
-                    "load_status_failed": "Misslyckades att ladda status",
-                    "print_failed": "Misslyckades att skriva etikett",
-                    "print_success": "Etikett utskriven"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Sidans URL",
                 "qr_tooltip": "Visa QR-kod"
@@ -864,40 +851,8 @@
         "label_generator": {
             "asset_end": "Tillgångens slutdatum",
             "asset_start": "Tillgångens start",
-            "base_url": "Bas-URL",
-            "bordered_labels": "Inramade etiketter",
-            "generate_page": "Generera sida",
-            "input_placeholder": "Skriv här",
-            "instruction_1": "HomeBox Label Generator är ett verktyg som hjälper dig att skriva ut etiketter för ditt HomeBox-inventering. Dessa är skapade\nför att skrivas ut i förväg så att de är redo att användas",
-            "instruction_2": "Dessa etiketter fungerar då så att en QR-kod med en URL och ett objekt-ID skrivs ut på etiketten. Om du har stängt av\nObjekt-ID i dina HomeBox.inställningar kan du fortfarande använda verktyget men då kommer Objekt-ID:t inte att hänvisa till något objekt",
-            "instruction_3": "Den här funktionen befinner sig i ett tidigt utvecklingsstadium och kan komma att ändras i framtida versioner. Om du har feedback, vänligen\n ange den i<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub-diskussionen'</a>\"",
-            "label_height": "Etiketthöjd",
-            "label_width": "Etikettbredd",
-            "measure_type": "Måttyp",
-            "page_bottom_padding": "Utfyllnad i sidans botten",
-            "page_height": "Sidhöjd",
-            "page_left_padding": "Sidans vänstra utfyllnad",
-            "page_right_padding": "Sidans högra utfyllnad",
-            "page_top_padding": "Sidans övre utfyllnad",
-            "page_width": "Sidbredd",
-            "print_location_row": "Skriv ut platsrad",
-            "qr_code_example": "QR-kod exempel",
-            "replace_homebox_behavior": "Beteende för att ersätta \"HomeBox\"-text",
-            "replace_homebox_behavior_always_replace": "Ersätt alltid \"HomeBox\"",
-            "replace_homebox_behavior_item_no_location": "Ersätt \"HomeBox\" när objekt saknar plats",
-            "replace_homebox_behavior_item_no_name": "Ersätt \"HomeBox\" när objekt saknar namn",
-            "replace_homebox_behavior_item_no_name_no_location": "Ersätt \"HomeBox\" när objekt saknar både namn och plats",
-            "replace_homebox_behavior_show_homebox": "Visa \"HomeBox\"",
-            "replace_homebox_text": "Ersättningstext",
             "skip_first_labels": "Hoppa över första etiketterna",
-            "tip_1": "Standardvärdena här är inställda för\n'<a href=\"https://www.avery.com/templates/5260\">'Avery 5260-etikettark'</a>'. Om du använder andra ark\nbehöver du ändra inställningarna för att matcha ditt ark.",
-            "tip_2": "Om du anpassar ditt ark är dimensionerna i tum. När vi skapade 5260-arket upptäckte vi\natt dimensionerna i deras dokument inte stämde överens med vad som krävdes för att skriva ut innanför boxen.\n'<b>'Var beredd på att försöka flera gånger.'</b>'",
-            "tip_3": "När du skriver ut, se till att:\n '<ol><li>'Ställa in marginalerna till 0 eller Ingen'</li><li>'Ställ in skalningen på 100%'</li><li>'Inaktivera dubbelsidig utskrift'</li><li>'Skriv ut en testsida innan du skriver ut flera sidor'</li></ol>'",
-            "tips": "Tips",
-            "title": "Etikett Generator",
-            "toast": {
-                "page_too_small_card": "Sidstorleken är för liten för kortstorleken"
-            }
+            "title": "Etikett Generator"
         }
     },
     "scanner": {

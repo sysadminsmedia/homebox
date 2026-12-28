@@ -119,12 +119,54 @@
         },
         "entity": {
             "create_modal": {
-                "clear_template": "템플렛 삭제",
+                "clear_template": "템플릿 삭제",
                 "delete_photo": "사진 삭제",
-                "entity_photo": "사진",
-                "entity_quantity": "수량",
+                "entity_description": "{type}설명",
+                "entity_name": "{type}이름",
+                "entity_photo": "{type}사진📷",
+                "entity_quantity": "{type}수량",
                 "item_selector_no_results_text": "검색어를 입력하세요…",
-                "parent_item": "상위 항목"
+                "parent_item": "상위 항목",
+                "product_tooltip_input_barcode": "바코드로 자동생성",
+                "product_tooltip_scan_barcode": "바코드 📷으로 자동생성",
+                "rotate_photo": "사진 회전",
+                "toast": {
+                    "already_creating": "이미 {type}(을)를 생성중입니다",
+                    "create_failed": "{type}(을)를 생성할 수 없습니다",
+                    "create_success": "{type} 생성됨",
+                    "failed_load_parent": "상위 항목 불러오기 실패 - 직접 선택해주세요",
+                    "no_canvas_support": "브라우저가 캔버스를 지원하지 않습니다",
+                    "please_select_entity_type": "유형을 선택해주세요.",
+                    "please_select_location": "위치를 선택해주세요.",
+                    "rotate_failed": "이미지 회전 실패: { error }",
+                    "rotate_process_failed": "이미지 회전 처리를 실패했습니다",
+                    "upload_failed": "사진 업로드 실패: { photoName }"
+                },
+                "upload_photos": "사진 업로드",
+                "uploaded": "사진 업로드됨"
+            },
+            "selector": {
+                "placeholder": "유형 선택…"
+            }
+        },
+        "entityTypes": {
+            "card": {
+                "actions": {
+                    "delete": "삭제"
+                },
+                "default_template": "기본 템플릿: {name}",
+                "tooltip": {
+                    "delete": "삭제",
+                    "edit": "수정"
+                }
+            },
+            "confirm": {
+                "convert_item_to_location": "항목 유형을 위치 유형으로 변경하면 해당 유형이 적용된 개체의 일부 필드가 삭제됩니다. 계속 진행하시겠습니까?",
+                "delete_entity_type": "\"{name}\"(을)를 정말 삭제할까요?"
+            },
+            "create_dialog": {
+                "button": "만들기",
+                "name_label": "이름"
             }
         },
         "form": {
@@ -164,19 +206,6 @@
                 "weeks": "주",
                 "years": "년",
                 "yesterday": "어제"
-            },
-            "label_maker": {
-                "browser_print": "브라우저에서 인쇄",
-                "confirm_description": "이 라벨을 출력하시겠습니까?",
-                "download": "라벨 다운로드",
-                "print": "라벨 인쇄",
-                "server_print": "서버 프린터로 출력",
-                "titles": "라벨 목록",
-                "toast": {
-                    "load_status_failed": "상태 정보를 불러오지 못했습니다",
-                    "print_failed": "라벨 출력에 실패했습니다",
-                    "print_success": "라벨이 출력되었습니다"
-                }
             },
             "page_qr_code": {
                 "page_url": "페이지 URL",
@@ -405,7 +434,7 @@
         "return_home": "홈으로 돌아가기",
         "save": "저장",
         "search": "검색",
-        "select": "선택...",
+        "select": "선택…",
         "show_less": "요약 보기",
         "show_more": "더 보기",
         "sign_out": "로그아웃",
@@ -417,7 +446,7 @@
         "updating": "업데이트 중",
         "value": "값",
         "version": "버전: {version}",
-        "welcome": "환영합니다",
+        "welcome": "{ username }님, 환영합니다",
         "yes": "예"
     },
     "home": {
@@ -560,7 +589,7 @@
             "attachment_uploaded": "첨부 파일이 업로드되었습니다",
             "child_items_location_no_longer_synced": "하위 항목의 위치는 더 이상 이 항목과 동기화되지 않습니다.",
             "child_items_location_synced": "하위 항목의 위치가 이 항목과 동기화되었습니다",
-            "child_location_desync": "위치를 변경하면 상위 항목과의 위치 동기화가 해제됩니다",
+            "child_location_desync": "상위 항목이 해제되었습니다 - 이제 이 항목은 선택한 위치에 직접 배치됩니다",
             "error_loading_parent_data": "상위 데이터 로드 중 오류가 발생했습니다",
             "failed_adjust_quantity": "수량 변경 실패",
             "failed_delete_attachment": "파일 삭제 실패",
@@ -772,40 +801,8 @@
         "label_generator": {
             "asset_end": "자산 종료일",
             "asset_start": "자산 시작일",
-            "base_url": "기본 URL",
-            "bordered_labels": "테두리 라벨",
-            "generate_page": "페이지 생성",
-            "input_placeholder": "여기에 입력하세요",
-            "instruction_1": "HomeBox 라벨 생성기는 HomeBox 인벤토리용 라벨 출력을 돕는 도구입니다. \n이 기능은 라벨을 미리 대량으로 출력해 두었다가 필요할 때 바로 부착하여 사용할 수 있도록 설계되었습니다",
-            "instruction_2": "이에 따라, 각 라벨에는 URL QR 코드와 자산 ID(AssetID) 정보가 인쇄됩니다. \nHomeBox 설정에서 자산 ID를 비활성화한 경우에도 이 도구를 사용할 수 있지만, 이 경우 인쇄된 자산 ID는 특정 물품을 참조하지 않습니다",
-            "instruction_3": "이 기능은 현재 초기 개발 단계에 있으며 향후 릴리스에서 변경될 수 있습니다. \n의견이 있으시면 '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub Discussion'</a>' 섹션에 피드백을 남겨주세요",
-            "label_height": "라벨 높이",
-            "label_width": "라벨 너비",
-            "measure_type": "측정 유형",
-            "page_bottom_padding": "페이지 하단 여백",
-            "page_height": "페이지 높이",
-            "page_left_padding": "페이지 왼쪽 여백",
-            "page_right_padding": "페이지 오른쪽 여백",
-            "page_top_padding": "페이지 상단 여백",
-            "page_width": "페이지 너비",
-            "print_location_row": "프린트 시작 행",
-            "qr_code_example": "QR 코드 예시",
-            "replace_homebox_behavior": "\"HomeBox\" 텍스트 표시 설정",
-            "replace_homebox_behavior_always_replace": "항상 \"HomeBox\" 문구 대체",
-            "replace_homebox_behavior_item_no_location": "물품의 위치 정보가 없을 때 \"HomeBox\" 문구 대체",
-            "replace_homebox_behavior_item_no_name": "물품 이름이 없을 때 \"HomeBox\" 문구 대체",
-            "replace_homebox_behavior_item_no_name_no_location": "물품 이름과 위치 정보가 모두 없을 때 \"HomeBox\" 문구 대체",
-            "replace_homebox_behavior_show_homebox": "\"HomeBox\" 표시",
-            "replace_homebox_text": "대체 텍스트",
             "skip_first_labels": "첫 라벨 건너뛰기",
-            "tip_1": "기본 설정은 \n '<a href=\"https://www.avery.com/templates/5260\">'Avery 5260 label sheets'</a>'. 규격에 맞춰져 있습니다. \n만약 다른 규격의 라벨지를 사용하신다면, 해당 용지에 맞게 설정을 변경해 주세요.",
-            "tip_2": "라벨지를 직접 설정하실 경우 모든 수치는 인치(inch) 단위로 입력해야 합니다.\n5260 규격을 직접 만들면서 확인해 보니, 제조사 템플릿의 수치와 실제 칸 안에 딱 맞춰 인쇄하기 위한 수치가 서로 달랐습니다.\n '<b>'Be prepared for some trial and error.'</b>'",
-            "tip_3": "인쇄 시 다음 사항을 반드시 확인해 주세요:\n '<ol><li>'Set the margins to 0 or None'</li><li>'Set the scaling to 100%'</li><li>'Disable double-sided printing'</li><li>'Print a test page before printing multiple pages'</li></ol>'",
-            "tips": "도움말",
-            "title": "라벨 생성기",
-            "toast": {
-                "page_too_small_card": "페이지 크기가 카드 크기보다 작습니다"
-            }
+            "title": "라벨 생성기"
         }
     },
     "scanner": {
@@ -897,7 +894,7 @@
         "reports_set": {
             "asset_labels": "자산 ID 라벨",
             "asset_labels_button": "라벨 생성기",
-            "asset_labels_sub": "지정한 범위의 자산 ID에 대한 인쇄용 PDF 라벨을 생성합니다. 이 라벨들은 특정 재고 항목에 귀속되지 않으므로, 라벨을 미리 출력해 두었다가 나중에 물품이 입고될 때 바로 부착하여 사용할 수 있습니다.",
+            "asset_labels_sub": "자산 ID 범위에 해당하는 라벨을 원하는 라벨 템플릿으로 한꺼번에 인쇄합니다. 미리 라벨을 출력해 두었다가 재고가 들어올 때 물품에 부착할 수 있습니다.",
             "bill_of_materials": "부품 명세서",
             "bill_of_materials_button": "자재 명세서 생성",
             "bill_of_materials_sub": "스프레드시트 프로그램(엑셀 등)에서 불러올 수 있는 CSV(쉼표로 구분된 값) 파일을 생성합니다. 이 파일에는 품목의 기본 정보와 가격 정보가 포함된 재고 요약본이 담겨 있습니다."

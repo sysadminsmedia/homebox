@@ -125,10 +125,12 @@
                 "entity_name": "{type} Nome",
                 "entity_photo": "{type} Foto 📷",
                 "entity_quantity": "{type} Quantità",
+                "item_selector_no_results_text": "Scrivi per cercare…",
                 "parent_item": "Oggetto padre",
                 "product_tooltip_input_barcode": "Inserisci automaticamente dal barcode segnalato a mano",
                 "product_tooltip_scan_barcode": "Inserisci automaticamente dal barcode preso con 📷",
                 "rotate_photo": "Ruota la foto",
+                "set_as_primary_photo": "Imposta come { isPrimary, select, true {non} false {} other {}} foto principale",
                 "toast": {
                     "already_creating": "Già creando un {type}",
                     "create_failed": "Non ho potuto creare un {type}",
@@ -139,13 +141,60 @@
                     "please_select_location": "Per favore seleziona un luogo.",
                     "rotate_failed": "Errore nel ruotare l' immagine: { error }",
                     "rotate_process_failed": "Errore nel processare l'immagine ruotata",
-                    "upload_failed": "Caricamento della foto fallito: { photoName }"
+                    "some_photos_failed": "{count, plural, =0 {Nessuna foto da caricare.} =1 {1 foto non caricata.} other {Alcune foto non caricate.}}",
+                    "upload_failed": "Caricamento della foto fallito: { photoName }",
+                    "upload_success": "{count, plural, =0 {Nessuna foto caricata.} =1 {Foto caricata correttamente.} other {Tutte le foto caricate correttamente.}}",
+                    "uploading_photos": "{count, plural, =0 {Nessuna foto da caricare} =1 {Caricamento di una foto...} other {Caricamento di {count} foto...}}"
                 },
                 "upload_photos": "Carica Foto",
                 "uploaded": "Foto Caricate"
             },
             "selector": {
                 "placeholder": "Seleziona un tipo…"
+            }
+        },
+        "entityTypes": {
+            "card": {
+                "actions": {
+                    "delete": "Cancella"
+                },
+                "badge_container": "Contenitore",
+                "default_template": "Modello predefinito: {name}",
+                "tooltip": {
+                    "delete": "Cancella",
+                    "edit": "Modifica"
+                }
+            },
+            "confirm": {
+                "convert_item_to_location": "La conversione di un elemento in una posizione comporterà la perdita di campi per le entità che utilizzano questo tipo. Si è sicuri di voler continuare?",
+                "delete_entity_type": "Sei sicuro di voler eliminare l'articolo \"{name}\"?"
+            },
+            "create_dialog": {
+                "button": "Crea",
+                "is_container_location_type_label": "è un contenitore / posizione",
+                "name_label": "Nome",
+                "title": "Crea un tipo di entità"
+            },
+            "page": {
+                "create": "Crea",
+                "empty_button": "Crea un tipo di entità",
+                "empty_title": "Nessun tipo di entità ancora definito.",
+                "title": "Tipi di entità"
+            },
+            "toasts": {
+                "create_failed": "Impossibile creare la voce",
+                "create_success": "Tipo di entità creato",
+                "delete_confirm_failed": "Impossibile eliminare il tipo di entità. Assicurarsi che nessuna entità lo stia utilizzando.",
+                "delete_success": "Tipo di entità cancellato",
+                "name_required": "Il nome è obbligatorio",
+                "update_failed": "Impossibile aggiornare la voce",
+                "update_success": "Tipo di entità aggiornato"
+            },
+            "update_dialog": {
+                "button": "Aggiorna",
+                "is_container_location_type_label": "è un contenitore / posizione",
+                "name_label": "Nome",
+                "title": "Aggiorna tipo di entità"
             }
         },
         "form": {
@@ -186,24 +235,12 @@
                 "years": "anni",
                 "yesterday": "ieri"
             },
-            "label_maker": {
-                "browser_print": "Stampa dal Browser",
-                "confirm_description": "Sei sicuro di voler stampare questa etichetta?",
-                "download": "Scarica l'etichetta",
-                "print": "Stampa etichetta",
-                "server_print": "Stampa sul server",
-                "titles": "Etichette",
-                "toast": {
-                    "load_status_failed": "Impossibile caricare lo stato",
-                    "print_failed": "Impossibile stampare l'etichetta",
-                    "print_success": "Etichetta stampata"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL della Pagina",
                 "qr_tooltip": "Mostra codice QR"
             },
             "password_score": {
+                "does_not_meet_requirement": "Non soddisfa i requisiti di sicurezza password",
                 "password_strength": "Complessità della Password"
             }
         },
@@ -266,6 +303,12 @@
                         "error_duplicating": "Errore durante la duplicazione dell'oggetto",
                         "open_menu": "Apri menu",
                         "open_multi_tab_warning": "Per ragioni di sicurezza, i browsers non permettono di aprire schede multiple in un colpo solo, per modificare questa configurazione utilizza la seguente documentazione:",
+                        "print_label_item": "Stampa etichetta",
+                        "print_labels_selected": "Stampa etichetta per gli elementi selezionati",
+                        "quick_print_failed": "Stampa delle etichetta fallita",
+                        "quick_print_item": "Stampa Rapida",
+                        "quick_print_selected": "Selzionata Stampa Rapida",
+                        "quick_print_success": "Etichetta inviate alla stampante",
                         "toggle_expand": "Apri/Chiudi Espandi",
                         "view_item": "Visualizza Oggetto",
                         "view_items": "Visualizza Oggetti"
@@ -280,7 +323,48 @@
                 }
             }
         },
+        "label_template": {
+            "card": {
+                "clear_default": "Rimuovi come modello predefinito",
+                "continuous": "Rotolo continuo",
+                "delete": "Elimina il modello di etichetta",
+                "die_cut": "taglia",
+                "duplicate": "Duplica il modello di etichetta",
+                "edit": "Modifica il modello di etichetta",
+                "edited": "Modificato",
+                "export_json": "Esporta in JSON",
+                "more_actions": "Più azioni per {name}",
+                "set_default": "Imposta come predefinito per la stampa rapida",
+                "thumbnail_alt": "Anteprima di {name}"
+            },
+            "confirm_delete": "Eliminare questo modello di etichetta?",
+            "create_modal": {
+                "description": "Crea un nuovo modello per queste etichette di stampa",
+                "title": "Crea modello di etichetta"
+            },
+            "default": "Predefinito",
+            "form": {
+                "continuous_labels": "Rotolo continuo",
+                "custom_size": "Dimensione personalizzata",
+                "description": "Descrizione",
+                "description_placeholder": "Descrizione facoltativa",
+                "dpi": "Risoluzione di stampa",
+                "height": "Altezza",
+                "label_preset": "Dimensione etichetta",
+                "name": "Nome modello",
+                "name_placeholder": "es., Nome Articolo",
+                "preset": "Preset dimensione etichetta",
+                "preset_custom": "Dimensioni personalizzate",
+                "preset_placeholder": "Seleziona un preset o usane uno personalizzato",
+                "sheet_labels": "Tabella etichette",
+                "sheet_preset_hint": "Foglio etichette: {cols} colonne × {rows} righe per pagina",
+                "width": "Larghezza"
+            },
+            "not_owner": "Solo visualizzazione",
+            "shared": "Condiviso"
+        },
         "location": {
+            "create_item": "Crea Articolo",
             "selector": {
                 "clear": "Rimuovi Selezione Posizione",
                 "no_location_found": "Nessusa posizione trovata",
@@ -404,6 +488,9 @@
         "duplicate": "Duplica",
         "edit": "Modifica",
         "email": "Email",
+        "entity": "Entità",
+        "entity_type": "Tipi di entità",
+        "entity_types": "Tipi di entità",
         "follow_dev": "Segui lo Sviluppatore",
         "footer": {
             "api_link": "'<a href=\"https://homebox.software/en/api/\" target=\"_blank\">'API'</a>'",
@@ -411,9 +498,11 @@
         },
         "github": "Progetto GitHub",
         "insured": "Assicurato",
+        "item": "Articolo",
         "items": "Articoli",
         "join_discord": "Unisciti a Discord",
         "loading": "Caricamento…",
+        "location": "Ubicazione",
         "locations": "Posizioni",
         "maintenance": "Manutenzione",
         "name": "Nome",
@@ -423,6 +512,7 @@
         "preview": "Anteprima",
         "quantity": "Quantità",
         "read_docs": "Leggi la Documentazione",
+        "results": "Risultati",
         "return_home": "Ritorna alla Home",
         "save": "Salva",
         "search": "Cerca",
@@ -496,6 +586,7 @@
         "add": "Aggiungi",
         "advanced": "Avanzate",
         "archived": "Archiviato",
+        "asc": "Crescente",
         "asset_id": "ID Asset",
         "associated_with_multiple": "Questo ID asset è associato a più articoli",
         "attachment": "Allegato",
@@ -505,6 +596,7 @@
         "custom_fields": "Campi Personalizzati",
         "delete_attachment_confirm": "Eliminare l'allegato?",
         "delete_item_confirm": "Sei sicuro di voler eliminare questo articolo?",
+        "desc": "Decrescente",
         "description": "Descrizione",
         "details": "Dettagli",
         "drag_and_drop": "Trascina e rilascia i file qui o fai clic per selezionare i file",
@@ -521,6 +613,7 @@
             "title": "Duplica Impostazioni"
         },
         "edit": {
+            "change_entity_type_confirm": "La modifica del tipo di entità potrebbe causare la perdita di dati nei campi non condivisi tra il tipo di entità corrente e quello nuovo. Si è certi di voler modificare il tipo di entità?",
             "edit_attachment_dialog": {
                 "attachment_title": "Titolo allegato",
                 "attachment_type": "Tipo di allegato",
@@ -545,12 +638,14 @@
         "manual": "Manuale",
         "manuals": "Manuali",
         "manufacturer": "Marca",
+        "match_all_tags": "Richiedi tutti i Tag selezionati",
         "model_number": "Numero modello",
         "name": "Nome",
         "negate_tags": "Nega tag selezionati",
         "next_page": "Pagina Successiva",
         "no_attachments": "Nessun allegato trovato",
         "no_results": "Nessun Articolo Trovato",
+        "no_saved_searches": "Nessuna ricerca salvata",
         "notes": "Note",
         "only_with_photo": "Solo articoli con foto",
         "only_without_photo": "Solo articoli senza foto",
@@ -571,6 +666,8 @@
         "receipts": "Ricevute",
         "reset_search": "Reimposta Ricerca",
         "results": "{ total } Risultati",
+        "saved_search_name": "Salva ricerca con nome...",
+        "saved_searches": "Ricerche salvate",
         "select_field": "Seleziona un campo",
         "select_value": "Seleziona un valore",
         "serial_number": "Numero seriale",
@@ -584,16 +681,18 @@
         "tip_1": "I filtri di posizione ed etichetta utilizzano l'operazione 'OR'. Se ne viene selezionato più\n di uno, ne sarà richiesto solo uno per una corrispondenza.",
         "tip_2": "Le ricerche con prefisso '#' cercheranno un ID asset (esempio '#000-001')",
         "tip_3": "I filtri di campo utilizzano l'operazione 'OR'. Se ne viene selezionato più di uno, ne sarà\n richiesto solo uno per una corrispondenza.",
+        "tip_4": "La ricerca comprende nomi, descrizioni, numeri di serie e di modello, produttori, note, fonti di acquisto, nomi di tag e valori di campi personalizzati. Ogni parola deve trovare una corrispondenza; racchiudi le parole tra virgolette doppie per cercare una frase esatta.",
         "tips": "Suggerimenti",
         "tips_sub": "Suggerimenti per la Ricerca",
         "toast": {
             "asset_not_found": "Asset non trovato",
             "attachment_deleted": "Allegato cancellato",
+            "attachment_too_large": "Allegato troppo grande: eccede le dimensioni massime di invio consentite dal server",
             "attachment_updated": "Allegato aggiornato",
             "attachment_uploaded": "Allegato caricato",
             "child_items_location_no_longer_synced": "Le posizioni degli elementi contenuti non saranno più sincronizzate con questo elemento.",
             "child_items_location_synced": "Le posizioni degli elementi contenuti sono sincronizzate con questo elemento",
-            "child_location_desync": "La modifica della posizione lo desincronizzerà dalla posizione dell'elemento che lo contiene",
+            "child_location_desync": "Elemento padre rimosso: l'elemento ora risiede direttamente nella posizione selezionata",
             "error_loading_parent_data": "Qualcosa e' andato storto durantre il caricamento dei dati dell'elemento padre",
             "failed_adjust_quantity": "Impossibile modificare la quantita'",
             "failed_delete_attachment": "Impossibile cancellare l'allegato",
@@ -610,6 +709,9 @@
             "item_deleted": "Elemento cancellato",
             "item_saved": "Elemento salvato",
             "quantity_cannot_negative": "La quantità non può essere negativa",
+            "saved_search_deleted": "Ricerca salvata eliminata",
+            "saved_search_name_required": "Il nome della ricerca è obbligatorio",
+            "saved_search_saved": "Ricerca salvata",
             "sync_child_location": "Il contenitore selezionato ha sincronizzato le posizioni dei suoi elementi interni. La posizione è stata aggiornata."
         },
         "updated_at": "Aggiornato Il",
@@ -652,6 +754,8 @@
         "zh-TW": "Cinese (tradizionale)"
     },
     "languages.da-DK": "Danese",
+    "languages.el-GR": "Greco",
+    "languages.en@pirate": "Inglese (Pirata)",
     "languages.ro-RO": "Rumeno",
     "languages.sk-SK": "Slovacco",
     "languages.sq-AL": "Albanese",
@@ -733,6 +837,7 @@
         "api_key_copy": "Copia",
         "api_key_create": "Crea chiave API",
         "api_key_created": "Creata",
+        "api_key_default_expiration": "Le chiavi scadono dopo 30 giorni, a meno che non si imposti una data.",
         "api_key_delete_confirm": "Sei sicuro di voler revocare questa chiave API? Tutti i client che la utilizzano perderanno immediatamente l'accesso.",
         "api_key_expires_at": "Scade",
         "api_key_last_used": "Usato",
@@ -740,7 +845,7 @@
         "api_key_name_placeholder": "es. Home Assistant",
         "api_key_never_used": "Mai",
         "api_key_no_expiration": "Nessuna scadenza",
-        "api_key_set_expiration": "Imposta una data di scadenza",
+        "api_key_set_expiration": "Imposta una data di scadenza personalizzata",
         "api_key_token_label": "La tua nuova chiave API",
         "api_key_token_warning": "Copia questo token ora. Per la tua sicurezza, non verrà più mostrato.",
         "api_keys": "Chiavi API",
@@ -760,6 +865,8 @@
         "inactive": "Inattivo",
         "language": "Lingua",
         "legacy_image_fit": "{ currentValue, select, true {Disabilita ridimensionamento legacy: Ridimensiona Immagine con Barre} false {Abilita ridimensionamento legacy: Riempi immagine con ritaglio} other {Not Hit}}",
+        "logout_all_confirm": "Questa operazione ti disconnetterà da tutti i dispositivi, incluso questo. Dovrai accedere nuovamente. Vuoi continuare?",
+        "logout_all_devices": "Esci da tutti i dispositivi",
         "moved_notice_body": "Promemoria, inviti, e impostazioni della valuta sono state spostate nella pagina delle collezioni.",
         "moved_notice_description": "Queste impostazioni ora sono gestite per collezione.",
         "moved_notice_link_invites": "Inviti per collezioni",
@@ -788,10 +895,12 @@
             "failed_delete_account": "Impossibile cancellare l'account.",
             "failed_delete_notifier": "Impossibile cancellare il promemoria.",
             "failed_get_currencies": "Impossibile ottenere le valute",
+            "failed_logout_all": "Impossibile disconnettersi da tutti i dispositivi.",
             "failed_test_notifier": "Impossibile testare il promemoria.",
             "failed_update_group": "Impossibile aggiornare il gruppo",
             "failed_update_notifier": "Impossibile aggiornare il promemoria.",
             "group_updated": "Gruppo aggiornato",
+            "logout_all_success": "Disconnesso da tutti i dispositivi.",
             "notifier_test_success": "Promemoria testato con successo.",
             "password_changed": "Password cambiata con successo."
         },
@@ -805,40 +914,8 @@
         "label_generator": {
             "asset_end": "Fine Asset",
             "asset_start": "Inizio Asset",
-            "base_url": "URL base",
-            "bordered_labels": "Etichette con bordo",
-            "generate_page": "Genera Pagina",
-            "input_placeholder": "Scrivi qui",
-            "instruction_1": "Il Generatore di Etichette di HomeBox è uno strumento che ti aiuta a stampare le etichette per il tuo inventario HomeBox.\nSono pensate come etichette da stampare in anticipo, così potrai stamparne molte e averle pronte da applicare",
-            "instruction_2": "Queste etichette funzionano stampando un codice QR con un URL e le informazioni dell’AssetID sull’etichetta. Se hai disabilitato\n gli AssetID nelle impostazioni di HomeBox, puoi comunque usare questo strumento, ma gli AssetID non faranno riferimento a nessun elemento",
-            "instruction_3": "Questa funzione è nelle fasi iniziali di sviluppo e potrebbe cambiare nelle versioni future. Se hai suggerimenti,\n ti invitiamo a condividerli nella '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">Discussione GitHub</a>'",
-            "label_height": "Altezza dell'etichetta",
-            "label_width": "Larghezza dell'etichetta",
-            "measure_type": "Tipo di misurazione",
-            "page_bottom_padding": "Margine inferiore della pagina",
-            "page_height": "Altezza della pagina",
-            "page_left_padding": "Spaziatura Sinistra",
-            "page_right_padding": "Spaziatura Destra",
-            "page_top_padding": "Spaziatura in alto",
-            "page_width": "Larghezza pagina",
-            "print_location_row": "Stampa Posizione Riga",
-            "qr_code_example": "Esempio di codice QR",
-            "replace_homebox_behavior": "Sostituisci comportamento testo \"HomeBox\"",
-            "replace_homebox_behavior_always_replace": "Sostituisci Sempre \"HomeBox\"",
-            "replace_homebox_behavior_item_no_location": "Sostituisci \"HomeBox\" quanto l'oggetto non ha posizione",
-            "replace_homebox_behavior_item_no_name": "Sostituisci \"HomeBox\" quando l'oggetto non ha nome",
-            "replace_homebox_behavior_item_no_name_no_location": "Sostituisci \"HomeBox\" quando l'oggetto non ha nome e posizione",
-            "replace_homebox_behavior_show_homebox": "Mostra \"HomeBox\"",
-            "replace_homebox_text": "Testo da sostituire",
             "skip_first_labels": "Salta le Prime Etichette",
-            "tip_1": "Le impostazioni predefinite qui sono configurate per i\n'<a href=\"https://www.avery.com/templates/5260\">'fogli di etichette ''Avery 5260 '</a>'. Se stai utilizzando un foglio differente,\n devi modificare le impostazioni affinchè corrispondano al tuo foglio.",
-            "tip_2": "Se stai personalizzando il tuo foglio, le dimensioni sono espresse in pollici. Quando ho creato il foglio 5260, ho notato che le\n dimensioni indicate nel loro modello non corrispondevano a quelle necessarie per stampare correttamente all’interno dei riquadri.\n '<b>'Preparati a qualche tentativo ed errore.'</b>'",
-            "tip_3": "When printing be sure to:\n '<ol><li>'Impostare i margini su 0 o Nessuno'</li><li>'Impostare la scala al 100%'</li><li>'Disattivare la stampa fronte/retro'</li><li>'Stampare una pagina di prova prima di stampare più pagine'</li></ol>'",
-            "tips": "Suggerimenti",
-            "title": "Generatore di etichette",
-            "toast": {
-                "page_too_small_card": "La dimensione della pagina è troppo piccola per il formato della scheda"
-            }
+            "title": "Generatore di etichette"
         }
     },
     "scanner": {

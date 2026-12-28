@@ -66,19 +66,6 @@
                 "years": "Joeren",
                 "yesterday": "Gëschter"
             },
-            "label_maker": {
-                "browser_print": "Aus dem Browser printen",
-                "confirm_description": "Bass de sécher dat s du dës Etiquette printe wëlls ?",
-                "download": "Etikette eroflueden",
-                "print": "Etikette printen",
-                "server_print": "Um Server printen",
-                "titles": "Etiketten",
-                "toast": {
-                    "load_status_failed": "Feeler beim Lueden",
-                    "print_failed": "Feeler beim printe vun der Etikett",
-                    "print_success": "Etikett geprint"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL vun der Säit",
                 "qr_tooltip": "QR Code weisen"

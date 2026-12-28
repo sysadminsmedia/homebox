@@ -67,7 +67,11 @@
                 "latest_version": "Neuste Version",
                 "new_version_available": "Neue Version verfügbar",
                 "new_version_available_link": "Klicken Sie hier, um die Release Notes anzuzeigen"
-            }
+            },
+            "sidebar": {
+                "toggle_section": "{name} ein- oder ausblenden"
+            },
+            "skip_to_content": "Zum Inhalt springen"
         },
         "collection": {
             "create_modal": {
@@ -125,6 +129,7 @@
                 "entity_name": "{type} Name",
                 "entity_photo": "{type} Foto 📷",
                 "entity_quantity": "{type} Anzahl",
+                "item_photo": "Artikelfoto 📷",
                 "item_selector_no_results_text": "Für Suche tippen…",
                 "parent_item": "Übergeordneter Artikel",
                 "product_tooltip_input_barcode": "Automatisch ausfüllen mit einem manuell bereitgestellten Barcode",
@@ -156,12 +161,12 @@
         "entityTypes": {
             "card": {
                 "actions": {
-                    "delete": "Löschen"
+                    "delete": "Entfernen"
                 },
                 "badge_container": "Container",
                 "default_template": "Standardvorlage: {name}",
                 "tooltip": {
-                    "delete": "Löschen",
+                    "delete": "Entfernen",
                     "edit": "Bearbeiten"
                 }
             },
@@ -206,6 +211,7 @@
         "global": {
             "copy_text": {
                 "continue": "Fortsetzen",
+                "copy": "In die Zwischenablage kopieren",
                 "documentation": "Dokumentation",
                 "failed_to_copy": "Text konnte nicht in die Zwischenablage kopiert werden",
                 "https_required": "weil HTTPS erforderlich ist",
@@ -235,21 +241,9 @@
                 "years": "Jahre",
                 "yesterday": "Gestern"
             },
-            "label_maker": {
-                "browser_print": "Aus dem Browser drucken",
-                "confirm_description": "Möchten Sie dieses Etikett wirklich drucken?",
-                "download": "Etikett herunterladen",
-                "print": "Etikett drucken",
-                "server_print": "Auf Server drucken",
-                "titles": "Etiketten",
-                "toast": {
-                    "load_status_failed": "Laden des Status fehlgeschlagen",
-                    "print_failed": "Etikett konnte nicht gedruckt werden",
-                    "print_success": "Etikett gedruckt"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Seiten-URL",
+                "qr_alt": "QR-Code mit Link zu dieser Seite",
                 "qr_tooltip": "QR Code anzeigen"
             },
             "password_score": {
@@ -262,6 +256,7 @@
                 "download": "Herunterladen",
                 "open_new_tab": "In einem neuen Tab öffnen"
             },
+            "no_description": "Keine Beschreibung",
             "product_import": {
                 "barcode": "Produkt-Strichcode",
                 "db_source": "DB-Quelle",
@@ -316,18 +311,294 @@
                         "error_duplicating": "Fehler beim Duplizieren des Artikels",
                         "open_menu": "Menü öffnen",
                         "open_multi_tab_warning": "Aus Sicherheitsgründen erlauben Browser standardmäßig nicht, dass mehrere Registerkarten gleichzeitig geöffnet werden. Um dies zu ändern, folgen Sie bitte der Dokumentation:",
+                        "print_label_item": "Etikett drucken",
+                        "print_labels_selected": "Etiketten für ausgewählte Artikel drucken",
+                        "quick_print_failed": "Etikettendruck fehlgeschlagen",
+                        "quick_print_item": "Expressdruck",
+                        "quick_print_selected": "Schnelldruck",
+                        "quick_print_success": "Etiketten wurden zum Drucker gesendet",
                         "toggle_expand": "Ausklappen",
                         "view_item": "Artikel anzeigen",
                         "view_items": "Artikel anzeigen"
                     },
                     "headers": "Kopfzeilen",
                     "page": "Seite",
+                    "pagination_bottom": "Seitennavigation (unten)",
+                    "pagination_top": "Seitennavigation (oben)",
                     "quick_actions": "Schnellaktionen und Auswahl aktivieren",
                     "rows_per_page": "Zeilen pro Seite",
                     "selected_rows": "{selected} von {total} Zeilen ausgewählt.",
                     "table_settings": "Tabellen Einstellungen",
                     "view_item": "Artikel anzeigen"
                 }
+            }
+        },
+        "label_template": {
+            "card": {
+                "clear_default": "als Standard entfernen",
+                "continuous": "Endlosrolle",
+                "delete": "Etikettenvorlage löschen",
+                "duplicate": "Etikettenvorlage duplizieren",
+                "edit": "Etikettenvorlage bearbeiten",
+                "edited": "Bearbeitet",
+                "export_json": "JSON Export",
+                "more_actions": "Mehr Aktionen für {name}",
+                "set_default": "Als Standard für schnelles Drucken festlegen",
+                "thumbnail_alt": "Vorschau von {name}"
+            },
+            "confirm_delete": "Diese Etikettenvorlage löschen?",
+            "create_modal": {
+                "title": "Etikettenvorlage erstellen"
+            },
+            "default": "Standard",
+            "editor": {
+                "align": {
+                    "center": "Horizontal zentrieren",
+                    "middle": "Vertikal zentrieren"
+                },
+                "barcode": {
+                    "content": "Inhaltsquelle",
+                    "format": "Barcodeformat"
+                },
+                "barcode_sources": {
+                    "asset_id": "Asset ID",
+                    "asset_url": "Asset URL",
+                    "digits_only": "Nur Zahlen",
+                    "fixed_value": "Fester Wert …",
+                    "fixed_value_hint": "Wird wie eingegeben auf jedem Etikett gedruckt",
+                    "fixed_value_option": "Fester Wert",
+                    "id": "ID",
+                    "item_url": "Artikel URL",
+                    "location_path": "Speicherortpfad",
+                    "location_url": "Standort URL",
+                    "model_number": "Modelnummer",
+                    "name": "Name",
+                    "no_compatible": "Keine kompatiblen Datenquellen für dieses Format",
+                    "serial_number": "Seriennummer"
+                },
+                "data_fields": {
+                    "asset_id": "Asset-ID",
+                    "asset_url": "Asset URL",
+                    "current_date": "Aktuelles Datum",
+                    "current_time": "Aktuelle Zeit",
+                    "description": "Beschreibung",
+                    "item_count": "Anzahl der Gegenstände",
+                    "item_url": "Gegenstands-URL",
+                    "location": "Lagerort",
+                    "location_url": "Standort URL",
+                    "manufacturer": "Hersteller",
+                    "model_number": "Modelnummer",
+                    "name": "Name",
+                    "notes": "Notizen",
+                    "quantity": "Anzahl",
+                    "serial_number": "Seriennummer",
+                    "tags": "Tags"
+                },
+                "design": "Design",
+                "display": {
+                    "grid": "Gitternetz",
+                    "grid_size": "Gitternetzgröße",
+                    "horizontal": "Horizontal",
+                    "imperial": "Imperial (Zoll)",
+                    "metric": "Metrisch (mm)",
+                    "orientation": "Ausrichtung",
+                    "rulers": "Lineale",
+                    "show_grid": "Gitternetz anzeigen",
+                    "title": "Anzeige",
+                    "vertical": "Vertikal"
+                },
+                "element": {
+                    "insert_field": "Datenfeld einfügen",
+                    "type_barcode": "Strichcode",
+                    "type_group": "Gruppe",
+                    "type_image": "Bild",
+                    "type_line": "Linie",
+                    "type_rect": "Rechteck",
+                    "type_text": "Text"
+                },
+                "header": {
+                    "back": "Zurück zu Etikettenvorlagen",
+                    "name_label": "Vorlagenname",
+                    "test_print": "Testdruck",
+                    "units": "Einheiten",
+                    "unsaved": "Ungesicherte Änderungen"
+                },
+                "layers": {
+                    "barcode": "Strichcode",
+                    "bring_forward": "Eine Ebene nach vorne",
+                    "bring_to_front": "In den Vordergrund",
+                    "custom": "benutzerdefiniert",
+                    "data_field": "Datenfeld",
+                    "empty": "Keine Ebenen",
+                    "group": "Gruppe",
+                    "hide": "Ausblenden",
+                    "image": "Bild",
+                    "line": "Linie",
+                    "object": "Objekt",
+                    "rectangle": "Rechteck",
+                    "send_backward": "Eine Ebene nach hinten",
+                    "send_to_back": "In den Hintergrund",
+                    "show": "Ebene anzeigen",
+                    "text": "Text",
+                    "title": "Ebenen"
+                },
+                "not_found": "Vorlage nicht gefunden",
+                "preview": {
+                    "no_item_selected": "Kein Artikel ausgewählt",
+                    "pick_item": "Artikel auswählen…",
+                    "print_preview": "Druckvorschau",
+                    "refresh": "Vorschau aktualisieren",
+                    "render_failed": "Die Vorschau konnte nicht erstellt werden",
+                    "rendering": "Erstellen...",
+                    "retry": "Wiederholen",
+                    "sample_data": "Beispieldaten",
+                    "select_item": "Artikel Vorschau",
+                    "title": "Vorschau"
+                },
+                "properties": {
+                    "auto": "Automatisch",
+                    "barcode_format": "Format",
+                    "barcode_source": "Datenquelle",
+                    "barcode_value": "Wert",
+                    "entity_fields": "Felder",
+                    "font_size": "Schriftgröße",
+                    "font_weight": "Schriftstärke",
+                    "insert_field": "Datenfeld einfügen",
+                    "link_fields": "Links",
+                    "max_height": "Maximale Höhe",
+                    "max_width": "Maximale Breite",
+                    "position": "Position",
+                    "rotation": "Drehung",
+                    "select_field": "Feld auswählen...",
+                    "size": "Größe",
+                    "text_color": "Textfarbe",
+                    "text_width": "Textbreite",
+                    "title": "Eigenschaften"
+                },
+                "settings": {
+                    "save_reminder": "Speichern um Dimensionsänderungen anzuwenden",
+                    "title": "Vorlageneinstellungen"
+                },
+                "sheet": {
+                    "columns": "Spalten",
+                    "enable": "Mehrere Etiketten pro Blatt drucken",
+                    "gap_across": "Horizontaler Abstand",
+                    "gap_down": "Vertikaler Abstand",
+                    "margin_left": "Linker Seitenrand",
+                    "margin_top": "Oberer Seitenrand",
+                    "offset_x": "Horizontal",
+                    "offset_y": "Vertikal",
+                    "page_height": "Papierhöhe",
+                    "page_width": "Papierbreite",
+                    "reset": "Zu {preset} zurücksetzen",
+                    "rows": "Zeilen",
+                    "title": "Papierformat"
+                },
+                "tabs": {
+                    "element": "Element",
+                    "label": "Etikette",
+                    "layers": "Ebenen"
+                },
+                "title": "Etikettenvorlage bearbeiten",
+                "toast": {
+                    "test_print_failed": "Testdruck fehlgeschlagen",
+                    "test_print_sent": "Testetikette zum Drucker gesendet"
+                },
+                "toolbar": {
+                    "add_barcode": "Barcode hinzufügen",
+                    "add_data_field": "Datenfeld hinzufügen",
+                    "add_text": "Text hinzufügen",
+                    "align_center": "Zentrieren",
+                    "align_left": "Linksbündig ausrichten",
+                    "align_right": "Rechtsbündig ausrichten"
+                },
+                "tools": {
+                    "align": "Ausrichtung",
+                    "delete": "Element löschen",
+                    "image": "Bild hinzufügen",
+                    "image_failed": "Bild konnte nicht hinzugefügt werden",
+                    "line": "Linie",
+                    "rectangle": "Rechteck",
+                    "redo": "Wiederholen",
+                    "select": "Auswählen",
+                    "undo": "Rückgängig"
+                },
+                "transform": {
+                    "no_selection": "Element auswählen um seine Eigenschaften anzusehen"
+                },
+                "zoom": {
+                    "in": "Vergrößern",
+                    "out": "Verkleinern",
+                    "zoom_in": "Vergrößern",
+                    "zoom_out": "Verkleinern"
+                }
+            },
+            "form": {
+                "border": "Rand",
+                "border_color": "Farbe",
+                "brand_custom": "Benutzerdefiniert",
+                "custom_size": "Benutzerdefinierte Größe",
+                "description": "Beschreibung",
+                "description_placeholder": "Optionale Beschreibung",
+                "dpi": "Druckauflösung",
+                "dpi_option": "{dpi} DPI",
+                "dpi_recommended": "{dpi} DPI (Empfohlen)",
+                "height": "Höhe",
+                "name": "Vorlagenname",
+                "preset_custom": "benutzerdefinierte Maße",
+                "preset_placeholder": "Eine Voreinstellung auswählen oder eigene",
+                "share_description": "Anderen in deiner Kollektion erlauben diese Vorlage zu benutzen",
+                "share_with_group": "Mit Kollektion teilen",
+                "size_continuous": "{width} breit",
+                "two_color": "Schwarz/Rot",
+                "width": "Breite"
+            },
+            "print_button": {
+                "download_png": "Etikette als PNG herunterladen",
+                "print_label": "Etikette drucken",
+                "quick_with": "Mit {template} drucken"
+            },
+            "print_dialog": {
+                "copies": "Kopien",
+                "copies_per_location": "Kopien pro Lagerort",
+                "create_template": "Eine Vorlage erstellen",
+                "download": "Herunterladen",
+                "download_pdf": "PDF herunterladen",
+                "download_png": "PNG herunterladen",
+                "height": "Höhe",
+                "label_printer": "Etikettendrucker",
+                "label_size": "Etikettengröße",
+                "loading_preview": "Vorschau lädt...",
+                "print": "Drucken",
+                "print_many": "{count} Etiketten drucken",
+                "print_one": "1 Etikette drucken",
+                "select_placeholder": "Vorlage auswählen",
+                "select_template": "Vorlage auswählen",
+                "subtitle_locations_many": "{count} Lagerorte ausgewählt",
+                "subtitle_locations_one": "1 Lagerort ausgewählt",
+                "template": "Vorlage",
+                "width": "Breite"
+            },
+            "shared": "Geteilt",
+            "toast": {
+                "create_failed": "Erstellen einer Etikettenvorlage fehlgeschlagen",
+                "created": "Etikettenvorlage erstellt",
+                "delete_failed": "Löschen der Etikettenvorlage fehlgeschlagen",
+                "deleted": "Etikettenvorlage gelöscht",
+                "downloaded": "Etikette heruntergeladen",
+                "duplicate_failed": "Duplizieren der Etikettenvorlage fehlgeschlagen",
+                "duplicated": "Etikettenvorlage dupliziert als \"{name}\"",
+                "export_failed": "Exportieren der Etikettenvorlage fehlgeschlagen",
+                "import_failed": "Importieren der Etikettenvorlage fehlgeschlagen",
+                "imported": "Etikettenvorlage \"{name}\" importiert",
+                "print_failed": "Drucken der Etikette fehlgeschlagen",
+                "print_sent": "{count} Etikette(n) zum Drucker gesendet",
+                "printed": "Etikette zum Drucker gesendet",
+                "update_failed": "Aktualisieren der Etikettenvorlage fehlgeschlagen",
+                "updated": "Etikettenvorlage aktualisiert"
+            },
+            "validation": {
+                "name_required": "Vorlagenname benötigt"
             }
         },
         "location": {
@@ -448,15 +719,19 @@
         "create_and_add": "Erstellen und weiteren hinzufügen",
         "create_subitem": "Untergeordneten Artikel erstellen",
         "created": "Erstellt",
-        "delete": "Löschen",
+        "default": "Standard",
+        "delete": "Entfernen",
         "delete_confirm": "Sind Sie sicher, dass Sie den Artikel löschen möchten? ",
+        "delete_named": "{name} löschen",
         "demo_instance": "Das ist eine Demo-Instanz",
         "details": "Details",
+        "download": "Herunterladen",
         "duplicate": "Duplizieren",
         "edit": "Bearbeiten",
         "email": "E-Mail",
         "entity": "Objekt",
         "entity_type": "Objekttyp",
+        "entity_types": "Objekttypen",
         "follow_dev": "Dem Entwickler folgen",
         "footer": {
             "api_link": "'<a href=\"https://homebox.software/en/api/\" target=\"_blank\">'API'</a>'",
@@ -470,18 +745,25 @@
         "loading": "Wird geladen…",
         "location": "Lagerort",
         "locations": "Lagerorte",
+        "main_navigation": "Hauptnavigation",
         "maintenance": "Wartung",
+        "more_actions": "Weitere Aktionen",
+        "move_down": "Nach unten verschieben",
+        "move_up": "Nach oben verschieben",
         "name": "Name",
         "navigate": "Navigieren",
         "no": "Nein",
         "password": "Passwort",
+        "paste_image": "Bild einfügen",
         "preview": "Vorschau",
         "quantity": "Menge",
         "read_docs": "Dokumentation lesen",
+        "remove": "Entfernen",
+        "results": "Ergebnisse",
         "return_home": "Startbildschirm",
         "save": "Speichern",
         "search": "Suche",
-        "select": "Auswählen...",
+        "select": "Auswählen…",
         "show_less": "Weniger anzeigen",
         "show_more": "Mehr anzeigen",
         "sign_out": "Abmelden",
@@ -551,18 +833,22 @@
         "add": "Hinzufügen",
         "advanced": "Erweitert",
         "archived": "Archiviert",
+        "asc": "Aufsteigend",
         "asset_id": "Asset-ID",
-        "associated_with_multiple": "Diese Asset-ID ist mit mehreren Artikeln verknüpft",
+        "associated_with_multiple": "Diese Asset-Id ist mit mehreren Artikeln verknüpft",
         "attachment": "Anhang",
         "attachments": "Anhänge",
         "changes_persisted_immediately": "Änderungen an Anhängen werden sofort gespeichert",
         "created_at": "Erstellt um",
         "custom_fields": "Benutzerdefinierte Felder",
+        "decrease_quantity": "Menge verringern",
         "delete_attachment_confirm": "Sind Sie sicher, dass Sie diesen Anhang löschen möchten?",
         "delete_item_confirm": "Sind Sie sicher, dass Sie diesen Artikel löschen möchten?",
+        "desc": "Absteigend",
         "description": "Beschreibung",
         "details": "Details",
         "drag_and_drop": "Ziehen Sie Dateien hierher und legen Sie sie dort ab oder klicken Sie, um Dateien auszuwählen",
+        "drag_and_drop_or_paste": "Dateien hierher ziehen, klicken um Dateien auszuwählen, oder Bild einfügen",
         "duplicate": {
             "copy_attachments": "Anhänge kopieren",
             "copy_custom_fields": "Benutzerdefinierte Felder kopieren",
@@ -585,6 +871,7 @@
                 "select_type": "Wählen Sie einen Typ aus",
                 "title": "Anhang bearbeiten"
             },
+            "open_link": "Link in neuem Fenster öffnen",
             "view_image": "Bild anzeigen"
         },
         "edit_details": "Details bearbeiten",
@@ -593,6 +880,7 @@
         "field_value": "Feldwert",
         "first": "Erste",
         "include_archive": "Archivierte Artikel einschließen",
+        "increase_quantity": "Menge erhöhen",
         "insured": "Versichert",
         "invalid_asset_id": "Ungültige Asset-ID",
         "last": "Letzte",
@@ -601,17 +889,21 @@
         "manual": "Bedienungsanleitung",
         "manuals": "Bedienungsanleitungen",
         "manufacturer": "Hersteller",
+        "match_all_tags": "Alle ausgewählten Tags erforderlich",
         "model_number": "Modellnummer",
         "name": "Name",
         "negate_tags": "Tag-Auswahl umkehren",
         "next_page": "Nächste Seite",
         "no_attachments": "Kein Anhang gefunden",
         "no_results": "Keine Artikel gefunden",
+        "no_saved_searches": "Keine gespeicherten Suchen",
         "notes": "Anmerkungen",
+        "notify_warranty_expiration": "30 Tage vor Ablauf benachrichtigen",
         "only_with_photo": "Nur Artikel mit Foto",
         "only_without_photo": "Nur Artikel ohne Foto",
         "options": "Optionen",
         "order_by": "Sortieren nach",
+        "order_direction": "Sortierrichtung",
         "pages": "Seite { page } von { totalPages }",
         "parent_item": "Übergeordneter Artikel",
         "photo": "Foto",
@@ -622,11 +914,14 @@
         "purchase_price": "Kaufpreis",
         "purchased_from": "Gekauft bei",
         "quantity": "Menge",
-        "query_id": "Abfrage der Asset-ID-Nummer: { id }",
+        "query_id": "Abfrage der Asset-ID: { id }",
         "receipt": "Rechnung",
         "receipts": "Rechnungen",
+        "remove_field_filter": "Filter {name} entfernen",
         "reset_search": "Suche zurücksetzen",
         "results": "{ total } Ergebnisse",
+        "saved_search_name": "Suche speichern als...",
+        "saved_searches": "Gespeicherte Suchen",
         "select_field": "Ein Feld auswählen",
         "select_value": "Wähle einen Wert",
         "serial_number": "Seriennummer",
@@ -640,6 +935,7 @@
         "tip_1": "Lagerort- und Tag-Filter verwenden die 'ODER'-Operation. Wenn mehrere ausgewählt sind, wird\n nur eines für Übereinstimmungen benötigt.",
         "tip_2": "Suchen, die mit '#' beginnen, fragen nach einer Asset-ID (Beispiel '#000-001')",
         "tip_3": "Feldfilter verwenden die 'ODER'-Operation. Wenn mehr als eines ausgewählt ist, wird nur eines\n für eine Übereinstimmung benötigt.",
+        "tip_4": "Die Suche durchsucht Namen, Beschreibungen, Serien- und Modellnummern, Hersteller, Notizen, Bezugsquellen, Tag-Namen und Werte benutzerdefinierter Felder. Jedes Wort muss irgendwo vorkommen; setzen Sie Wörter in doppelte Anführungszeichen, um nach einer exakten Wortfolge zu suchen.",
         "tips": "Tipps",
         "tips_sub": "Suchtipps",
         "toast": {
@@ -651,6 +947,7 @@
             "child_items_location_no_longer_synced": "Die Lagerorte von untergeordneten Artikeln werden nicht mehr mit diesem Artikel synchronisiert.",
             "child_items_location_synced": "Die Lagerorte von untergeordneten Artikeln wurden mit diesem Artikel synchronisiert",
             "child_location_desync": "Übergeordnetes Element entfernt — das Element befindet sich jetzt direkt am ausgewählten Ort",
+            "clipboard_read_failed": "Die Zwischenablage konnte nicht ausgelesen werden — Bitte die Browsereinstellung für Zwischenablagenzugriff prüfen.",
             "error_loading_parent_data": "Beim Versuch, übergeordnete Daten zu laden, ist etwas schief gelaufen",
             "failed_adjust_quantity": "Anpassen der Menge ist fehlgeschlagen",
             "failed_delete_attachment": "Löschen des Anhangs ist fehlgeschlagen",
@@ -662,11 +959,16 @@
             "failed_save": "Speichern des Artikels ist fehlgeschlagen",
             "failed_save_no_location": "Speichern des Artikels ist fehlgeschlagen: Es wurde kein Lagerort ausgewählt",
             "failed_search_items": "Das Suchen der Artikel ist fehlgeschlagen",
+            "failed_to_load_asset": "Asset konnte nicht geladen werden",
             "failed_update_attachment": "Aktualisieren des Anhangs ist fehlgeschlagen",
             "failed_upload_attachment": "Hochladen des Anhangs ist fehlgeschlagen",
             "item_deleted": "Artikel gelöscht",
             "item_saved": "Artikel gespeichert",
+            "no_image_in_clipboard": "Kein bild in der Zwischenablage gefunden",
             "quantity_cannot_negative": "Die Anzahl darf nicht negativ sein",
+            "saved_search_deleted": "Gespeicherte Suche gelöscht",
+            "saved_search_name_required": "Name der gespeicherten Suche ist erforderlich",
+            "saved_search_saved": "Suche gespeichert",
             "sync_child_location": "Das ausgewählte übergeordnete Element synchronisiert die Lagerorte seiner untergeordneten Elemente mit seinen eigenen. Der Lagerort wurde aktualisiert."
         },
         "updated_at": "Aktualisiert am",
@@ -708,6 +1010,7 @@
         "zh-MO": "Chinesisch (Macau)",
         "zh-TW": "Chinesisch (traditionell)"
     },
+    "languages.bg": "Bulgarisch",
     "languages.da-DK": "Dänisch",
     "languages.el-GR": "Griechisch",
     "languages.en@pirate": "Englisch (Pirate)",
@@ -741,7 +1044,7 @@
         "list": {
             "complete": "Vollständig",
             "create_first": "Erstellen Sie Ihren ersten Eintrag",
-            "delete": "Löschen",
+            "delete": "Entfernen",
             "duplicate": "Duplizieren",
             "edit": "Bearbeiten",
             "new": "Neu"
@@ -769,6 +1072,7 @@
     },
     "menu": {
         "collection": "Sammlung",
+        "collection_options": "Sammlungsoptionen",
         "create_item": "Artikel / Asset",
         "create_location": "Lagerort",
         "create_tag": "Tag",
@@ -781,6 +1085,21 @@
         "templates": "Vorlagen"
     },
     "pages": {
+        "label_templates": {
+            "batch": {
+                "action_download_png": "PNG herunterladen",
+                "clear_selection": "Auswahl löschen",
+                "deselect_all": "Alles abwählen",
+                "download_pdf": "PDF herunterladen",
+                "download_png": "PNG herunterladen",
+                "item_count": "{count}Artikel",
+                "move_down": "Nach unten verschieben",
+                "move_up": "Nach oben verschieben",
+                "nothing_selected": "Nichts ausgewählt.",
+                "output_format": "Ausgabeformat",
+                "page_size": "Seitengröße"
+            }
+        },
         "templates": {
             "no_templates": "Noch keine Vorlagen.",
             "title": "Vorlagen"
@@ -792,6 +1111,7 @@
         "api_key_copy": "Kopieren",
         "api_key_create": "API-Key erstellen",
         "api_key_created": "Erstellt",
+        "api_key_default_expiration": "Schlüssel laufen nach 30 Tagen ab, sofern Sie kein Datum festlegen.",
         "api_key_delete_confirm": "Sind Sie sicher, dass Sie diesen API-Key widerrufen möchten? Alle Clients, die ihn verwenden, verlieren sofort den Zugriff.",
         "api_key_expires_at": "Verfällt",
         "api_key_last_used": "Zuletzt verwendet",
@@ -799,7 +1119,7 @@
         "api_key_name_placeholder": "z.B. Home Assistant",
         "api_key_never_used": "Niemals",
         "api_key_no_expiration": "Unbegrenzt",
-        "api_key_set_expiration": "Setze ein Ablaufdatum",
+        "api_key_set_expiration": "Benutzerdefiniertes Ablaufdatum festlegen",
         "api_key_token_label": "Ihr neuer API-Key",
         "api_key_token_warning": "Kopieren Sie diesen Token jetzt. Er wird aus Sicherheitsgründen nicht erneut angezeigt.",
         "api_keys": "API-Keys",
@@ -835,6 +1155,8 @@
         "notifiers": "Benachrichtigungen",
         "notifiers_sub": "Erhalte Benachrichtigungen über bevorstehende Wartungserinnerungen",
         "override_locale": "Datum und Währungssprache überschreiben",
+        "sso": "Single sign-onSingle sign-on",
+        "sso_confirm_description": "Aktuelles Passwort eingeben um fortzusetzen.",
         "test": "Test",
         "theme_settings": "Themes",
         "theme_settings_sub": "Theme-Einstellungen werden im lokalen Speicher deines Browsers gespeichert. Du kannst das Theme jederzeit ändern.\nWenn du Probleme hast, dein Theme einzustellen, versuche, die Seite neu zu laden.",
@@ -868,40 +1190,13 @@
         "label_generator": {
             "asset_end": "Ende des Assets",
             "asset_start": "Beginn des Assets",
-            "base_url": "Basis URL",
-            "bordered_labels": "Etiketten mit Rand",
-            "generate_page": "Seite erstellen",
-            "input_placeholder": "Hier tippen",
-            "instruction_1": "Der Homebox-Etikettengenerator ist ein Tool, mit dem Sie Etiketten für Ihr Homebox-Inventar drucken können. Er dient dazu,\nEtiketten im Voraus zu drucken, sodass Sie viele Etiketten drucken und zum Anbringen bereithalten können",
-            "instruction_2": "Diese Etiketten funktionieren, indem Sie einen URL-QR-Code und Asset-ID-Informationen auf ein Etikett drucken. Falls Sie Asset-IDs\nin Ihren HomeBox-Einstellungen deaktiviert haben, können Sie dieses Tool weiterhin verwenden, aber die Asset-IDs verweisen nicht auf Artikel",
-            "instruction_3": "Diese Funktion ist in einer frühen Entwicklungsphase und kann sich in zukünftigen Versionen ändern. Wenn Sie Feedback geben möchten, können Sie das hier tun:\n '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub Discussion'</a>'",
-            "label_height": "Etikettenhöhe",
-            "label_width": "Etikettenbreite",
-            "measure_type": "Maßeinheit",
-            "page_bottom_padding": "Abstand am Seitenende",
-            "page_height": "Seitenhöhe",
-            "page_left_padding": "Seitenabstand links",
-            "page_right_padding": "Seitenabstand rechts",
-            "page_top_padding": "Abstand am Seitenanfang",
-            "page_width": "Seitenbreite",
-            "print_location_row": "Druckort Zeile",
-            "qr_code_example": "QR-Code Beispiel",
-            "replace_homebox_behavior": "Textverhalten „HomeBox“ ersetzen",
-            "replace_homebox_behavior_always_replace": "\"HomeBox\" immer ersetzen",
-            "replace_homebox_behavior_item_no_location": "\"HomeBox\" ersetzen, wenn der Artikel keinen Standort hat",
-            "replace_homebox_behavior_item_no_name": "\"HomeBox\" ersetzen, wenn der Artikel keinen Namen hat",
-            "replace_homebox_behavior_item_no_name_no_location": "Ersetzen Sie \"HomeBox\", wenn das Element keinen Namen und keinen Standort hat",
-            "replace_homebox_behavior_show_homebox": "\"HomeBox\" anzeigen",
-            "replace_homebox_text": "Ersatztext",
+            "download_pdf": "PDF herunterladen",
+            "errors": {
+                "too_many": "Es können maximal {max} Etiketten auf einmal generiert werden"
+            },
+            "print_pdf": "Drucken",
             "skip_first_labels": "Erste Labels überspringen",
-            "tip_1": "Die Standardeinstellungen hier sind für die\n'<a href=\"https://www.avery.com/templates/5260\">'Avery 5260 Etikettenbögen'</a>'. Wenn Sie einen anderen Bogen verwenden,\nmüssen Sie die Einstellungen an Ihr Blatt anpassen.",
-            "tip_2": "Wenn Sie Ihr Blatt anpassen, werden die Abmessungen in Zoll angegeben. Beim Erstellen des 5260-Blattes habe ich festgestellt, dass die\nin deren Vorlage verwendeten Abmessungen nicht mit den für den Druck in den Feldern erforderlichen Abmessungen übereinstimmen.\n'<b>'Seien Sie auf einige Versuche und Irrtümer gefasst.'</b>'",
-            "tip_3": "Achten Sie beim Drucken auf Folgendes:\n'<ol><li>'Setzen Sie die Ränder auf 0 oder Keine'</li><li>'Setzen Sie die Skalierung auf 100 %'</li><li>'Deaktivieren Sie den beidseitigen Druck'</li><li>'Drucken Sie eine Testseite, bevor Sie mehrere Seiten drucken'</li></ol>'",
-            "tips": "Tipps",
-            "title": "Etikettengenerator",
-            "toast": {
-                "page_too_small_card": "Die Seitengröße ist zu klein für die Kartengröße"
-            }
+            "title": "Etikettengenerator"
         }
     },
     "scanner": {
@@ -918,6 +1213,10 @@
     "scanner_ar": {
         "ar_mode": "AR Modus",
         "back": "Zurück",
+        "child_items": "{count, plural, one {Unterartikel} other {Unterartikel}}",
+        "children": "{count, plural, one {Unterlagerort} other {Unterlagerorte}}",
+        "items": "{count, plural, one {Artikel} other {Artikel}}",
+        "items_in_location": "{count, plural, one {Artikel} other {Artikel}}",
         "more": "mehr",
         "not_found": "Gegenstand nicht gefunden",
         "qty": "Menge",
@@ -1005,6 +1304,10 @@
             "import_sub": "Importiert das Standard-CSV-Format für Homebox. Ohne eine '<code>'HB.import_ref'</code>' Spalte werden vorhandenen Artikel in Ihrem Bestand '<b>'nicht'</b>' überschrieben, sondern nur neue Artikel hinzugefügt. Zeilen mit einer '<code>'HB.import_ref'</code>' Spalte werden mit vorhandenen Artikeln mit der gleichen import_ref zusammengeführt, sofern vorhanden."
         },
         "import_export_sub": "Importieren und exportieren Sie Ihren Lagerbestand in und aus einer CSV-Datei. Dies ist nützlich zum migrieren ihres Inventars zu einer neuen Instanz von Homebox.",
+        "labels_set": {
+            "batch_button": "Stapeldruck",
+            "batch_sub": "Wählen Sie mehrere Elemente oder Lagerorte aus, wähle eine Vorlage und drucke auf ein Etikett, ein PDF oder auf einem Blatt Papier aus."
+        },
         "reports": "Berichte",
         "reports_set": {
             "asset_labels": "Asset-ID-Etiketten",

@@ -155,19 +155,6 @@
                 "years": "sal",
                 "yesterday": "duh"
             },
-            "label_maker": {
-                "browser_print": "Ji gerokê çap bike",
-                "confirm_description": "Tu piştrastî dixwazî vê etîketê çap bikî?",
-                "download": "Etîketê daxîne",
-                "print": "Etîketê çap bike",
-                "server_print": "Li ser serverê çap bike",
-                "titles": "Etîket",
-                "toast": {
-                    "load_status_failed": "Barkirina rewşê bi ser neket",
-                    "print_failed": "Çapkirina etîketê bi ser neket",
-                    "print_success": "Etîket hate çapkirin"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL-a rûpelê",
                 "qr_tooltip": "Koda QR nîşan bide"
@@ -774,40 +761,8 @@
         "label_generator": {
             "asset_end": "Dawiya sermayeyê",
             "asset_start": "Destpêka sermayeyê",
-            "base_url": "URL-a bingehîn",
-            "bordered_labels": "Etîketên bi sînor",
-            "generate_page": "Rûpelê biafirîne",
-            "input_placeholder": "Li vir binivîse",
-            "instruction_1": "Çêkerê etîketên HomeBox amûrek e ku alîkariya te dike etîketên envantera HomeBox çap bikî. Ev ji bo etîketên pêşçapkirî ne, da ku tu gelek etîketan çap bikî û amade bikî ku li envantera xwe bisepînî",
-            "instruction_2": "Ji ber vê yekê, ev etîket bi çapkirina Koda QR ya URL û agahiyên AssetID li ser etîketê dixebitin. Heke te AssetID di mîhengên HomeBox de neçalak kiribe, tu hîn jî dikarî vê amûrê bikar bînî, lê AssetID dê tu tiştê nîşan nedin",
-            "instruction_3": "Ev taybetmendî hîn di qonaxên destpêkê yên pêşdebirinê de ye û dibe ku di weşanên bê de biguhere. Heke te bersiv/feedback hebe, ji kerema xwe wê di '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'Gotûbêja GitHub'</a>' de parve bike",
-            "label_height": "Bilindiya etîketê",
-            "label_width": "Firehiya etîketê",
-            "measure_type": "Cureya pîvanê",
-            "page_bottom_padding": "Navberiya binê rûpelê",
-            "page_height": "Bilindiya rûpelê",
-            "page_left_padding": "Navberiya çepê ya rûpelê",
-            "page_right_padding": "Navberiya rastê ya rûpelê",
-            "page_top_padding": "Navberiya jorê ya rûpelê",
-            "page_width": "Firehiya rûpelê",
-            "print_location_row": "Rêza cihê çap bike",
-            "qr_code_example": "Mînaka Koda QR",
-            "replace_homebox_behavior": "Tevgera guhertina nivîsa \"HomeBox\"",
-            "replace_homebox_behavior_always_replace": "Her dem \"HomeBox\" biguherîne",
-            "replace_homebox_behavior_item_no_location": "Dema tişt cih tune be \"HomeBox\" biguherîne",
-            "replace_homebox_behavior_item_no_name": "Dema tişt nav tune be \"HomeBox\" biguherîne",
-            "replace_homebox_behavior_item_no_name_no_location": "Dema tişt ne nav û ne cih hebe \"HomeBox\" biguherîne",
-            "replace_homebox_behavior_show_homebox": "\"HomeBox\" nîşan bide",
-            "replace_homebox_text": "Nivîsa cîgir",
             "skip_first_labels": "Etîketên destpêkê derbas bike",
-            "tip_1": "Nirxên pêşdanasînî yên vir ji bo '<a href=\"https://www.avery.com/templates/5260\">'pelên etîketên Avery 5260'</a>' hatine saz kirin. Heke tu pelekî cuda bikar tînî, pêwîst e mîhengan li gorî pelê xwe biguncînî.",
-            "tip_2": "Heke tu pela xwe taybet dikî, pîvan bi înç in. Dema pelê 5260 ava dikir, min dît ku pîvanên di şablona wan de bi ya pêwîst ji bo çapkirina di nav qutiyan de lihev nakirin. '<b>'Ji bo ceribandin û çewtiyan amade be.'</b>'",
-            "tip_3": "Dema çap dikî piştrast be ku:\n '<ol><li>'Kenarî li 0 an None saz bike'</li><li>'Pîvandinê li 100% saz bike'</li><li>'Çapkirina du-alî neçalak bike'</li><li>'Berî çapkirina çend rûpelan rûpelek ceribandinê çap bike'</li></ol>'",
-            "tips": "Şîret",
-            "title": "Çêkerê etîketan",
-            "toast": {
-                "page_too_small_card": "Mezinahiya rûpelê ji bo mezinahiya kartê pir biçûk e"
-            }
+            "title": "Çêkerê etîketan"
         }
     },
     "scanner": {

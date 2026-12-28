@@ -155,19 +155,6 @@
                 "years": "سنوات",
                 "yesterday": "أمس"
             },
-            "label_maker": {
-                "browser_print": "الطباعة من المتصفح",
-                "confirm_description": "هل أنت متأكد من رغبتك في طباعة هذه التسمية؟",
-                "download": "تنزيل التسمية",
-                "print": "طباعة التسمية",
-                "server_print": "الطباعة على الخادم",
-                "titles": "التسميات",
-                "toast": {
-                    "load_status_failed": "فشل تحميل الحالة",
-                    "print_failed": "فشلت طباعة التسمية",
-                    "print_success": "تمت طباعة التسمية"
-                }
-            },
             "page_qr_code": {
                 "page_url": "رابط الصفحة",
                 "qr_tooltip": "عرض رمز QR"
@@ -774,40 +761,8 @@
         "label_generator": {
             "asset_end": "نهاية الأصل",
             "asset_start": "بداية الأصل",
-            "base_url": "الرابط الأساسي",
-            "bordered_labels": "تسميات بحدود",
-            "generate_page": "إنشاء صفحة",
-            "input_placeholder": "اكتب هنا",
-            "instruction_1": "مولّد تسميات HomeBox هو أداة تساعدك على طباعة تسميات لمخزون HomeBox. هذه التسميات مخصصة للطباعة المسبقة، بحيث يمكنك طباعة العديد منها وتجهيزها للاستخدام.",
-            "instruction_2": "لذلك تعمل هذه التسميات عبر طباعة رمز QR للرابط ومعلومات معرف الأصل على التسمية. إذا عطّلت معرفات الأصول في إعدادات HomeBox، فلا يزال بإمكانك استخدام هذه الأداة، لكن معرفات الأصول لن تشير إلى أي عنصر.",
-            "instruction_3": "هذه الميزة في مراحل التطوير المبكرة وقد تتغير في الإصدارات المستقبلية. إذا كانت لديك ملاحظات، يُرجى تقديمها في '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'نقاش GitHub'</a>'",
-            "label_height": "ارتفاع التسمية",
-            "label_width": "عرض التسمية",
-            "measure_type": "نوع القياس",
-            "page_bottom_padding": "حشوة أسفل الصفحة",
-            "page_height": "ارتفاع الصفحة",
-            "page_left_padding": "حشوة يسار الصفحة",
-            "page_right_padding": "حشوة يمين الصفحة",
-            "page_top_padding": "حشوة أعلى الصفحة",
-            "page_width": "عرض الصفحة",
-            "print_location_row": "طباعة صف الموقع",
-            "qr_code_example": "مثال رمز QR",
-            "replace_homebox_behavior": "سلوك استبدال نص \"HomeBox\"",
-            "replace_homebox_behavior_always_replace": "استبدال \"HomeBox\" دائمًا",
-            "replace_homebox_behavior_item_no_location": "استبدال \"HomeBox\" عندما لا يكون للعنصر موقع",
-            "replace_homebox_behavior_item_no_name": "استبدال \"HomeBox\" عندما لا يكون للعنصر اسم",
-            "replace_homebox_behavior_item_no_name_no_location": "استبدال \"HomeBox\" عندما لا يكون للعنصر اسم ولا موقع",
-            "replace_homebox_behavior_show_homebox": "إظهار \"HomeBox\"",
-            "replace_homebox_text": "النص البديل",
             "skip_first_labels": "تخطي التسميات الأولى",
-            "tip_1": "تم إعداد القيم الافتراضية هنا لأوراق التسميات '<a href=\"https://www.avery.com/templates/5260\">'Avery 5260'</a>'. إذا كنت تستخدم ورقة مختلفة، فستحتاج إلى تعديل الإعدادات لتطابق ورقتك.",
-            "tip_2": "إذا كنت تخصّص ورقتك، فالأبعاد بالبوصة. عند إعداد ورقة 5260، وجدت أن الأبعاد المستخدمة في قالبهم لا تطابق ما يلزم للطباعة داخل المربعات. '<b>'استعد لبعض التجربة والخطأ.'</b>'",
-            "tip_3": "عند الطباعة تأكد من: '<ol><li>'ضبط الهوامش على 0 أو بلا'</li><li>'ضبط التحجيم على 100%'</li><li>'تعطيل الطباعة على الوجهين'</li><li>'طباعة صفحة اختبار قبل طباعة عدة صفحات'</li></ol>'",
-            "tips": "نصائح",
-            "title": "مولّد التسميات",
-            "toast": {
-                "page_too_small_card": "حجم الصفحة أصغر من حجم البطاقة"
-            }
+            "title": "مولّد التسميات"
         }
     },
     "scanner": {

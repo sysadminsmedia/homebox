@@ -67,19 +67,6 @@
                 "years": "ปี",
                 "yesterday": "เมื่อวาน"
             },
-            "label_maker": {
-                "browser_print": "พิมพ์จากเบราว์เซอร์",
-                "confirm_description": "คุณแน่ใจหรือไม่ว่าต้องการพิมพ์ป้ายกำกับนี้?",
-                "download": "ดาวน์โหลดฉลาก",
-                "print": "พิมพ์ฉลาก",
-                "server_print": "พิมพ์บนเซิร์ฟเวอร์",
-                "titles": "ฉลาก",
-                "toast": {
-                    "load_status_failed": "โหลดสถานะไม่สำเร็จ",
-                    "print_failed": "พิมพ์ฉลากไม่สำเร็จ",
-                    "print_success": "พิมพ์ฉลากแล้ว"
-                }
-            },
             "page_qr_code": {
                 "page_url": "ลิงก์ของหน้า",
                 "qr_tooltip": "แสดงคิวอาร์โค้ด"

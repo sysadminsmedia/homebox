@@ -171,18 +171,6 @@
                 "years": "ani",
                 "yesterday": "ieri"
             },
-            "label_maker": {
-                "browser_print": "Imprimare din browser",
-                "confirm_description": "Sigur doriți să imprimați această etichetă?",
-                "download": "Descărcare etichetă",
-                "print": "Imprimare etichetă",
-                "server_print": "Imprimare pe server",
-                "titles": "Etichete",
-                "toast": {
-                    "print_failed": "Imprimarea etichetei a eșuat",
-                    "print_success": "Etichetă imprimată"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL Pagină",
                 "qr_tooltip": "Afișați codul QR"

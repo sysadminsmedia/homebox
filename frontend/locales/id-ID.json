@@ -3,12 +3,20 @@
         "copy_invite": "Salin tautan undangan",
         "create_invite": "Buat undangan",
         "delete_collection": "Hapus Koleksi",
+        "delete_confirm": "Apakah anda yakin ingin menghapus koleksi ini? Aksi ini tidak dapat dibatalkan.",
         "deleted_collection": "Koleksi telah dihapus.",
         "expires_at": "Kedaluwarsa",
         "invite_token": "Token",
+        "invite_token_hidden": "Tidak lagi tampak",
+        "invite_token_warning": "Token undangan hanya ditampilkan sekali. Salin tautannya sekarang; anda tidak dapat melihat kembali token ini setelah meninggalkan atau memuat ulang halaman ini.",
+        "invites": "Undangan",
         "invites_delete_confirm": "Anda yakin ingin menghapus undangan ini?",
+        "leave_collection": "Tinggalkan Koleksi",
+        "leave_confirm": "Apakah anda yakin ingin meninggalkan koleksi ini?",
+        "left_collection": "Anda telah meninggalkan koleksi ini.",
         "manage_collection": "Kelola Koleksi",
         "members": {
+            "cannot_remove_last": "Anda tidak dapat menghapus anggota terakhir.",
             "email": "Surel",
             "empty": "Koleksi ini belum memiliki anggota.",
             "member": "Anggota",
@@ -19,12 +27,21 @@
             "role": "Peran"
         },
         "no_collections": {
-            "create": "Buat sebuah koleksi baru"
+            "create": "Buat sebuah koleksi baru",
+            "join": "Bergabung ke koleksi yang telah ada",
+            "message": "Tampaknya anda bukan bagian dari koleksi manapun. Buat koleksi baru untuk barangmu, atau bergabung ke koleksi yang telah mengundang anda.",
+            "title": "Tidak ada koleksi ditemukan"
         },
+        "no_invites": "Tidak ada undangan",
+        "remaining_uses": "Penggunaan tersisa",
         "tabs": {
+            "entity_types": "Tipe entitas",
+            "invites": "Undangan",
+            "members": "Anggota",
             "settings": "Pengaturan",
             "tools": "Perkakas"
-        }
+        },
+        "uses": "Penggunaan"
     },
     "components": {
         "app": {
@@ -49,6 +66,45 @@
                 "latest_version": "Versi Terbaru",
                 "new_version_available": "Tersedia versi terbaru",
                 "new_version_available_link": "Klik di sini untuk melihat informasi rilis"
+            }
+        },
+        "collection": {
+            "create_modal": {
+                "name_label": "Nama Koleksi",
+                "title": "Buat Koleksi",
+                "toast": {
+                    "create_failed": "Gagal membuat koleksi",
+                    "create_success": "Koleksi dibuat",
+                    "please_enter_name": "Mohon masukkan nama koleksi"
+                }
+            },
+            "invite_create_modal": {
+                "toast": {
+                    "invalid_expiry_missing": "Mohon pilih tanggal dan waktu kadaluwarsa.",
+                    "invalid_expiry_past": "Tanggal kadaluwarsa harus di masa depan.",
+                    "invalid_uses": "Penggunaan harus berupa angka antara 1 dan 100."
+                }
+            },
+            "join_modal": {
+                "invite_code_label": "Kode Undangan Koleksi",
+                "invites_should_look_like": "Undangan harus terlihat seperti:",
+                "join": "Bergabung Koleksi",
+                "no_invite_code_create_one": "Tidak punya kode undangan? Buat koleksi baru",
+                "title": "Bergabung Koleksi",
+                "toast": {
+                    "already_joining": "Sudah mengikuti sebuah koleksi",
+                    "join_failed": "Gagal bergabung ke koleksi",
+                    "join_success": "Berhasil bergabung koleksi",
+                    "please_enter_valid_join_code": "Mohon masukkan kode undangan koleksi yang valid"
+                }
+            },
+            "selector": {
+                "collection_options": "Opsi Koleksi",
+                "create_collection": "Buat Koleksi Baru",
+                "join_collection": "Bergabung Koleksi Tersedia",
+                "no_collection_found": "Tidak menemukan koleksinya",
+                "search_collections": "Cari Koleksi…",
+                "select_collection": "Hapus Koleksi"
             }
         },
         "color_selector": {
@@ -93,19 +149,6 @@
                 "weeks": "pekan",
                 "years": "tahun",
                 "yesterday": "kemaren"
-            },
-            "label_maker": {
-                "browser_print": "Cetak dari Browser",
-                "confirm_description": "Anda yakin ingin mencetak label ini?",
-                "download": "Unduh Label",
-                "print": "Cetak Label",
-                "server_print": "Cetak di Server",
-                "titles": "Label",
-                "toast": {
-                    "load_status_failed": "Gagal memuat status",
-                    "print_failed": "Gagal mencetak label",
-                    "print_success": "Label telah  dicetak"
-                }
             },
             "page_qr_code": {
                 "page_url": "Halaman URL",

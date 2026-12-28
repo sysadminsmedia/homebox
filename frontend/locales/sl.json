@@ -67,19 +67,6 @@
                 "years": "leta",
                 "yesterday": "včeraj"
             },
-            "label_maker": {
-                "browser_print": "Tiskanje iz brskalnika",
-                "confirm_description": "Ali ste prepričani, da želite natisniti to etiketo?",
-                "download": "Prenesi nalepko",
-                "print": "Natisni nalepko",
-                "server_print": "Natisni na strežniku",
-                "titles": "Nalepke",
-                "toast": {
-                    "load_status_failed": "Stanja ni bilo mogoče naložiti",
-                    "print_failed": "Nalepke ni bilo mogoče natisniti",
-                    "print_success": "Nalepka natisnjena"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL strani",
                 "qr_tooltip": "Prikaži kodo QR"
@@ -458,31 +445,7 @@
         "label_generator": {
             "asset_end": "Končno sredstvo",
             "asset_start": "Začetno sredstvo",
-            "base_url": "Osnovni URL",
-            "bordered_labels": "Nalepke z obrobo",
-            "generate_page": "Generiraj stran",
-            "input_placeholder": "Vnesite tukaj",
-            "instruction_1": "Homebox Generator Nalepk je orodje za pomoč pri tiskanju nalepk za vaš Homebox inventar. Te so namenjene za\n tisk vnaprej, da imate več nalepk pripravljenih za uporabo",
-            "instruction_2": "Te nalepke delujejo z uporabo URL naslovne QR kode in ID sredstva na nalepki. Če ste onemogočili\nIDje sredstev v vaših Homebox nastavitvah lahko to orodje še vedno uporabljate, vendar se IDji sredstev ne bodo nanašali na noben predmet",
-            "instruction_3": "Ta funkcija je v zgodnjih stopnjah razvoja in se lahko spremeni v prihodnjih verzijah. Če želite podati mnenje \nga prosimo podajte v '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub razpravah'</a>'",
-            "label_height": "Višina nalepke",
-            "label_width": "Širina nalepke",
-            "measure_type": "Merska enota",
-            "page_bottom_padding": "Spodnja obroba strani",
-            "page_height": "Višina strani",
-            "page_left_padding": "Leva obroba strani",
-            "page_right_padding": "Desna obroba strani",
-            "page_top_padding": "Zgornja obroba strani",
-            "page_width": "Širina strani",
-            "qr_code_example": "Primer QR kode",
-            "tip_1": "Standardni vnosi so za \n '<a href=\"https://www.avery.com/templates/5260\">'Avery 5260 nalepke'</a>'. Če uporabljate drug papir,\nboste morali prilagoditi nastavitve.",
-            "tip_2": "Privzete dimenzije so v palcih (in). Podane dimenzije za standardne 5260 nalepke se\nne ujemajo točno z morebitnimi nastavitvami za vaš tiskalnik.\n '<b>'Pripravljeni bodite na nekaj eksperimentiranja.'</b>'",
-            "tip_3": "Pri tisku preverite da:\n '<ol><li>'Obrobe so nastavljene na 0 ali Brez'</li><li>'Velikost strani je nastavljena na 100%'</li><li>'Onemogočen je duplex/dvostranski tisk'</li><li>'Natisnite testno stran pred tiskom več strani'</li></ol>",
-            "tips": "Nasveti",
-            "title": "Generator Nalepk",
-            "toast": {
-                "page_too_small_card": "Stran je premajhna za velikost nalepke"
-            }
+            "title": "Generator Nalepk"
         }
     },
     "scanner": {

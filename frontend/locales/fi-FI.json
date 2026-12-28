@@ -160,19 +160,6 @@
                 "years": "vuotta",
                 "yesterday": "eilen"
             },
-            "label_maker": {
-                "browser_print": "Tulosta selaimesta",
-                "confirm_description": "Haluatko varmasti tulostaa tämän tarran?",
-                "download": "Lataa tarra",
-                "print": "Tulosta tarra",
-                "server_print": "Tulosta palvelimella",
-                "titles": "Tarrat",
-                "toast": {
-                    "load_status_failed": "Tilan lataus epäonnistui",
-                    "print_failed": "Tarran tulostaminen epäonnistui",
-                    "print_success": "Tarra tulostettu"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Sivun URL",
                 "qr_tooltip": "Näytä QR-koodi"
@@ -737,40 +724,8 @@
         "label_generator": {
             "asset_end": "Viimeinen resurssi",
             "asset_start": "Ensimmäinen resurssi",
-            "base_url": "URL",
-            "bordered_labels": "Kehystä tarrat",
-            "generate_page": "Luo sivu",
-            "input_placeholder": "Kirjoita tähän",
-            "instruction_1": "HomeBox Label Generator on työkalu, joka auttaa tulostamaan tarroja HomeBox-varastollesi.\n Tarrat on tarkoitettu etukäteen tulostettaviksi, jotta voit tulostaa monta tarraa ja pitää ne valmiina liitettäväksi kohteisiin",
-            "instruction_2": "Näin ollen nämä tarrat toimivat siten, että niihin tulostetaan URL-osoitteen QR-koodi ja resurssitunnus-tiedot.\nJos olet poistanut resurssitunnukset käytöstä HomeBox-asetuksissasi, voit silti käyttää tätä työkalua, mutta resurssitunnukset eivät viittaa mihinkään kohteeseen.",
-            "instruction_3": "Tämä ominaisuus on kehityksen alkuvaiheessa, ja se saattaa muuttua tulevissa julkaisuissa. Jos sinulla on palautetta,\nlähetä se '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">GitHub Discussion</a>' -keskusteluun",
-            "label_height": "Tarran korkeus",
-            "label_width": "Tarran leveys",
-            "measure_type": "Mittayksikkö",
-            "page_bottom_padding": "Alamarginaali",
-            "page_height": "Sivun korkeus",
-            "page_left_padding": "Sivun vasen marginaali",
-            "page_right_padding": "Sivun oikea marginaali",
-            "page_top_padding": "Sivun ylämarginaali",
-            "page_width": "Sivun leveys",
-            "print_location_row": "Tulosta sijaintirivi",
-            "qr_code_example": "QR-koodi esimerkki",
-            "replace_homebox_behavior": "Korvaa \"HomeBox\" tekstin toiminta",
-            "replace_homebox_behavior_always_replace": "Korvaa \"HomeBox\" aina",
-            "replace_homebox_behavior_item_no_location": "Korvaa \"HomeBox\" kun esineellä ei ole sijaintia",
-            "replace_homebox_behavior_item_no_name": "Korvaa \"HomeBox\" kun esineellä ei ole nimeä",
-            "replace_homebox_behavior_item_no_name_no_location": "Korvaa \"HomeBox\" kun esineellä ei ole nimeä eikä sijaintia",
-            "replace_homebox_behavior_show_homebox": "Näytä \"HomeBox\"",
-            "replace_homebox_text": "Korvaava teksti",
             "skip_first_labels": "Ohita ensimmäiset tarrat",
-            "tip_1": "Oletusasetukset on määritetty käytettäväksi <a href=\"https://www.avery.com/templates/5260\">Avery 5260 -tarra-arkkien</a> kanssa. Jos käytät eri arkkia, sinun täytyy säätää asetukset vastaamaan sitä.",
-            "tip_2": "Jos mukautat omaa arkkiasi, mitat ovat tuumina. Rakentaessani 5260-arkkia huomasin, että heidän mallinsa mitat eivät vastanneet sitä, mitä tarvittiin tulostamiseen laatikoiden sisään.\n<b>Valmistaudu kokeiluun ja virheisiin.</b>",
-            "tip_3": "Tulostettaessa varmista, että:\n<ol> <li>Asetat marginaalit arvoon 0 tai None</li> <li>Asetat skaalausprosentiksi 100%</li> <li>Poistat kaksipuolisen tulostuksen käytöstä</li> <li>Tulostat ensin testisivun ennen useamman sivun tulostamista</li> </ol>",
-            "tips": "Vinkit",
-            "title": "Tarrojen luonti",
-            "toast": {
-                "page_too_small_card": "Sivun koko on liian pieni suhteessa korttiin"
-            }
+            "title": "Tarrojen luonti"
         }
     },
     "scanner": {

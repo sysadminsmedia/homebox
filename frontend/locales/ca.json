@@ -235,19 +235,6 @@
                 "years": "anys",
                 "yesterday": "ahir"
             },
-            "label_maker": {
-                "browser_print": "Imprimeix des del navegador",
-                "confirm_description": "N'estàs segur que vols imprimir aquesta etiqueta?",
-                "download": "Descarregar l'etiqueta",
-                "print": "Imprimir etiqueta",
-                "server_print": "Imprimeix al servidor",
-                "titles": "Etiquetes",
-                "toast": {
-                    "load_status_failed": "Fallat en carregar l'estat",
-                    "print_failed": "No s'ha pogut imprimir l'etiqueta",
-                    "print_success": "Etiqueta impresa"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL de la pàgina",
                 "qr_tooltip": "Mostra el codi QR"
@@ -316,6 +303,12 @@
                         "error_duplicating": "Error al duplicar l'element",
                         "open_menu": "Obrir el menú",
                         "open_multi_tab_warning": "Per raons de seguretat, els navegadors no permeten obrir diferents pestanyes a la vegada de forma predeterminada. Per cambiar-ho, segueix la documentació:",
+                        "print_label_item": "Imprimir etiqueta",
+                        "print_labels_selected": "Imprimir etiqueta per elements seleccionats",
+                        "quick_print_failed": "Error en imprimir etiquetes",
+                        "quick_print_item": "Impressió ràpida",
+                        "quick_print_selected": "Impressió ràpida de seleccionats",
+                        "quick_print_success": "Etiquetes enviades a l'impressora",
                         "toggle_expand": "Alternar Expandir",
                         "view_item": "Veure element",
                         "view_items": "Veure elements"
@@ -329,6 +322,83 @@
                     "view_item": "Veure Article"
                 }
             }
+        },
+        "label_template": {
+            "card": {
+                "clear_default": "Eñimina com a plantilla predeterminada",
+                "continuous": "rotlle continuat",
+                "delete": "Eliminar etiqeta plantilla",
+                "die_cut": "troquelat",
+                "duplicate": "Duplica etiqueta plantilla",
+                "edit": "Edita etiqueta plantilla",
+                "edited": "Editat",
+                "export_json": "Exportar JSON",
+                "more_actions": "Més accions per {name}",
+                "set_default": "Defineix com a predeterminat per impressió ràpida",
+                "sheet_up": "{count} pàgines",
+                "thumbnail_alt": "Vista prèvia de {name}"
+            },
+            "confirm_delete": "Vols eliminar aquesta plantilla d'etiqueta?",
+            "create_modal": {
+                "description": "Crear una nova plantilla per imprimir etiquetes",
+                "title": "Crear etiqueta plantilla"
+            },
+            "default": "Predeterminat",
+            "editor": {
+                "barcode_sources": {
+                    "fixed_value_option": "Valor fix"
+                },
+                "data_fields": {
+                    "asset_id": "ID Actiu",
+                    "location_url": "URL de localització"
+                },
+                "display": {
+                    "rulers": "Regles"
+                },
+                "layers": {
+                    "object": "Objecte",
+                    "send_backward": "Envia darrere"
+                },
+                "preview": {
+                    "sample_data": "Dades de prova"
+                },
+                "properties": {
+                    "select_field": "Selecciona camp"
+                },
+                "sheet": {
+                    "offset_x": "Horitzontal",
+                    "offset_y": "Vertical",
+                    "rows": "Files"
+                },
+                "toolbar": {
+                    "add_text": "Afegir text"
+                },
+                "tools": {
+                    "image": "Afegir imatge",
+                    "image_failed": "No s'ha pogut afegir la imatge",
+                    "image_too_large": "Imatge ha de ser inferior a {max}",
+                    "rectangle": "Rectangle",
+                    "select": "Selecciona",
+                    "title": "Eines"
+                },
+                "zoom": {
+                    "zoom_in": "Zoom +"
+                }
+            },
+            "form": {
+                "description": "Descripció",
+                "description_placeholder": "Descripció opcional",
+                "height": "Alçada",
+                "label_preset": "Tamany d'etiqueta",
+                "name": "Nom de la plantilla",
+                "name_placeholder": "ex: etiqueta d'actiu",
+                "preset": "Tamany d'etiqueta predefinit",
+                "preset_custom": "Dimesions personalitzades",
+                "preset_hint": "Selecciona una configuració predefinida per a les dimensions automàtiques, o fes servir la personalitzada per establir les teves pròpies",
+                "preset_placeholder": "Seleccionar predefinit o utilitzar un personalitzat"
+            },
+            "not_owner": "Només veure",
+            "shared": "Compartit"
         },
         "location": {
             "create_item": "Crear Element",

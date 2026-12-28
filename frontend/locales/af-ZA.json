@@ -33,6 +33,109 @@
             "title": "Geen versameling gevind nie"
         },
         "no_invites": "Geen uitnodigings nie",
-        "remaining_uses": "Oorblywende gebruike"
+        "remaining_uses": "Oorblywende gebruike",
+        "tabs": {
+            "entity_types": "Entiteitsoorte",
+            "invites": "Nooiens",
+            "members": "Lede",
+            "notifiers": "Kennisgewers",
+            "settings": "Instellings",
+            "tools": "Gereedskap"
+        },
+        "uses": "Gebruik"
+    },
+    "components": {
+        "app": {
+            "create_modal": {
+                "createAndAddAnother": "Gebruik {shiftKey} + {enterKey} om nog een te skep en by te voeg.",
+                "enter": "Voer in",
+                "shift": "Skuif"
+            },
+            "import_dialog": {
+                "change_warning": "Die gedrag vir invoere met bestaande import_refs het verander. As 'n import_ref in die CSV-lêer voorkom, sal die item opgedateer word met die waardes in die CSV-lêer.",
+                "description": "Voer 'n CSV-lêer in wat jou items, etikette en plekke bevat. Sien die dokumentasie vir meer inligting oor die vereiste formaat.",
+                "title": "Voer CSV-lêer in",
+                "toast": {
+                    "import_failed": "Invoer het misluk. Probeer asseblief later weer.",
+                    "import_success": "Invoer suksesvol!",
+                    "please_select_file": "Kies asseblief 'n lêer om in te voer."
+                }
+            },
+            "outdated": {
+                "current_version": "Huidige Weergawe",
+                "dismiss": "Afsluit",
+                "latest_version": "Nuutste Weergawe",
+                "new_version_available": "Nuwe weergawe beskikbaar",
+                "new_version_available_link": "Kliek hier om die vrystellingsnotas te sien"
+            }
+        },
+        "collection": {
+            "create_modal": {
+                "name_label": "Versameling Naam",
+                "title": "Skep Versameling",
+                "toast": {
+                    "already_creating": "Besig om reeds 'n versameling te skep",
+                    "create_failed": "Kon nie versameling skep nie",
+                    "create_success": "Versameling geskep",
+                    "please_enter_name": "Tik asseblief 'n versameling naam in"
+                }
+            },
+            "invite_create_modal": {
+                "toast": {
+                    "invalid_expiry_missing": "Kies asseblief 'n vervaldatum en tyd.",
+                    "invalid_expiry_past": "Die vervaldatum moet in die toekoms wees.",
+                    "invalid_uses": "Gebruik moet 'n nommer tussen 1 en 100 wees."
+                }
+            },
+            "join_modal": {
+                "invite_code_label": "Versameling Uitnodigingkode",
+                "invites_should_look_like": "Uitnodigings moet so lyk:",
+                "join": "Sluit by Versameling aan",
+                "no_invite_code_create_one": "Geen uitnodigingskode nie? Skep eerder 'n nuwe versameling",
+                "title": "Sluit by Versameling aan",
+                "toast": {
+                    "already_joining": "Already aansluit by 'n versameling",
+                    "join_failed": "Kon nie by die versameling aansluit nie",
+                    "join_success": "Versameling aangesluit",
+                    "please_enter_valid_join_code": "Voer asseblief 'n geldige versamelingsuitnodigingskode in"
+                }
+            },
+            "selector": {
+                "collection_options": "Versamelingopsies",
+                "create_collection": "Skep nuwe versameling",
+                "join_collection": "Sluit aan by bestaande versameling",
+                "no_collection_found": "Geen versameling gevind nie",
+                "search_collections": "Soek Versamelings…",
+                "select_collection": "Kies Versameling",
+                "your_collections": "Jou Versamelings"
+            }
+        },
+        "color_selector": {
+            "clear": "Duidelike kleur",
+            "color": "Kleur",
+            "no_color": "Geen kleur",
+            "no_color_selected": "Geen kleur gekies",
+            "randomize": "Maak kleur lukraak"
+        },
+        "entity": {
+            "create_modal": {
+                "clear_template": "Verwyder Sjabloon",
+                "delete_photo": "Verwyder foto",
+                "entity_description": "{type} Beskrywing",
+                "entity_name": "{type} Naam",
+                "entity_photo": "{type} Foto 📷",
+                "entity_quantity": "{type} Hoeveelheid",
+                "item_selector_no_results_text": "Tik om te soek…",
+                "parent_item": "Oueritem",
+                "product_tooltip_input_barcode": "Vul outomaties met 'n handmatig verskafde strepieskode",
+                "product_tooltip_scan_barcode": "Outomaties invul met 'n strepieskode van 📷",
+                "rotate_photo": "Draai foto",
+                "set_as_primary_photo": "Stel as { isPrimary, select, true {nie-} false {} ander {}}hooffoto",
+                "toast": {
+                    "already_creating": "Besig om reeds 'n {type} te skep",
+                    "create_failed": "Kon nie {type} skep nie"
+                }
+            }
+        }
     }
 }

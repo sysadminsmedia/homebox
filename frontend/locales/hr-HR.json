@@ -235,19 +235,6 @@
                 "years": "godina",
                 "yesterday": "jučer"
             },
-            "label_maker": {
-                "browser_print": "Ispis iz preglednika",
-                "confirm_description": "Jeste li sigurni da želite ispisati ovu naljepnicu?",
-                "download": "Preuzmi naljepnicu",
-                "print": "Ispis naljepnice",
-                "server_print": "Ispis na poslužitelju",
-                "titles": "Naljepnice",
-                "toast": {
-                    "load_status_failed": "Nije uspjelo učitavanje statusa",
-                    "print_failed": "Ispis naljepnice nije uspio",
-                    "print_success": "Otisnuta naljepnica"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL stranice",
                 "qr_tooltip": "Prikaži QR kod"
@@ -289,8 +276,108 @@
                 "selectable": {
                     "card": "Kartica",
                     "items": "Stavke",
-                    "no_items": "Nema stavki za prikaz"
+                    "no_items": "Nema stavki za prikaz",
+                    "select_all": "Odaberi sve",
+                    "select_card": "Odaberi karticu",
+                    "select_row": "Odaberi red",
+                    "table": "Tablica"
+                },
+                "table": {
+                    "dropdown": {
+                        "actions": "Akcije",
+                        "change_location": "Promjena lokacije",
+                        "change_location_success": "Lokacija promijenjena",
+                        "change_tags": "Promijeni Oznake",
+                        "change_tags_success": "Oznake promijenjene",
+                        "create_maintenance_item": "Dodaj unos održavanja za stavku",
+                        "create_maintenance_selected": "Dodaj unos održavanja za odabrane stavke",
+                        "create_maintenance_success": "Dodani su unosi održavanja",
+                        "delete_confirmation": "Jeste li sigurni da želite obrisati odabrane stavke? Radnju nije moguće poništiti.",
+                        "delete_item": "Izbriši stavku",
+                        "delete_selected": "Izbriši odabrane stavke",
+                        "download_csv": "Preuzmi tablicu kao CSV",
+                        "download_json": "Preuzmi tablicu kao JSON",
+                        "duplicate_item": "Dupliciraj stavku",
+                        "duplicate_selected": "Dupliciraj odabrane stavke",
+                        "error_deleting": "Brisanje stavke nije uspjelo",
+                        "error_duplicating": "Dupliciranje stavke nije uspjelo",
+                        "open_menu": "Otvori izbornik",
+                        "open_multi_tab_warning": "Iz sigurnosnih razloga preglednici zadano ne dopuštaju otvaranje više kartica odjednom. Za promjenu ove postavke slijedite dokumentaciju:",
+                        "print_label_item": "Ispiši etiketu",
+                        "print_labels_selected": "Ispiši etikete za odabrane",
+                        "quick_print_failed": "Ispis etiketa nije uspio",
+                        "quick_print_item": "Brzi ispis",
+                        "quick_print_selected": "Brzi ispis odabranog",
+                        "quick_print_success": "Etikete su poslane na pisač",
+                        "toggle_expand": "Proširi / sažmi",
+                        "view_item": "Prikaži stavku",
+                        "view_items": "Prikaži stavke"
+                    },
+                    "headers": "Zaglavlja",
+                    "page": "Stranica",
+                    "quick_actions": "Omogući brze radnje i odabir",
+                    "rows_per_page": "Broj redaka po stranici",
+                    "selected_rows": "Odabrano je {selected} od ukupno {total} redaka",
+                    "table_settings": "Postavke tablice",
+                    "view_item": "Prikaži stavku"
                 }
+            }
+        },
+        "location": {
+            "create_item": "Dodaj stavku",
+            "selector": {
+                "clear": "Očisti odabir lokacije",
+                "no_location_found": "Nema pronađenih lokacija"
+            }
+        },
+        "tag": {
+            "create_modal": {
+                "toast": {
+                    "already_creating": "Oznaka se već izrađuje",
+                    "create_failed": "Izrada oznake nije uspjela",
+                    "create_success": "Oznaka je izrađena",
+                    "tag_name_too_long": "Naziv oznake ne smije biti dulji od 50 znakova"
+                }
+            },
+            "selector": {
+                "clear": "Očisti",
+                "no_tags_found": "Nema pronađenih oznaka",
+                "select_tags": "Odaberi oznake"
+            }
+        },
+        "template": {
+            "apply_template": "Primijeni predložak",
+            "card": {
+                "delete": "Izbriši predložak",
+                "duplicate": "Dupliciraj predložak",
+                "edit": "Uredi predložak"
+            },
+            "confirm_delete": "Izbrisati ovaj predložak?",
+            "create_modal": {
+                "title": "Novi predložak"
+            },
+            "detail": {
+                "default_values": "Zadane vrijednosti",
+                "updated": "Ažurirano"
+            },
+            "edit_modal": {
+                "title": "Uredi predložak"
+            },
+            "empty_value": "(prazno)",
+            "form": {
+                "custom_fields": "Prilagođena polja"
+            },
+            "selector": {
+                "search": "Pretraži predloške…",
+                "select": "Odaberi predložak…"
+            },
+            "show_defaults": "Prikaži zadano",
+            "toast": {
+                "applied": "Primijenjen je predložak „{name}”",
+                "create_failed": "Izrada predloška nije uspjela",
+                "created": "Predložak je izrađen",
+                "delete_failed": "Neuspjelov brisanje predloška",
+                "deleted": "Predložak izbrisan"
             }
         }
     }

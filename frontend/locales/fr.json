@@ -32,7 +32,7 @@
             "message": "Il semble que vous n'ayez aucune collection. Créez une nouvelle collection pour vos effets ou rejoignez une collection à laquelle vous avez été invité.",
             "title": "Aucune collection trouvée"
         },
-        "no_invites": "Aucun inviter",
+        "no_invites": "Aucun invité",
         "remaining_uses": "Utilisations restantes",
         "tabs": {
             "entity_types": "Types d'objet",
@@ -179,7 +179,7 @@
                 "create": "Créer",
                 "empty_button": "Créer un type d'objet",
                 "empty_title": "Pas de type d'objet crée pour l'instant.",
-                "title": "Type d'objet"
+                "title": "Types d'objet"
             },
             "toasts": {
                 "create_failed": "Echec de la création d'un type d'objet",
@@ -206,6 +206,7 @@
         "global": {
             "copy_text": {
                 "continue": "continuer",
+                "copy": "Copier dans le presse-papier",
                 "documentation": "la documentation",
                 "failed_to_copy": "Impossible de copier le lien dans le presse-papiers",
                 "https_required": "parce que HTTPS est requis",
@@ -235,21 +236,9 @@
                 "years": "années",
                 "yesterday": "hier"
             },
-            "label_maker": {
-                "browser_print": "Imprimer à partir du navigateur",
-                "confirm_description": "Êtes-vous certain de vouloir imprimer cette étiquette ?",
-                "download": "Télécharger l’étiquette",
-                "print": "Imprimer l’étiquette",
-                "server_print": "Imprimer sur le serveur",
-                "titles": "Étiquettes",
-                "toast": {
-                    "load_status_failed": "Échec du chargement du statut",
-                    "print_failed": "Échec de l'impression de l'étiquette",
-                    "print_success": "Étiquette imprimée"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL de la page",
+                "qr_alt": "QR code pointant sur cette page",
                 "qr_tooltip": "Afficher le QR code"
             },
             "password_score": {
@@ -262,6 +251,7 @@
                 "download": "Télécharger",
                 "open_new_tab": "Ouvrir dans un nouvel onglet"
             },
+            "no_description": "Pas de description",
             "product_import": {
                 "barcode": "Code-barre produit",
                 "db_source": "Base de données source",
@@ -316,6 +306,12 @@
                         "error_duplicating": "Erreur lors de la duplication de l'élément",
                         "open_menu": "Ouvrir le menu",
                         "open_multi_tab_warning": "Pour des raisons de sécurité, les navigateurs ne permettent pas, par défaut, d'ouvrir plusieurs onglets à la fois, consultez la documentation pour modifier ce paramètre :",
+                        "print_label_item": "Imprimer l'étiquette",
+                        "print_labels_selected": "Imprimer l'étiquette pour les articles sélectionnés",
+                        "quick_print_failed": "Echec de l'impression des étiquettes",
+                        "quick_print_item": "Impression rapide",
+                        "quick_print_selected": "Impression rapide de l'étiquette",
+                        "quick_print_success": "Etiquettes envoyées à l'imprimante",
                         "toggle_expand": "Voir plus",
                         "view_item": "Afficher article",
                         "view_items": "Afficher les articles"
@@ -328,6 +324,291 @@
                     "table_settings": "Paramètres du Tableau",
                     "view_item": "Afficher l'élément"
                 }
+            }
+        },
+        "label_template": {
+            "card": {
+                "clear_default": "Retirer comme modèle par défaut",
+                "delete": "Supprimer le masque d'étiquette",
+                "duplicate": "Copier le masque d'étiquette",
+                "edit": "Editer le masque d'étiquette",
+                "edited": "Modifié",
+                "export_json": "Exporter en JSON",
+                "more_actions": "Plus d'actions pour {name}",
+                "set_default": "Définir par défaut pour les impressions rapides",
+                "thumbnail_alt": "Aperçu de {name}"
+            },
+            "confirm_delete": "Supprimer ce masque d'étiquette ?",
+            "create_modal": {
+                "description": "Créer un nouveau masque d'étiquette pour l'impression d'étiquettes",
+                "title": "Créer un masque d'étiquette"
+            },
+            "default": "Par défaut",
+            "editor": {
+                "align": {
+                    "bottom": "Bord inférieur",
+                    "center": "Centrer horizontalement",
+                    "left": "Bord gauche",
+                    "middle": "Centrer verticalement",
+                    "right": "Bord droit",
+                    "top": "Bord supérieur"
+                },
+                "barcode": {
+                    "content": "Source du contenu"
+                },
+                "barcode_sources": {
+                    "asset_id": "ID de ressource",
+                    "digits_only": "Chiffres uniquement",
+                    "fixed_value": "Valeur fixe…",
+                    "fixed_value_hint": "Imprimé tel qu'il apparaît sur chaque étiquette",
+                    "fixed_value_option": "Valeur fixe",
+                    "item_url": "URL de l'article",
+                    "location_path": "Chemin de l'emplacement",
+                    "location_url": "URL de l'emplacement",
+                    "model_number": "Numéro de modèle",
+                    "name": "Nom",
+                    "no_compatible": "Pas de source de données compatibles pour ce format",
+                    "serial_number": "Numéro de série"
+                },
+                "data_fields": {
+                    "asset_id": "ID de ressource",
+                    "asset_url": "URL de la ressource",
+                    "current_date": "Date du jour",
+                    "current_time": "Heure actuelle",
+                    "description": "Description",
+                    "item_count": "Nombre d'articles",
+                    "item_url": "URL de l'article",
+                    "location": "Emplacement",
+                    "location_path": "Chemin de l'emplacement",
+                    "location_url": "URL de l'emplacement",
+                    "manufacturer": "Fabricant",
+                    "model_number": "Numéro de modèle",
+                    "name": "Nom",
+                    "notes": "Notes",
+                    "quantity": "Quantité",
+                    "serial_number": "Numéro de série"
+                },
+                "display": {
+                    "grid": "Grille",
+                    "grid_size": "Taille de la grille",
+                    "horizontal": "Horizontal",
+                    "imperial": "Mesure impériale (inches)",
+                    "metric": "Mesure métrique (mm)",
+                    "orientation": "Orientation",
+                    "ruler_units": "Unités de la règle",
+                    "rulers": "Règles",
+                    "show_grid": "Montrer la grille",
+                    "show_ruler": "Montrer la règle",
+                    "snap": "Instantané",
+                    "title": "Affichage",
+                    "vertical": "Vertical"
+                },
+                "element": {
+                    "no_selection": "Sélectionner un élément sur le canevas pour modifier sa position, sa taille et le contenu.",
+                    "type_barcode": "Code barre",
+                    "type_group": "Groupe",
+                    "type_image": "Image",
+                    "type_line": "Ligne",
+                    "type_rect": "Rectangle",
+                    "type_text": "Texte"
+                },
+                "header": {
+                    "back": "Retour aux modèles d'étiquettes",
+                    "name_label": "Nom du modèle",
+                    "test_print": "Essai d'impression",
+                    "units": "Unités",
+                    "unsaved": "Modifications non sauvegardées"
+                },
+                "inspector": "Inspecteur",
+                "layers": {
+                    "barcode": "Code-barres",
+                    "custom": "personnalisé",
+                    "data_field": "Champ de données",
+                    "group": "Groupe",
+                    "image": "Image",
+                    "line": "Ligne",
+                    "object": "Objet",
+                    "rectangle": "Rectangle",
+                    "text": "Texte"
+                },
+                "not_found": "Modèle non trouvé",
+                "preview": {
+                    "no_item_selected": "Pas d'article sélectionné",
+                    "pick_item": "Choisir un article…",
+                    "print_preview": "Aperçu d'impression",
+                    "refresh": "Rafraichir l'aperçu",
+                    "render_failed": "Echec du rendu de l'aperçu",
+                    "retry": "Réessayer",
+                    "sample_data": "Echantillon de données",
+                    "select_item": "Prévisualiser l'article",
+                    "select_item_hint": "Sélectionner un article pour prévisualiser l'étiquette avec de vrais données",
+                    "title": "Aperçu"
+                },
+                "properties": {
+                    "auto": "Auto",
+                    "barcode_format": "Format",
+                    "barcode_source": "Source de données",
+                    "barcode_value": "Valeur",
+                    "common_fields": "Champs communs",
+                    "entity_fields": "Champs",
+                    "font_size": "Taille de police",
+                    "insert_field": "Insérer un champ de données",
+                    "link_fields": "Liens",
+                    "max_height": "Hauteur maximale",
+                    "max_width": "Largeur maximale",
+                    "position": "Position",
+                    "rotation": "Rotation",
+                    "select_field": "Choisir un champ...",
+                    "size": "Taille",
+                    "text_align": "Alignement du texte",
+                    "text_color": "Couleur du texte",
+                    "text_width": "Largeur du texte",
+                    "title": "Propriétés"
+                },
+                "settings": {
+                    "save_reminder": "Sauvegarder pour appliquer les changements de dimensions",
+                    "title": "Paramètres du modèle"
+                },
+                "sheet": {
+                    "columns": "Colonnes",
+                    "custom_hint": "Mise en page personnalisée pour ce modèle. Réinitialiser pour retourner aux dimensions préréglées.",
+                    "disabled_hint": "Mettre sur ON pour imprimer plusieurs étiquettes par page en PDF, en utilisant vos dimensions de page.",
+                    "enable": "Imprimer plusieurs étiquettes par page",
+                    "manual_hint": "Dimensions de votre page d'étiquettes. Les étiquettes sont placées à partir du coin en haut à gauche.",
+                    "margin_left": "Marge de gauche",
+                    "margin_top": "Marge du haut",
+                    "offset_title": "Décalage d'impressions",
+                    "offset_x": "Horizontal",
+                    "offset_y": "Vertical",
+                    "overflow": "L'étiquette dépasse des bords de la page avec ces dimensions.",
+                    "page_height": "Hauteur de la page",
+                    "page_width": "Largeur de la page",
+                    "reset": "Réinitialiser aux  {preset}",
+                    "rows": "Lignes",
+                    "title": "Mise en page"
+                },
+                "tabs": {
+                    "element": "Element",
+                    "label": "Étiquette",
+                    "layers": "Couches"
+                },
+                "text_toolbar_hint": "Sélectionner un élément de texte pour modifier son formatage",
+                "title": "Modifier le modèle d'étiquette",
+                "toast": {
+                    "test_print_failed": "Essai d'impression échoué",
+                    "test_print_sent": "Etiquette de test envoyée à l'imprimante"
+                },
+                "toolbar": {
+                    "add_barcode": "Ajouter un code barre",
+                    "add_data_field": "Ajouter un champ de donnée",
+                    "add_shape": "Ajouter une forme",
+                    "add_text": "Ajouter du texte",
+                    "align_center": "Aligner au centre",
+                    "align_left": "Aligner à gauche",
+                    "align_right": "Aligner à droite"
+                },
+                "tools": {
+                    "align": "Aligner",
+                    "align_to_label": "Alignement sur l'étiquette",
+                    "align_to_selection": "Aligner sur la sélection",
+                    "delete": "Supprimer l'élément",
+                    "image": "Ajouter une image",
+                    "image_failed": "Impossible d'ajouter l'image",
+                    "image_too_large": "L'image doit être en dessous de {max}",
+                    "line": "Ligne",
+                    "rectangle": "Rectangle",
+                    "select": "Sélectionner",
+                    "title": "Outils"
+                },
+                "transform": {
+                    "no_selection": "Sélectionner un élément pour voir ses propriétés",
+                    "title": "Transformer"
+                },
+                "zoom": {
+                    "actual": "Taille actuelle",
+                    "in": "Zoom +",
+                    "out": "Zoom -",
+                    "zoom_in": "Zoom +",
+                    "zoom_out": "Zoom -"
+                }
+            },
+            "form": {
+                "border": "Bordure",
+                "border_color": "Couleur",
+                "border_width": "Epaisseur de ligne",
+                "brand_custom": "Personnalisé",
+                "custom_size": "Taille personnalisée",
+                "description": "Description",
+                "description_placeholder": "Description optionnelle",
+                "die_cut_hint": "Les dimensions sont données par la taille de l'étiquette sélectionnée.",
+                "dpi": "Résolution d'impression",
+                "dpi_option": "{dpi} DPI",
+                "dpi_recommended": "{dpi} DPI (Recommendé)",
+                "height": "Hauteur",
+                "label_preset": "Taille de l'étiquette",
+                "name": "Nom du modèle",
+                "preset": "Préréglage de la taille d'étiquette",
+                "preset_custom": "Dimensions personnalisées",
+                "preset_hint": "Sélectionner un préréglage pour des dimensions automatiques ou utiliser personnaliser pour définir les vôtres",
+                "preset_placeholder": "Sélectionner un préréglage ou personnaliser",
+                "share_description": "Autoriser les autres de votre collection à utiliser ce modèle",
+                "share_with_group": "Partager avec la collection",
+                "size_continuous": "{width} de large",
+                "size_die_cut": "{taille}",
+                "two_color": "Noir / Rouge",
+                "width": "Largeur"
+            },
+            "not_owner": "Affichage uniquement",
+            "print_button": {
+                "change_default": "Changer le modèle par défaut…",
+                "choose": "Choisir le modèle, copies…",
+                "download_png": "Télécharger l'étiquette en PNG",
+                "more": "Plus d'options d'impression",
+                "print_label": "Imprimer l'étiquette",
+                "quick_hint": "Imprimer 1 copie sur l'imprimante d'étiquette avec le modèle par défaut.",
+                "sent": "Etiquette envoyée à l'imprimante",
+                "set_default": "Définir un modèle par défaut…"
+            },
+            "print_dialog": {
+                "copies": "Copies",
+                "create_template": "Créer un modèle",
+                "download": "Télécharger",
+                "download_pdf": "Télécharger en PDF",
+                "download_png": "Télécharger en PNG",
+                "height": "Hauteur",
+                "item_quantities": "Quantité d'étiquettes",
+                "label_printer": "Imprimante d'étiquettes",
+                "label_printer_hint": "Configuré sur le serveur",
+                "label_size": "Taille de l'étiquette",
+                "loading_preview": "Chargement de l'aperçu...",
+                "manage_templates": "Gérer les modèles",
+                "no_templates": "Pas de modèle d'étiquette actuellement.",
+                "print": "Imprimer",
+                "print_one": "Imprimer 1 étiquette",
+                "select_placeholder": "Choisir un modèle",
+                "select_template": "Sélectionner un modèle",
+                "send_to": "Envoyer vers",
+                "subtitle_items_one": "1 article sélectionné",
+                "subtitle_locations_one": "1 emplacement sélectionné",
+                "template": "Modèle",
+                "this_browser": "Ce navigateur",
+                "title": "Imprimer l'étiquette",
+                "total": "Total",
+                "width": "Largeur"
+            },
+            "shared": "Partagé",
+            "toast": {
+                "create_failed": "Echec de la création du modèle d'étiquette",
+                "created": "Modèle d'étiquette créé",
+                "delete_failed": "Echec de la suppression du modèle d'étiquette",
+                "deleted": "Modèle d'étiquette supprimé",
+                "downloaded": "Etiquette téléchargée",
+                "duplicate_failed": "Echec de la duplication du modèle d'étiquette",
+                "export_failed": "Echec de l'export du modèle d'étiquette",
+                "import_failed": "Echec de l'importation du modèle d'étiquette",
+                "print_failed": "Échec de l'impression de l'étiquette",
+                "printed": "Etiquette envoyée à l'impression",
+                "render_failed": "Échec de l'impression de l'étiquette"
             }
         },
         "location": {
@@ -356,7 +637,7 @@
             "create_modal": {
                 "tag_color": "Couleur de l'étiquette",
                 "tag_description": "Description de l'étiquette",
-                "tag_icon": "Icône de la balise",
+                "tag_icon": "Icône de l'étiquette",
                 "tag_name": "Nom de l'étiquette",
                 "tag_parent": "Etiquette parent",
                 "title": "Créer une étiquette",
@@ -457,6 +738,7 @@
         "email": "Courriel",
         "entity": "Objet",
         "entity_type": "Type d'objet",
+        "entity_types": "Types d'objet",
         "follow_dev": "Suivre le développeur",
         "footer": {
             "api_link": "'<a href=\"https://homebox.software/en/api/\" target=\"_blank\">'API'</a>'",
@@ -478,6 +760,7 @@
         "preview": "Aperçu",
         "quantity": "Quantité",
         "read_docs": "Lire la documentation",
+        "results": "Résultat",
         "return_home": "Retour à l'accueil",
         "save": "Enregistrer",
         "search": "Rechercher",
@@ -486,7 +769,7 @@
         "show_more": "Voir plus",
         "sign_out": "Se déconnecter",
         "submit": "Soumettre",
-        "tags": "Balises",
+        "tags": "Etiquettes",
         "type": "Type",
         "unknown": "Inconnu",
         "update": "Mettre à jour",
@@ -500,17 +783,17 @@
         "quick_statistics": "Statistiques rapides",
         "recently_added": "Ajoutés récemment",
         "storage_locations": "Emplacements de stockage",
-        "tags": "Balises",
+        "tags": "Etiquettes",
         "total_items": "Total d'article",
         "total_locations": "Total d'emplacements",
-        "total_tags": "Nombre total de balises",
+        "total_tags": "Nombre total d'étiquettes",
         "total_value": "Valeur totale"
     },
     "index": {
         "back_to_login": "Retour à la page de connexion",
         "disabled_registration": "Les inscriptions sont désactivées",
         "dont_join_group": "Vous ne voulez pas joindre un groupe ?",
-        "forgot_password": "Mot de passe oublié ?",
+        "forgot_password": "Mot de passe oublié ?",
         "forgot_password_check_email": "Si cet e-mail est associé à un compte, un lien de réinitialisation sera envoyé. Le lien expire dans 1h.",
         "forgot_password_send": "Envoyer un lien de réinitialisation",
         "forgot_password_subtitle": "Entrer l'e-mail de votre compte et nous vous enverrons un lien pour réinitialiser votre mot de passe.",
@@ -551,6 +834,7 @@
         "add": "Ajouter",
         "advanced": "Avancé",
         "archived": "Archivé",
+        "asc": "Croissant",
         "asset_id": "ID de ressource",
         "associated_with_multiple": "Cet ID de ressource est associé à plusieurs articles",
         "attachment": "Pièce jointe",
@@ -560,6 +844,7 @@
         "custom_fields": "Champs personnalisés",
         "delete_attachment_confirm": "Confirmez-vous vouloir supprimer cette pièce jointe ?",
         "delete_item_confirm": "Êtes-vous certain de vouloir supprimer cet article ?",
+        "desc": "Décroissant",
         "description": "Description",
         "details": "Détails",
         "drag_and_drop": "Glissez-déposez les fichiers ici ou cliquez pour choisir des fichiers",
@@ -585,6 +870,7 @@
                 "select_type": "Sélectionner un type",
                 "title": "Modification de pièce jointe"
             },
+            "open_link": "Ouvrir dans un nouvel onglet",
             "view_image": "Voir l'image"
         },
         "edit_details": "Éditez les détails",
@@ -601,12 +887,14 @@
         "manual": "Mode d'emploi",
         "manuals": "Modes d'emplois",
         "manufacturer": "Fabricant",
+        "match_all_tags": "Nécessite toutes les balises sélectionnées",
         "model_number": "Numéro de modèle",
         "name": "Nom",
         "negate_tags": "Ignorer les balises sélectionnées",
         "next_page": "Page suivante",
         "no_attachments": "Aucune pièce jointe trouvée",
         "no_results": "Aucun élément trouvé",
+        "no_saved_searches": "Pas de recherche sauvegardée",
         "notes": "Notes",
         "only_with_photo": "Uniquement les articles avec photo",
         "only_without_photo": "Uniquement les articles sans photo",
@@ -623,10 +911,15 @@
         "purchased_from": "Acheté à",
         "quantity": "Quantité",
         "query_id": "Recherche du numéro d'ID de l'élément : { id }",
+        "quick_print": "Impression rapide",
+        "quick_print_failed": "Échec de l'impression de l'étiquette",
+        "quick_print_success": "Etiquettes envoyées à l'imprimante",
         "receipt": "Reçu",
         "receipts": "Reçus",
         "reset_search": "Réinitialiser la recherche",
         "results": "{ total } résultats",
+        "saved_search_name": "Enregistrer la recherche sous...",
+        "saved_searches": "Recherches enregistrées",
         "select_field": "Sélectionner un champ",
         "select_value": "sélectionner une valeur",
         "serial_number": "Numéro de série",
@@ -640,6 +933,7 @@
         "tip_1": "Les filtres d’emplacement et d’étiquette utilisent l’opérateur « OU ». Si plus d'un opérateur est\nsélectionné, un seul ne sera utilisé pour afficher un résultat correspondant.",
         "tip_2": "Les recherches préfixées par '#'' rechercheront un ID de ressource (exemple '#000-001')",
         "tip_3": "Les filtres de champ utilisent l’opérateur « OU ».\nUn seul des filtres n’a besoin de correspondre pour retourner un résultat.",
+        "tip_4": "La recherche porte sur les noms, descriptions, numéros de série et de modèle, fabricants, notes, sources d'achat, noms d'étiquettes et valeurs des champs personnalisés. Chaque mot doit correspondre à au moins un de ces champs ; placez des mots entre guillemets doubles pour rechercher une expression exacte.",
         "tips": "Conseils",
         "tips_sub": "Conseils pour la recherche",
         "toast": {
@@ -662,11 +956,13 @@
             "failed_save": "Échec de l'enregistrement de l'article",
             "failed_save_no_location": "Échec de l'enregistrement de l'élément : aucun emplacement sélectionné",
             "failed_search_items": "Échec de la recherche d'articles",
+            "failed_to_load_asset": "Échec du chargement de la ressource",
             "failed_update_attachment": "Échec de la mise à jour de la pièce jointe",
             "failed_upload_attachment": "Échec du téléversement de la pièce jointe",
             "item_deleted": "Article supprimé",
             "item_saved": "Article enregistré",
             "quantity_cannot_negative": "La quantité ne peut pas être négative",
+            "saved_search_saved": "Recherche enregistrée",
             "sync_child_location": "Le parent sélectionné synchronise les emplacements de ses enfants vers le sien. L'emplacement a été mis à jour."
         },
         "updated_at": "Mis à jour le",
@@ -722,6 +1018,10 @@
         "hide_items": "Masquer les éléments",
         "location_items_delete_confirm": "Êtes-vous certain de vouloir supprimer cet emplacement et tous ses articles ? Cette action est irréversible.",
         "no_results": "aucun emplacement trouver",
+        "print_label_template": "Imprimer l'étiquette",
+        "quick_print": "Impression rapide",
+        "quick_print_failed": "Échec de l'impression de l'étiquette",
+        "quick_print_success": "Etiquettes envoyées à l'imprimante",
         "show_items": "afficher les elements",
         "toast": {
             "failed_delete_location": "Échec de la suppression de l'emplacement",
@@ -769,10 +1069,12 @@
     },
     "menu": {
         "collection": "Collection",
+        "collection_options": "Options de la collection",
         "create_item": "Article / Ressource",
         "create_location": "Emplacement",
         "create_tag": "Étiquette",
         "home": "Accueil",
+        "label_templates": "Modèles d'étiquette",
         "locations": "Emplacements",
         "maintenance": "Entretien",
         "profile": "Profil",
@@ -781,6 +1083,27 @@
         "templates": "Modèles"
     },
     "pages": {
+        "label_templates": {
+            "batch": {
+                "action_download_pdf_one": "Télécharger le PDF, 1 page",
+                "action_download_png": "Télécharger le PNG",
+                "clear_selection": "Effacer la sélection",
+                "create_template": "Créer un modèle",
+                "deselect_all": "Tout sélectionner",
+                "direct_print_failed": "Echec de l'impression des étiquettes",
+                "download_pdf": "Télécharger le PDF",
+                "kind_locations": "Emplacements",
+                "no_location": "Pas d'emplacement",
+                "no_templates": "Pas de modèle disponible.",
+                "nothing_selected": "Rien de sélectionné actuellement.",
+                "output_format": "Format de sortie",
+                "output_options": "3. Options de sortie",
+                "page_size": "Taille de la page",
+                "select_all": "Tout sélectionner",
+                "sheet_count_one": "1 page"
+            },
+            "title": "Modèles d'étiquette"
+        },
         "templates": {
             "no_templates": "Aucun modèle existant.",
             "title": "Modèles"
@@ -822,6 +1145,8 @@
         "legacy_image_fit": "{ currentValue, select, true {Désactiver l'ajustement hérité : Ajuster l'image avec des bandes} false {Activer l'ajustement hérité : Remplir l'image par recadrage} other {Not Hit}}",
         "logout_all_confirm": "Cela vous déconnectera de tous les appareils, y compris celui-ci. Vous devrez vous connecter à nouveau. Continuer ?",
         "logout_all_devices": "Se déconnecter de tous les appareils",
+        "measurement_imperial": "Mesure impériale (inches)",
+        "measurement_metric": "Métrique (mm)",
         "moved_notice_body": "Les notifications, les invitations et les paramètres de devise ont été déplacés vers les pages de collection.",
         "moved_notice_description": "Ces paramètres sont désormais gérés par collection.",
         "moved_notice_link_invites": "Invitations pour cette collection",
@@ -851,58 +1176,35 @@
             "failed_delete_notifier": "Échec de la suppression du notificateur.",
             "failed_get_currencies": "Échec de l'obtention des devises",
             "failed_logout_all": "Echec de la déconnexion de tous les appareils.",
+            "failed_sso_link": "Impossible de lier à votre compte SSO.",
+            "failed_sso_unlink": "Impossible de supprimer le lien à votre compte SSO.",
             "failed_test_notifier": "Échec du test du notificateur.",
             "failed_update_group": "Échec de la mise à jour du groupe",
             "failed_update_notifier": "Échec de la mise à jour du notificateur.",
             "group_updated": "Groupe mis à jour",
             "logout_all_success": "Déconnecté de tous les appareils.",
             "notifier_test_success": "Test du notificateur réussi.",
-            "password_changed": "Mot de passe changé avec succès."
+            "password_changed": "Mot de passe changé avec succès.",
+            "sso_wrong_password": "Mot de passe incorrect."
         },
         "update_group": "Mettre à jour le groupe",
         "update_language": "Mettre à jour la langue",
         "url": "URL",
         "user_profile": "Profil utilisateur",
-        "user_profile_sub": "Gérez votre compte et invitez des utilisateurs."
+        "user_profile_sub": "Gérez votre compte et invitez des utilisateurs.",
+        "workload_identity": {
+            "condition_value": "Valeur",
+            "name": "Nom"
+        }
     },
     "reports": {
         "label_generator": {
             "asset_end": "Fin de la ressource",
             "asset_start": "Début de la ressource",
-            "base_url": "URL de base",
-            "bordered_labels": "Étiquettes avec bords",
-            "generate_page": "Générer page",
-            "input_placeholder": "Tapez ici",
-            "instruction_1": "Le générateur d'étiquettes de HomeBox est un outil pour vous aider à imprimer des étiquettes pour votre inventaire. Ces étiquette générés d'avance\nvous permettre d'en imprimer plusieurs afin qu'elles soit prêtes à être utilisées pour identifier vos items",
-            "instruction_2": "Servent à imprimer un code QR contenant le lien URL et les identifiants des ressources sur une étiquette. Si vous avez désactivé\n les ID de ressource dans vos paramètres HomeBox, vous pouvez quand même utiliser cet outil, mais les ID de Ressource ne référenceront aucun article",
-            "instruction_3": "Cette fonctionnalité en est aux premiers stades de développement et peut changer dans les versions futures, si vous avez du feedback, veuillez\n le fournir dans la '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\"> 'Discussion GitHub'</a>'",
-            "label_height": "Hauteur de l'étiquette",
-            "label_width": "Largeur de l’étiquette",
-            "measure_type": "Type de mesure",
-            "page_bottom_padding": "Marge du bas de la page",
-            "page_height": "Hauteur de la page",
-            "page_left_padding": "Marge gauche de la page",
-            "page_right_padding": "Marge droite de la page",
-            "page_top_padding": "Marge du haut de la page",
-            "page_width": "Largeur de la page",
-            "print_location_row": "Imprimer la ligne de l'emplacement",
-            "qr_code_example": "Exemple de QR code",
-            "replace_homebox_behavior": "Remplacer le comportement du texte « HomeBox »",
-            "replace_homebox_behavior_always_replace": "Toujours remplacez « HomeBox »",
-            "replace_homebox_behavior_item_no_location": "Remplacez « HomeBox » lorsque l'élément n'a pas d'emplacement",
-            "replace_homebox_behavior_item_no_name": "Remplacez « HomeBox » lorsque l'élément n'a pas de nom",
-            "replace_homebox_behavior_item_no_name_no_location": "Remplacez « HomeBox » lorsque l'élément n'a ni nom ni emplacement",
-            "replace_homebox_behavior_show_homebox": "Afficher \"HomeBox\"",
-            "replace_homebox_text": "Texte de remplacement",
+            "download_pdf": "Télécharger le PDF",
+            "print_pdf": "Imprimer",
             "skip_first_labels": "Passer les premières étiquettes",
-            "tip_1": "Ces valeurs par défaut sont configurées pour les\n '<a href=\"https://www.avery.com/templates/5260\">' étiquettes Avery 5260 '</a>'. Si vous utilisez des étiquettes différentes,\n vous devrez ajuster les paramètres correspondre à vos étiquettes.",
-            "tip_2": "Si vous personnalisez votre étiquette, les dimensions sont en pouces. Lors de la conception des étiquettes 5260, j'ai remarqué que les\n dimensions utilisées dans leur template ne correspondaient pas à ce qui était nécessaire pour imprimer à l'intérieur des boîtes.\n '<b>'Soyez prêts à faire de l'essai-erreur.'</b>'",
-            "tip_3": "Lors de l'impression, assurez-vous de:\n '<ol><li>'Définir les marges à 0 ou Aucune'</li><li>'Définir la mise à l'échelle à 100%'</li><li>'Désactiver l'impression recto-verso'</li><li>'Imprimer une page de test avant d'imprimer plusieurs pages'</li></ol>'",
-            "tips": "Conseils",
-            "title": "Générateur d'étiquettes",
-            "toast": {
-                "page_too_small_card": "La taille de la page est trop petite pour la taille de la carte"
-            }
+            "title": "Générateur d'étiquettes"
         }
     },
     "scanner": {
@@ -1010,6 +1312,10 @@
             "import_sub": "Importer un fichier CSV au format Homebox. Sans la colonne '<code>'HB.import_ref'</code>' , cela '<b>'n'écrasera pas'</b>' d'éléments de votre inventaire actuel, seuls les nouveaux éléments seront importés. Les lignes contenant une colonne '<code>'HB.import_ref'</code>' seront fusionnées avec les éléments existants comportant le même import_ref, si existant."
         },
         "import_export_sub": "Importez et exportez votre inventaire vers et depuis un fichier CSV. Ceci est utile pour migrer votre inventaire vers une nouvelle instance de Homebox.",
+        "labels": "Étiquettes",
+        "labels_set": {
+            "templates": "Modèles d'étiquette"
+        },
         "reports": "Rapports",
         "reports_set": {
             "asset_labels": "Étiquettes d’ID de ressource",

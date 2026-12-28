@@ -39,7 +39,8 @@
             "notifiers": "Értesítők",
             "settings": "Beállítások",
             "tools": "Eszközök"
-        }
+        },
+        "uses": "Használja"
     },
     "components": {
         "app": {
@@ -71,6 +72,7 @@
                 "name_label": "Gyűjtemény neve",
                 "title": "Gyűjtemény létrehozása",
                 "toast": {
+                    "already_creating": "Már létrehozol egy gyűjteményt",
                     "create_failed": "Sikertelen a gyűjtemény létrehozása",
                     "create_success": "Gyűjtemény létrehozva",
                     "please_enter_name": "Kérem adja meg a gyűjtemény nevét"
@@ -79,7 +81,8 @@
             "invite_create_modal": {
                 "toast": {
                     "invalid_expiry_missing": "Kérem válassza ki a lejárat dátumát és időpontját.",
-                    "invalid_expiry_past": "A lejárat dátumának a jövőben kell lennie."
+                    "invalid_expiry_past": "A lejárat dátumának a jövőben kell lennie.",
+                    "invalid_uses": "Használatok száma egy 1 és 100 közötti szám kell legyen."
                 }
             },
             "join_modal": {
@@ -87,10 +90,22 @@
                 "invites_should_look_like": "A meghívókódnak így kell kinéznie:",
                 "join": "Csatlakozás gyűjteményhez",
                 "no_invite_code_create_one": "Nincs meghívókódod? Készíts inkább egy új gyűjteményt",
+                "title": "Csatlakozás gyűjteményhez",
                 "toast": {
+                    "already_joining": "Már csatlakozol egy gyűjteményhez",
                     "join_failed": "Nem sikerült csatlakozni a gyűjteményhez",
-                    "join_success": "Csatlakozva a gyűjteményhez"
+                    "join_success": "Csatlakozva a gyűjteményhez",
+                    "please_enter_valid_join_code": "Kérlek adj meg egy érvényes gyűjtemény meghívó kódot"
                 }
+            },
+            "selector": {
+                "collection_options": "Gyűjtemény beállítások",
+                "create_collection": "Új gyűjtemény létrehozása",
+                "join_collection": "Csatlakozás meglévő gyűjteményhez",
+                "no_collection_found": "Gyűjtemény nem található",
+                "search_collections": "Gyűjtemények keresése…",
+                "select_collection": "Gyűjtemény kiválasztása",
+                "your_collections": "Te gyűjteményeid"
             }
         },
         "color_selector": {
@@ -100,13 +115,46 @@
             "no_color_selected": "Nincs kiválasztott szín",
             "randomize": "Véletlenszerű színezés"
         },
+        "entity": {
+            "create_modal": {
+                "clear_template": "Sablon ürítése",
+                "delete_photo": "Kép törlése",
+                "entity_description": "{type} leírása",
+                "entity_name": "{type} Neve",
+                "entity_photo": "{type} Kép 📷",
+                "entity_quantity": "{type} Mennyiség",
+                "item_selector_no_results_text": "Gépelj a kereséshez…",
+                "parent_item": "Szülő tétel",
+                "product_tooltip_input_barcode": "Automatikus kitöltés manuálisan megadott vonalkód segítségével",
+                "product_tooltip_scan_barcode": "Automatikus kitöltés vonalkód 📷-ból",
+                "rotate_photo": "Kép elforgatása",
+                "set_as_primary_photo": "Beállítás { isPrimary, select, true {másodlagos} false {elsődleges} other {}}fotó ként",
+                "toast": {
+                    "already_creating": "Már létrehozol egy {type}",
+                    "create_failed": "Nem sikerült létrehozni {type}",
+                    "create_success": "{type} létrehozva",
+                    "failed_load_parent": "Szülő tételt nem sikerült betölteni - kérlek add meg manuálisan",
+                    "no_canvas_support": "A böngésződ nem támogatja a canvas műveleteket",
+                    "please_select_entity_type": "Kérlek válassz egy típust.",
+                    "please_select_location": "Válassz egy helyszínt.",
+                    "rotate_failed": "Nem sikerült elforgatni a képet: { error }"
+                }
+            }
+        },
+        "entityTypes": {
+            "update_dialog": {
+                "title": "Tétel típusának frissítése"
+            }
+        },
         "form": {
+            "min_length": "min {min}",
             "password": {
                 "toggle_show": "Jelszó megjelenítése"
             }
         },
         "global": {
             "copy_text": {
+                "continue": "Folytatás",
                 "documentation": "dokumentáció",
                 "failed_to_copy": "Nem sikerült a szöveget a vágólapra másolni",
                 "https_required": "mert a HTTPS kötelező",
@@ -136,24 +184,12 @@
                 "years": "évek",
                 "yesterday": "tegnap"
             },
-            "label_maker": {
-                "browser_print": "Nyomtatás böngészőből",
-                "confirm_description": "Biztosan ki szeretnéd nyomtatni ezt a címkét?",
-                "download": "Címke letöltése",
-                "print": "Címke nyomtatása",
-                "server_print": "Nyomtatás a szerveren",
-                "titles": "Címkék",
-                "toast": {
-                    "load_status_failed": "Sikertelen állapot betöltés",
-                    "print_failed": "Sikertelen címke nyomtatás",
-                    "print_success": "Címke kinyomtatva"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Oldal URL-je",
                 "qr_tooltip": "QR-kód megjelenítése"
             },
             "password_score": {
+                "does_not_meet_requirement": "Nem felel meg a jelszókövetelményeknek",
                 "password_strength": "Jelszó erőssége"
             }
         },
@@ -168,6 +204,7 @@
                 "error_exception": "Kivétel történt a tétel vonalkódjának lekérése során: ",
                 "error_invalid_barcode": "Érvénytelen vonalkód",
                 "error_not_found": "Nem található termék a megadott vonalkóddal.",
+                "import_selected": "Kijelöltek importálása",
                 "search_item": "Termék keresése",
                 "title": "Termék importálása"
             },
@@ -180,29 +217,42 @@
             },
             "view": {
                 "change_details": {
-                    "failed_to_update_item": "Tétel frissítése sikertelen"
+                    "add_tags": "Címke hozzáadása",
+                    "failed_to_update_item": "Tétel frissítése sikertelen",
+                    "remove_tags": "Címke eltávolítása",
+                    "title": "Tétel leírás módosítása"
                 },
                 "selectable": {
                     "card": "Kártya",
                     "items": "Tételek",
                     "no_items": "Nincs megjeleníthető elem",
                     "select_all": "Mind kiválasztása",
+                    "select_card": "Kártya kiválasztása",
+                    "select_row": "Sor kijelölése",
                     "table": "Táblázat"
                 },
                 "table": {
                     "dropdown": {
                         "actions": "Műveletek",
+                        "change_location": "Lokáció megváltoztatása",
+                        "change_location_success": "Lokáció módosítva",
                         "delete_item": "Tétel törlése",
                         "delete_selected": "Kiválasztott tételek törlése",
                         "download_csv": "Táblázat letöltése CSV-ként",
                         "download_json": "Táblázat letöltése JSON-ként",
                         "error_deleting": "Hiba a tétel törlésekor",
+                        "print_label_item": "Címke nyomtatása",
+                        "quick_print_failed": "Nem sikerült kinyomtatni a címkéket",
+                        "quick_print_item": "Gyors nyomtatás",
+                        "quick_print_selected": "Kijelöltek gyors nyomtatása",
+                        "quick_print_success": "Címkék elküldve a nyomtatónak",
                         "toggle_expand": "Kibontás",
                         "view_item": "Tétel megtekintése",
                         "view_items": "Tételek megtekintése"
                     },
                     "headers": "Fejlécek",
                     "page": "Oldal",
+                    "quick_actions": "Gyorsműveletek és kijelölés engedélyezése",
                     "rows_per_page": "Sorok oldalanként",
                     "selected_rows": "Az összes {total} sorból {selected} kiválasztva.",
                     "table_settings": "Táblázatbeállítások",
@@ -210,8 +260,90 @@
                 }
             }
         },
+        "label_template": {
+            "card": {
+                "clear_default": "Eltávolítás alapértelmezett sablonként",
+                "continuous": "Folytonos címke",
+                "delete": "Címke sablon törlése",
+                "die_cut": "formára vágott",
+                "duplicate": "Címke sablon klónozása",
+                "edit": "Címke sablon szerkesztése",
+                "edited": "Szerkesztve",
+                "export_json": "JSON exportálása",
+                "more_actions": "További lehetőségek ehhez: {name}",
+                "set_default": "Beállítás alapértelmezésként gyors nyomtatáshoz",
+                "thumbnail_alt": "{name} előnézete"
+            },
+            "confirm_delete": "Töröljem ezt a címke sablont?",
+            "create_modal": {
+                "description": "Új címke sablon létrehozása címkenyomtatáshoz",
+                "title": "Címke sablon létrehozása"
+            },
+            "default": "Alapértelmezett",
+            "form": {
+                "border": "Szegély",
+                "border_color": "Szín",
+                "border_description": "Keretezd be a nyomtatási területet; minden címkére nyomtatva",
+                "border_width": "Sor szélesség",
+                "brand_custom": "Egyedi",
+                "continuous_hint": "A szélesség fixálva van a média által. Add meg a kívánt címke hosszt.",
+                "continuous_labels": "Folyamatos Tekercs",
+                "custom_size": "Egyedi Méret",
+                "description": "Leírás",
+                "description_placeholder": "Opcionális leírás",
+                "die_cut_hint": "A méretek adottak a kiválasztott címke méret által.",
+                "die_cut_labels": "Formára vágott címkék",
+                "dpi": "Nyomtatási Felbontás",
+                "dpi_option": "{dpi} DPI",
+                "dpi_recommended": "{dpi} DPI (Ajánlott)",
+                "height": "Magasság",
+                "label_preset": "Címke Méret",
+                "name": "Sablon neve",
+                "name_placeholder": "pl., leltári címke",
+                "preset": "Címke Méret Beállítás",
+                "preset_custom": "Egyedi Méretek",
+                "preset_hint": "Válassz ki egy előbeállítást az automatikus méretezéshez, vagy használj egyedit hogy létrehozd a sajátodat",
+                "preset_placeholder": "Válassz egy méretet vagy használj egyedit",
+                "share_description": "Sablon használatának engedélyezése mások számára a kollekciódban",
+                "share_with_group": "Megosztás a gyűjteménnyel",
+                "sheet_labels": "Munkalap Címkéi",
+                "sheet_preset_hint": "Munkalap címkék: {cols} oszlopok × {rows} sorok oldalanként",
+                "size_continuous": "{width} széles",
+                "size_die_cut": "{size}",
+                "two_color": "Fekete/Vörös",
+                "two_color_hint": "Kétszínű tekercs: Használj fekete és vörös elemeket a címke dizájnodban.",
+                "width": "Szélesség"
+            },
+            "not_owner": "Csak olvasható",
+            "shared": "Megosztott",
+            "toast": {
+                "create_failed": "Nem sikerült létrehozni a címke sablont",
+                "created": "Címke sablon létrehozva",
+                "default_cleared": "Alaptértelmezett sablont eltávolítva",
+                "default_set": "\"{name}\" beállítva alapértelmezettként a gyors nyomtatáshoz",
+                "delete_failed": "Nem sikerült törölni a címke sablont",
+                "deleted": "Címke sablon törölve",
+                "downloaded": "Címke letöltése",
+                "duplicate_failed": "Nem sikerült klónozni a címke sablont",
+                "duplicated": "Címke sablon klónova \"{name}\" néven",
+                "export_failed": "Nem sikerült exportálni a címke sablont",
+                "import_invalid": "Ez a fájl nem egy címke sablon export",
+                "imported": "Címke sablon \"{name}\" importálva",
+                "print_failed": "Nem sikerült nyomtatni a címkét",
+                "print_sent": "{count} db címke elküldve a nyomtatónak",
+                "printed": "Címke elküldve nyomtatásra",
+                "render_failed": "Nem sikerült renderelni a címkét",
+                "update_failed": "Nem sikerült frissíteni a címke sablont",
+                "updated": "Címke sablon frissítve"
+            },
+            "validation": {
+                "name_required": "Sablon nevét kötelező megadni"
+            }
+        },
         "location": {
+            "create_item": "Tétel létrehozása",
             "selector": {
+                "clear": "Lokáció kiválasztás megszüntetése",
                 "no_location_found": "Nem található hely",
                 "parent_location": "Ezt tartalmazó hely",
                 "search_location": "Helyek keresése",
@@ -225,10 +357,37 @@
             "no_results": "Nincs találat.",
             "shortcut_hint": "Használd a számgombokat egy művelet gyors kiválasztásához."
         },
+        "search": {
+            "filter": {
+                "search_placeholder": "Keresés…"
+            }
+        },
+        "tag": {
+            "create_modal": {
+                "tag_color": "Címkeszín",
+                "tag_description": "Címke leírása",
+                "tag_icon": "Címke ikon",
+                "tag_name": "Címke neve",
+                "tag_parent": "Szülő címke",
+                "title": "Címke létrehozása",
+                "toast": {
+                    "already_creating": "Már létrehozol egy címkét",
+                    "create_failed": "Nem sikerült létrehozni a címkét",
+                    "create_success": "Címke létrehozva",
+                    "tag_name_too_long": "A címke neve nem haladhatja meg az 50 karaktert"
+                }
+            },
+            "selector": {
+                "clear": "Tisztítás",
+                "no_tags_found": "Egyetlen címkét sem találtam",
+                "select_tags": "Címkék kiválasztása"
+            }
+        },
         "template": {
             "apply_template": "Sablon alkalmazása",
             "card": {
                 "delete": "Sablon törlése",
+                "duplicate": "Sablon duplikálása",
                 "edit": "Sablon szerkesztése"
             },
             "confirm_delete": "Biztosan törlöd ezt a sablont?",
@@ -236,28 +395,53 @@
                 "title": "Sablon létrehozása"
             },
             "detail": {
+                "default_values": "Alapértelmezett értékek",
                 "updated": "Frissítve"
             },
             "edit_modal": {
                 "title": "Sablon szerkesztése"
             },
+            "empty_value": "(üres)",
             "form": {
                 "custom_fields": "Egyedi mezők",
+                "default_item_values": "Alapértelmezett tétel értékek",
+                "default_location": "Alapértelmezett lokáció",
+                "default_value": "Alapértelmezett érték",
+                "field_name": "Mező neve",
                 "item_description": "Tétel leírása",
                 "item_name": "Tétel neve",
+                "lifetime_warranty": "Élettartam garancia",
+                "location": "Lokáció",
                 "manufacturer": "Gyártó",
+                "model_number": "Model szám",
+                "no_custom_fields": "Nincsenek egyedi mezők.",
+                "template_description": "Sablon leírás",
                 "template_name": "Sablon neve"
             },
+            "hide_defaults": "Alapértelmezett elrejtése",
             "save_as_template": "Mentés mint sablon",
+            "selector": {
+                "clear": "Sablon kijelölés megszüntetése",
+                "label": "Sablon (opcionális)",
+                "not_found": "Nem található sablon",
+                "search": "Sablonok keresése…",
+                "select": "Válassz egy sablont…"
+            },
+            "show_defaults": "Alapértelmezés mutatása",
             "toast": {
                 "applied": "\"{name}\" sablon alkalmazva",
                 "create_failed": "A sablon létrehozása nem sikerült",
                 "created": "Sablon létrehozva",
                 "delete_failed": "A sablon törlése nem sikerült",
                 "deleted": "Sablon törölve",
+                "duplicate_failed": "Nem sikerült duplikálni a sablont",
+                "duplicated": "Sablon duplikálva \"{name}\" néven",
                 "load_failed": "Nem sikerült betölteni a sablon részleteit",
+                "saved_as_template": "Tétel elmentve sablonként az alábbi néven: \"{name}\"",
+                "update_failed": "Nem sikerült frissíteni a sablont",
                 "updated": "Sablon frissítve"
-            }
+            },
+            "using_template": "Következő sablon használata: {name}"
         }
     },
     "errors": {
@@ -614,32 +798,7 @@
         "label_generator": {
             "asset_end": "Utolsó eszköz",
             "asset_start": "Első eszköz",
-            "base_url": "Alap URL",
-            "bordered_labels": "Keretes címkék",
-            "generate_page": "Oldal létrehozása",
-            "input_placeholder": "Írj ide",
-            "instruction_1": "A Homebox Label Generator egy olyan eszköz, amely segít a Homebox-leltár címkéinek nyomtatásában. Ezeket előre\n kinyomtathatod, hogy bármikor felragaszthass egy új, még használatlan címkét",
-            "instruction_2": "Ezek a címkék ezért úgy működnek, hogy egy URL QR-kódot és eszközazonosítót nyomtatnak egy címkére. Ha kikapcsoltad\n az eszközazonosítókat a Homebox beállításokban, akkor is használhatod ezt az eszközt, de nem mutat majd az eszközazonosító semmilyen tételre",
-            "instruction_3": "Ez a funkció korai fejlesztési szakaszban van, és a jövőbeli kiadásokban változhat, ha visszajelzésed van, kérlek\nírd meg nekünk a '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub vitafórumon'</a>'",
-            "label_height": "Címke magassága",
-            "label_width": "Címke szélessége",
-            "measure_type": "Mértékegység",
-            "page_bottom_padding": "Oldal alsó margója",
-            "page_height": "Oldal magassága",
-            "page_left_padding": "Oldal bal margója",
-            "page_right_padding": "Oldal jobb margója",
-            "page_top_padding": "Oldal felső margója",
-            "page_width": "Oldalszélesség",
-            "qr_code_example": "QR-kód példa",
-            "replace_homebox_text": "Helyettesítő szöveg",
-            "tip_1": "Az alapértelmezett beállítások\n'<a href=\"https://www.avery.com/templates/5260\">'Avery 5260 címkeívek'</a>'nek felelnek meg. Ha más íveket használsz,\n módosítanod kell a beállításokat, hogy a laphoz igazodjanak.",
-            "tip_2": "Ha a lapot testre szabod, a méretek hüvelykben vannak megadva. A 5260 ívek létrehozásakor feltűnt,\n hogy a hivatalosan megadott méretek nem azonosak a megfelelő szövegdoboz méretekkel.\n'<b>'Szükséged lehet néhány próbálkozásra a megfelelő méretek megtalálásához.'</b>'",
-            "tip_3": "Nyomtatáskor ügyelj a következőkre:\n '<ol><li>'Állítsd a margókat 0-ra vagy Nincsre'</li><li>'Állítsd a skálázást 100% -ra'</li><li>'Tiltsd le a kétoldalas nyomtatást'</li><li>'Több oldal nyomtatása előtt nyomtass tesztoldalt'</li></ol>'",
-            "tips": "Tippek",
-            "title": "Címkegenerátor",
-            "toast": {
-                "page_too_small_card": "Az oldal mérete túl kicsi a kártya méretéhez képest"
-            }
+            "title": "Címkegenerátor"
         }
     },
     "scanner": {

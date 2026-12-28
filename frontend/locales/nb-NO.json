@@ -1,4 +1,49 @@
 {
+    "collection": {
+        "copy_invite": "Kopier invitasjonslenke",
+        "create_invite": "Opprett invitasjon",
+        "delete_collection": "Slett samling",
+        "delete_confirm": "Er du sikker på at du vil slette denne samlingen? Denne handlingen kan ikke angres.",
+        "deleted_collection": "Samling slettet.",
+        "expires_at": "Utløper",
+        "invite_token": "Token",
+        "invite_token_hidden": "Ikke lenger synlig",
+        "invite_token_warning": "Invitasjonstokener vises bare én gang. Kopiér linken nå. Du vil ikke kunne se dette tokenet igjen etter å ha forlatt eller oppdatert denne siden.",
+        "invites": "Invitasjoner",
+        "invites_delete_confirm": "Er du sikker på at du vil slette denne invitasjonen?",
+        "leave_collection": "Forlat samling",
+        "leave_confirm": "Er du sikker på at du vil forlate samlingen?",
+        "left_collection": "Du har forlatt samlingen.",
+        "manage_collection": "Administrer samling",
+        "members": {
+            "cannot_remove_last": "Du kan ikke fjerne det siste medlemmet.",
+            "email": "E-post",
+            "empty": "Ingen medlemmer i denne samlingen ennå.",
+            "member": "Medlem",
+            "name": "Navn",
+            "owner": "Eier",
+            "remove_confirm": "Er du sikker på at du vil fjerne dette medlemmet?",
+            "removed": "Medlem fjernet",
+            "role": "Rolle"
+        },
+        "no_collections": {
+            "create": "Opprett en ny samling",
+            "join": "Bli med i en eksisterende samling",
+            "message": "Du er ikke en del av en samling. Opprett en ny samling for tingene dine eller bli med i en samling du er invitert til.",
+            "title": "Ingen samlinger funnet"
+        },
+        "no_invites": "Ingen invitasjoner",
+        "remaining_uses": "Gjenværende anvendelser",
+        "tabs": {
+            "entity_types": "Entitetstyper",
+            "invites": "Invitasjoner",
+            "members": "Medlemmer",
+            "notifiers": "Varslingsmetoder",
+            "settings": "Innstillinger",
+            "tools": "Verktøy"
+        },
+        "uses": "Anvendelser"
+    },
     "components": {
         "app": {
             "create_modal": {
@@ -24,6 +69,47 @@
                 "new_version_available_link": "Klikk her for å se utgivelsesnotatene"
             }
         },
+        "collection": {
+            "create_modal": {
+                "name_label": "Navn på samling",
+                "title": "Opprett samling",
+                "toast": {
+                    "already_creating": "Opprettelse av samling pågår",
+                    "create_failed": "Kunne ikke opprette samling",
+                    "create_success": "Samling opprettet",
+                    "please_enter_name": "Vennligst fyll inn et navn på samlingen"
+                }
+            },
+            "invite_create_modal": {
+                "toast": {
+                    "invalid_expiry_missing": "Vennligst velg utløpstid- og dato.",
+                    "invalid_expiry_past": "Utløpsdatoen må være i fremtiden.",
+                    "invalid_uses": "Anvendelser må være et tall mellom 1 og 100."
+                }
+            },
+            "join_modal": {
+                "invite_code_label": "Invitasjonskode til samling",
+                "invites_should_look_like": "Invitasjoner ser slik ut:",
+                "join": "Bli med i samling",
+                "no_invite_code_create_one": "Ingen invitasjonskode? Opprett en ny samling i stedet",
+                "title": "Bli med i samling",
+                "toast": {
+                    "already_joining": "Blir allerede med i en samling",
+                    "join_failed": "Kunne ikke bli med i samling",
+                    "join_success": "Ble med i samling",
+                    "please_enter_valid_join_code": "Vennligst oppgi en gyldig invitasjonskode til en samling"
+                }
+            },
+            "selector": {
+                "collection_options": "Samlingsinnstillinger",
+                "create_collection": "Opprett ny samling",
+                "join_collection": "Bli med i eksisterende samling",
+                "no_collection_found": "Ingen samling funnet",
+                "search_collections": "Søk i samlinger…",
+                "select_collection": "Velg samling",
+                "your_collections": "Dine samlinger"
+            }
+        },
         "color_selector": {
             "clear": "Tøm farge",
             "color": "Farge",
@@ -31,13 +117,95 @@
             "no_color_selected": "Ingen farge valgt",
             "randomize": "Tilfeldig farge"
         },
+        "entity": {
+            "create_modal": {
+                "clear_template": "Nullstill mal",
+                "delete_photo": "Slett bilde",
+                "entity_description": "{type}Beskrivelse",
+                "entity_name": "{type} Navn",
+                "entity_photo": "{type} Bilde 📷",
+                "entity_quantity": "{type} Antall",
+                "item_selector_no_results_text": "Skriv for å søke…",
+                "parent_item": "Overordnet gjenstand",
+                "product_tooltip_input_barcode": "Fyll ut automatisk med en manuelt angitt strekkode",
+                "product_tooltip_scan_barcode": "Fyll ut automatisk med en strekkode fra 📷",
+                "rotate_photo": "Rotér bilde",
+                "set_as_primary_photo": "Angi som { isPrimary, select, true {non-} false {} other {}}hovedbilde",
+                "toast": {
+                    "already_creating": "Opprettelse av {type} pågår",
+                    "create_failed": "Kunne ikke opprette {type}",
+                    "create_success": "{type} opprettet",
+                    "failed_load_parent": "Kunne ikke laste overordnet gjenstand - vennligst velg manuelt",
+                    "no_canvas_support": "Nettleseren din støtter ikke canvas-operasjoner",
+                    "please_select_entity_type": "Vennligst velg en entitetstype.",
+                    "please_select_location": "Vennligst velg en plassering.",
+                    "rotate_failed": "Klarte ikke rotere bilde: { error }",
+                    "rotate_process_failed": "Kunne ikke behandle det roterte bildet",
+                    "some_photos_failed": "{count, plural, =0 {Ingen bilder å laste opp.} =1 {1 Opplasting av bilde feilet.} other {Noen bilder ble ikke lastet opp.}}",
+                    "upload_failed": "Kunne ikke laste opp bilde: { photoName }",
+                    "upload_success": "{count, plural, =0 {Ingen bilder lastet opp.} =1 {Vellykket opplasting av bilde.} other {Vellykket opplasting av alle bilder.}}",
+                    "uploading_photos": "{count, plural, =0 {Ingen bilder å laste opp} =1 {Laster opp 1 bilde…} other {Laster opp {count} bilder…}}"
+                },
+                "upload_photos": "Last opp bilder",
+                "uploaded": "Bilde opplastet"
+            },
+            "selector": {
+                "placeholder": "Velg en type…"
+            }
+        },
+        "entityTypes": {
+            "card": {
+                "actions": {
+                    "delete": "Slett"
+                },
+                "badge_container": "Container",
+                "default_template": "Standardmal: {name}",
+                "tooltip": {
+                    "delete": "Slett",
+                    "edit": "Rediger"
+                }
+            },
+            "confirm": {
+                "convert_item_to_location": "Å endre en gjenstandstype til en plasseringstype vil føre til at felt for entiteter som bruker denne typen forsvinner. Er du sikker på at du vil fortsette?",
+                "delete_entity_type": "Er du sikkert på at du vil slette \"{name}\"?"
+            },
+            "create_dialog": {
+                "button": "Opprett",
+                "is_container_location_type_label": "Er en container/plasseringstype",
+                "name_label": "Navn",
+                "title": "Opprett entitetstype"
+            },
+            "page": {
+                "create": "Opprett",
+                "empty_button": "Opprett entitetstype",
+                "empty_title": "Ingen entitetstyper er definert ennå.",
+                "title": "Entitetstyper"
+            },
+            "toasts": {
+                "create_failed": "Kunne ikke opprette entitetstype",
+                "create_success": "Entitetstype er opprettet",
+                "delete_confirm_failed": "Kunne ikke slette entitetstype. Pass på at ingen entiteter bruker den.",
+                "delete_success": "Entitetstype slettet",
+                "name_required": "Navn er påkrevd",
+                "update_failed": "Kunne ikke oppdatere entitetstype",
+                "update_success": "Entitetstype oppdatert"
+            },
+            "update_dialog": {
+                "button": "Oppdater",
+                "is_container_location_type_label": "Er container/plasseringstype",
+                "name_label": "Navn",
+                "title": "Oppdater entitetstype"
+            }
+        },
         "form": {
+            "min_length": "minimum {min}",
             "password": {
                 "toggle_show": "Bytt visning av passord"
             }
         },
         "global": {
             "copy_text": {
+                "continue": "Fortsett",
                 "documentation": "dokumentasjon",
                 "failed_to_copy": "Kunne ikke kopiere tekst til utklippstavle",
                 "https_required": "fordi HTTPS er påkrevd",
@@ -67,24 +235,12 @@
                 "years": "år",
                 "yesterday": "i går"
             },
-            "label_maker": {
-                "browser_print": "Skriv ut fra nettleser",
-                "confirm_description": "Er du sikker på at du vil skrive ut denne etiketten?",
-                "download": "Last ned etikett",
-                "print": "Skriv ut etikett",
-                "server_print": "Skriv ut på server",
-                "titles": "Etiketter",
-                "toast": {
-                    "load_status_failed": "Fikk ikke lastet status",
-                    "print_failed": "Fikk ikke skrevet ut etikett",
-                    "print_success": "Etikett skrevet ut"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Side-URL",
                 "qr_tooltip": "Vis QR-kode"
             },
             "password_score": {
+                "does_not_meet_requirement": "Møter ikke krav til passordstyrke",
                 "password_strength": "Passordstyrke"
             }
         },
@@ -93,48 +249,184 @@
                 "download": "Last ned",
                 "open_new_tab": "Åpne i ny fane"
             },
+            "product_import": {
+                "barcode": "Produktets strekkode",
+                "db_source": "Databasekilde",
+                "error_exception": "Et unntak oppstod ved henting av strekkode ",
+                "error_invalid_barcode": "Ugyldig strekkode oppgitt",
+                "error_not_found": "Ingen produkt med angitt strekkode ble funnet.",
+                "import_selected": "Importer valgte",
+                "search_item": "Søk etter produkt",
+                "title": "Importer produkt"
+            },
             "selector": {
+                "clear": "Nullstill utvalg",
                 "no_results": "Ingen resultat funnet",
                 "placeholder": "Velg…",
-                "search_placeholder": "Skriv for å søke…"
+                "search_placeholder": "Skriv for å søke…",
+                "searching": "Søker…"
             },
             "view": {
+                "change_details": {
+                    "add_tags": "Legg til etikett",
+                    "failed_to_update_item": "Kunne ikke oppdatere gjenstand",
+                    "remove_tags": "Fjern etikett",
+                    "title": "Endre detaljer"
+                },
                 "selectable": {
                     "card": "Kort",
                     "items": "Objekter",
                     "no_items": "Ingenting å vise",
+                    "select_all": "Velg alt",
+                    "select_card": "Velg kort",
+                    "select_row": "Velg rad",
                     "table": "Tabell"
                 },
                 "table": {
+                    "dropdown": {
+                        "actions": "Handlinger",
+                        "change_location": "Bytt plassering",
+                        "change_location_success": "Plassering endret",
+                        "change_tags": "Endre etiketter",
+                        "change_tags_success": "Etiketter endret",
+                        "delete_confirmation": "Er du sikker på at du vil slette de valgte gjenstandene? Denne handlingen kan ikke angres.",
+                        "delete_item": "Slett gjenstand",
+                        "delete_selected": "Slett valgte gjenstander",
+                        "download_csv": "Last ned tabell som CSV",
+                        "download_json": "Last ned tabell som JSON",
+                        "duplicate_item": "Dupliser gjenstand",
+                        "duplicate_selected": "Dupliser valgte gjenstander",
+                        "error_deleting": "Feil ved sletting av gjenstand",
+                        "error_duplicating": "Feil ved duplisering av gjenstand",
+                        "open_menu": "Åpne meny",
+                        "open_multi_tab_warning": "Av sikkerhetsgrunner tillater ikke nettlesere at flere faner åpnes samtidig som standard. Følg dokumentasjonen for å endre dette:",
+                        "toggle_expand": "Utvid/slå sammen",
+                        "view_item": "Vis gjenstand",
+                        "view_items": "Vis gjenstander"
+                    },
                     "headers": "Overskrifter",
                     "page": "Side",
+                    "quick_actions": "Aktiver hurtigvalg",
                     "rows_per_page": "Rader pr. side",
+                    "selected_rows": "{selected} av {total} rader valgt.",
                     "table_settings": "Tabellinnstillinger",
                     "view_item": "Vis enhet"
                 }
             }
         },
         "location": {
+            "create_item": "Opprett gjenstand",
             "selector": {
-                "no_location_found": "Lokasjon ikke funnet",
-                "parent_location": "Overordnet lokasjon",
-                "search_location": "Søk lokasjon",
-                "select_location": "Velg en lokasjon"
+                "clear": "Tøm plasseringsvalg",
+                "no_location_found": "Plassering ikke funnet",
+                "parent_location": "Overordnet plassering",
+                "search_location": "Søk etter plasseringer",
+                "select_location": "Velg en plassering"
             },
             "tree": {
-                "no_locations": "Ingen tilgjengelige lokasjoner. Legg til en ny lokasjon via\n '<span class=\"link-primary\">'Opprett'</span>'-knappen på navigasjonslinjen."
+                "no_locations": "Ingen tilgjengelige plasseringer. Bruk Opprett-knappen for å opprette en ny plassering."
             }
         },
         "quick_menu": {
             "no_results": "Ingen treff funnet.",
             "shortcut_hint": "Bruk nummertastene for å raskt velge en handling."
+        },
+        "search": {
+            "filter": {
+                "search_placeholder": "Søk…"
+            }
+        },
+        "tag": {
+            "create_modal": {
+                "tag_color": "Etikettfarge",
+                "tag_description": "Etikettbeskrivelse",
+                "tag_icon": "Etikettikon",
+                "tag_name": "Etikettnavn",
+                "tag_parent": "Overordnet etikett",
+                "title": "Opprett etikett",
+                "toast": {
+                    "already_creating": "Oppretting av etikett pågår allerede",
+                    "create_failed": "Kunne ikke opprette etikett",
+                    "create_success": "Etikett opprettet",
+                    "tag_name_too_long": "Etikettnavn kan ikke overstige 50 tegn"
+                }
+            },
+            "selector": {
+                "clear": "Tøm",
+                "no_tags_found": "Ingen etiketter funnet",
+                "select_tags": "Velg etiketter"
+            }
+        },
+        "template": {
+            "apply_template": "Bruk en mal",
+            "card": {
+                "delete": "Slett mal",
+                "duplicate": "Dupliser mal",
+                "edit": "Rediger mal"
+            },
+            "confirm_delete": "Vil du slette malen?",
+            "create_modal": {
+                "title": "Opprett mal"
+            },
+            "detail": {
+                "default_values": "Standardverdier",
+                "updated": "Oppdatert"
+            },
+            "edit_modal": {
+                "title": "Rediger mal"
+            },
+            "empty_value": "(tom)",
+            "form": {
+                "custom_fields": "Egendefinerte felt",
+                "default_item_values": "Standard gjenstandsverdier",
+                "default_location": "Standard plassering",
+                "default_value": "Standardverdi",
+                "field_name": "Feltnavn",
+                "item_description": "Beskrivelse av gjenstand",
+                "item_name": "Gjenstandsnavn",
+                "lifetime_warranty": "Livstidsgaranti",
+                "location": "Plassering",
+                "manufacturer": "Produsent",
+                "model_number": "Modellnummer",
+                "no_custom_fields": "Ingen egendefinerte felt.",
+                "template_description": "Malbeskrivelse",
+                "template_name": "Malnavn"
+            },
+            "hide_defaults": "Skjul standardinnstillinger",
+            "save_as_template": "Lagre som mal",
+            "selector": {
+                "clear": "Tøm malvalg",
+                "label": "Mal (valgfritt)",
+                "not_found": "Ingen mal funnet",
+                "search": "Søk etter maler…",
+                "select": "Velg mal…"
+            },
+            "show_defaults": "Vis standardinnstillinger",
+            "toast": {
+                "applied": "Malen \"{name}\" er aktivert",
+                "create_failed": "Kunne ikke opprette mal",
+                "created": "Mal opprettet",
+                "delete_failed": "Kunne ikke slette mal",
+                "deleted": "Mal slettet",
+                "duplicate_failed": "Kunne ikke duplisere mal",
+                "duplicated": "Malen ble duplisert som \"{name}\"",
+                "load_failed": "Kunne ikke laste maldetaljer",
+                "saved_as_template": "Gjenstand lagret som malen \"{name}\"",
+                "update_failed": "Kunne ikke oppdatere mal",
+                "updated": "Mal oppdatert"
+            },
+            "using_template": "Bruker malen: {name}"
         }
+    },
+    "errors": {
+        "api_failure": "API-kall feilet "
     },
     "global": {
         "add": "Legg til",
         "archived": "Arkivert",
         "build": "Byggnummer: { build }",
         "cancel": "Avbryt",
+        "close": "Lukk",
         "confirm": "Bekreft",
         "create": "Opprett",
         "create_and_add": "Opprett og legg til ny",
@@ -147,6 +439,9 @@
         "duplicate": "Dupliser",
         "edit": "Rediger",
         "email": "E-post",
+        "entity": "Entitet",
+        "entity_type": "Entitetstype",
+        "entity_types": "Entitetstyper",
         "follow_dev": "Følg utvikleren",
         "footer": {
             "api_link": "'<a href=\"https://homebox.software/en/api/\" target=\"_blank\">'API'</a>'",
@@ -154,43 +449,69 @@
         },
         "github": "GitHub-prosjekt",
         "insured": "Forsikret",
+        "item": "Gjenstand",
         "items": "Objekter",
         "join_discord": "Bli med på Discord",
-        "loading": "Laster...",
-        "locations": "Lokasjoner",
+        "loading": "Laster…",
+        "location": "Plassering",
+        "locations": "Plasseringer",
         "maintenance": "Vedlikehold",
         "name": "Navn",
         "navigate": "Naviger",
+        "no": "Nei",
         "password": "Passord",
+        "preview": "Forhåndsvisning",
         "quantity": "Antall",
         "read_docs": "Les dokumentasjonen",
+        "results": "Resultater",
         "return_home": "Returner hjem",
         "save": "Lagre",
         "search": "Søk",
+        "select": "Velg...",
+        "show_less": "Vis mindre",
+        "show_more": "Vis mer",
         "sign_out": "Logg ut",
         "submit": "Send",
+        "tags": "Etiketter",
+        "type": "Type",
         "unknown": "Ukjent",
         "update": "Oppdater",
         "updating": "Oppdaterer",
         "value": "Verdi",
         "version": "Versjon: { version }",
-        "welcome": "Velkommen, { username }"
+        "welcome": "Velkommen, { username }",
+        "yes": "Ja"
     },
     "home": {
         "quick_statistics": "Rask statistikk",
         "recently_added": "Nylig lagt til",
-        "storage_locations": "Oppbevaringslokasjoner",
+        "storage_locations": "Oppbevaringssteder",
+        "tags": "Etiketter",
         "total_items": "Antall objekter",
-        "total_locations": "Antall lokasjoner",
+        "total_locations": "Totalt antall plasseringer",
+        "total_tags": "Totalt antall etiketter",
         "total_value": "Total verdi"
     },
     "index": {
+        "back_to_login": "Tilbake til innlogging",
         "disabled_registration": "Registrering deaktivert",
         "dont_join_group": "Vil du ikke bli med i en gruppe?",
+        "forgot_password": "Glemt passord?",
+        "forgot_password_check_email": "Hvis e-postadressen er koblet til en bruker vil en gjenopprettingslink være på vei. Linken er gyldig i én time.",
+        "forgot_password_send": "Send gjenopprettingslink",
+        "forgot_password_subtitle": "Oppgi e-postadressen til kontoen din, og vi vil sende deg en link for å tilbakestille passordet ditt.",
+        "forgot_password_title": "Tilbakestill passord",
         "joining_group": "Du holder på å bli med i en eksisterende gruppe!",
         "login": "Logg inn",
+        "or": "eller",
         "register": "Registrer",
         "remember_me": "Husk meg",
+        "reset_password_invalid": "Denne gjenopprettingslinken er ugyldig eller for gammel. Be om en ny link.",
+        "reset_password_missing_token": "Mangler reset-token. Åpne linken fra e-posten din igjen eller send en ny.",
+        "reset_password_set": "Angi nytt passord",
+        "reset_password_subtitle": "Velg et nytt passord for kontoen din.",
+        "reset_password_success": "Passordet er tilbakestilt. Logg inn med det nye passordet.",
+        "reset_password_title": "Tilbakestill passordet ditt",
         "set_email": "Hva er e-postadressen din?",
         "set_name": "Hva er navnet ditt?",
         "set_password": "Angi passord",
@@ -200,6 +521,14 @@
             "invalid_email": "Ugyldig e-post adresse",
             "invalid_email_password": "Ugyldig e-post eller passord",
             "login_success": "Innlogging vellykket",
+            "oidc_access_denied": "Ingen tilgang: Kontoen din har ikke nødvendige rolle/gruppemedlemskap",
+            "oidc_auth_failed": "OIDC-autentisering feilet",
+            "oidc_invalid_response": "Ugyldig OIDC-respons ble mottatt",
+            "oidc_provider_error": "OIDC-leverandør returnerte en feil",
+            "oidc_security_error": "OIDC-sikkerhetsfeil - mulig CSRF-angrep",
+            "oidc_session_expired": "OIDC-økt er utløpt",
+            "oidc_token_expired": "OIDC-token er utløpt",
+            "oidc_token_invalid": "OIDC-token signatur er ugyldig",
             "problem_registering": "Fikk ikke opprettet bruker",
             "user_registered": "Bruker opprettet"
         }
@@ -208,6 +537,7 @@
         "add": "Legg til",
         "advanced": "Avansert",
         "archived": "Arkivert",
+        "asc": "Stigende",
         "asset_id": "Asset-ID",
         "associated_with_multiple": "Denne eiendels-ID-en er tilknyttet flere elementer",
         "attachment": "Vedlegg",
@@ -217,10 +547,24 @@
         "custom_fields": "Egendefinerte felt",
         "delete_attachment_confirm": "Vil du virkelig slette dette vedlegget?",
         "delete_item_confirm": "Vil du virkelig slette denne enheten?",
+        "desc": "Synkende",
         "description": "Beskrivelse",
         "details": "Detaljer",
         "drag_and_drop": "Dra og slipp filer her, eller klikk for å bla gjennom",
+        "duplicate": {
+            "copy_attachments": "Kopier vedlegg",
+            "copy_custom_fields": "Kopier egendefinerte felt",
+            "copy_maintenance": "Kopier vedlikehold",
+            "custom_prefix": "Kopier prefiks",
+            "enable_custom_prefix": "Aktiver egendefinert prefiks",
+            "override_instructions": "Hold inne Shift mens du trykker på dupliser-knappen for å overstyre disse innstillingene.",
+            "prefix": "Kopi av ",
+            "prefix_instructions": "Dette prefikset vil bli lagt til begynnelsen av den dupliserte gjenstandens navn. Legg til et mellomrom på slutten av prefikset for å legge til et mellomrom mellom prefikset og navnet på gjenstanden.",
+            "temporary_title": "Midlertidige innstillinger",
+            "title": "Dupliser innstillinger"
+        },
         "edit": {
+            "change_entity_type_confirm": "Å bytte entitetstype kan føre til tap av data i felt som ikke er delt mellom nåværende og nye entitetstyper. Er du sikker på at du vil bytte entitetstype?",
             "edit_attachment_dialog": {
                 "attachment_title": "Vedleggstittel",
                 "attachment_type": "Vedleggstype",
@@ -228,9 +572,11 @@
                 "primary_photo_sub": "Dette valget er kun tilgjengelig for bilder. Kun et bilde kan være primær. Om du gjør dette valget, vil gjeldende primærbilde bli valgt bort.",
                 "select_type": "Velg en type",
                 "title": "Rediger vedlegg"
-            }
+            },
+            "view_image": "Vis bilde"
         },
         "edit_details": "Rediger detaljer",
+        "field": "Felt",
         "field_selector": "Feltvelger",
         "field_value": "Feltverdi",
         "first": "Først",
@@ -239,15 +585,18 @@
         "invalid_asset_id": "Ugyldig eiendels-ID",
         "last": "Sist",
         "lifetime_warranty": "Livetidsgaranti",
-        "location": "Lokasjon",
+        "location": "Plassering",
         "manual": "Bruksanvisning",
         "manuals": "Bruksanvisninger",
         "manufacturer": "Produsent",
+        "match_all_tags": "Krev alle valgte etiketter",
         "model_number": "Modellnummer",
         "name": "Navn",
+        "negate_tags": "Se bort fra valgte etiketter",
         "next_page": "Neste side",
         "no_attachments": "Ingen vedlegg funnet",
         "no_results": "Ingenting funnet",
+        "no_saved_searches": "Ingen lagrede søk",
         "notes": "Notater",
         "only_with_photo": "Kun objekter med bilde",
         "only_without_photo": "Kun objekter uten bilde",
@@ -268,15 +617,19 @@
         "receipts": "Kvitteringer",
         "reset_search": "Nullstill søk",
         "results": "{ total } resultater",
+        "saved_search_name": "Lagre søk som...",
+        "saved_searches": "Lagrede søk",
         "select_field": "Velg et felt",
+        "select_value": "Velg en verdi",
         "serial_number": "Serienummer",
         "show_advanced_view_options": "Vis avansert Vis alternativer",
-        "sold_at": "Salgskanal",
+        "show_empty": "Vis tomme felt",
+        "sold_at": "Salgsdato",
         "sold_details": "Salgsdetaljer",
         "sold_price": "Salgspris",
         "sold_to": "Solgt til",
         "sync_child_locations": "Synkroniser underordnede elementers plasseringer",
-        "tip_1": "Lokasjon og merkelappfiltere bruker ’OR’-operand. Hvis mer enn én er valgt, er bare en\n påkrevd for å få et søketreff.",
+        "tip_1": "Plassering og tagg bruker ’OR’-operanden. Hvis mer enn én er valgt, er bare en\npåkrevd for å få et søketreff.",
         "tip_2": "Søk med ’#’-prefix vil søke etter en asset-ID (f.eks. ’#000-001’)",
         "tip_3": "Feltet filtrer med ’OR’-operand. Hvis mer enn én er valgt vil bare en være påkrevd for å få et\nsøketreff.",
         "tips": "Forslag",
@@ -284,11 +637,12 @@
         "toast": {
             "asset_not_found": "Eiendel ikke funnet",
             "attachment_deleted": "Vedlegg slettet",
+            "attachment_too_large": "Vedlegget er for stort. Det overskrider servers opplastingsgrense",
             "attachment_updated": "Vedlegg oppdatert",
             "attachment_uploaded": "Vedlegg lastet opp",
             "child_items_location_no_longer_synced": "Underordnede elementers plasseringer vil ikke lenger synkroniseres med dette elementet.",
             "child_items_location_synced": "Underordnede elementers plasseringer har blitt synkronisert med dette elementet",
-            "child_location_desync": "Endring av plassering vil bryte synkroniseringen med overordnet plassering.\"",
+            "child_location_desync": "Overordnet plassering fjernet. Gjenstanden er nå direkte på valgt plassering",
             "error_loading_parent_data": "Noe gikk galt ved lasting av overordnede data",
             "failed_adjust_quantity": "Kunne ikke justere antall",
             "failed_delete_attachment": "Kunne ikke slette vedlegg",
@@ -305,14 +659,18 @@
             "item_deleted": "Produkt slettet",
             "item_saved": "Produkt lagret",
             "quantity_cannot_negative": "Antall kan ikke være negativt",
-            "sync_child_location": "Valgte overordnet synkroniserer sine underordnede til sine egne. Lokasjonen har blitt oppdatert."
+            "saved_search_deleted": "Lagret søk er slettet",
+            "saved_search_name_required": "Navn på lagret søk er påkrevd",
+            "saved_search_saved": "Søk lagret",
+            "sync_child_location": "Valgte overordnet synkroniserer sine underordnede plasseringer med sin egen. Plasseringen har blitt oppdatert."
         },
-        "updated_at": "Oppdatert den",
+        "updated_at": "Oppdatert",
         "warranty": "Garanti",
         "warranty_details": "Garantidetaljer",
         "warranty_expires": "Garanti utløper"
     },
     "languages": {
+        "bs-BA": "Bosnisk (Bosnia og Herzegovina)",
         "ca": "Katalansk",
         "cs-CZ": "Tsjekkisk",
         "de": "Tysk",
@@ -340,28 +698,34 @@
         "th-TH": "Thai",
         "tr": "Tyrkisk",
         "uk-UA": "Ukrainsk",
+        "vi-VN": "Vietnamesisk",
         "zh-CN": "Kinesisk (forenklet)",
         "zh-HK": "Kinesisk (Hong Kong)",
         "zh-MO": "Kinesisk (Macau)",
         "zh-TW": "Kinesisk (tradisjonell)"
     },
     "languages.da-DK": "Dansk",
+    "languages.el-GR": "Gresk",
+    "languages.en@pirate": "Engelsk (pirat)",
     "languages.ro-RO": "Rumensk",
     "languages.sk-SK": "Slovakisk",
+    "languages.sr-RS": "Serbisk (Serbia)",
     "locations": {
-        "child_locations": "Underlokasjoner",
+        "child_locations": "Underplasseringer",
         "collapse_tree": "Slå sammen mappetre",
         "expand_tree": "Utvid treet",
+        "hide_items": "Skjul gjenstander",
         "location_items_delete_confirm": "Er du sikker på at du vil slette denne plasseringen og alle elementene i den? Denne handlingen kan ikke angres.",
-        "no_results": "Ingen lokasjoner funnet",
+        "no_results": "Ingen plasseringer funnet",
+        "show_items": "Vis gjenstander",
         "toast": {
             "failed_delete_location": "Kunne ikke slette plassering",
             "failed_load_location": "Kunne ikke laste inn plassering",
             "failed_update_location": "Kunne ikke oppdatere plassering",
-            "location_deleted": "Lokasjon slettet",
+            "location_deleted": "Plassering slettet",
             "location_updated": "Plassering oppdatert"
         },
-        "update_location": "Oppdater lokasjon"
+        "update_location": "Oppdater plassering"
     },
     "maintenance": {
         "filter": {
@@ -399,17 +763,43 @@
         "total_entries": "Antall oppføringer"
     },
     "menu": {
+        "collection": "Samling",
         "create_item": "Objekt",
-        "create_location": "Lokasjon",
+        "create_location": "Plassering",
+        "create_tag": "Etikett",
         "home": "Hjem",
-        "locations": "Lokasjoner",
+        "locations": "Plasseringer",
         "maintenance": "Vedlikehold",
         "profile": "Profil",
         "scanner": "Skanner",
-        "search": "Søk"
+        "search": "Søk",
+        "templates": "Maler"
+    },
+    "pages": {
+        "templates": {
+            "no_templates": "Ingen maler ennå.",
+            "title": "Maler"
+        }
     },
     "profile": {
         "active": "Aktiv",
+        "api_key_copied": "Kopiert til utklipsstavlen",
+        "api_key_copy": "Kopier",
+        "api_key_create": "Lag API-nøkkel",
+        "api_key_created": "Opprettet",
+        "api_key_default_expiration": "Nøkler er gyldig i 30 dager med mindre du setter en utløpsdato.",
+        "api_key_delete_confirm": "Er du sikker på at du vil trekke tilbake denne API-nøkkelen? Klienter som bruker denne nøkkelen vil miste tilgangen umiddelbart.",
+        "api_key_expires_at": "Utløper",
+        "api_key_last_used": "Sist brukt",
+        "api_key_name": "Navn",
+        "api_key_name_placeholder": "f.eks. Home Assistant",
+        "api_key_never_used": "Aldri",
+        "api_key_no_expiration": "Ingen utløpsdato",
+        "api_key_set_expiration": "Sett en egendefinert utløpsdato",
+        "api_key_token_label": "Din nye API-nøkkel",
+        "api_key_token_warning": "Kopiér denne tokenen nå. For din sikkerhet vil den ikke bli vist flere ganger.",
+        "api_keys": "API-nøkler",
+        "api_keys_sub": "Statiske tokener for programmeringstilgang. Alle nøkler har samme tilgangsrettigheter som din konto.",
         "change_password": "Endre passord",
         "currency_format": "Valutaformat",
         "current_password": "Nåværende passord",
@@ -424,11 +814,21 @@
         "group_settings_sub": "Delte gruppeinnstillinger. Du må muligens laste inn siden på nytt for at noen endringer skal aktiveres.",
         "inactive": "Inaktiv",
         "language": "Språk",
+        "legacy_image_fit": "{ currentValue, select, true {Deaktiver passform: Tilpass bilde med stolper} false {Aktiver passform: Strekk bildet for å fylle skjermen} other {Not Hit}}",
+        "logout_all_confirm": "Dette vil logge deg ut fra alle enheter, inkludert denne. Du må logge inn igjen etterpå. Fortsette?",
+        "logout_all_devices": "Logg ut fra alle enheter",
+        "moved_notice_body": "Varslinger, invitasjoner og valutainnstillinger har blitt flyttet til \"Samling\"-sidene.",
+        "moved_notice_description": "Disse innstillingene administreres nå per samling.",
+        "moved_notice_link_invites": "Samlingsinvitasjoner",
+        "moved_notice_link_notifiers": "Samlingsvarslinger",
+        "moved_notice_link_settings": "Innstillinger for samlingsvaluta",
+        "moved_notice_title": "Ser du etter varslinger, invitasjoner eller valutainnstillinger?",
         "new_password": "Nytt passord",
+        "no_api_keys": "Ingen API-nøkler enda",
         "no_notifiers": "Ingen varslingsmekanismer satt opp",
         "no_override": "Ingen overstyring",
         "notifier_modal": "{ type, select, true {Rediger} false {Opprett} other {Annen}} varsling",
-        "notifiers": "Varslingsmekanismer",
+        "notifiers": "Varslingsmetoder",
         "notifiers_sub": "Få varslinger for kommende vedlikeholdspåminnelser",
         "override_locale": "Overstyr dato og valutaspråk",
         "test": "Test",
@@ -436,15 +836,21 @@
         "theme_settings_sub": "Temainnstillinger lagres i nettleseren din sin midlertidige lagring. Du kan endre temaet når som helst. Hvis du\n har problemer, last inn siden på nytt.",
         "toast": {
             "account_deleted": "Profilen er slettet.",
+            "api_key_created": "API-nøkkel opprettet.",
+            "api_key_deleted": "API-nøkkel trukket tilbake.",
+            "failed_api_key_create": "Kunne ikke lage API-nøkkel.",
+            "failed_api_key_delete": "Kunne ikke trekke tilbake API-nøkkel.",
             "failed_change_password": "Klarte ikke å endre passord.",
             "failed_create_notifier": "Kunne ikke opprette varsler.",
             "failed_delete_account": "Kunne ikke slette kontoen din.",
             "failed_delete_notifier": "Kunne ikke slette varsler.",
             "failed_get_currencies": "Kunne ikke hente valutaer",
+            "failed_logout_all": "Kunne ikke logge ut fra alle enheter.",
             "failed_test_notifier": "Kunne ikke teste varsler.",
             "failed_update_group": "Kunne ikke oppdatere gruppe",
             "failed_update_notifier": "Kunne ikke oppdatere varsler.",
             "group_updated": "Gruppe oppdatert",
+            "logout_all_success": "Logget ut fra alle enheter.",
             "notifier_test_success": "Varslertest vellykket.",
             "password_changed": "Passordet er nå endret."
         },
@@ -458,34 +864,13 @@
         "label_generator": {
             "asset_end": "Avslutning av eiendel",
             "asset_start": "Oppstart av eiendel",
-            "base_url": "Basis-URL",
-            "bordered_labels": "Kantede etiketter",
-            "generate_page": "Generer side",
-            "input_placeholder": "Skriv her",
-            "instruction_1": "Homebox Label Generator er et verktøy som hjelper deg med å skrive ut etiketter for Homebox-oversikten din. Disse er ment\n som forhåndsutskrevne etiketter, slik at du kan skrive ut mange etiketter og ha dem klare til bruk",
-            "instruction_2": "Etikettene fungerer ved å skrive ut en QR-kode med URL og AssetID-informasjon på etiketten. Hvis du har deaktivert\n AssetID-er i Homebox-innstillingene dine, kan du fortsatt bruke dette verktøyet, men AssetID-ene vil da ikke vise til noen gjenstand",
-            "instruction_3": "Denne funksjonen er i en tidlig utviklingsfase og kan endres i fremtidige versjoner. Hvis du har tilbakemeldinger,\n vennligst legg dem inn i '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub-diskusjonen'</a>'",
-            "label_height": "Etiketthøyde",
-            "label_width": "Etikettbredde",
-            "measure_type": "Måltype",
-            "page_bottom_padding": "Bunnmarg på siden",
-            "page_height": "Sidehøyde",
-            "page_left_padding": "Venstremarg på siden",
-            "page_right_padding": "Høyremarg på siden",
-            "page_top_padding": "Toppmarg på siden",
-            "page_width": "Sidebredde",
-            "qr_code_example": "Eksempel på QR-kode",
-            "tip_1": "Standardinnstillingene her er satt opp for\n'<a href=\"https://www.avery.com/templates/5260\">'Avery 5260 etikettark'</a>'. Hvis du bruker et annet ark,\nmå du justere innstillingene slik at de passer til ditt ark.",
-            "tip_2": "Hvis du tilpasser arket ditt, er målene oppgitt i tommer. Da jeg laget 5260-arket, oppdaget jeg at \nmålene som ble brukt i deres mal ikke stemte overens med det som faktisk trengtes for å skrive ut innenfor boksene.\n '<b>'Vær forberedt på litt prøving og feiling.'</b>'",
-            "tip_3": "Når du skriver ut, må du sørge for å:\n '<ol><li>'Sett margen til 0 eller Ingen'</li><li>'Sett skaleringen til 100%'</li><li>'Deaktiver dobbeltsidig utskrift'</li><li>'Skriv ut en testside før du skriver ut flere sider'</li></ol>'",
-            "tips": "Forslag",
-            "title": "Merkelappgenerator",
-            "toast": {
-                "page_too_small_card": "Sidestørrelsen er for liten for kortstørrelsen"
-            }
+            "skip_first_labels": "Hopp over første etikett",
+            "title": "Merkelappgenerator"
         }
     },
     "scanner": {
+        "barcode_detected_message": "strekkode oppdaget",
+        "barcode_fetch_data": "Hent produktinformasjon",
         "error": "Det oppsto en feil med skanningen",
         "invalid_url": "Ugyldig strekkode-URL",
         "no_sources": "Ingen videokilder tilgjengelige",
@@ -493,6 +878,30 @@
         "select_video_source": "Velg en videokilde",
         "title": "Skanner",
         "unsupported": "API for mediestrøm støttes ikke uten https"
+    },
+    "scanner_ar": {
+        "ar_mode": "AR-modus",
+        "back": "Tilbake",
+        "more": "mer",
+        "not_found": "Gjenstand ikke funnet",
+        "qty": "Antall",
+        "retry": "Prøv på nytt",
+        "scanning": "Skanner",
+        "switch_camera": "Bytt kamera",
+        "title": "AR-skanner",
+        "unsupported": "AR-skanning er ikke støttet i denne nettleseren"
+    },
+    "tags": {
+        "no_results": "Ingen etiketter funnet",
+        "tag_delete_confirm": "Er du sikker på at du vil slette denne etiketten? Denne handlingen kan ikke angres.",
+        "toast": {
+            "failed_delete_tag": "Kunne ikke slette etikett",
+            "failed_load_tag": "Kune ikke laste etikett",
+            "failed_update_tag": "Kunne ikke oppdatere etikett",
+            "tag_deleted": "Etikett slettet",
+            "tag_updated": "Etikett oppdatert"
+        },
+        "update_tag": "Oppdater etikett"
     },
     "tools": {
         "actions": "Inventarhandlinger",
@@ -512,12 +921,37 @@
             "set_primary_photo_button": "Angi primærbilde",
             "set_primary_photo_confirm": "Er du sikker på at du vil sette primærbilder? Dette kan ta en stund og kan ikke angres.",
             "set_primary_photo_sub": "I versjon v0.10.0 av Homebox ble det primære bildefeltet lagt til vedlegg som type foto. Denne handlingen vil sette verdien for det primære bildefeltet til det første bildet lagret i databasen, hvis det ikke allerede er angitt. '<a class=\"link\" href=\"https://github.com/hay-kot/homebox/pull/576\">'Jfr. GitHub PR #576'</a>'",
+            "wipe_inventory": "Slett inventar",
+            "wipe_inventory_button": "Slett inventar",
+            "wipe_inventory_confirm": "Er du sikker på at du vil slette inventaret? Dette vil slette alle gjenstander og kan ikke angres.",
+            "wipe_inventory_locations": "Slett også alle plasseringer",
+            "wipe_inventory_note": "Merk: Kun gruppeeiere kan utføre denne handlingen.",
+            "wipe_inventory_sub": "Sletter alle gjenstander i inventaret ditt permanent. Denne handlingen kan ikke reverseres og vil fjerne alle data, inkludert vedlegg og bilder.",
+            "wipe_inventory_tags": "Slett også alle etiketter",
             "zero_datetimes": "Null ut objektdatotider",
             "zero_datetimes_button": "Null ut objektdatotider",
             "zero_datetimes_confirm": "Er du sikker på at du vil tilbakestille alle dato- og tidsverdier? Dette kan ta en stund og kan ikke angres.",
             "zero_datetimes_sub": "Nullstiller tidsverdien for alle datotid-felter i inventaret til starten av datoen. Dette er for å fikse en bug som ble tidlig introdusert i utviklingen av siden, og forårsaket at tidsverdien ble lagret sammen med tidspunktet, noe som skapte problemer for datofelt som skulle vise korrekte verdier. '<a class=\"link\" href=\"https://github.com/hay-kot/homebox/issues/236\" target=\"_blank\">'Jfr. Github Issue #236 for flere detaljer.'</a>'"
         },
         "actions_sub": "Utfør massehandlinger for inventaret ditt. Disse handlingene er irreversible. '<b>'Vær forsiktig.'</b>'",
+        "backups": "Sikkerhetskopiering og gjenoppretting",
+        "backups_set": {
+            "create": "Opprett sikkerhetskopi",
+            "create_button": "Start sikkerhetskopiering",
+            "download": "Last ned",
+            "failed": "Sikkerhetskopiering feilet. Se serverloggen for detaljer.",
+            "list_empty": "Ingen sikkerhetskopier ennå.",
+            "restore": "Gjenopprett fra sikkerhetskopi",
+            "restore_button": "Last opp og gjenopprett",
+            "restore_sub": "Last opp en sikkerhetskopi for å fylle denne samlingen. Samlingen må være tom. Standardplasseringer og etiketter slettes automatisk som en del av gjenopprettingen.",
+            "table": {
+                "actions": "Handlinger",
+                "created": "Opprettet",
+                "size": "Størrelse",
+                "status": "Status"
+            }
+        },
+        "backups_sub": "Eksporter hele samlingen din - entiteter, etiketter og metadata - til et ZIP-arkiv. Gjenopprett et arkiv til en ny samling på denne eller en annen server.",
         "import_export": "Importer/Eksporter",
         "import_export_set": {
             "export": "Eksporter inventar",
@@ -541,11 +975,19 @@
         "reports_sub": "Genererer forskjellige rapporter for inventaret ditt.",
         "toast": {
             "asset_success": "{ results } eiendeler har blitt oppdatert.",
+            "backup_delete_failed": "Kunne ikke slette sikkerhetskopi.",
+            "backup_start_failed": "Kunne ikke starte sikkerhetskopiering.",
+            "backup_started": "Sikkerhetskopiering startet. Den vil vises i tabellen når den er ferdig.",
             "failed_create_missing_thumbnails": "Kunne ikke opprette manglende miniatyrbilder.",
             "failed_ensure_ids": "Kunne ikke verifisere eiendels-ID-er.",
             "failed_ensure_import_refs": "Kunne ikke verifisere importreferanser.",
             "failed_set_primary_photos": "Kunne ikke angi primære bilder.",
-            "failed_zero_datetimes": "Kunne ikke tilbakestille dato- og tidsverdier."
+            "failed_wipe_inventory": "Kunne ikke slette inventar.",
+            "failed_zero_datetimes": "Kunne ikke tilbakestille dato- og tidsverdier.",
+            "restore_failed": "Gjenoppretting feilet.",
+            "restore_requires_empty": "Gjenoppretting krever en tom samling. Bytt til en ny samling (standardplassering og etiketter går bra) og prøv igjen.",
+            "restore_started": "Gjenoppretting startet. Oppdater siden om et øyeblikk for å se importerte gjenstander.",
+            "wipe_inventory_success": "Sletting av inventar var vellykket. { results } gjenstander slettet."
         }
     }
 }

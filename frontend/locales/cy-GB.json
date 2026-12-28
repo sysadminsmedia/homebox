@@ -232,19 +232,6 @@
                 "years": "blynyddoedd",
                 "yesterday": "ddoe"
             },
-            "label_maker": {
-                "browser_print": "Argraffu o'r Porwr",
-                "confirm_description": "Ydych chi'n siwr eich fod chi am argraffu'r label hwn?",
-                "download": "Lawrlwytho'r Label",
-                "print": "Argraffu'r Label",
-                "server_print": "Argraffu ar Weinydd",
-                "titles": "Labeli",
-                "toast": {
-                    "load_status_failed": "Methwyd a llwytho'r statws",
-                    "print_failed": "Methwyd a argraffu'r label",
-                    "print_success": "Argraffwyd y label"
-                }
-            },
             "page_qr_code": {
                 "page_url": "URL y Dudalen",
                 "qr_tooltip": "Dangos Côd QR"

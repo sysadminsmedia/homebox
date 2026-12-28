@@ -1,13 +1,13 @@
 {
     "collection": {
-        "copy_invite": "Kopieer uitnodiginslink",
+        "copy_invite": "Kopieer uitnodigingslink",
         "create_invite": "Uitnodiging aanmaken",
         "delete_collection": "Collectie wissen",
         "delete_confirm": "Bent u zeker dat u deze collectie wilt verwijderen? Deze actie kan niet ongedaan gemaakt worden.",
         "deleted_collection": "Collectie gewist.",
         "expires_at": "Verloopt",
         "invite_token": "Token",
-        "invite_token_hidden": "Niet langer zicthbaar",
+        "invite_token_hidden": "Niet langer zichtbaar",
         "invite_token_warning": "Uitnodigingstokens worden slechts één keer weergegeven. Kopieer de link nu; u kunt deze token niet meer bekijken nadat u deze pagina hebt verlaten of vernieuwd.",
         "invites": "Uitnodigingen",
         "invites_delete_confirm": "Weet u zeker dat u deze uitnodiging wilt verwijderen?",
@@ -235,19 +235,6 @@
                 "years": "jaren",
                 "yesterday": "gisteren"
             },
-            "label_maker": {
-                "browser_print": "Print vanuit de browser",
-                "confirm_description": "Weet u zeker dat u dit label wilt afdrukken?",
-                "download": "Download Label",
-                "print": "Print label",
-                "server_print": "Afdrukken op server",
-                "titles": "Labels",
-                "toast": {
-                    "load_status_failed": "Laden van status mislukt",
-                    "print_failed": "Label afdrukken mislukt",
-                    "print_success": "Label afgedrukt"
-                }
-            },
             "page_qr_code": {
                 "page_url": "Pagina URL",
                 "qr_tooltip": "QR-code weergeven"
@@ -316,6 +303,12 @@
                         "error_duplicating": "Fout bij dupliceren van item",
                         "open_menu": "Open menu",
                         "open_multi_tab_warning": "Om veiligheidsredenen staan browsers standaard niet toe dat meerdere tabbladen tegelijk worden geopend. Volg de documentatie om dit te wijzigen:",
+                        "print_label_item": "Print label",
+                        "print_labels_selected": "Print Labels voor Geselecteerde Voorwerpen",
+                        "quick_print_failed": "Label afdrukken mislukt",
+                        "quick_print_item": "Snel afdrukken",
+                        "quick_print_selected": "Geselecteerde snel afdrukken",
+                        "quick_print_success": "Labels verstuurd naar printer",
                         "toggle_expand": "Uitvouwen in-/uitschakelen",
                         "view_item": "Bekijk item",
                         "view_items": "Bekijk items"
@@ -328,6 +321,111 @@
                     "table_settings": "Tabel instellingen",
                     "view_item": "Toon Item"
                 }
+            }
+        },
+        "label_template": {
+            "card": {
+                "clear_default": "Verwijder als standaard template",
+                "continuous": "doorlopende rol",
+                "delete": "Label template verwijderen",
+                "die_cut": "gestanst",
+                "duplicate": "Template label dupliceren",
+                "edit": "Label template bewerken",
+                "edited": "Bewerkt",
+                "export_json": "Exporteer JSON",
+                "more_actions": "Meer acties voor {name}",
+                "set_default": "Als standaard instellen voor snel afdrukken",
+                "thumbnail_alt": "Voorbeeld van {name}"
+            },
+            "confirm_delete": "Verwijder dit sjabloon?",
+            "create_modal": {
+                "description": "Creëer een nieuw label sjabloon voor print labels",
+                "title": "Creëer  Label Sjabloon"
+            },
+            "default": "Standaard",
+            "editor": {
+                "align": {
+                    "bottom": "Onderste rand",
+                    "center": "Horizontaal centreren",
+                    "left": "Linker rand",
+                    "middle": "Verticaal centreren",
+                    "right": "Rechter rand",
+                    "top": "Bovenste rand"
+                },
+                "barcode": {
+                    "content": "Inhoudsbron",
+                    "format": "Format Barcode"
+                },
+                "barcode_sources": {
+                    "asset_id": "Asset-ID",
+                    "asset_url": "Asset-URL",
+                    "density_warning": "Ongeveer {dots} printerpunten per streep bij {dpi} dpi; een streepjescode heeft er minimaal {min} nodig om betrouwbaar te kunnen worden gescand. Maak de streepjescode breder of kies een kortere gegevensbron.",
+                    "digits_only": "Enkel getallen",
+                    "fixed_value": "Vaste waarde…",
+                    "fixed_value_hint": "Op elk etiket afgedrukt zoals getypt",
+                    "fixed_value_option": "Vaste waarde",
+                    "id": "ID",
+                    "item_url": "Artikel URL",
+                    "location_path": "Locatie Pad",
+                    "location_url": "Locatie URL",
+                    "model_number": "Modelnummer",
+                    "name": "Naam",
+                    "no_compatible": "Geen compatibele gegevensbronnen voor dit formaat",
+                    "serial_number": "Serienummer"
+                },
+                "data_fields": {
+                    "current_date": "Huidige Datum",
+                    "current_time": "Huidige Tijd",
+                    "description": "Beschrijving",
+                    "item_count": "Artikel Hoeveelheid",
+                    "item_url": "Artikel URL",
+                    "location": "Locatie",
+                    "location_path": "Locatie Pad",
+                    "location_url": "Locatie URL",
+                    "manufacturer": "Fabrikant",
+                    "model_number": "Modelnummer",
+                    "name": "Naam",
+                    "notes": "Notities",
+                    "quantity": "Hoeveelheid",
+                    "serial_number": "Serienummer",
+                    "tags": "Labels"
+                },
+                "properties": {
+                    "auto": "Automatisch",
+                    "autofit": "Tekst Automatisch passen",
+                    "entity_fields": "Velden",
+                    "font_size": "Letter Grootte",
+                    "font_weight": "Letterdikte",
+                    "insert_field": "Data Veld Toevoegen",
+                    "max_height": "Maximum Hoogte",
+                    "max_width": "Maximum Breedte",
+                    "position": "Positie",
+                    "rotation": "Rotatie",
+                    "select_field": "Selecteer veld...",
+                    "size": "Grootte",
+                    "text_align": "Tekst Alignering",
+                    "text_color": "Tekst Kleur",
+                    "text_width": "Tekst Breedte",
+                    "title": "Eigenschappen"
+                },
+                "title": "Bewerk Label Sjabloon",
+                "toolbar": {
+                    "add_barcode": "Barcode toevoegen",
+                    "add_data_field": "Data Veld toevoegen",
+                    "add_shape": "Vorm Toevoegen",
+                    "add_text": "Tekst Toevoegen",
+                    "align_center": "Centraal Aligneren",
+                    "align_left": "Links Aligneren",
+                    "align_right": "Rechts Aligneren",
+                    "bold": "Vet Omschakelen"
+                }
+            },
+            "form": {
+                "name": "Sjabloon Naam"
+            },
+            "shared": "Gedeeld",
+            "toast": {
+                "import_failed": "Label sjabloon importeren is mislukt"
             }
         },
         "location": {
@@ -457,6 +555,7 @@
         "email": "E-mail",
         "entity": "Entiteit",
         "entity_type": "Entiteitstype",
+        "entity_types": "Entiteitstypen",
         "follow_dev": "Volg de ontwikkelaar",
         "footer": {
             "api_link": "'<a href=\"https://homebox.software/en/api/\" target=\"_blank\">'API'</a>'",
@@ -478,10 +577,11 @@
         "preview": "Preview",
         "quantity": "Aantal",
         "read_docs": "Lees de documentatie",
+        "results": "Resultaten",
         "return_home": "Terug naar startpagina",
         "save": "Opslaan",
         "search": "Zoeken",
-        "select": "Selecteer...",
+        "select": "Selecteer…",
         "show_less": "Toon minder",
         "show_more": "Toon meer",
         "sign_out": "Log uit",
@@ -551,6 +651,7 @@
         "add": "Toevoegen",
         "advanced": "Geavanceerd",
         "archived": "Is gearchiveerd",
+        "asc": "Oplopend",
         "asset_id": "Artikel ID",
         "associated_with_multiple": "Dit item-ID is gekoppeld aan meerdere items",
         "attachment": "Bijlage",
@@ -560,6 +661,7 @@
         "custom_fields": "Aangepaste velden",
         "delete_attachment_confirm": "Weet u zeker dat u deze bijlage definitief wil verwijderen?",
         "delete_item_confirm": "Weet u zeker dat u dit item wilt verwijderen?",
+        "desc": "Aflopend",
         "description": "Beschrijving",
         "details": "Details",
         "drag_and_drop": "Sleep bestanden hierheen en zet ze neer of klik om bestanden te selecteren",
@@ -601,12 +703,14 @@
         "manual": "Handleiding",
         "manuals": "Handleidingen",
         "manufacturer": "Fabrikant",
+        "match_all_tags": "Alle geselecteerde tags vereist",
         "model_number": "Modelnummer",
         "name": "Naam",
         "negate_tags": "Geselecteerde tags negeren",
         "next_page": "Volgende pagina",
         "no_attachments": "Geen bijlagen gevonden",
         "no_results": "Geen Items Gevonden",
+        "no_saved_searches": "Geen opgeslagen zoekopdrachten",
         "notes": "Opmerkingen",
         "only_with_photo": "Alleen items met afbeelding",
         "only_without_photo": "Alleen items zonder afbeelding",
@@ -627,6 +731,8 @@
         "receipts": "Facturen",
         "reset_search": "Reset Zoeken",
         "results": "{ total } Resultaten",
+        "saved_search_name": "Zoekopdracht opslaan als...",
+        "saved_searches": "Opgeslagen zoekopdrachten",
         "select_field": "Selecteer een veld",
         "select_value": "Een waarde selecteren",
         "serial_number": "Serienummer",
@@ -640,6 +746,7 @@
         "tip_1": "Locatie- en tagfilters gebruiken de 'OF' -werking. Als er meer dan een is geselecteerd,\nis er maar een nodig voor een overeenkomst.",
         "tip_2": "Zoekopdrachten voorafgegaan door '#'' zullen om een object-ID vragen (bijvoorbeeld '#000-001')",
         "tip_3": "Veldfilters gebruiken de 'OF' -bewerking. Indien meer dan 1 is geselecteerd\nzal er maar 1 nodig zijn voor een match.",
+        "tip_4": "De zoekopdracht zoekt naar overeenkomsten in namen, beschrijvingen, serie- en modelnummers, fabrikanten, opmerkingen, aankoopdetails, tag-namen en waarden van aangepaste velden. Elk woord moet ergens overeenkomen, zet woorden tussen dubbele aanhalingstekens om naar een exacte zin te zoeken.",
         "tips": "Tips",
         "tips_sub": "Zoektips",
         "toast": {
@@ -667,6 +774,9 @@
             "item_deleted": "Item verwijderd",
             "item_saved": "Item opgeslagen",
             "quantity_cannot_negative": "Hoeveelheid kan niet negatief zijn",
+            "saved_search_deleted": "Opgeslagen zoekopdracht verwijderd",
+            "saved_search_name_required": "Naam opgeslagen zoekopdracht is verplicht",
+            "saved_search_saved": "Zoekopdracht opgeslagen",
             "sync_child_location": "Geselecteerd bovenstaand item synchroniseert locatie met onderstaande items. De locatie is geüpdatet."
         },
         "updated_at": "Bijgewerkt op",
@@ -869,40 +979,8 @@
         "label_generator": {
             "asset_end": "Einde item-ID",
             "asset_start": "Begin item-ID",
-            "base_url": "Basis-URL",
-            "bordered_labels": "Omrande labels",
-            "generate_page": "Pagina genereren",
-            "input_placeholder": "Typ hier",
-            "instruction_1": "De HomeBox Label Generator is een hulpmiddel om u te helpen bij het afdrukken van labels voor uw HomeBox-inventaris.\nDeze zijn bedoeld om op voorhand te printen zodat je een voorraad hebt en deze klaar zijn om te gebruiken",
-            "instruction_2": "Als zodanig werken deze labels door een URL QR-code en item-ID-informatie op een label af te drukken. Als je item-ID's\nhebt uitgeschakeld in je HomeBox-instellingen, kun je deze tool nog steeds gebruiken, maar zullen de item-ID's niet verwijzen naar een item",
-            "instruction_3": "Deze functie bevindt zich in een vroege ontwikkelingsfase en kan in toekomstige releases veranderen. Als je feedback hebt, geef\n deze dan op in de '<a href=\"https://github.com/sysadminsmedia/homebox/discussions/53\">'GitHub-discussie'</a>'",
-            "label_height": "Label hoogte",
-            "label_width": "Label breedte",
-            "measure_type": "Afmeting type",
-            "page_bottom_padding": "Padding onderkant pagina",
-            "page_height": "Pagina hoogte",
-            "page_left_padding": "Padding links",
-            "page_right_padding": "Padding rechts",
-            "page_top_padding": "Top padding",
-            "page_width": "Pagina breedte",
-            "print_location_row": "Print locatie rij",
-            "qr_code_example": "Voorbeeld QR Code",
-            "replace_homebox_behavior": "Vervang \"HomeBox\" tekstgedrag",
-            "replace_homebox_behavior_always_replace": "Vervang \"HomeBox\" altijd",
-            "replace_homebox_behavior_item_no_location": "Vervang \"HomeBox\" wanneer item geen locatie heeft",
-            "replace_homebox_behavior_item_no_name": "Vervang \"HomeBox\" wanneer item geen naam heeft",
-            "replace_homebox_behavior_item_no_name_no_location": "Vervang \"HomeBox\" wanneer het item geen naam en geen locatie heeft",
-            "replace_homebox_behavior_show_homebox": "Toon \"HomeBox\"",
-            "replace_homebox_text": "Vervangende tekst",
             "skip_first_labels": "Eerste labels overslaan",
-            "tip_1": "De standaardinstellingen hier zijn ingesteld voor de\n '<a href=\"https://www.avery.com/templates/5260\">'Avery 5260-labelbladen'</a>'. Als je een ander vel gebruikt,\nmoet je de instellingen aanpassen aan jouw type vel.",
-            "tip_2": "Als je het vel aanpast zijn de afmetingen in inch. Bij het maken van een 5260 vel, heb ik ontdekt dat de\nafmetingen in hun template niet overeen komen om te printen in de vakken.\n'<b>'Hou rekening met wat trial en error.'</b>'",
-            "tip_3": "Let op bij het afdrukken:\n'<ol><li>'Stel de marges in op 0 of Geen'</li><li>'Zet de schaal op 100%'</li><li>'Dubbelzijdig afdrukken uitschakelen'</li><li>'Druk een testpagina af voordat u meerdere pagina's afdrukt'</li></ol>'",
-            "tips": "Tips",
-            "title": "Label Generator",
-            "toast": {
-                "page_too_small_card": "Paginaformaat is te klein voor het kaartformaat"
-            }
+            "title": "Label Generator"
         }
     },
     "scanner": {

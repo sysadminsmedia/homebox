@@ -45,14 +45,6 @@
                 "years": "vite",
                 "yesterday": "dje"
             },
-            "label_maker": {
-                "browser_print": "Printo nga shfletuesi",
-                "confirm_description": "Je i sigurt që dëshiron ta printosh këtë etiketë?",
-                "download": "Shkarko etiketën",
-                "print": "Printo etiketën",
-                "server_print": "Printo në server",
-                "titles": "Etiketat"
-            },
             "page_qr_code": {
                 "page_url": "URL e faqes"
             },
