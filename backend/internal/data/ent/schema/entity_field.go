@@ -6,6 +6,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/schema/mixins"
 )
 
@@ -44,5 +45,13 @@ func (EntityField) Edges() []ent.Edge {
 		edge.From("entity", Entity.Type).
 			Ref("fields").
 			Unique(),
+	}
+}
+
+// Indexes of the EntityField.
+func (EntityField) Indexes() []ent.Index {
+	return []ent.Index{
+		// Speeds up search EXISTS on entity_fields (#1922).
+		index.Edges("entity"),
 	}
 }

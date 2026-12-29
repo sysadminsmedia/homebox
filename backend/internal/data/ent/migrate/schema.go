@@ -253,6 +253,13 @@ var (
 				OnDelete:   schema.Cascade,
 			},
 		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityfield_entity_fields",
+				Unique:  false,
+				Columns: []*schema.Column{EntityFieldsColumns[10]},
+			},
+		},
 	}
 	// EntityTemplatesColumns holds the columns for the "entity_templates" table.
 	EntityTemplatesColumns = []*schema.Column{
