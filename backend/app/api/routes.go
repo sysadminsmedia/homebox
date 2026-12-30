@@ -390,7 +390,11 @@ func notFoundHandler(fsys fs.FS, base string) errchain.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		// Redirect root to app base when running under a subpath
 		if base != "/" && (r.URL.Path == "/" || r.URL.Path == strings.TrimSuffix(base, "/")) {
-			http.Redirect(w, r, base, http.StatusFound)
+			target := base
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusFound)
 			return nil
 		}
 

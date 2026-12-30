@@ -83,7 +83,7 @@ function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | 
       pathname = url.pathname;
     }
 
-    const sanitized = pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
+    const sanitized = scannedPathToRoute(pathname);
 
     // Case-insensitive so uppercase-encoded codes resolve to the right entity.
     const assetMatch = sanitized.match(/^\/a\/([a-zA-Z0-9-_]+)/i);

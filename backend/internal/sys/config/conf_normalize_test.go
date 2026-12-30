@@ -17,6 +17,8 @@ func Test_normalizePath(t *testing.T) {
 		{"/homebox/", testHomebox},
 		{"/app/inventory", "/app/inventory/"},
 		{"app/inventory/", "/app/inventory/"},
+		{"my.app", "/my.app/"},
+		{"..app", "/..app/"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
@@ -42,6 +44,11 @@ func Test_normalizePath_rejectsInvalidChars(t *testing.T) {
 		"/app//inventory",
 		"/homebox//",
 		"homebox//",
+		".",
+		"..",
+		"/../",
+		"/app/../other",
+		"/app/./inventory",
 	}
 	for _, input := range invalids {
 		t.Run(input, func(t *testing.T) {

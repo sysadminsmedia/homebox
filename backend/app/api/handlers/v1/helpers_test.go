@@ -217,3 +217,23 @@ func TestFirstHeaderValue(t *testing.T) {
 		})
 	}
 }
+
+func TestAppURL(t *testing.T) {
+	cases := []struct {
+		name, hostname, base, want string
+	}{
+		{"root", fixtureAppURL, "/", fixtureAppURL},
+		{"sub-path", fixtureAppURL, "/homebox/", fixtureAppURL + "/homebox"},
+		{"root, unknown host", "", "/", ""},
+		{"sub-path, unknown host", "", "/homebox/", "/homebox"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctrl := &V1Controller{config: &config.Config{
+				Web:     config.WebConfig{AppBase: c.base},
+				Options: config.Options{Hostname: c.hostname},
+			}}
+			assert.Equal(t, c.want, ctrl.appURL(httptest.NewRequest("GET", "/", nil)))
+		})
+	}
+}

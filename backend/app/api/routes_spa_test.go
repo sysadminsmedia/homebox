@@ -34,6 +34,8 @@ func TestNotFoundHandler(t *testing.T) {
 	}{
 		{testBase, "/", want{code: http.StatusFound, location: testBase}},
 		{testBase, "/homebox", want{code: http.StatusFound, location: testBase}},
+		{testBase, "/?token=abc", want{code: http.StatusFound, location: testBase + "?token=abc"}},
+		{testBase, "/homebox?token=abc", want{code: http.StatusFound, location: testBase + "?token=abc"}},
 		{testBase, "/other", want{code: http.StatusNotFound}},
 		{testBase, "/_nuxt/app.js", want{code: http.StatusNotFound}},
 		{testBase, "/homebox/_nuxt/app.js", want{code: http.StatusOK, body: "console.log(1)"}},

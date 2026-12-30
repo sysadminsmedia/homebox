@@ -4,9 +4,9 @@ export default defineNuxtRouteMiddleware(async () => {
   const redirectTo = useState("authRedirect");
 
   if (!ctx.isAuthorized()) {
-    if (window.location.pathname !== "/") {
+    if (stripAppBase(window.location.pathname) !== "/") {
       console.debug("[middleware/auth] isAuthorized returned false, redirecting to /");
-      redirectTo.value = window.location.pathname;
+      redirectTo.value = stripAppBase(window.location.pathname);
       return navigateTo("/");
     }
   }
@@ -15,9 +15,9 @@ export default defineNuxtRouteMiddleware(async () => {
     console.log("Fetching user data");
     const { data, error } = await api.user.self();
     if (error) {
-      if (window.location.pathname !== "/") {
+      if (stripAppBase(window.location.pathname) !== "/") {
         console.debug("[middleware/user] user is null and fetch failed, redirecting to /");
-        redirectTo.value = window.location.pathname;
+        redirectTo.value = stripAppBase(window.location.pathname);
         return navigateTo("/");
       }
     }

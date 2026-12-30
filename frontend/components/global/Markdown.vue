@@ -17,9 +17,20 @@
     typographer: true,
   }).use(imgSize);
 
+  const router = useRouter();
+  const currentRoute = useRoute();
+
   const raw = computed(() => {
     const html = md.render(props.source || "").replace(/\n$/, ""); // remove trailing newline
-    return DOMPurify.sanitize(html);
+    const body = DOMPurify.sanitize(html, { RETURN_DOM: true }) as HTMLElement;
+
+    // The page has a <base> tag, so "#section" would point to the start page.
+    // Add the current page to keep these links on it.
+    const { path, query } = currentRoute;
+    const page = router.resolve({ path, query }).href;
+    body.querySelectorAll('a[href^="#"]').forEach(a => a.setAttribute("href", page + a.getAttribute("href")));
+
+    return body.innerHTML;
   });
 </script>
 

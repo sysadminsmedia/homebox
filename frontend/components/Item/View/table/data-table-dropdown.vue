@@ -77,7 +77,9 @@
       preferences.value.shownMultiTabWarning = true;
     }
 
-    items.forEach(item => window.open(`/${item.entityType?.isLocation ? "location" : "item"}/${item.id}`, "_blank"));
+    items.forEach(item =>
+      window.open(withAppBase(`/${item.entityType?.isLocation ? "location" : "item"}/${item.id}`), "_blank")
+    );
   };
 
   const downloadCsv = (items: Row<EntitySummary>[], columns: Column<EntitySummary>[]) => {

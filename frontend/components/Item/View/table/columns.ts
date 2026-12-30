@@ -159,7 +159,7 @@ export function makeColumns({
         if (loc) {
           // The parent can be an item, which lives under /item, not /location.
           const type = loc.entityType?.isLocation === false ? "item" : "location";
-          return h("a", { href: `/${type}/${loc.id}`, class: "hover:underline text-sm" }, loc.name);
+          return h("a", { href: withAppBase(`/${type}/${loc.id}`), class: "hover:underline text-sm" }, loc.name);
         }
         return h("div", { class: "text-sm text-muted-foreground" }, "");
       },
