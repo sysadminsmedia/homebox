@@ -67,8 +67,7 @@ export default defineNuxtConfig({
       navigateFallbackDenylist: [/\/api\/v\d+/],
       cleanupOutdatedCaches: true,
     },
-    // plugins/service-worker.client.ts registers the worker, because the base
-    // path is only known at runtime.
+    // registered in plugins/service-worker.client.ts
     client: {
       registerPlugin: false,
     },
@@ -87,7 +86,6 @@ export default defineNuxtConfig({
       description: "Home Inventory App",
       theme_color: "#5b7f67",
       start_url: "./home",
-      // relative to the manifest, so the installed app stays under the sub-path
       scope: "./",
       icons: [
         {
