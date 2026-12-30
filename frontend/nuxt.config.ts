@@ -2,8 +2,7 @@ import { defineNuxtConfig } from "nuxt/config";
 
 // https://v3.nuxtjs.org/api/configuration/nuxt.config
 export default defineNuxtConfig({
-  // The dev server does not go through the Go backend, which adds the <base>
-  // tag. Without it "./" URLs break on nested routes like /item/<id>.
+  // Only the Go backend adds the <base> tag that "./" URLs need on routes like /item/<id>.
   $development: {
     app: {
       head: {
