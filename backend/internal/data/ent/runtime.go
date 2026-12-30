@@ -25,6 +25,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/schema"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 )
 
@@ -954,6 +955,29 @@ func init() {
 	templatefieldDescID := templatefieldMixinFields0[0].Descriptor()
 	// templatefield.DefaultID holds the default value on creation for the id field.
 	templatefield.DefaultID = templatefieldDescID.Default.(func() uuid.UUID)
+	usageentryMixin := schema.UsageEntry{}.Mixin()
+	usageentryMixinFields0 := usageentryMixin[0].Fields()
+	_ = usageentryMixinFields0
+	usageentryFields := schema.UsageEntry{}.Fields()
+	_ = usageentryFields
+	// usageentryDescCreatedAt is the schema descriptor for created_at field.
+	usageentryDescCreatedAt := usageentryMixinFields0[1].Descriptor()
+	// usageentry.DefaultCreatedAt holds the default value on creation for the created_at field.
+	usageentry.DefaultCreatedAt = usageentryDescCreatedAt.Default.(func() time.Time)
+	// usageentryDescUpdatedAt is the schema descriptor for updated_at field.
+	usageentryDescUpdatedAt := usageentryMixinFields0[2].Descriptor()
+	// usageentry.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	usageentry.DefaultUpdatedAt = usageentryDescUpdatedAt.Default.(func() time.Time)
+	// usageentry.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	usageentry.UpdateDefaultUpdatedAt = usageentryDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// usageentryDescUsedAt is the schema descriptor for used_at field.
+	usageentryDescUsedAt := usageentryFields[1].Descriptor()
+	// usageentry.DefaultUsedAt holds the default value on creation for the used_at field.
+	usageentry.DefaultUsedAt = usageentryDescUsedAt.Default.(func() time.Time)
+	// usageentryDescID is the schema descriptor for id field.
+	usageentryDescID := usageentryMixinFields0[0].Descriptor()
+	// usageentry.DefaultID holds the default value on creation for the id field.
+	usageentry.DefaultID = usageentryDescID.Default.(func() uuid.UUID)
 	userMixin := schema.User{}.Mixin()
 	userMixinFields0 := userMixin[0].Fields()
 	_ = userMixinFields0

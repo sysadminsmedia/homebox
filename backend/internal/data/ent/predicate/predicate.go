@@ -63,6 +63,9 @@ type Tag func(*sql.Selector)
 // TemplateField is the predicate function for templatefield builders.
 type TemplateField func(*sql.Selector)
 
+// UsageEntry is the predicate function for usageentry builders.
+type UsageEntry func(*sql.Selector)
+
 // User is the predicate function for user builders.
 type User func(*sql.Selector)
 

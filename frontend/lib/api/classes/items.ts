@@ -12,6 +12,7 @@ import type {
   MaintenanceEntryCreate,
   MaintenanceEntryWithDetails,
   TreeItem,
+  UsageEntry,
 } from "../types/data-contracts";
 import type { AttachmentTypes } from "../types/non-generated";
 import type { MaintenanceFilters } from "./maintenance.ts";
@@ -108,9 +109,24 @@ export class ItemMaintenanceAPI extends BaseAPI {
   }
 }
 
+export class ItemUsageAPI extends BaseAPI {
+  getAll(itemId: string) {
+    return this.http.get<UsageEntry[]>({ url: route(`/entities/${itemId}/usage`) });
+  }
+
+  create(itemId: string) {
+    return this.http.post<undefined, UsageEntry>({ url: route(`/entities/${itemId}/usage`) });
+  }
+
+  delete(id: string) {
+    return this.http.delete<void>({ url: route(`/usage/${id}`) });
+  }
+}
+
 export class ItemsApi extends BaseAPI {
   attachments: AttachmentsAPI;
   maintenance: ItemMaintenanceAPI;
+  usage: ItemUsageAPI;
   fields: FieldsAPI;
 
   constructor(http: Requests, token: string) {
@@ -118,6 +134,7 @@ export class ItemsApi extends BaseAPI {
     this.fields = new FieldsAPI(http);
     this.attachments = new AttachmentsAPI(http);
     this.maintenance = new ItemMaintenanceAPI(http);
+    this.usage = new ItemUsageAPI(http);
   }
 
   fullpath(id: string) {

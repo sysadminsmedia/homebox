@@ -1565,5 +1565,19 @@
             "restore_started": "Restore started — refresh shortly to see imported items.",
             "wipe_inventory_success": "Successfully wiped inventory. { results } items deleted."
         }
+    },
+    "usage": {
+        "button": "Used",
+        "delete": "Delete usage entry",
+        "delete_confirm": "Are you sure you want to delete this usage entry?",
+        "times_used": "{count, plural, one {Used once} other {Used {count} times}}",
+        "title": "Usage History",
+        "toast": {
+            "deleted": "Usage entry deleted",
+            "failed_delete": "Failed to delete usage entry",
+            "failed_load": "Failed to load usage history",
+            "failed_record": "Failed to record usage",
+            "recorded": "Usage recorded"
+        }
     }
 }

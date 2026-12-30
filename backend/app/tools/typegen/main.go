@@ -64,6 +64,7 @@ func main() {
 		NewReDate("date"),
 		NewReDate("completedDate"),
 		NewReDate("scheduledDate"),
+		NewReDate("usedAt"),
 	}
 
 	for _, replace := range replaces {

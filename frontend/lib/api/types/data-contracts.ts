@@ -281,6 +281,8 @@ export interface EntEntityEdges {
   parent: EntEntity;
   /** Tag holds the value of the tag edge. */
   tag: EntTag[];
+  /** UsageEntries holds the value of the usage_entries edge. */
+  usage_entries: EntUsageEntry[];
 }
 
 export interface EntEntityField {
@@ -757,6 +759,29 @@ export interface EntTemplateField {
 export interface EntTemplateFieldEdges {
   /** EntityTemplate holds the value of the entity_template edge. */
   entity_template: EntEntityTemplate;
+}
+
+export interface EntUsageEntry {
+  /** CreatedAt holds the value of the "created_at" field. */
+  created_at: string;
+  /**
+   * Edges holds the relations/edges for other nodes in the graph.
+   * The values are being populated by the UsageEntryQuery when eager-loading is set.
+   */
+  edges: EntUsageEntryEdges;
+  /** EntityID holds the value of the "entity_id" field. */
+  entity_id: string;
+  /** ID of the ent. */
+  id: string;
+  /** UpdatedAt holds the value of the "updated_at" field. */
+  updated_at: string;
+  /** UsedAt holds the value of the "used_at" field. */
+  used_at: string;
+}
+
+export interface EntUsageEntryEdges {
+  /** Entity holds the value of the entity edge. */
+  entity: EntEntity;
 }
 
 export interface EntUser {
@@ -1663,6 +1688,11 @@ export interface TreeItem {
   id: string;
   name: string;
   type: string;
+}
+
+export interface UsageEntry {
+  id: string;
+  usedAt: Date | string;
 }
 
 export interface UserOut {

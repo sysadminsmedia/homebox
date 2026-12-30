@@ -127,6 +127,7 @@ func (Entity) Edges() []ent.Edge {
 			Required(),
 		owned("fields", EntityField.Type),
 		owned("maintenance_entries", MaintenanceEntry.Type),
+		owned("usage_entries", UsageEntry.Type),
 		owned("attachments", Attachment.Type),
 	}
 }

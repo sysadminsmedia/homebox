@@ -18,6 +18,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/group"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 )
 
 // EntityCreate is the builder for creating a Entity entity.
@@ -518,6 +519,21 @@ func (_c *EntityCreate) AddMaintenanceEntries(v ...*MaintenanceEntry) *EntityCre
 	return _c.AddMaintenanceEntryIDs(ids...)
 }
 
+// AddUsageEntryIDs adds the "usage_entries" edge to the UsageEntry entity by IDs.
+func (_c *EntityCreate) AddUsageEntryIDs(ids ...uuid.UUID) *EntityCreate {
+	_c.mutation.AddUsageEntryIDs(ids...)
+	return _c
+}
+
+// AddUsageEntries adds the "usage_entries" edges to the UsageEntry entity.
+func (_c *EntityCreate) AddUsageEntries(v ...*UsageEntry) *EntityCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddUsageEntryIDs(ids...)
+}
+
 // AddAttachmentIDs adds the "attachments" edge to the Attachment entity by IDs.
 func (_c *EntityCreate) AddAttachmentIDs(ids ...uuid.UUID) *EntityCreate {
 	_c.mutation.AddAttachmentIDs(ids...)
@@ -983,6 +999,22 @@ func (_c *EntityCreate) createSpec() (*Entity, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(maintenanceentry.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.UsageEntriesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

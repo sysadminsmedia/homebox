@@ -35,6 +35,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/passwordresettokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
 )
@@ -82,6 +83,8 @@ type Client struct {
 	Tag *TagClient
 	// TemplateField is the client for interacting with the TemplateField builders.
 	TemplateField *TemplateFieldClient
+	// UsageEntry is the client for interacting with the UsageEntry builders.
+	UsageEntry *UsageEntryClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
 	// UserGroup is the client for interacting with the UserGroup builders.
@@ -116,6 +119,7 @@ func (c *Client) init() {
 	c.PasswordResetTokens = NewPasswordResetTokensClient(c.config)
 	c.Tag = NewTagClient(c.config)
 	c.TemplateField = NewTemplateFieldClient(c.config)
+	c.UsageEntry = NewUsageEntryClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserGroup = NewUserGroupClient(c.config)
 }
@@ -229,6 +233,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PasswordResetTokens:  NewPasswordResetTokensClient(cfg),
 		Tag:                  NewTagClient(cfg),
 		TemplateField:        NewTemplateFieldClient(cfg),
+		UsageEntry:           NewUsageEntryClient(cfg),
 		User:                 NewUserClient(cfg),
 		UserGroup:            NewUserGroupClient(cfg),
 	}, nil
@@ -269,6 +274,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PasswordResetTokens:  NewPasswordResetTokensClient(cfg),
 		Tag:                  NewTagClient(cfg),
 		TemplateField:        NewTemplateFieldClient(cfg),
+		UsageEntry:           NewUsageEntryClient(cfg),
 		User:                 NewUserClient(cfg),
 		UserGroup:            NewUserGroupClient(cfg),
 	}, nil
@@ -304,7 +310,7 @@ func (c *Client) Use(hooks ...Hook) {
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
 		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
 		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.UsageEntry, c.User, c.UserGroup,
 	} {
 		n.Use(hooks...)
 	}
@@ -318,7 +324,7 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
 		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
 		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.UsageEntry, c.User, c.UserGroup,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -365,6 +371,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Tag.mutate(ctx, m)
 	case *TemplateFieldMutation:
 		return c.TemplateField.mutate(ctx, m)
+	case *UsageEntryMutation:
+		return c.UsageEntry.mutate(ctx, m)
 	case *UserMutation:
 		return c.User.mutate(ctx, m)
 	case *UserGroupMutation:
@@ -1247,6 +1255,22 @@ func (c *EntityClient) QueryMaintenanceEntries(_m *Entity) *MaintenanceEntryQuer
 			sqlgraph.From(entity.Table, entity.FieldID, id),
 			sqlgraph.To(maintenanceentry.Table, maintenanceentry.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, entity.MaintenanceEntriesTable, entity.MaintenanceEntriesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUsageEntries queries the usage_entries edge of a Entity.
+func (c *EntityClient) QueryUsageEntries(_m *Entity) *UsageEntryQuery {
+	query := (&UsageEntryClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entity.Table, entity.FieldID, id),
+			sqlgraph.To(usageentry.Table, usageentry.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entity.UsageEntriesTable, entity.UsageEntriesColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -3685,6 +3709,155 @@ func (c *TemplateFieldClient) mutate(ctx context.Context, m *TemplateFieldMutati
 	}
 }
 
+// UsageEntryClient is a client for the UsageEntry schema.
+type UsageEntryClient struct {
+	config
+}
+
+// NewUsageEntryClient returns a client for the UsageEntry from the given config.
+func NewUsageEntryClient(c config) *UsageEntryClient {
+	return &UsageEntryClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usageentry.Hooks(f(g(h())))`.
+func (c *UsageEntryClient) Use(hooks ...Hook) {
+	c.hooks.UsageEntry = append(c.hooks.UsageEntry, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usageentry.Intercept(f(g(h())))`.
+func (c *UsageEntryClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageEntry = append(c.inters.UsageEntry, interceptors...)
+}
+
+// Create returns a builder for creating a UsageEntry entity.
+func (c *UsageEntryClient) Create() *UsageEntryCreate {
+	mutation := newUsageEntryMutation(c.config, OpCreate)
+	return &UsageEntryCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageEntry entities.
+func (c *UsageEntryClient) CreateBulk(builders ...*UsageEntryCreate) *UsageEntryCreateBulk {
+	return &UsageEntryCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageEntryClient) MapCreateBulk(slice any, setFunc func(*UsageEntryCreate, int)) *UsageEntryCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageEntryCreateBulk{err: fmt.Errorf("calling to UsageEntryClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageEntryCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageEntryCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageEntry.
+func (c *UsageEntryClient) Update() *UsageEntryUpdate {
+	mutation := newUsageEntryMutation(c.config, OpUpdate)
+	return &UsageEntryUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageEntryClient) UpdateOne(_m *UsageEntry) *UsageEntryUpdateOne {
+	mutation := newUsageEntryMutation(c.config, OpUpdateOne, withUsageEntry(_m))
+	return &UsageEntryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UsageEntryClient) UpdateOneID(id uuid.UUID) *UsageEntryUpdateOne {
+	mutation := newUsageEntryMutation(c.config, OpUpdateOne, withUsageEntryID(id))
+	return &UsageEntryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageEntry.
+func (c *UsageEntryClient) Delete() *UsageEntryDelete {
+	mutation := newUsageEntryMutation(c.config, OpDelete)
+	return &UsageEntryDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageEntryClient) DeleteOne(_m *UsageEntry) *UsageEntryDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UsageEntryClient) DeleteOneID(id uuid.UUID) *UsageEntryDeleteOne {
+	builder := c.Delete().Where(usageentry.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UsageEntryDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageEntry.
+func (c *UsageEntryClient) Query() *UsageEntryQuery {
+	return &UsageEntryQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageEntry},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageEntry entity by its id.
+func (c *UsageEntryClient) Get(ctx context.Context, id uuid.UUID) (*UsageEntry, error) {
+	return c.Query().Where(usageentry.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageEntryClient) GetX(ctx context.Context, id uuid.UUID) *UsageEntry {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEntity queries the entity edge of a UsageEntry.
+func (c *UsageEntryClient) QueryEntity(_m *UsageEntry) *EntityQuery {
+	query := (&EntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(usageentry.Table, usageentry.FieldID, id),
+			sqlgraph.To(entity.Table, entity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, usageentry.EntityTable, usageentry.EntityColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *UsageEntryClient) Hooks() []Hook {
+	return c.hooks.UsageEntry
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageEntryClient) Interceptors() []Interceptor {
+	return c.inters.UsageEntry
+}
+
+func (c *UsageEntryClient) mutate(ctx context.Context, m *UsageEntryMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageEntryCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageEntryUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageEntryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageEntryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageEntry mutation op: %q", m.Op())
+	}
+}
+
 // UserClient is a client for the User schema.
 type UserClient struct {
 	config
@@ -4068,12 +4241,13 @@ type (
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
 		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
+		PasswordResetTokens, Tag, TemplateField, UsageEntry, User, UserGroup []ent.Hook
 	}
 	inters struct {
 		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
 		EntityType, Export, FederatedCredential, FederatedToken, Group,
 		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
+		PasswordResetTokens, Tag, TemplateField, UsageEntry, User,
+		UserGroup []ent.Interceptor
 	}
 )

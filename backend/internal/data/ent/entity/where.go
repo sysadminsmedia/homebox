@@ -1643,6 +1643,29 @@ func HasMaintenanceEntriesWith(preds ...predicate.MaintenanceEntry) predicate.En
 	})
 }
 
+// HasUsageEntries applies the HasEdge predicate on the "usage_entries" edge.
+func HasUsageEntries() predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, UsageEntriesTable, UsageEntriesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasUsageEntriesWith applies the HasEdge predicate on the "usage_entries" edge with a given conditions (other predicates).
+func HasUsageEntriesWith(preds ...predicate.UsageEntry) predicate.Entity {
+	return predicate.Entity(func(s *sql.Selector) {
+		step := newUsageEntriesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasAttachments applies the HasEdge predicate on the "attachments" edge.
 func HasAttachments() predicate.Entity {
 	return predicate.Entity(func(s *sql.Selector) {

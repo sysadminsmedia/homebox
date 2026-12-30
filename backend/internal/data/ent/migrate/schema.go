@@ -710,6 +710,35 @@ var (
 			},
 		},
 	}
+	// UsageEntriesColumns holds the columns for the "usage_entries" table.
+	UsageEntriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "used_at", Type: field.TypeTime},
+		{Name: "entity_id", Type: field.TypeUUID},
+	}
+	// UsageEntriesTable holds the schema information for the "usage_entries" table.
+	UsageEntriesTable = &schema.Table{
+		Name:       "usage_entries",
+		Columns:    UsageEntriesColumns,
+		PrimaryKey: []*schema.Column{UsageEntriesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "usage_entries_entities_usage_entries",
+				Columns:    []*schema.Column{UsageEntriesColumns[4]},
+				RefColumns: []*schema.Column{EntitiesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "usageentry_entity_id_used_at",
+				Unique:  false,
+				Columns: []*schema.Column{UsageEntriesColumns[4], UsageEntriesColumns[3]},
+			},
+		},
+	}
 	// UsersColumns holds the columns for the "users" table.
 	UsersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -811,6 +840,7 @@ var (
 		PasswordResetTokensTable,
 		TagsTable,
 		TemplateFieldsTable,
+		UsageEntriesTable,
 		UsersTable,
 		UserGroupsTable,
 		TagEntitiesTable,
@@ -845,6 +875,7 @@ func init() {
 	TagsTable.ForeignKeys[0].RefTable = GroupsTable
 	TagsTable.ForeignKeys[1].RefTable = TagsTable
 	TemplateFieldsTable.ForeignKeys[0].RefTable = EntityTemplatesTable
+	UsageEntriesTable.ForeignKeys[0].RefTable = EntitiesTable
 	UserGroupsTable.ForeignKeys[0].RefTable = UsersTable
 	UserGroupsTable.ForeignKeys[1].RefTable = GroupsTable
 	UserGroupsTable.Annotation = &entsql.Annotation{

@@ -83,6 +83,8 @@ const (
 	EdgeFields = "fields"
 	// EdgeMaintenanceEntries holds the string denoting the maintenance_entries edge name in mutations.
 	EdgeMaintenanceEntries = "maintenance_entries"
+	// EdgeUsageEntries holds the string denoting the usage_entries edge name in mutations.
+	EdgeUsageEntries = "usage_entries"
 	// EdgeAttachments holds the string denoting the attachments edge name in mutations.
 	EdgeAttachments = "attachments"
 	// Table holds the table name of the entity in the database.
@@ -136,6 +138,13 @@ const (
 	MaintenanceEntriesInverseTable = "maintenance_entries"
 	// MaintenanceEntriesColumn is the table column denoting the maintenance_entries relation/edge.
 	MaintenanceEntriesColumn = "entity_id"
+	// UsageEntriesTable is the table that holds the usage_entries relation/edge.
+	UsageEntriesTable = "usage_entries"
+	// UsageEntriesInverseTable is the table name for the UsageEntry entity.
+	// It exists in this package in order to avoid circular dependency with the "usageentry" package.
+	UsageEntriesInverseTable = "usage_entries"
+	// UsageEntriesColumn is the table column denoting the usage_entries relation/edge.
+	UsageEntriesColumn = "entity_id"
 	// AttachmentsTable is the table that holds the attachments relation/edge.
 	AttachmentsTable = "attachments"
 	// AttachmentsInverseTable is the table name for the Attachment entity.
@@ -483,6 +492,20 @@ func ByMaintenanceEntries(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOptio
 	}
 }
 
+// ByUsageEntriesCount orders the results by usage_entries count.
+func ByUsageEntriesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newUsageEntriesStep(), opts...)
+	}
+}
+
+// ByUsageEntries orders the results by usage_entries terms.
+func ByUsageEntries(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newUsageEntriesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByAttachmentsCount orders the results by attachments count.
 func ByAttachmentsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -557,6 +580,13 @@ func newMaintenanceEntriesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(MaintenanceEntriesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, MaintenanceEntriesTable, MaintenanceEntriesColumn),
+	)
+}
+func newUsageEntriesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(UsageEntriesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, UsageEntriesTable, UsageEntriesColumn),
 	)
 }
 func newAttachmentsStep() *sqlgraph.Step {

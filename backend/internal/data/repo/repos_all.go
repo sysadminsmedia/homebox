@@ -22,6 +22,7 @@ type AllRepos struct {
 	Tags                *TagRepository
 	Attachments         *AttachmentRepo
 	MaintEntry          *MaintenanceEntryRepository
+	Usage               *UsageEntryRepository
 	Notifiers           *NotifierRepository
 	Exports             *ExportRepository
 	LabelTemplates      *LabelTemplatesRepository
@@ -47,6 +48,7 @@ func New(db *ent.Client, bus *eventbus.EventBus, storage config.Storage, pubSubC
 		Tags:                &TagRepository{db, bus},
 		Attachments:         attachments,
 		MaintEntry:          &MaintenanceEntryRepository{db},
+		Usage:               &UsageEntryRepository{db},
 		Notifiers:           NewNotifierRepository(db),
 		Exports:             &ExportRepository{db},
 		LabelTemplates:      &LabelTemplatesRepository{db, bus},

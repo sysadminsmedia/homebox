@@ -20,6 +20,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 )
 
 // EntityUpdate is the builder for updating Entity entities.
@@ -604,6 +605,21 @@ func (_u *EntityUpdate) AddMaintenanceEntries(v ...*MaintenanceEntry) *EntityUpd
 	return _u.AddMaintenanceEntryIDs(ids...)
 }
 
+// AddUsageEntryIDs adds the "usage_entries" edge to the UsageEntry entity by IDs.
+func (_u *EntityUpdate) AddUsageEntryIDs(ids ...uuid.UUID) *EntityUpdate {
+	_u.mutation.AddUsageEntryIDs(ids...)
+	return _u
+}
+
+// AddUsageEntries adds the "usage_entries" edges to the UsageEntry entity.
+func (_u *EntityUpdate) AddUsageEntries(v ...*UsageEntry) *EntityUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddUsageEntryIDs(ids...)
+}
+
 // AddAttachmentIDs adds the "attachments" edge to the Attachment entity by IDs.
 func (_u *EntityUpdate) AddAttachmentIDs(ids ...uuid.UUID) *EntityUpdate {
 	_u.mutation.AddAttachmentIDs(ids...)
@@ -751,6 +767,27 @@ func (_u *EntityUpdate) RemoveMaintenanceEntries(v ...*MaintenanceEntry) *Entity
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMaintenanceEntryIDs(ids...)
+}
+
+// ClearUsageEntries clears all "usage_entries" edges to the UsageEntry entity.
+func (_u *EntityUpdate) ClearUsageEntries() *EntityUpdate {
+	_u.mutation.ClearUsageEntries()
+	return _u
+}
+
+// RemoveUsageEntryIDs removes the "usage_entries" edge to UsageEntry entities by IDs.
+func (_u *EntityUpdate) RemoveUsageEntryIDs(ids ...uuid.UUID) *EntityUpdate {
+	_u.mutation.RemoveUsageEntryIDs(ids...)
+	return _u
+}
+
+// RemoveUsageEntries removes "usage_entries" edges to UsageEntry entities.
+func (_u *EntityUpdate) RemoveUsageEntries(v ...*UsageEntry) *EntityUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveUsageEntryIDs(ids...)
 }
 
 // ClearAttachments clears all "attachments" edges to the Attachment entity.
@@ -1335,6 +1372,51 @@ func (_u *EntityUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(maintenanceentry.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.UsageEntriesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedUsageEntriesIDs(); len(nodes) > 0 && !_u.mutation.UsageEntriesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.UsageEntriesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {
@@ -1976,6 +2058,21 @@ func (_u *EntityUpdateOne) AddMaintenanceEntries(v ...*MaintenanceEntry) *Entity
 	return _u.AddMaintenanceEntryIDs(ids...)
 }
 
+// AddUsageEntryIDs adds the "usage_entries" edge to the UsageEntry entity by IDs.
+func (_u *EntityUpdateOne) AddUsageEntryIDs(ids ...uuid.UUID) *EntityUpdateOne {
+	_u.mutation.AddUsageEntryIDs(ids...)
+	return _u
+}
+
+// AddUsageEntries adds the "usage_entries" edges to the UsageEntry entity.
+func (_u *EntityUpdateOne) AddUsageEntries(v ...*UsageEntry) *EntityUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddUsageEntryIDs(ids...)
+}
+
 // AddAttachmentIDs adds the "attachments" edge to the Attachment entity by IDs.
 func (_u *EntityUpdateOne) AddAttachmentIDs(ids ...uuid.UUID) *EntityUpdateOne {
 	_u.mutation.AddAttachmentIDs(ids...)
@@ -2123,6 +2220,27 @@ func (_u *EntityUpdateOne) RemoveMaintenanceEntries(v ...*MaintenanceEntry) *Ent
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveMaintenanceEntryIDs(ids...)
+}
+
+// ClearUsageEntries clears all "usage_entries" edges to the UsageEntry entity.
+func (_u *EntityUpdateOne) ClearUsageEntries() *EntityUpdateOne {
+	_u.mutation.ClearUsageEntries()
+	return _u
+}
+
+// RemoveUsageEntryIDs removes the "usage_entries" edge to UsageEntry entities by IDs.
+func (_u *EntityUpdateOne) RemoveUsageEntryIDs(ids ...uuid.UUID) *EntityUpdateOne {
+	_u.mutation.RemoveUsageEntryIDs(ids...)
+	return _u
+}
+
+// RemoveUsageEntries removes "usage_entries" edges to UsageEntry entities.
+func (_u *EntityUpdateOne) RemoveUsageEntries(v ...*UsageEntry) *EntityUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveUsageEntryIDs(ids...)
 }
 
 // ClearAttachments clears all "attachments" edges to the Attachment entity.
@@ -2737,6 +2855,51 @@ func (_u *EntityUpdateOne) sqlSave(ctx context.Context) (_node *Entity, err erro
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(maintenanceentry.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.UsageEntriesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedUsageEntriesIDs(); len(nodes) > 0 && !_u.mutation.UsageEntriesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.UsageEntriesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   entity.UsageEntriesTable,
+			Columns: []string{entity.UsageEntriesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(usageentry.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

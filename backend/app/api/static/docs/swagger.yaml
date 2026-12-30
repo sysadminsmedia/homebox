@@ -323,6 +323,11 @@ definitions:
         items:
           $ref: '#/definitions/ent.Tag'
         type: array
+      usage_entries:
+        description: UsageEntries holds the value of the usage_entries edge.
+        items:
+          $ref: '#/definitions/ent.UsageEntry'
+        type: array
     type: object
   ent.EntityField:
     properties:
@@ -1042,6 +1047,37 @@ definitions:
         allOf:
         - $ref: '#/definitions/ent.EntityTemplate'
         description: EntityTemplate holds the value of the entity_template edge.
+    type: object
+  ent.UsageEntry:
+    properties:
+      created_at:
+        description: CreatedAt holds the value of the "created_at" field.
+        type: string
+      edges:
+        allOf:
+        - $ref: '#/definitions/ent.UsageEntryEdges'
+        description: |-
+          Edges holds the relations/edges for other nodes in the graph.
+          The values are being populated by the UsageEntryQuery when eager-loading is set.
+      entity_id:
+        description: EntityID holds the value of the "entity_id" field.
+        type: string
+      id:
+        description: ID of the ent.
+        type: string
+      updated_at:
+        description: UpdatedAt holds the value of the "updated_at" field.
+        type: string
+      used_at:
+        description: UsedAt holds the value of the "used_at" field.
+        type: string
+    type: object
+  ent.UsageEntryEdges:
+    properties:
+      entity:
+        allOf:
+        - $ref: '#/definitions/ent.Entity'
+        description: Entity holds the value of the entity edge.
     type: object
   ent.User:
     properties:
@@ -2685,6 +2721,13 @@ definitions:
       type:
         type: string
     type: object
+  repo.UsageEntry:
+    properties:
+      id:
+        type: string
+      usedAt:
+        type: string
+    type: object
   repo.UserOut:
     properties:
       defaultGroupId:
@@ -3760,6 +3803,48 @@ paths:
       summary: Get the full path of an entity
       tags:
       - Entities
+  /v1/entities/{id}/usage:
+    get:
+      parameters:
+      - description: Item ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.UsageEntry'
+            type: array
+      security:
+      - Bearer: []
+      summary: Get Item Usage History
+      tags:
+      - Item Usage
+    post:
+      description: Records a usage event for the item at the current time
+      parameters:
+      - description: Item ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.UsageEntry'
+      security:
+      - Bearer: []
+      summary: Mark Item as Used
+      tags:
+      - Item Usage
   /v1/entities/export:
     get:
       responses:
@@ -5140,6 +5225,24 @@ paths:
       summary: Create Entity from Template
       tags:
       - Entity Templates
+  /v1/usage/{id}:
+    delete:
+      parameters:
+      - description: Usage Entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Delete Usage Entry
+      tags:
+      - Item Usage
   /v1/users/change-password:
     put:
       parameters:

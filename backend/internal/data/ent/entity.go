@@ -100,11 +100,13 @@ type EntityEdges struct {
 	Fields []*EntityField `json:"fields,omitempty"`
 	// MaintenanceEntries holds the value of the maintenance_entries edge.
 	MaintenanceEntries []*MaintenanceEntry `json:"maintenance_entries,omitempty"`
+	// UsageEntries holds the value of the usage_entries edge.
+	UsageEntries []*UsageEntry `json:"usage_entries,omitempty"`
 	// Attachments holds the value of the attachments edge.
 	Attachments []*Attachment `json:"attachments,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [10]bool
+	loadedTypes [11]bool
 }
 
 // GroupOrErr returns the Group value or an error if the edge
@@ -196,10 +198,19 @@ func (e EntityEdges) MaintenanceEntriesOrErr() ([]*MaintenanceEntry, error) {
 	return nil, &NotLoadedError{edge: "maintenance_entries"}
 }
 
+// UsageEntriesOrErr returns the UsageEntries value or an error if the edge
+// was not loaded in eager-loading.
+func (e EntityEdges) UsageEntriesOrErr() ([]*UsageEntry, error) {
+	if e.loadedTypes[9] {
+		return e.UsageEntries, nil
+	}
+	return nil, &NotLoadedError{edge: "usage_entries"}
+}
+
 // AttachmentsOrErr returns the Attachments value or an error if the edge
 // was not loaded in eager-loading.
 func (e EntityEdges) AttachmentsOrErr() ([]*Attachment, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[10] {
 		return e.Attachments, nil
 	}
 	return nil, &NotLoadedError{edge: "attachments"}
@@ -485,6 +496,11 @@ func (_m *Entity) QueryFields() *EntityFieldQuery {
 // QueryMaintenanceEntries queries the "maintenance_entries" edge of the Entity entity.
 func (_m *Entity) QueryMaintenanceEntries() *MaintenanceEntryQuery {
 	return NewEntityClient(_m.config).QueryMaintenanceEntries(_m)
+}
+
+// QueryUsageEntries queries the "usage_entries" edge of the Entity entity.
+func (_m *Entity) QueryUsageEntries() *UsageEntryQuery {
+	return NewEntityClient(_m.config).QueryUsageEntries(_m)
 }
 
 // QueryAttachments queries the "attachments" edge of the Entity entity.
