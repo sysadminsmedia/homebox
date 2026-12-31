@@ -2,10 +2,12 @@
 package v1
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -99,7 +101,6 @@ type V1Controller struct {
 	svc               *services.AllServices
 	bus               *eventbus.EventBus
 	config            *config.Config
-	oidcProvider      *providers.OIDCProvider
 	url               string
 	maxUploadSize     int64
 	maxImportSize     int64
@@ -107,6 +108,11 @@ type V1Controller struct {
 	cookieSecure      bool
 	isDemo            bool
 	allowRegistration bool
+
+	// nil until the provider has been reached, which may be after startup
+	oidcProvider atomic.Pointer[providers.OIDCProvider]
+	// set when startup failed in a way that is worth retrying
+	oidcRetry bool
 }
 
 type (
@@ -164,14 +170,55 @@ func NewControllerV1(svc *services.AllServices, repos *repo.AllRepos, bus *event
 }
 
 func (ctrl *V1Controller) initOIDCProvider() {
-	if ctrl.config.OIDC.Enabled {
-		oidcProvider, err := providers.NewOIDCProvider(ctrl.svc.User, &ctrl.config.OIDC, &ctrl.config.Options, &ctrl.config.Web, ctrl.cookieSecure)
-		if err != nil {
-			log.Err(err).Msg("failed to initialize OIDC provider at startup")
-		} else {
-			ctrl.oidcProvider = oidcProvider
-			log.Info().Msg("OIDC provider initialized successfully at startup")
+	if !ctrl.config.OIDC.Enabled {
+		return
+	}
+
+	provider, err := providers.NewOIDCProvider(ctrl.svc.User, &ctrl.config.OIDC, &ctrl.config.Options, &ctrl.config.Web, ctrl.cookieSecure)
+	if err != nil {
+		log.Err(err).Msg("failed to initialize OIDC provider at startup")
+		ctrl.oidcRetry = !errors.Is(err, providers.ErrOIDCConfig)
+		return
+	}
+	ctrl.oidcProvider.Store(provider)
+	log.Info().Msg("OIDC provider initialized successfully at startup")
+}
+
+const (
+	oidcReconnectMinDelay = 10 * time.Second
+	oidcReconnectMaxDelay = 5 * time.Minute
+)
+
+// keeps trying to reach a provider that was down at startup, and returns once it
+// connects, ctx ends, or there is nothing to retry. Later outages don't need it:
+// each login talks to the provider afresh.
+func (ctrl *V1Controller) RunOIDCReconnect(ctx context.Context) error {
+	ctrl.reconnectOIDC(ctx, oidcReconnectMinDelay, oidcReconnectMaxDelay)
+	return nil
+}
+
+// makes one attempt per delay, doubling the delay up to maxDelay so a provider
+// that stays down isn't flooded with requests.
+func (ctrl *V1Controller) reconnectOIDC(ctx context.Context, delay, maxDelay time.Duration) {
+	if !ctrl.oidcRetry {
+		return
+	}
+
+	for {
+		log.Info().Dur("retrying_in", delay).Msg("OIDC provider unavailable, will retry in the background")
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
 		}
+
+		provider, err := providers.ConnectOIDCProvider(ctx, ctrl.svc.User, &ctrl.config.OIDC, &ctrl.config.Options, &ctrl.config.Web, ctrl.cookieSecure)
+		if err == nil {
+			ctrl.oidcProvider.Store(provider)
+			return
+		}
+		log.Warn().Err(err).Msg("OIDC provider still unavailable")
+		delay = min(delay*2, maxDelay)
 	}
 }
 
@@ -198,7 +245,7 @@ func (ctrl *V1Controller) HandleBase(ready ReadyFunc, build Build) errchain.Hand
 				ButtonText:   ctrl.config.OIDC.ButtonText,
 				AutoRedirect: ctrl.config.OIDC.AutoRedirect,
 				AllowLocal:   ctrl.config.Options.AllowLocalLogin,
-				Initialized:  ctrl.oidcProvider != nil,
+				Initialized:  ctrl.oidcProvider.Load() != nil,
 			},
 			Telemetry: TelemetryStatus{
 				Enabled: ctrl.config.Otel.Enabled,

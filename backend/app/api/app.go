@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	v1 "github.com/sysadminsmedia/homebox/backend/app/api/handlers/v1"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services"
 	"github.com/sysadminsmedia/homebox/backend/internal/core/services/reporting/eventbus"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent"
@@ -23,6 +24,7 @@ type app struct {
 	notifierTestLimiter *simpleRateLimiter
 	registerLimiter     *simpleRateLimiter
 	otel                *otel.Provider
+	v1Ctrl              *v1.V1Controller
 }
 
 func new(conf *config.Config) *app {
