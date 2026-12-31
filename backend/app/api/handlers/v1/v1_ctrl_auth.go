@@ -598,13 +598,13 @@ func (ctrl *V1Controller) HandleOIDCLogin() errchain.HandlerFunc {
 			return validate.NewRequestError(fmt.Errorf("OIDC is not enabled"), http.StatusForbidden)
 		}
 
-		if ctrl.oidcProvider == nil {
+		if ctrl.oidcProvider.Load() == nil {
 			span.SetAttributes(attribute.String("oidc.outcome", "provider_unavailable"))
 			log.Error().Msg("OIDC provider not initialized")
 			return validate.NewRequestError(errors.New("OIDC provider not available"), http.StatusInternalServerError)
 		}
 
-		_, err := ctrl.oidcProvider.InitiateOIDCFlow(w, r.WithContext(spanCtx))
+		_, err := ctrl.oidcProvider.Load().InitiateOIDCFlow(w, r.WithContext(spanCtx))
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("oidc.outcome", "initiate_failed"))
@@ -636,17 +636,17 @@ func (ctrl *V1Controller) HandleOIDCCallback() errchain.HandlerFunc {
 			return validate.NewRequestError(fmt.Errorf("OIDC is not enabled"), http.StatusForbidden)
 		}
 
-		if ctrl.oidcProvider == nil {
+		if ctrl.oidcProvider.Load() == nil {
 			span.SetAttributes(attribute.String("oidc.outcome", "provider_unavailable"))
 			log.Error().Msg("OIDC provider not initialized")
 			return validate.NewRequestError(errors.New("OIDC provider not available"), http.StatusInternalServerError)
 		}
 
-		if linkUID, ok := ctrl.oidcProvider.LinkIntent(r); ok {
+		if linkUID, ok := ctrl.oidcProvider.Load().LinkIntent(r); ok {
 			return ctrl.completeOIDCLink(w, r.WithContext(spanCtx), linkUID)
 		}
 
-		newToken, err := ctrl.oidcProvider.HandleCallback(w, r.WithContext(spanCtx))
+		newToken, err := ctrl.oidcProvider.Load().HandleCallback(w, r.WithContext(spanCtx))
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			span.SetAttributes(attribute.String("oidc.outcome", "callback_failed"))
@@ -684,7 +684,7 @@ func (ctrl *V1Controller) completeOIDCLink(w http.ResponseWriter, r *http.Reques
 		return nil
 	}
 
-	identity, err := ctrl.oidcProvider.HandleLinkCallback(w, r)
+	identity, err := ctrl.oidcProvider.Load().HandleLinkCallback(w, r)
 	if err != nil {
 		recordCtrlSpanError(span, err)
 		log.Err(err).Msg("OIDC link callback failed")
@@ -758,7 +758,7 @@ func (ctrl *V1Controller) HandleOIDCLinkStart() errchain.HandlerFunc {
 		spanCtx, span := startEntityCtrlSpan(r.Context(), "controller.V1.HandleOIDCLinkStart")
 		defer span.End()
 
-		if !ctrl.config.OIDC.Enabled || ctrl.oidcProvider == nil {
+		if !ctrl.config.OIDC.Enabled || ctrl.oidcProvider.Load() == nil {
 			return validate.NewRequestError(errors.New("OIDC is not enabled"), http.StatusForbidden)
 		}
 		if ctrl.isDemo {
@@ -776,7 +776,7 @@ func (ctrl *V1Controller) HandleOIDCLinkStart() errchain.HandlerFunc {
 			return validate.NewRequestError(err, oidcLinkErrorStatus(err))
 		}
 
-		authURL, err := ctrl.oidcProvider.InitiateLinkFlow(w, r.WithContext(spanCtx), ctx.UID)
+		authURL, err := ctrl.oidcProvider.Load().InitiateLinkFlow(w, r.WithContext(spanCtx), ctx.UID)
 		if err != nil {
 			recordCtrlSpanError(span, err)
 			return validate.NewRequestError(err, http.StatusInternalServerError)

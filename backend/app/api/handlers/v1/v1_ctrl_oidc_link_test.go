@@ -54,8 +54,11 @@ func newOIDCLinkHarness(t *testing.T) *oidcLinkHarness {
 	p, err := providers.NewOIDCProvider(svc.User, &conf.OIDC, &conf.Options, &conf.Web, false)
 	require.NoError(t, err)
 
+	ctrl := &V1Controller{svc: svc, repo: repos, config: conf}
+	ctrl.oidcProvider.Store(p)
+
 	return &oidcLinkHarness{
-		ctrl:  &V1Controller{svc: svc, repo: repos, config: conf, oidcProvider: p},
+		ctrl:  ctrl,
 		idp:   idp,
 		repos: repos,
 	}
@@ -88,11 +91,11 @@ func (h *oidcLinkHarness) callback(t *testing.T, linkUID uuid.UUID, sessionToken
 	start := httptest.NewRecorder()
 	var authURL string
 	if linkUID != uuid.Nil {
-		u, err := h.ctrl.oidcProvider.InitiateLinkFlow(start, httptest.NewRequest(http.MethodPost, "http://homebox.test/api/v1/users/self/oidc/link", nil), linkUID)
+		u, err := h.ctrl.oidcProvider.Load().InitiateLinkFlow(start, httptest.NewRequest(http.MethodPost, "http://homebox.test/api/v1/users/self/oidc/link", nil), linkUID)
 		require.NoError(t, err)
 		authURL = u
 	} else {
-		_, err := h.ctrl.oidcProvider.InitiateOIDCFlow(start, httptest.NewRequest(http.MethodGet, "http://homebox.test/api/v1/users/login/oidc", nil))
+		_, err := h.ctrl.oidcProvider.Load().InitiateOIDCFlow(start, httptest.NewRequest(http.MethodGet, "http://homebox.test/api/v1/users/login/oidc", nil))
 		require.NoError(t, err)
 		authURL = start.Header().Get("Location")
 	}
