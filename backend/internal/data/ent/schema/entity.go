@@ -36,6 +36,10 @@ func (Entity) Indexes() []ent.Index {
 // Fields of the Entity.
 func (Entity) Fields() []ent.Field {
 	return []ent.Field{
+		// Where the entity sits among its siblings on a layout: shelves in a rack, bins on a shelf.
+		// Siblings with the same value fall back to name order.
+		field.Int("layout_order").
+			Default(0),
 		field.String("import_ref").
 			Optional().
 			MaxLen(100),

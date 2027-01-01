@@ -24,6 +24,10 @@ type Tx struct {
 	Entity *EntityClient
 	// EntityField is the client for interacting with the EntityField builders.
 	EntityField *EntityFieldClient
+	// EntityLayout is the client for interacting with the EntityLayout builders.
+	EntityLayout *EntityLayoutClient
+	// EntityPlacement is the client for interacting with the EntityPlacement builders.
+	EntityPlacement *EntityPlacementClient
 	// EntityTemplate is the client for interacting with the EntityTemplate builders.
 	EntityTemplate *EntityTemplateClient
 	// EntityType is the client for interacting with the EntityType builders.
@@ -191,6 +195,8 @@ func (tx *Tx) init() {
 	tx.AuthTokens = NewAuthTokensClient(tx.config)
 	tx.Entity = NewEntityClient(tx.config)
 	tx.EntityField = NewEntityFieldClient(tx.config)
+	tx.EntityLayout = NewEntityLayoutClient(tx.config)
+	tx.EntityPlacement = NewEntityPlacementClient(tx.config)
 	tx.EntityTemplate = NewEntityTemplateClient(tx.config)
 	tx.EntityType = NewEntityTypeClient(tx.config)
 	tx.Export = NewExportClient(tx.config)

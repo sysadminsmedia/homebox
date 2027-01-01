@@ -701,6 +701,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/repo.MaintenanceEntry"
+  "/v1/entities/{id}/order":
+    put:
+      security:
+        - Bearer: []
+      description: "Puts the listed direct children in the listed order: shelves in a
+        rack, bins on a shelf."
+      tags:
+        - Layouts
+      summary: Order the Children of an Entity
+      parameters:
+        - description: ID of the parent
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.EntityOrder"
+        description: Children, first to last
+        required: true
+      responses:
+        "204":
+          description: No Content
   "/v1/entities/{id}/path":
     get:
       security:
@@ -1593,6 +1619,137 @@ paths:
             application/json:
               schema:
                 type: string
+  /v1/layouts:
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Get All Layouts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/repo.LayoutSummary"
+    post:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Make a Location a Layout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.LayoutCreate"
+        description: Layout Data
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+  "/v1/layouts/{id}":
+    get:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Get Layout
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+    put:
+      security:
+        - Bearer: []
+      description: Sets the size, places or moves entities and takes entities off the
+        layout, all or nothing.
+      tags:
+        - Layouts
+      summary: Save a Layout
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/repo.LayoutSave"
+        description: Layout
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
+    delete:
+      security:
+        - Bearer: []
+      description: The location stays; its placements are removed.
+      tags:
+        - Layouts
+      summary: Turn a Layout Back Into a Location
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+  "/v1/layouts/{id}/drawing":
+    put:
+      security:
+        - Bearer: []
+      tags:
+        - Layouts
+      summary: Set a Layout's Floor Plan
+      parameters:
+        - description: Location ID of the layout
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1.LayoutDrawingSet"
+        description: Attachment of the layout's location, or null
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/repo.LayoutOut"
   /v1/maintenance:
     get:
       security:
@@ -2806,6 +2963,9 @@ components:
         insured:
           description: Insured holds the value of the "insured" field.
           type: boolean
+        layout_order:
+          description: LayoutOrder holds the value of the "layout_order" field.
+          type: integer
         lifetime_warranty:
           description: LifetimeWarranty holds the value of the "lifetime_warranty" field.
           type: boolean
@@ -4141,6 +4301,10 @@ components:
         itemCount:
           description: Container-specific (populated when querying locations)
           type: number
+        layoutOrder:
+          description: LayoutOrder is its place among its siblings on a layout; 0 for all
+            until someone orders them.
+          type: integer
         lifetimeWarranty:
           description: Warranty
           type: boolean
@@ -4289,6 +4453,10 @@ components:
         itemCount:
           description: Container-specific (populated when querying locations)
           type: number
+        layoutOrder:
+          description: LayoutOrder is its place among its siblings on a layout; 0 for all
+            until someone orders them.
+          type: integer
         location:
           description: >-
             Location is set only when this entity has its own location, i.e. it
@@ -5007,6 +5175,77 @@ components:
         width:
           type: number
           maximum: 1000
+    repo.LayoutOut:
+      type: object
+      properties:
+        drawingId:
+          type: string
+          x-omitempty: true
+          nullable: true
+        height:
+          type: number
+        id:
+          description: ID is the id of the location that is the layout.
+          type: string
+        name:
+          type: string
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.LayoutPlacement"
+        width:
+          type: number
+    repo.LayoutPlacement:
+      type: object
+      properties:
+        entityId:
+          type: string
+        h:
+          type: number
+        name:
+          type: string
+        pictureId:
+          type: string
+          x-omitempty: true
+          nullable: true
+        rotate:
+          description: Rotate is in degrees, -179 to 180.
+          type: number
+        w:
+          type: number
+        x:
+          type: number
+        y:
+          type: number
+    repo.LayoutSave:
+      type: object
+      properties:
+        height:
+          type: number
+          nullable: true
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/repo.PlacementIn"
+        remove:
+          type: array
+          items:
+            type: string
+        width:
+          type: number
+          nullable: true
+    repo.LayoutSummary:
+      type: object
+      properties:
+        height:
+          type: number
+        id:
+          description: ID is the id of the location that is the layout.
+          type: string
+        name:
+          type: string
+        width:
+          type: number
     repo.MaintenanceEntry:
       type: object
       properties:
@@ -5143,6 +5382,24 @@ components:
           type: integer
         total:
           type: integer
+    repo.PlacementIn:
+      type: object
+      properties:
+        entityId:
+          type: string
+        h:
+          type: number
+        pictureId:
+          type: string
+          nullable: true
+        rotate:
+          type: number
+        w:
+          type: number
+        x:
+          type: number
+        y:
+          type: number
     repo.TagCreate:
       type: object
       required:
@@ -5470,6 +5727,15 @@ components:
       properties:
         name:
           type: string
+    v1.EntityOrder:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
     v1.EntityTemplateCreateItemRequest:
       type: object
       required:
@@ -5686,6 +5952,23 @@ components:
         skipLabels:
           description: Leave this many positions empty on the first sheet
           type: integer
+    v1.LayoutCreate:
+      type: object
+      required:
+        - locationId
+      properties:
+        height:
+          type: number
+        locationId:
+          type: string
+        width:
+          type: number
+    v1.LayoutDrawingSet:
+      type: object
+      properties:
+        attachmentId:
+          type: string
+          nullable: true
     v1.LoginForm:
       type: object
       properties:

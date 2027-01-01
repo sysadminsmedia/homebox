@@ -76,6 +76,11 @@ func Description(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldDescription, v))
 }
 
+// LayoutOrder applies equality check predicate on the "layout_order" field. It's identical to LayoutOrderEQ.
+func LayoutOrder(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldLayoutOrder, v))
+}
+
 // ImportRef applies equality check predicate on the "import_ref" field. It's identical to ImportRefEQ.
 func ImportRef(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldEQ(FieldImportRef, v))
@@ -399,6 +404,46 @@ func DescriptionEqualFold(v string) predicate.Entity {
 // DescriptionContainsFold applies the ContainsFold predicate on the "description" field.
 func DescriptionContainsFold(v string) predicate.Entity {
 	return predicate.Entity(sql.FieldContainsFold(FieldDescription, v))
+}
+
+// LayoutOrderEQ applies the EQ predicate on the "layout_order" field.
+func LayoutOrderEQ(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldEQ(FieldLayoutOrder, v))
+}
+
+// LayoutOrderNEQ applies the NEQ predicate on the "layout_order" field.
+func LayoutOrderNEQ(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldNEQ(FieldLayoutOrder, v))
+}
+
+// LayoutOrderIn applies the In predicate on the "layout_order" field.
+func LayoutOrderIn(vs ...int) predicate.Entity {
+	return predicate.Entity(sql.FieldIn(FieldLayoutOrder, vs...))
+}
+
+// LayoutOrderNotIn applies the NotIn predicate on the "layout_order" field.
+func LayoutOrderNotIn(vs ...int) predicate.Entity {
+	return predicate.Entity(sql.FieldNotIn(FieldLayoutOrder, vs...))
+}
+
+// LayoutOrderGT applies the GT predicate on the "layout_order" field.
+func LayoutOrderGT(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldGT(FieldLayoutOrder, v))
+}
+
+// LayoutOrderGTE applies the GTE predicate on the "layout_order" field.
+func LayoutOrderGTE(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldGTE(FieldLayoutOrder, v))
+}
+
+// LayoutOrderLT applies the LT predicate on the "layout_order" field.
+func LayoutOrderLT(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldLT(FieldLayoutOrder, v))
+}
+
+// LayoutOrderLTE applies the LTE predicate on the "layout_order" field.
+func LayoutOrderLTE(v int) predicate.Entity {
+	return predicate.Entity(sql.FieldLTE(FieldLayoutOrder, v))
 }
 
 // ImportRefEQ applies the EQ predicate on the "import_ref" field.

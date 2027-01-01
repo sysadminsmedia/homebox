@@ -214,6 +214,9 @@ definitions:
       insured:
         description: Insured holds the value of the "insured" field.
         type: boolean
+      layout_order:
+        description: LayoutOrder holds the value of the "layout_order" field.
+        type: integer
       lifetime_warranty:
         description: LifetimeWarranty holds the value of the "lifetime_warranty" field.
         type: boolean
@@ -1534,6 +1537,10 @@ definitions:
       itemCount:
         description: Container-specific (populated when querying locations)
         type: number
+      layoutOrder:
+        description: LayoutOrder is its place among its siblings on a layout; 0 for
+          all until someone orders them.
+        type: integer
       lifetimeWarranty:
         description: Warranty
         type: boolean
@@ -1679,6 +1686,10 @@ definitions:
       itemCount:
         description: Container-specific (populated when querying locations)
         type: number
+      layoutOrder:
+        description: LayoutOrder is its place among its siblings on a layout; 0 for
+          all until someone orders them.
+        type: integer
       location:
         allOf:
         - $ref: '#/definitions/repo.EntitySummary'
@@ -2392,6 +2403,77 @@ definitions:
     - name
     - width
     type: object
+  repo.LayoutOut:
+    properties:
+      drawingId:
+        type: string
+        x-nullable: true
+        x-omitempty: true
+      height:
+        type: number
+      id:
+        description: ID is the id of the location that is the layout.
+        type: string
+      name:
+        type: string
+      placements:
+        items:
+          $ref: '#/definitions/repo.LayoutPlacement'
+        type: array
+      width:
+        type: number
+    type: object
+  repo.LayoutPlacement:
+    properties:
+      entityId:
+        type: string
+      h:
+        type: number
+      name:
+        type: string
+      pictureId:
+        type: string
+        x-nullable: true
+        x-omitempty: true
+      rotate:
+        description: Rotate is in degrees, -179 to 180.
+        type: number
+      w:
+        type: number
+      x:
+        type: number
+      "y":
+        type: number
+    type: object
+  repo.LayoutSave:
+    properties:
+      height:
+        type: number
+        x-nullable: true
+      placements:
+        items:
+          $ref: '#/definitions/repo.PlacementIn'
+        type: array
+      remove:
+        items:
+          type: string
+        type: array
+      width:
+        type: number
+        x-nullable: true
+    type: object
+  repo.LayoutSummary:
+    properties:
+      height:
+        type: number
+      id:
+        description: ID is the id of the location that is the layout.
+        type: string
+      name:
+        type: string
+      width:
+        type: number
+    type: object
   repo.MaintenanceEntry:
     properties:
       completedDate:
@@ -2527,6 +2609,24 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  repo.PlacementIn:
+    properties:
+      entityId:
+        type: string
+      h:
+        type: number
+      pictureId:
+        type: string
+        x-nullable: true
+      rotate:
+        type: number
+      w:
+        type: number
+      x:
+        type: number
+      "y":
+        type: number
     type: object
   repo.TagCreate:
     properties:
@@ -2856,6 +2956,15 @@ definitions:
     required:
     - name
     type: object
+  v1.EntityOrder:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
+    required:
+    - ids
+    type: object
   v1.EntityTemplateCreateItemRequest:
     properties:
       description:
@@ -3069,6 +3178,23 @@ definitions:
         type: integer
     required:
     - itemIds
+    type: object
+  v1.LayoutCreate:
+    properties:
+      height:
+        type: number
+      locationId:
+        type: string
+      width:
+        type: number
+    required:
+    - locationId
+    type: object
+  v1.LayoutDrawingSet:
+    properties:
+      attachmentId:
+        type: string
+        x-nullable: true
     type: object
   v1.LoginForm:
     properties:
@@ -3738,6 +3864,30 @@ paths:
       summary: Create Maintenance Entry
       tags:
       - Item Maintenance
+  /v1/entities/{id}/order:
+    put:
+      description: 'Puts the listed direct children in the listed order: shelves in
+        a rack, bins on a shelf.'
+      parameters:
+      - description: ID of the parent
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Children, first to last
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.EntityOrder'
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Order the Children of an Entity
+      tags:
+      - Layouts
   /v1/entities/{id}/path:
     get:
       parameters:
@@ -4688,6 +4838,131 @@ paths:
       summary: Get Location label
       tags:
       - Locations
+  /v1/layouts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/repo.LayoutSummary'
+            type: array
+      security:
+      - Bearer: []
+      summary: Get All Layouts
+      tags:
+      - Layouts
+    post:
+      parameters:
+      - description: Layout Data
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.LayoutCreate'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/repo.LayoutOut'
+      security:
+      - Bearer: []
+      summary: Make a Location a Layout
+      tags:
+      - Layouts
+  /v1/layouts/{id}:
+    delete:
+      description: The location stays; its placements are removed.
+      parameters:
+      - description: Location ID of the layout
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - Bearer: []
+      summary: Turn a Layout Back Into a Location
+      tags:
+      - Layouts
+    get:
+      parameters:
+      - description: Location ID of the layout
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.LayoutOut'
+      security:
+      - Bearer: []
+      summary: Get Layout
+      tags:
+      - Layouts
+    put:
+      description: Sets the size, places or moves entities and takes entities off
+        the layout, all or nothing.
+      parameters:
+      - description: Location ID of the layout
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Layout
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/repo.LayoutSave'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.LayoutOut'
+      security:
+      - Bearer: []
+      summary: Save a Layout
+      tags:
+      - Layouts
+  /v1/layouts/{id}/drawing:
+    put:
+      parameters:
+      - description: Location ID of the layout
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Attachment of the layout's location, or null
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/v1.LayoutDrawingSet'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/repo.LayoutOut'
+      security:
+      - Bearer: []
+      summary: Set a Layout's Floor Plan
+      tags:
+      - Layouts
   /v1/maintenance:
     get:
       parameters:

@@ -23,6 +23,8 @@ const (
 	FieldName = "name"
 	// FieldDescription holds the string denoting the description field in the database.
 	FieldDescription = "description"
+	// FieldLayoutOrder holds the string denoting the layout_order field in the database.
+	FieldLayoutOrder = "layout_order"
 	// FieldImportRef holds the string denoting the import_ref field in the database.
 	FieldImportRef = "import_ref"
 	// FieldNotes holds the string denoting the notes field in the database.
@@ -152,6 +154,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldName,
 	FieldDescription,
+	FieldLayoutOrder,
 	FieldImportRef,
 	FieldNotes,
 	FieldQuantity,
@@ -216,6 +219,8 @@ var (
 	NameValidator func(string) error
 	// DescriptionValidator is a validator for the "description" field. It is called by the builders before save.
 	DescriptionValidator func(string) error
+	// DefaultLayoutOrder holds the default value on creation for the "layout_order" field.
+	DefaultLayoutOrder int
 	// ImportRefValidator is a validator for the "import_ref" field. It is called by the builders before save.
 	ImportRefValidator func(string) error
 	// NotesValidator is a validator for the "notes" field. It is called by the builders before save.
@@ -278,6 +283,11 @@ func ByName(opts ...sql.OrderTermOption) OrderOption {
 // ByDescription orders the results by the description field.
 func ByDescription(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDescription, opts...).ToFunc()
+}
+
+// ByLayoutOrder orders the results by the layout_order field.
+func ByLayoutOrder(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLayoutOrder, opts...).ToFunc()
 }
 
 // ByImportRef orders the results by the import_ref field.

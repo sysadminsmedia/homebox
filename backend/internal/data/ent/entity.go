@@ -28,6 +28,8 @@ type Entity struct {
 	Name string `json:"name,omitempty"`
 	// Description holds the value of the "description" field.
 	Description string `json:"description,omitempty"`
+	// LayoutOrder holds the value of the "layout_order" field.
+	LayoutOrder int `json:"layout_order,omitempty"`
 	// ImportRef holds the value of the "import_ref" field.
 	ImportRef string `json:"import_ref,omitempty"`
 	// Notes holds the value of the "notes" field.
@@ -214,7 +216,7 @@ func (*Entity) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case entity.FieldQuantity, entity.FieldPurchasePrice, entity.FieldSoldPrice:
 			values[i] = new(sql.NullFloat64)
-		case entity.FieldAssetID:
+		case entity.FieldLayoutOrder, entity.FieldAssetID:
 			values[i] = new(sql.NullInt64)
 		case entity.FieldName, entity.FieldDescription, entity.FieldImportRef, entity.FieldNotes, entity.FieldSerialNumber, entity.FieldModelNumber, entity.FieldManufacturer, entity.FieldWarrantyDetails, entity.FieldPurchaseFrom, entity.FieldSoldTo, entity.FieldSoldNotes:
 			values[i] = new(sql.NullString)
@@ -274,6 +276,12 @@ func (_m *Entity) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field description", values[i])
 			} else if value.Valid {
 				_m.Description = value.String
+			}
+		case entity.FieldLayoutOrder:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field layout_order", values[i])
+			} else if value.Valid {
+				_m.LayoutOrder = int(value.Int64)
 			}
 		case entity.FieldImportRef:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -526,6 +534,9 @@ func (_m *Entity) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("description=")
 	builder.WriteString(_m.Description)
+	builder.WriteString(", ")
+	builder.WriteString("layout_order=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LayoutOrder))
 	builder.WriteString(", ")
 	builder.WriteString("import_ref=")
 	builder.WriteString(_m.ImportRef)

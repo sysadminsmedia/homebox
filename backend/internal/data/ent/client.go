@@ -22,6 +22,8 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/authtokens"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entity"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityfield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitylayout"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entityplacement"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytemplate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/entitytype"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/export"
@@ -56,6 +58,10 @@ type Client struct {
 	Entity *EntityClient
 	// EntityField is the client for interacting with the EntityField builders.
 	EntityField *EntityFieldClient
+	// EntityLayout is the client for interacting with the EntityLayout builders.
+	EntityLayout *EntityLayoutClient
+	// EntityPlacement is the client for interacting with the EntityPlacement builders.
+	EntityPlacement *EntityPlacementClient
 	// EntityTemplate is the client for interacting with the EntityTemplate builders.
 	EntityTemplate *EntityTemplateClient
 	// EntityType is the client for interacting with the EntityType builders.
@@ -103,6 +109,8 @@ func (c *Client) init() {
 	c.AuthTokens = NewAuthTokensClient(c.config)
 	c.Entity = NewEntityClient(c.config)
 	c.EntityField = NewEntityFieldClient(c.config)
+	c.EntityLayout = NewEntityLayoutClient(c.config)
+	c.EntityPlacement = NewEntityPlacementClient(c.config)
 	c.EntityTemplate = NewEntityTemplateClient(c.config)
 	c.EntityType = NewEntityTypeClient(c.config)
 	c.Export = NewExportClient(c.config)
@@ -216,6 +224,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		AuthTokens:           NewAuthTokensClient(cfg),
 		Entity:               NewEntityClient(cfg),
 		EntityField:          NewEntityFieldClient(cfg),
+		EntityLayout:         NewEntityLayoutClient(cfg),
+		EntityPlacement:      NewEntityPlacementClient(cfg),
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
 		Export:               NewExportClient(cfg),
@@ -256,6 +266,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		AuthTokens:           NewAuthTokensClient(cfg),
 		Entity:               NewEntityClient(cfg),
 		EntityField:          NewEntityFieldClient(cfg),
+		EntityLayout:         NewEntityLayoutClient(cfg),
+		EntityPlacement:      NewEntityPlacementClient(cfg),
 		EntityTemplate:       NewEntityTemplateClient(cfg),
 		EntityType:           NewEntityTypeClient(cfg),
 		Export:               NewExportClient(cfg),
@@ -301,10 +313,10 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.EntityLayout, c.EntityPlacement, c.EntityTemplate, c.EntityType, c.Export,
+		c.FederatedCredential, c.FederatedToken, c.Group, c.GroupInvitationToken,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
+		c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Use(hooks...)
 	}
@@ -315,10 +327,10 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.Attachment, c.AuthRoles, c.AuthTokens, c.Entity, c.EntityField,
-		c.EntityTemplate, c.EntityType, c.Export, c.FederatedCredential,
-		c.FederatedToken, c.Group, c.GroupInvitationToken, c.LabelTemplate,
-		c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag, c.TemplateField,
-		c.User, c.UserGroup,
+		c.EntityLayout, c.EntityPlacement, c.EntityTemplate, c.EntityType, c.Export,
+		c.FederatedCredential, c.FederatedToken, c.Group, c.GroupInvitationToken,
+		c.LabelTemplate, c.MaintenanceEntry, c.Notifier, c.PasswordResetTokens, c.Tag,
+		c.TemplateField, c.User, c.UserGroup,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -339,6 +351,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Entity.mutate(ctx, m)
 	case *EntityFieldMutation:
 		return c.EntityField.mutate(ctx, m)
+	case *EntityLayoutMutation:
+		return c.EntityLayout.mutate(ctx, m)
+	case *EntityPlacementMutation:
+		return c.EntityPlacement.mutate(ctx, m)
 	case *EntityTemplateMutation:
 		return c.EntityTemplate.mutate(ctx, m)
 	case *EntityTypeMutation:
@@ -1441,6 +1457,368 @@ func (c *EntityFieldClient) mutate(ctx context.Context, m *EntityFieldMutation) 
 		return (&EntityFieldDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown EntityField mutation op: %q", m.Op())
+	}
+}
+
+// EntityLayoutClient is a client for the EntityLayout schema.
+type EntityLayoutClient struct {
+	config
+}
+
+// NewEntityLayoutClient returns a client for the EntityLayout from the given config.
+func NewEntityLayoutClient(c config) *EntityLayoutClient {
+	return &EntityLayoutClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entitylayout.Hooks(f(g(h())))`.
+func (c *EntityLayoutClient) Use(hooks ...Hook) {
+	c.hooks.EntityLayout = append(c.hooks.EntityLayout, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entitylayout.Intercept(f(g(h())))`.
+func (c *EntityLayoutClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityLayout = append(c.inters.EntityLayout, interceptors...)
+}
+
+// Create returns a builder for creating a EntityLayout entity.
+func (c *EntityLayoutClient) Create() *EntityLayoutCreate {
+	mutation := newEntityLayoutMutation(c.config, OpCreate)
+	return &EntityLayoutCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityLayout entities.
+func (c *EntityLayoutClient) CreateBulk(builders ...*EntityLayoutCreate) *EntityLayoutCreateBulk {
+	return &EntityLayoutCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityLayoutClient) MapCreateBulk(slice any, setFunc func(*EntityLayoutCreate, int)) *EntityLayoutCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityLayoutCreateBulk{err: fmt.Errorf("calling to EntityLayoutClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityLayoutCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityLayoutCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityLayout.
+func (c *EntityLayoutClient) Update() *EntityLayoutUpdate {
+	mutation := newEntityLayoutMutation(c.config, OpUpdate)
+	return &EntityLayoutUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityLayoutClient) UpdateOne(_m *EntityLayout) *EntityLayoutUpdateOne {
+	mutation := newEntityLayoutMutation(c.config, OpUpdateOne, withEntityLayout(_m))
+	return &EntityLayoutUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityLayoutClient) UpdateOneID(id uuid.UUID) *EntityLayoutUpdateOne {
+	mutation := newEntityLayoutMutation(c.config, OpUpdateOne, withEntityLayoutID(id))
+	return &EntityLayoutUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityLayout.
+func (c *EntityLayoutClient) Delete() *EntityLayoutDelete {
+	mutation := newEntityLayoutMutation(c.config, OpDelete)
+	return &EntityLayoutDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityLayoutClient) DeleteOne(_m *EntityLayout) *EntityLayoutDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityLayoutClient) DeleteOneID(id uuid.UUID) *EntityLayoutDeleteOne {
+	builder := c.Delete().Where(entitylayout.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityLayoutDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityLayout.
+func (c *EntityLayoutClient) Query() *EntityLayoutQuery {
+	return &EntityLayoutQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityLayout},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityLayout entity by its id.
+func (c *EntityLayoutClient) Get(ctx context.Context, id uuid.UUID) (*EntityLayout, error) {
+	return c.Query().Where(entitylayout.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityLayoutClient) GetX(ctx context.Context, id uuid.UUID) *EntityLayout {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEntity queries the entity edge of a EntityLayout.
+func (c *EntityLayoutClient) QueryEntity(_m *EntityLayout) *EntityQuery {
+	query := (&EntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitylayout.Table, entitylayout.FieldID, id),
+			sqlgraph.To(entity.Table, entity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entitylayout.EntityTable, entitylayout.EntityColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDrawing queries the drawing edge of a EntityLayout.
+func (c *EntityLayoutClient) QueryDrawing(_m *EntityLayout) *AttachmentQuery {
+	query := (&AttachmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitylayout.Table, entitylayout.FieldID, id),
+			sqlgraph.To(attachment.Table, attachment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entitylayout.DrawingTable, entitylayout.DrawingColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryPlacements queries the placements edge of a EntityLayout.
+func (c *EntityLayoutClient) QueryPlacements(_m *EntityLayout) *EntityPlacementQuery {
+	query := (&EntityPlacementClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entitylayout.Table, entitylayout.FieldID, id),
+			sqlgraph.To(entityplacement.Table, entityplacement.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, entitylayout.PlacementsTable, entitylayout.PlacementsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityLayoutClient) Hooks() []Hook {
+	return c.hooks.EntityLayout
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityLayoutClient) Interceptors() []Interceptor {
+	return c.inters.EntityLayout
+}
+
+func (c *EntityLayoutClient) mutate(ctx context.Context, m *EntityLayoutMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityLayoutCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityLayoutUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityLayoutUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityLayoutDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityLayout mutation op: %q", m.Op())
+	}
+}
+
+// EntityPlacementClient is a client for the EntityPlacement schema.
+type EntityPlacementClient struct {
+	config
+}
+
+// NewEntityPlacementClient returns a client for the EntityPlacement from the given config.
+func NewEntityPlacementClient(c config) *EntityPlacementClient {
+	return &EntityPlacementClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entityplacement.Hooks(f(g(h())))`.
+func (c *EntityPlacementClient) Use(hooks ...Hook) {
+	c.hooks.EntityPlacement = append(c.hooks.EntityPlacement, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entityplacement.Intercept(f(g(h())))`.
+func (c *EntityPlacementClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityPlacement = append(c.inters.EntityPlacement, interceptors...)
+}
+
+// Create returns a builder for creating a EntityPlacement entity.
+func (c *EntityPlacementClient) Create() *EntityPlacementCreate {
+	mutation := newEntityPlacementMutation(c.config, OpCreate)
+	return &EntityPlacementCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityPlacement entities.
+func (c *EntityPlacementClient) CreateBulk(builders ...*EntityPlacementCreate) *EntityPlacementCreateBulk {
+	return &EntityPlacementCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityPlacementClient) MapCreateBulk(slice any, setFunc func(*EntityPlacementCreate, int)) *EntityPlacementCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityPlacementCreateBulk{err: fmt.Errorf("calling to EntityPlacementClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityPlacementCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityPlacementCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityPlacement.
+func (c *EntityPlacementClient) Update() *EntityPlacementUpdate {
+	mutation := newEntityPlacementMutation(c.config, OpUpdate)
+	return &EntityPlacementUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityPlacementClient) UpdateOne(_m *EntityPlacement) *EntityPlacementUpdateOne {
+	mutation := newEntityPlacementMutation(c.config, OpUpdateOne, withEntityPlacement(_m))
+	return &EntityPlacementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityPlacementClient) UpdateOneID(id uuid.UUID) *EntityPlacementUpdateOne {
+	mutation := newEntityPlacementMutation(c.config, OpUpdateOne, withEntityPlacementID(id))
+	return &EntityPlacementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityPlacement.
+func (c *EntityPlacementClient) Delete() *EntityPlacementDelete {
+	mutation := newEntityPlacementMutation(c.config, OpDelete)
+	return &EntityPlacementDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityPlacementClient) DeleteOne(_m *EntityPlacement) *EntityPlacementDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityPlacementClient) DeleteOneID(id uuid.UUID) *EntityPlacementDeleteOne {
+	builder := c.Delete().Where(entityplacement.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityPlacementDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityPlacement.
+func (c *EntityPlacementClient) Query() *EntityPlacementQuery {
+	return &EntityPlacementQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityPlacement},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityPlacement entity by its id.
+func (c *EntityPlacementClient) Get(ctx context.Context, id uuid.UUID) (*EntityPlacement, error) {
+	return c.Query().Where(entityplacement.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityPlacementClient) GetX(ctx context.Context, id uuid.UUID) *EntityPlacement {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryEntity queries the entity edge of a EntityPlacement.
+func (c *EntityPlacementClient) QueryEntity(_m *EntityPlacement) *EntityQuery {
+	query := (&EntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityplacement.Table, entityplacement.FieldID, id),
+			sqlgraph.To(entity.Table, entity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityplacement.EntityTable, entityplacement.EntityColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLayout queries the layout edge of a EntityPlacement.
+func (c *EntityPlacementClient) QueryLayout(_m *EntityPlacement) *EntityLayoutQuery {
+	query := (&EntityLayoutClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityplacement.Table, entityplacement.FieldID, id),
+			sqlgraph.To(entitylayout.Table, entitylayout.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityplacement.LayoutTable, entityplacement.LayoutColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryPicture queries the picture edge of a EntityPlacement.
+func (c *EntityPlacementClient) QueryPicture(_m *EntityPlacement) *AttachmentQuery {
+	query := (&AttachmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityplacement.Table, entityplacement.FieldID, id),
+			sqlgraph.To(attachment.Table, attachment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityplacement.PictureTable, entityplacement.PictureColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityPlacementClient) Hooks() []Hook {
+	return c.hooks.EntityPlacement
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityPlacementClient) Interceptors() []Interceptor {
+	return c.inters.EntityPlacement
+}
+
+func (c *EntityPlacementClient) mutate(ctx context.Context, m *EntityPlacementMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityPlacementCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityPlacementUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityPlacementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityPlacementDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityPlacement mutation op: %q", m.Op())
 	}
 }
 
@@ -4065,15 +4443,16 @@ func (c *UserGroupClient) mutate(ctx context.Context, m *UserGroupMutation) (Val
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
+		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityLayout,
+		EntityPlacement, EntityTemplate, EntityType, Export, FederatedCredential,
+		FederatedToken, Group, GroupInvitationToken, LabelTemplate, MaintenanceEntry,
+		Notifier, PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Hook
 	}
 	inters struct {
-		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityTemplate,
-		EntityType, Export, FederatedCredential, FederatedToken, Group,
-		GroupInvitationToken, LabelTemplate, MaintenanceEntry, Notifier,
-		PasswordResetTokens, Tag, TemplateField, User, UserGroup []ent.Interceptor
+		APIKey, Attachment, AuthRoles, AuthTokens, Entity, EntityField, EntityLayout,
+		EntityPlacement, EntityTemplate, EntityType, Export, FederatedCredential,
+		FederatedToken, Group, GroupInvitationToken, LabelTemplate, MaintenanceEntry,
+		Notifier, PasswordResetTokens, Tag, TemplateField, User,
+		UserGroup []ent.Interceptor
 	}
 )
