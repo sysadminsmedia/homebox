@@ -713,7 +713,7 @@ func normalizeScan(v any) any {
 // rebindPlaceholders rewrites "?" to "$1", "$2", … for postgres. SQLite uses
 // "?" natively. Assumes scope clauses use a single placeholder per occurrence.
 func rebindPlaceholders(s, dialect string) string {
-	if dialect != "postgres" {
+	if dialect != config.DriverPostgres {
 		return s
 	}
 	var b strings.Builder
@@ -1082,7 +1082,7 @@ func boolColumns(ctx context.Context, db sqlQuerier, dialect, table string) (map
 	}
 
 	query := `SELECT name FROM pragma_table_info(?) WHERE lower(type) IN ('bool', 'boolean')`
-	if dialect == "postgres" {
+	if dialect == config.DriverPostgres {
 		query = `SELECT column_name FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = $1 AND data_type = 'boolean'`
 	}
@@ -1116,7 +1116,7 @@ func tableColumns(ctx context.Context, db sqlQuerier, dialect, table string) (ma
 	}
 
 	query := `SELECT name FROM pragma_table_info(?)`
-	if dialect == "postgres" {
+	if dialect == config.DriverPostgres {
 		query = `SELECT column_name FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = $1`
 	}
@@ -1168,7 +1168,7 @@ func fkColumns(ctx context.Context, db sqlQuerier, dialect, table string) (map[s
 	}
 
 	query := `SELECT "from" FROM pragma_foreign_key_list(?)`
-	if dialect == "postgres" {
+	if dialect == config.DriverPostgres {
 		query = `SELECT kcu.column_name
 			FROM information_schema.table_constraints tc
 			JOIN information_schema.key_column_usage kcu
@@ -1303,7 +1303,7 @@ func insertRow(ctx context.Context, db sqlExecer, dialect, table string, row map
 
 // placeholder returns the dialect-specific positional placeholder.
 func placeholder(dialect string, n int) string {
-	if dialect == "postgres" {
+	if dialect == config.DriverPostgres {
 		return fmt.Sprintf("$%d", n)
 	}
 	return "?"
