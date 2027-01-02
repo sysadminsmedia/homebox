@@ -197,7 +197,7 @@
 
   const loading = ref(false);
   const loginPassword = ref("");
-  const redirectTo = useState("authRedirect");
+  const redirectTo = useState<string | null>("authRedirect");
 
   async function login() {
     loading.value = true;
@@ -222,7 +222,9 @@
 
   function loginWithOIDC() {
     const base = useAppBase();
-    window.location.href = base + "api/v1/users/login/oidc";
+    // Signing in leaves the app, so the requested page has to travel with the request.
+    const query = redirectTo.value ? `?redirect=${encodeURIComponent(redirectTo.value)}` : "";
+    window.location.href = base + "api/v1/users/login/oidc" + query;
   }
 
   const [registerForm, toggleLogin] = useToggle();

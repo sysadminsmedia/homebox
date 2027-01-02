@@ -5219,6 +5219,11 @@ paths:
       - Authentication
   /v1/users/login/oidc:
     get:
+      parameters:
+      - description: Path of the page to open after signing in
+        in: query
+        name: redirect
+        type: string
       produces:
       - application/json
       responses:

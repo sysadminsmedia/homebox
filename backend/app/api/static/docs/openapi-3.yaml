@@ -2147,6 +2147,12 @@ paths:
       tags:
         - Authentication
       summary: OIDC Login Initiation
+      parameters:
+        - description: Path of the page to open after signing in
+          name: redirect
+          in: query
+          schema:
+            type: string
       responses:
         "302":
           description: Found

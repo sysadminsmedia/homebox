@@ -3300,6 +3300,14 @@ const docTemplate = `{
                     "Authentication"
                 ],
                 "summary": "OIDC Login Initiation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Path of the page to open after signing in",
+                        "name": "redirect",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "302": {
                         "description": "Found"

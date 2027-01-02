@@ -31,6 +31,7 @@ HomeBox supports OpenID Connect (OIDC) authentication, allowing users to log in 
 - **Custom Claims**: Configure `HBOX_OIDC_GROUP_CLAIM`, `HBOX_OIDC_EMAIL_CLAIM` and `HBOX_OIDC_NAME_CLAIM` if your provider uses different claim names.
     - These default to `HBOX_OIDC_GROUP_CLAIM=groups`, `HBOX_OIDC_EMAIL_CLAIM=email` and `HBOX_OIDC_NAME_CLAIM=name`
 - **Auto Redirect to OIDC**: Set `HBOX_OIDC_AUTO_REDIRECT=true` to automatically redirect users to the OIDC provider for authentication.
+    - After signing in, users return to the page they opened, such as an item from a scanned QR label.
 - **Local Login**: Set `HBOX_OPTIONS_ALLOW_LOCAL_LOGIN=false` to disable the usage of local credentials.
 - **Email Verification**: Set `HBOX_OIDC_VERIFY_EMAIL=true` to require email verification from the OIDC provider before login.
 - **Discovery URL**: Set `HBOX_OIDC_DISCOVERY_URL` when Homebox should fetch the provider's configuration from somewhere other than the issuer URL. Homebox fetches `/.well-known/openid-configuration` from it, and uses the endpoints it lists, but still requires ID tokens issued by `HBOX_OIDC_ISSUER_URL`.
