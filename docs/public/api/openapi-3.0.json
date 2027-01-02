@@ -1172,6 +1172,80 @@
                 }
             }
         },
+        "/v1/entities/{id}/usage": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "tags": [
+                    "Item Usage"
+                ],
+                "summary": "Get Item Usage History",
+                "parameters": [
+                    {
+                        "description": "Item ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/repo.UsageEntry"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Records a usage event for the item at the current time",
+                "tags": [
+                    "Item Usage"
+                ],
+                "summary": "Mark Item as Used",
+                "parameters": [
+                    {
+                        "description": "Item ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/repo.UsageEntry"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/entity-types": {
             "get": {
                 "security": [
@@ -3429,6 +3503,35 @@
                 }
             }
         },
+        "/v1/usage/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "tags": [
+                    "Item Usage"
+                ],
+                "summary": "Delete Usage Entry",
+                "parameters": [
+                    {
+                        "description": "Usage Entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/v1/users/change-password": {
             "put": {
                 "security": [
@@ -4754,6 +4857,13 @@
                         "items": {
                             "$ref": "#/components/schemas/ent.Tag"
                         }
+                    },
+                    "usage_entries": {
+                        "description": "UsageEntries holds the value of the usage_entries edge.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ent.UsageEntry"
+                        }
                     }
                 }
             },
@@ -5798,6 +5908,52 @@
                         "allOf": [
                             {
                                 "$ref": "#/components/schemas/ent.EntityTemplate"
+                            }
+                        ]
+                    }
+                }
+            },
+            "ent.UsageEntry": {
+                "type": "object",
+                "properties": {
+                    "created_at": {
+                        "description": "CreatedAt holds the value of the \"created_at\" field.",
+                        "type": "string"
+                    },
+                    "edges": {
+                        "description": "Edges holds the relations/edges for other nodes in the graph.\nThe values are being populated by the UsageEntryQuery when eager-loading is set.",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ent.UsageEntryEdges"
+                            }
+                        ]
+                    },
+                    "entity_id": {
+                        "description": "EntityID holds the value of the \"entity_id\" field.",
+                        "type": "string"
+                    },
+                    "id": {
+                        "description": "ID of the ent.",
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "description": "UpdatedAt holds the value of the \"updated_at\" field.",
+                        "type": "string"
+                    },
+                    "used_at": {
+                        "description": "UsedAt holds the value of the \"used_at\" field.",
+                        "type": "string"
+                    }
+                }
+            },
+            "ent.UsageEntryEdges": {
+                "type": "object",
+                "properties": {
+                    "entity": {
+                        "description": "Entity holds the value of the entity edge.",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ent.Entity"
                             }
                         ]
                     }
@@ -8121,6 +8277,17 @@
                         "type": "string"
                     },
                     "type": {
+                        "type": "string"
+                    }
+                }
+            },
+            "repo.UsageEntry": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "usedAt": {
                         "type": "string"
                     }
                 }

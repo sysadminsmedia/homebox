@@ -21,6 +21,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/maintenanceentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 )
 
 // EntityQuery is the builder for querying Entity entities.
@@ -39,6 +40,7 @@ type EntityQuery struct {
 	withEntityType         *EntityTypeQuery
 	withFields             *EntityFieldQuery
 	withMaintenanceEntries *MaintenanceEntryQuery
+	withUsageEntries       *UsageEntryQuery
 	withAttachments        *AttachmentQuery
 	withFKs                bool
 	// intermediate query (i.e. traversal path).
@@ -275,6 +277,28 @@ func (_q *EntityQuery) QueryMaintenanceEntries() *MaintenanceEntryQuery {
 	return query
 }
 
+// QueryUsageEntries chains the current query on the "usage_entries" edge.
+func (_q *EntityQuery) QueryUsageEntries() *UsageEntryQuery {
+	query := (&UsageEntryClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entity.Table, entity.FieldID, selector),
+			sqlgraph.To(usageentry.Table, usageentry.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, entity.UsageEntriesTable, entity.UsageEntriesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // QueryAttachments chains the current query on the "attachments" edge.
 func (_q *EntityQuery) QueryAttachments() *AttachmentQuery {
 	query := (&AttachmentClient{config: _q.config}).Query()
@@ -498,6 +522,7 @@ func (_q *EntityQuery) Clone() *EntityQuery {
 		withEntityType:         _q.withEntityType.Clone(),
 		withFields:             _q.withFields.Clone(),
 		withMaintenanceEntries: _q.withMaintenanceEntries.Clone(),
+		withUsageEntries:       _q.withUsageEntries.Clone(),
 		withAttachments:        _q.withAttachments.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -604,6 +629,17 @@ func (_q *EntityQuery) WithMaintenanceEntries(opts ...func(*MaintenanceEntryQuer
 	return _q
 }
 
+// WithUsageEntries tells the query-builder to eager-load the nodes that are connected to
+// the "usage_entries" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *EntityQuery) WithUsageEntries(opts ...func(*UsageEntryQuery)) *EntityQuery {
+	query := (&UsageEntryClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withUsageEntries = query
+	return _q
+}
+
 // WithAttachments tells the query-builder to eager-load the nodes that are connected to
 // the "attachments" edge. The optional arguments are used to configure the query builder of the edge.
 func (_q *EntityQuery) WithAttachments(opts ...func(*AttachmentQuery)) *EntityQuery {
@@ -694,7 +730,7 @@ func (_q *EntityQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Entit
 		nodes       = []*Entity{}
 		withFKs     = _q.withFKs
 		_spec       = _q.querySpec()
-		loadedTypes = [10]bool{
+		loadedTypes = [11]bool{
 			_q.withGroup != nil,
 			_q.withParent != nil,
 			_q.withChildren != nil,
@@ -704,6 +740,7 @@ func (_q *EntityQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Entit
 			_q.withEntityType != nil,
 			_q.withFields != nil,
 			_q.withMaintenanceEntries != nil,
+			_q.withUsageEntries != nil,
 			_q.withAttachments != nil,
 		}
 	)
@@ -789,6 +826,13 @@ func (_q *EntityQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Entit
 			func(n *Entity, e *MaintenanceEntry) {
 				n.Edges.MaintenanceEntries = append(n.Edges.MaintenanceEntries, e)
 			}); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withUsageEntries; query != nil {
+		if err := _q.loadUsageEntries(ctx, query, nodes,
+			func(n *Entity) { n.Edges.UsageEntries = []*UsageEntry{} },
+			func(n *Entity, e *UsageEntry) { n.Edges.UsageEntries = append(n.Edges.UsageEntries, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1099,6 +1143,36 @@ func (_q *EntityQuery) loadMaintenanceEntries(ctx context.Context, query *Mainte
 	}
 	query.Where(predicate.MaintenanceEntry(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(entity.MaintenanceEntriesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.EntityID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "entity_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *EntityQuery) loadUsageEntries(ctx context.Context, query *UsageEntryQuery, nodes []*Entity, init func(*Entity), assign func(*Entity, *UsageEntry)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Entity)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(usageentry.FieldEntityID)
+	}
+	query.Where(predicate.UsageEntry(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(entity.UsageEntriesColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

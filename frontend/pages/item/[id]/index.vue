@@ -3,11 +3,13 @@
   import { toast } from "@/components/ui/sonner";
   import type { AnyDetail, Detail, Details } from "~~/components/global/DetailsSection/types";
   import { filterZeroValues } from "~~/components/global/DetailsSection/types";
-  import type { ItemAttachment } from "~~/lib/api/types/data-contracts";
+  import type { ItemAttachment, UsageEntry } from "~~/lib/api/types/data-contracts";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPlus from "~icons/mdi/plus";
   import MdiMinus from "~icons/mdi/minus";
   import MdiDelete from "~icons/mdi/delete";
+  import MdiHistory from "~icons/mdi/history";
+  import MdiCheckCircleOutline from "~icons/mdi/check-circle-outline";
   import MdiPlusBoxMultipleOutline from "~icons/mdi/plus-box-multiple-outline";
   import MdiContentSaveEdit from "~icons/mdi/content-save-edit";
   import MdiDotsVertical from "~icons/mdi/dots-vertical";
@@ -28,6 +30,7 @@
     BreadcrumbSeparator,
   } from "@/components/ui/breadcrumb";
   import { Button, ButtonGroup } from "@/components/ui/button";
+  import { Badge } from "@/components/ui/badge";
   import { useDialog } from "@/components/ui/dialog-provider";
   import { Label } from "@/components/ui/label";
   import { Switch } from "@/components/ui/switch";
@@ -121,6 +124,63 @@
     if (resp.data) {
       item.value = resp.data;
     }
+  }
+
+  const { data: usageEntries, refresh: refreshUsage } = useAsyncData(
+    () => itemId.value + "_usage",
+    async () => {
+      if (!itemId.value) {
+        return [];
+      }
+
+      const { data, error } = await api.items.usage.getAll(itemId.value);
+      if (error) {
+        toast.error(t("usage.toast.failed_load"));
+        return [];
+      }
+
+      return data;
+    },
+    { watch: [itemId] }
+  );
+
+  const usageList = computed<UsageEntry[]>(() => usageEntries.value ?? []);
+  const recordingUsage = ref(false);
+
+  async function recordUsage() {
+    if (recordingUsage.value) {
+      return;
+    }
+
+    recordingUsage.value = true;
+    try {
+      const { error } = await api.items.usage.create(itemId.value);
+      if (error) {
+        toast.error(t("usage.toast.failed_record"));
+        return;
+      }
+
+      toast.success(t("usage.toast.recorded"));
+      await refreshUsage();
+    } finally {
+      recordingUsage.value = false;
+    }
+  }
+
+  async function deleteUsage(id: string) {
+    const result = await confirm.open(t("usage.delete_confirm"));
+    if (result.isCanceled) {
+      return;
+    }
+
+    const { error } = await api.items.usage.delete(id);
+    if (error) {
+      toast.error(t("usage.toast.failed_delete"));
+      return;
+    }
+
+    toast.success(t("usage.toast.deleted"));
+    await refreshUsage();
   }
 
   type FilteredAttachments = {
@@ -764,6 +824,10 @@
               </div>
             </div>
             <div class="ml-auto mt-2 flex flex-wrap items-center justify-between gap-2">
+              <Button :disabled="recordingUsage" @click="recordUsage">
+                <MdiCheckCircleOutline />
+                {{ $t("usage.button") }}
+              </Button>
               <LabelTemplatePrintButton :id="item.id" type="item" />
               <PageQRCode />
               <Button class="w-9 md:w-auto" :aria-label="$t('global.create_subitem')" @click="createSubitem">
@@ -880,6 +944,31 @@
 
         <!-- anything in this is not rendered if on another page -->
         <template v-if="!hasNested">
+          <BaseCard v-if="usageList.length > 0" collapsable>
+            <template #title> {{ $t("usage.title") }} </template>
+            <template #title-actions>
+              <Badge variant="outline" class="mt-2">{{ $t("usage.times_used", { count: usageList.length }) }}</Badge>
+            </template>
+            <div class="divide-y border-t">
+              <div v-for="entry in usageList" :key="entry.id" class="flex items-center justify-between gap-4 px-6 py-3">
+                <div class="flex items-center gap-3">
+                  <MdiHistory class="size-5 shrink-0 text-foreground/60" />
+                  <div>
+                    <div class="font-medium">
+                      <DateTime :date="entry.usedAt" format="human" datetime-type="datetime" />
+                    </div>
+                    <div class="text-xs text-foreground/60">
+                      <DateTime :date="entry.usedAt" format="relative" datetime-type="datetime" />
+                    </div>
+                  </div>
+                </div>
+                <Button size="icon" variant="ghost" :aria-label="$t('usage.delete')" @click="deleteUsage(entry.id)">
+                  <MdiDelete class="size-4" />
+                </Button>
+              </div>
+            </div>
+          </BaseCard>
+
           <BaseCard v-if="photos && photos.length > 0">
             <template #title> {{ $t("items.photos") }} </template>
             <div class="scroll-bg container mx-auto flex max-h-[500px] flex-wrap gap-2 overflow-y-scroll border-t p-4">

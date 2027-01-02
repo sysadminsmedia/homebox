@@ -32,6 +32,7 @@ import (
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/predicate"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/tag"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/templatefield"
+	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usageentry"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/user"
 	"github.com/sysadminsmedia/homebox/backend/internal/data/ent/usergroup"
 	"github.com/sysadminsmedia/homebox/backend/pkgs/labelmaker"
@@ -65,6 +66,7 @@ const (
 	TypePasswordResetTokens  = "PasswordResetTokens"
 	TypeTag                  = "Tag"
 	TypeTemplateField        = "TemplateField"
+	TypeUsageEntry           = "UsageEntry"
 	TypeUser                 = "User"
 	TypeUserGroup            = "UserGroup"
 )
@@ -2674,6 +2676,9 @@ type EntityMutation struct {
 	maintenance_entries         map[uuid.UUID]struct{}
 	removedmaintenance_entries  map[uuid.UUID]struct{}
 	clearedmaintenance_entries  bool
+	usage_entries               map[uuid.UUID]struct{}
+	removedusage_entries        map[uuid.UUID]struct{}
+	clearedusage_entries        bool
 	attachments                 map[uuid.UUID]struct{}
 	removedattachments          map[uuid.UUID]struct{}
 	clearedattachments          bool
@@ -4361,6 +4366,60 @@ func (m *EntityMutation) ResetMaintenanceEntries() {
 	m.removedmaintenance_entries = nil
 }
 
+// AddUsageEntryIDs adds the "usage_entries" edge to the UsageEntry entity by ids.
+func (m *EntityMutation) AddUsageEntryIDs(ids ...uuid.UUID) {
+	if m.usage_entries == nil {
+		m.usage_entries = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.usage_entries[ids[i]] = struct{}{}
+	}
+}
+
+// ClearUsageEntries clears the "usage_entries" edge to the UsageEntry entity.
+func (m *EntityMutation) ClearUsageEntries() {
+	m.clearedusage_entries = true
+}
+
+// UsageEntriesCleared reports if the "usage_entries" edge to the UsageEntry entity was cleared.
+func (m *EntityMutation) UsageEntriesCleared() bool {
+	return m.clearedusage_entries
+}
+
+// RemoveUsageEntryIDs removes the "usage_entries" edge to the UsageEntry entity by IDs.
+func (m *EntityMutation) RemoveUsageEntryIDs(ids ...uuid.UUID) {
+	if m.removedusage_entries == nil {
+		m.removedusage_entries = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.usage_entries, ids[i])
+		m.removedusage_entries[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedUsageEntries returns the removed IDs of the "usage_entries" edge to the UsageEntry entity.
+func (m *EntityMutation) RemovedUsageEntriesIDs() (ids []uuid.UUID) {
+	for id := range m.removedusage_entries {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// UsageEntriesIDs returns the "usage_entries" edge IDs in the mutation.
+func (m *EntityMutation) UsageEntriesIDs() (ids []uuid.UUID) {
+	for id := range m.usage_entries {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetUsageEntries resets all changes to the "usage_entries" edge.
+func (m *EntityMutation) ResetUsageEntries() {
+	m.usage_entries = nil
+	m.clearedusage_entries = false
+	m.removedusage_entries = nil
+}
+
 // AddAttachmentIDs adds the "attachments" edge to the Attachment entity by ids.
 func (m *EntityMutation) AddAttachmentIDs(ids ...uuid.UUID) {
 	if m.attachments == nil {
@@ -5088,7 +5147,7 @@ func (m *EntityMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *EntityMutation) AddedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.group != nil {
 		edges = append(edges, entity.EdgeGroup)
 	}
@@ -5115,6 +5174,9 @@ func (m *EntityMutation) AddedEdges() []string {
 	}
 	if m.maintenance_entries != nil {
 		edges = append(edges, entity.EdgeMaintenanceEntries)
+	}
+	if m.usage_entries != nil {
+		edges = append(edges, entity.EdgeUsageEntries)
 	}
 	if m.attachments != nil {
 		edges = append(edges, entity.EdgeAttachments)
@@ -5172,6 +5234,12 @@ func (m *EntityMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case entity.EdgeUsageEntries:
+		ids := make([]ent.Value, 0, len(m.usage_entries))
+		for id := range m.usage_entries {
+			ids = append(ids, id)
+		}
+		return ids
 	case entity.EdgeAttachments:
 		ids := make([]ent.Value, 0, len(m.attachments))
 		for id := range m.attachments {
@@ -5184,7 +5252,7 @@ func (m *EntityMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *EntityMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.removedchildren != nil {
 		edges = append(edges, entity.EdgeChildren)
 	}
@@ -5199,6 +5267,9 @@ func (m *EntityMutation) RemovedEdges() []string {
 	}
 	if m.removedmaintenance_entries != nil {
 		edges = append(edges, entity.EdgeMaintenanceEntries)
+	}
+	if m.removedusage_entries != nil {
+		edges = append(edges, entity.EdgeUsageEntries)
 	}
 	if m.removedattachments != nil {
 		edges = append(edges, entity.EdgeAttachments)
@@ -5240,6 +5311,12 @@ func (m *EntityMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case entity.EdgeUsageEntries:
+		ids := make([]ent.Value, 0, len(m.removedusage_entries))
+		for id := range m.removedusage_entries {
+			ids = append(ids, id)
+		}
+		return ids
 	case entity.EdgeAttachments:
 		ids := make([]ent.Value, 0, len(m.removedattachments))
 		for id := range m.removedattachments {
@@ -5252,7 +5329,7 @@ func (m *EntityMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *EntityMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.clearedgroup {
 		edges = append(edges, entity.EdgeGroup)
 	}
@@ -5279,6 +5356,9 @@ func (m *EntityMutation) ClearedEdges() []string {
 	}
 	if m.clearedmaintenance_entries {
 		edges = append(edges, entity.EdgeMaintenanceEntries)
+	}
+	if m.clearedusage_entries {
+		edges = append(edges, entity.EdgeUsageEntries)
 	}
 	if m.clearedattachments {
 		edges = append(edges, entity.EdgeAttachments)
@@ -5308,6 +5388,8 @@ func (m *EntityMutation) EdgeCleared(name string) bool {
 		return m.clearedfields
 	case entity.EdgeMaintenanceEntries:
 		return m.clearedmaintenance_entries
+	case entity.EdgeUsageEntries:
+		return m.clearedusage_entries
 	case entity.EdgeAttachments:
 		return m.clearedattachments
 	}
@@ -5364,6 +5446,9 @@ func (m *EntityMutation) ResetEdge(name string) error {
 		return nil
 	case entity.EdgeMaintenanceEntries:
 		m.ResetMaintenanceEntries()
+		return nil
+	case entity.EdgeUsageEntries:
+		m.ResetUsageEntries()
 		return nil
 	case entity.EdgeAttachments:
 		m.ResetAttachments()
@@ -18842,6 +18927,554 @@ func (m *TemplateFieldMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown TemplateField edge %s", name)
+}
+
+// UsageEntryMutation represents an operation that mutates the UsageEntry nodes in the graph.
+type UsageEntryMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *uuid.UUID
+	created_at    *time.Time
+	updated_at    *time.Time
+	used_at       *time.Time
+	clearedFields map[string]struct{}
+	entity        *uuid.UUID
+	clearedentity bool
+	done          bool
+	oldValue      func(context.Context) (*UsageEntry, error)
+	predicates    []predicate.UsageEntry
+}
+
+var _ ent.Mutation = (*UsageEntryMutation)(nil)
+
+// usageentryOption allows management of the mutation configuration using functional options.
+type usageentryOption func(*UsageEntryMutation)
+
+// newUsageEntryMutation creates new mutation for the UsageEntry entity.
+func newUsageEntryMutation(c config, op Op, opts ...usageentryOption) *UsageEntryMutation {
+	m := &UsageEntryMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeUsageEntry,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withUsageEntryID sets the ID field of the mutation.
+func withUsageEntryID(id uuid.UUID) usageentryOption {
+	return func(m *UsageEntryMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *UsageEntry
+		)
+		m.oldValue = func(ctx context.Context) (*UsageEntry, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().UsageEntry.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withUsageEntry sets the old UsageEntry of the mutation.
+func withUsageEntry(node *UsageEntry) usageentryOption {
+	return func(m *UsageEntryMutation) {
+		m.oldValue = func(context.Context) (*UsageEntry, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m UsageEntryMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m UsageEntryMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of UsageEntry entities.
+func (m *UsageEntryMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *UsageEntryMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *UsageEntryMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().UsageEntry.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *UsageEntryMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *UsageEntryMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the UsageEntry entity.
+// If the UsageEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageEntryMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *UsageEntryMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *UsageEntryMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *UsageEntryMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the UsageEntry entity.
+// If the UsageEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageEntryMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *UsageEntryMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetEntityID sets the "entity_id" field.
+func (m *UsageEntryMutation) SetEntityID(u uuid.UUID) {
+	m.entity = &u
+}
+
+// EntityID returns the value of the "entity_id" field in the mutation.
+func (m *UsageEntryMutation) EntityID() (r uuid.UUID, exists bool) {
+	v := m.entity
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEntityID returns the old "entity_id" field's value of the UsageEntry entity.
+// If the UsageEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageEntryMutation) OldEntityID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEntityID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEntityID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEntityID: %w", err)
+	}
+	return oldValue.EntityID, nil
+}
+
+// ResetEntityID resets all changes to the "entity_id" field.
+func (m *UsageEntryMutation) ResetEntityID() {
+	m.entity = nil
+}
+
+// SetUsedAt sets the "used_at" field.
+func (m *UsageEntryMutation) SetUsedAt(t time.Time) {
+	m.used_at = &t
+}
+
+// UsedAt returns the value of the "used_at" field in the mutation.
+func (m *UsageEntryMutation) UsedAt() (r time.Time, exists bool) {
+	v := m.used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsedAt returns the old "used_at" field's value of the UsageEntry entity.
+// If the UsageEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageEntryMutation) OldUsedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsedAt: %w", err)
+	}
+	return oldValue.UsedAt, nil
+}
+
+// ResetUsedAt resets all changes to the "used_at" field.
+func (m *UsageEntryMutation) ResetUsedAt() {
+	m.used_at = nil
+}
+
+// ClearEntity clears the "entity" edge to the Entity entity.
+func (m *UsageEntryMutation) ClearEntity() {
+	m.clearedentity = true
+	m.clearedFields[usageentry.FieldEntityID] = struct{}{}
+}
+
+// EntityCleared reports if the "entity" edge to the Entity entity was cleared.
+func (m *UsageEntryMutation) EntityCleared() bool {
+	return m.clearedentity
+}
+
+// EntityIDs returns the "entity" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EntityID instead. It exists only for internal usage by the builders.
+func (m *UsageEntryMutation) EntityIDs() (ids []uuid.UUID) {
+	if id := m.entity; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEntity resets all changes to the "entity" edge.
+func (m *UsageEntryMutation) ResetEntity() {
+	m.entity = nil
+	m.clearedentity = false
+}
+
+// Where appends a list predicates to the UsageEntryMutation builder.
+func (m *UsageEntryMutation) Where(ps ...predicate.UsageEntry) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the UsageEntryMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *UsageEntryMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.UsageEntry, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *UsageEntryMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *UsageEntryMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (UsageEntry).
+func (m *UsageEntryMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *UsageEntryMutation) Fields() []string {
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, usageentry.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, usageentry.FieldUpdatedAt)
+	}
+	if m.entity != nil {
+		fields = append(fields, usageentry.FieldEntityID)
+	}
+	if m.used_at != nil {
+		fields = append(fields, usageentry.FieldUsedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *UsageEntryMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case usageentry.FieldCreatedAt:
+		return m.CreatedAt()
+	case usageentry.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case usageentry.FieldEntityID:
+		return m.EntityID()
+	case usageentry.FieldUsedAt:
+		return m.UsedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *UsageEntryMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case usageentry.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case usageentry.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case usageentry.FieldEntityID:
+		return m.OldEntityID(ctx)
+	case usageentry.FieldUsedAt:
+		return m.OldUsedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown UsageEntry field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *UsageEntryMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case usageentry.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case usageentry.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case usageentry.FieldEntityID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEntityID(v)
+		return nil
+	case usageentry.FieldUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown UsageEntry field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *UsageEntryMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *UsageEntryMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *UsageEntryMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown UsageEntry numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *UsageEntryMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *UsageEntryMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *UsageEntryMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown UsageEntry nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *UsageEntryMutation) ResetField(name string) error {
+	switch name {
+	case usageentry.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case usageentry.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case usageentry.FieldEntityID:
+		m.ResetEntityID()
+		return nil
+	case usageentry.FieldUsedAt:
+		m.ResetUsedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown UsageEntry field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *UsageEntryMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.entity != nil {
+		edges = append(edges, usageentry.EdgeEntity)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *UsageEntryMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case usageentry.EdgeEntity:
+		if id := m.entity; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *UsageEntryMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *UsageEntryMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *UsageEntryMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedentity {
+		edges = append(edges, usageentry.EdgeEntity)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *UsageEntryMutation) EdgeCleared(name string) bool {
+	switch name {
+	case usageentry.EdgeEntity:
+		return m.clearedentity
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *UsageEntryMutation) ClearEdge(name string) error {
+	switch name {
+	case usageentry.EdgeEntity:
+		m.ClearEntity()
+		return nil
+	}
+	return fmt.Errorf("unknown UsageEntry unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *UsageEntryMutation) ResetEdge(name string) error {
+	switch name {
+	case usageentry.EdgeEntity:
+		m.ResetEntity()
+		return nil
+	}
+	return fmt.Errorf("unknown UsageEntry edge %s", name)
 }
 
 // UserMutation represents an operation that mutates the User nodes in the graph.
