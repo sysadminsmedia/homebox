@@ -66,18 +66,10 @@ export default defineNuxtConfig({
     workbox: {
       navigateFallbackDenylist: [/\/api\/v\d+/],
       cleanupOutdatedCaches: true,
-      runtimeCaching: [
-        {
-          urlPattern: /\/api\/v\d+/,
-          handler: "NetworkFirst",
-          method: "GET",
-          options: {
-            cacheName: "api-cache",
-            cacheableResponse: { statuses: [0, 200] },
-            expiration: { maxAgeSeconds: 60 * 60 * 24 },
-          },
-        },
-      ],
+    },
+    // registered in plugins/service-worker.client.ts
+    client: {
+      registerPlugin: false,
     },
     registerType: "autoUpdate",
     injectRegister: "script",
@@ -94,6 +86,7 @@ export default defineNuxtConfig({
       description: "Home Inventory App",
       theme_color: "#5b7f67",
       start_url: "./home",
+      scope: "./",
       icons: [
         {
           src: "pwa-192x192.png",
