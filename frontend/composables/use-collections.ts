@@ -14,7 +14,7 @@ const refreshing = ref(false);
 
 export const useCollections = () => {
   const load = async () => {
-    if (window.location.pathname === "/") {
+    if (stripAppBase(window.location.pathname) === "/") {
       console.debug("[useCollections] On root path '/', skipping load");
       return;
     }

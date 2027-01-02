@@ -57,7 +57,7 @@ export function useUserApi(): UserClient {
 
         if (body?.error === "user does not have access to the requested tenant") {
           console.log("user does not have access to the requested tenant");
-          if (window.location.pathname == "/") {
+          if (stripAppBase(window.location.pathname) == "/") {
             // do nothing
             console.log("at root path, ignoring collectionId to prevent infinite redirect loop");
           } else if (!prefs?.value?.collectionId) {

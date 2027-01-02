@@ -53,8 +53,8 @@ class AuthContext implements IAuthContext {
   }
 
   private constructor(token: string, attachmentToken: string) {
-    this._token = useCookie(token);
-    this._attachmentToken = useCookie(attachmentToken);
+    this._token = useCookie(token, { path: useAppBase() });
+    this._attachmentToken = useCookie(attachmentToken, { path: useAppBase() });
   }
 
   static get instance() {
@@ -88,9 +88,10 @@ class AuthContext implements IAuthContext {
 
     if (!r.error) {
       const expiresAt = new Date(r.data.expiresAt);
-      this._token = useCookie(AuthContext.cookieTokenKey);
+      this._token = useCookie(AuthContext.cookieTokenKey, { path: useAppBase() });
       this._attachmentToken = useCookie(AuthContext.cookieAttachmentTokenKey, {
         expires: expiresAt,
+        path: useAppBase(),
       });
       this._attachmentToken.value = r.data.attachmentToken;
     }

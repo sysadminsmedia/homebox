@@ -425,6 +425,11 @@ func normalizePath(p string) (string, error) {
 	if strings.Contains(p, "//") {
 		return "", fmt.Errorf("HBOX_WEB_APP_BASE must not contain %q (%q)", "//", p)
 	}
+	for _, segment := range strings.Split(p, "/") {
+		if segment == "." || segment == ".." {
+			return "", fmt.Errorf("HBOX_WEB_APP_BASE must not contain %q as a path segment (%q)", segment, p)
+		}
+	}
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}

@@ -176,7 +176,9 @@ your-domain.com {
 Homebox can run under a path like `https://your-domain.com/homebox/` instead of its own domain.
 Set `HBOX_WEB_APP_BASE` to the path.
 Leading and trailing slashes are optional, `homebox`, `/homebox` and `/homebox/` all work.
-Double slashes like `/homebox//` or `/app//inventory` are not allowed, Homebox does not start then and shows an error in the log.
+Double slashes (`/homebox//`, `/app//inventory`) and the path segments `.` and `..` are not allowed.
+Homebox logs an error and does not start if the path contains them.
+In Docker, set it as an environment variable and not with `--web-app-base`, because the health check reads the variable.
 
 ```yaml
 services:
@@ -185,6 +187,7 @@ services:
     environment:
       - HBOX_WEB_APP_BASE=/homebox
       - HBOX_OPTIONS_TRUST_PROXY=true
+      - HBOX_OPTIONS_HOSTNAME=your-domain.com
 ```
 
 Homebox serves everything under this path itself, so the proxy must pass the full path through.
@@ -219,6 +222,9 @@ Notes:
 - The WebSocket endpoint moves too, to `/homebox/api/v1/ws/events`.
 - If you set `HBOX_OPTIONS_HOSTNAME`, set only the host (e.g. `your-domain.com`), without the path.
   Homebox adds the path itself for links in labels, exports and emails.
+- When you move an existing instance from `/` to a sub-path, the old login cookies for `/` stay in the browser.
+  Log out before the move or delete the cookies of the site after it.
+  Otherwise invite links can lose their token until the old cookies expire.
 - The OIDC redirect URI also includes the path, see [OIDC](/en/quick-start/configure/oidc/).
 - Homebox redirects `/homebox` (without the last slash) to `/homebox/`.
   It also redirects `/` to `/homebox/`, but only if the proxy sends `/` to Homebox, the examples above do not do this.

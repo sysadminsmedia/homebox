@@ -107,7 +107,10 @@ export function estimateLinearModules(format: string, content: string): number |
 
 /** Representative content for a data source, used to estimate barcode density before printing. */
 export function sampleContentForSource(source: string): string {
-  const origin = typeof window === "undefined" ? "https://homebox.example" : window.location.origin;
+  const origin =
+    typeof window === "undefined"
+      ? "https://homebox.example"
+      : window.location.origin + useAppBase().replace(/\/$/, "");
   const uuid = "00000000-0000-0000-0000-000000000000";
   switch (source) {
     case "item_url":

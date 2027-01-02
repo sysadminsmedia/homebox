@@ -66,9 +66,14 @@ func GetHBURL(r *http.Request, options *config.Options, fallback string) string 
 }
 
 // appURL returns the absolute URL of the app including the app base path, for
-// links printed on labels and in exports.
+// links printed on labels and in exports. When the host is unknown it returns
+// only the base path, so the links still point into the app.
 func (ctrl *V1Controller) appURL(r *http.Request) string {
-	return config.JoinAppBase(GetHBURL(r, &ctrl.config.Options, ctrl.url), ctrl.config.Web.AppBase)
+	origin := GetHBURL(r, &ctrl.config.Options, ctrl.url)
+	if origin == "" {
+		return strings.TrimSuffix(ctrl.config.Web.AppBase, "/")
+	}
+	return config.JoinAppBase(origin, ctrl.config.Web.AppBase)
 }
 
 // ensureScheme ensures the hostname has a proper URL scheme

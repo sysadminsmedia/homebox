@@ -182,7 +182,7 @@
             if (!url || !url.pathname.startsWith("/")) {
               throw new Error(t("scanner.invalid_url"));
             }
-            const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
+            const sanitizedPath = scannedPathToRoute(url.pathname);
             closeDialog(DialogID.Scanner);
             navigateTo(sanitizedPath);
           } catch (err) {
